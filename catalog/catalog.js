@@ -7,6 +7,7 @@
 
     cats:  the categories it appears in. The first one is its main category.
     kind:  the short label under the title.
+    titleHtml: optional markup for the visible title (e.g. an SVG icon); title stays plain text for alt text.
     isNew: shows a "New" badge.
     soon:  shows a "Coming soon" badge (for projects still under construction).
     img:   the card picture (a 16:9 screenshot works best, e.g. /images/my-game.jpg).
@@ -128,7 +129,7 @@ var PROJECTS = [
     },
     {
         id: 'miles-km', img: '/images/miles-km.jpg',
-        title: 'Miles ↔ Kilometers', url: '/miles-km-convert/',
+        title: 'Miles to Kilometers', titleHtml: 'Miles <svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h12M5 5L2 8l3 3M11 5l3 3-3 3"/></svg> Kilometers', url: '/miles-km-convert/',
         cats: ['math', 'tools'], kind: 'Converter',
         desc: 'Convert miles to kilometers, and vice versa, easily with our handy converter.',
         tags: ['Units', 'Quick']
@@ -165,11 +166,11 @@ var PROJECTS = [
                 '</span>' +
                 '<span class="cz-body">' +
                     '<span class="cz-kind">' + esc(p.kind) + '</span>' +
-                    '<span class="cz-title">' + esc(p.title) + '</span>' +
+                    '<span class="cz-title">' + (p.titleHtml || esc(p.title)) + '</span>' +
                     '<span class="cz-desc">' + esc(p.desc) + '</span>' +
                     '<span class="cz-foot">' +
                         '<span class="cz-tags">' + tags + '</span>' +
-                        '<span class="cz-play">' + cta + ' <span aria-hidden="true">→</span></span>' +
+                        '<span class="cz-play">' + cta + ' <span aria-hidden="true"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>' +
                     '</span>' +
                 '</span>' +
             '</a>';
@@ -183,7 +184,7 @@ var PROJECTS = [
                 '<span class="cz-cat-count">' + n + ' ' + (n === 1 ? 'project' : 'projects') + '</span>' +
                 '<span class="cz-cat-name">' + esc(c.name) + '</span>' +
                 '<span class="cz-cat-blurb">' + esc(c.blurb) + '</span>' +
-                '<span class="cz-cat-go" aria-hidden="true">→</span>' +
+                '<span class="cz-cat-go" aria-hidden="true"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>' +
             '</a>';
     }
 

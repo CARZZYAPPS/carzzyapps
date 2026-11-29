@@ -364,7 +364,7 @@ layout: null
       <div class="dropdown">
         <div class="dropdown-toggle" id="sourceToggle">
           <span>Show Source</span>
-          <span id="sourceArrow">▼</span>
+          <span id="sourceArrow"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M8 13L2 3h12z"/></svg></span>
         </div>
         <div class="dropdown-content" id="sourceContent" style="display:none;"></div>
       </div>
@@ -1005,6 +1005,8 @@ function shuffle(array) {
     const sourceToggleEl = document.getElementById("sourceToggle");
     const sourceContentEl = document.getElementById("sourceContent");
     const sourceArrowEl = document.getElementById("sourceArrow");
+    const ARROW_UP = '<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M8 3l6 10H2z"/></svg>';
+    const ARROW_DOWN = '<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M8 13L2 3h12z"/></svg>';
     const x2BadgeEl = document.getElementById("x2Badge");
 
     const hintModalBackdrop = document.getElementById("hintModalBackdrop");
@@ -1039,7 +1041,7 @@ function shuffle(array) {
       statusTextEl.className = "status";
       nextBtnEl.disabled = true;
       sourceContentEl.style.display = "none";
-      sourceArrowEl.textContent = "▼";
+      sourceArrowEl.innerHTML = ARROW_DOWN;
       sourceContentEl.textContent = "";
       hintBtnEl.disabled = false;
       x2BadgeEl.style.display = "none";
@@ -1165,7 +1167,7 @@ function shuffle(array) {
     function showSource(text) {
       sourceContentEl.textContent = text;
       sourceContentEl.style.display = "block";
-      sourceArrowEl.textContent = "▲";
+      sourceArrowEl.innerHTML = ARROW_UP;
     }
 
     function openHintModal() {
@@ -1329,10 +1331,10 @@ function shuffle(array) {
       sourceToggleEl.addEventListener("click", () => {
         if (sourceContentEl.style.display === "none" || sourceContentEl.style.display === "") {
           sourceContentEl.style.display = "block";
-          sourceArrowEl.textContent = "▲";
+          sourceArrowEl.innerHTML = ARROW_UP;
         } else {
           sourceContentEl.style.display = "none";
-          sourceArrowEl.textContent = "▼";
+          sourceArrowEl.innerHTML = ARROW_DOWN;
         }
       });
     }
