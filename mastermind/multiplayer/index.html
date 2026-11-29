@@ -123,7 +123,7 @@ layout: null
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-  import { getDatabase, ref, onValue, set, update, onDisconnect, goOffline } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+  import { getDatabase, ref, onValue, set, update, onDisconnect, goOffline, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
   import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
   import { getFirestore, doc, getDoc, collection, query, where, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
@@ -412,7 +412,7 @@ layout: null
 
         if (lobby.status === 'playing' && uids.length < 2) {
           await update(ref(db, `lobbies/${lobbyId}`), {
-            status: 'waiting', secret: null, guesses: null, rematchRequests: null
+            status: 'waiting', codemaker: null, secret: null, guesses: null, rematchRequests: null
           });
           return;
         }
@@ -428,9 +428,19 @@ layout: null
           }
         }
 
-        if (playerUid === lobby.host && lobby.status === 'waiting' && uids.length === 2) {
-          await update(ref(db, `lobbies/${lobbyId}`), {
-            status: 'playing', codemaker: uids[Math.floor(Math.random() * uids.length)]
+        // Two players and not started yet: start the game with a coin flip
+        // for who is Codemaker. Either player's page may get here first; the
+        // transaction makes sure only one of them starts it, so the flip
+        // can't be skipped or redone.
+        if (lobby.status === 'waiting' && uids.length === 2) {
+          await runTransaction(ref(db, `lobbies/${lobbyId}`), (l) => {
+            if (!l) return l;
+            const ids = Object.keys(l.players || {});
+            if (l.status !== 'waiting' || ids.length !== 2) return; // already started, or someone left
+            l.status = 'playing';
+            l.codemaker = ids[Math.random() < 0.5 ? 0 : 1];
+            delete l.secret; delete l.guesses; delete l.rematchRequests;
+            return l;
           });
           return;
         }

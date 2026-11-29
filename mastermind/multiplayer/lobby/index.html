@@ -238,10 +238,9 @@ layout: null
             return players;
           });
 
-          if (result.committed) {
-            await set(ref(db, `lobbies/${lobbyId}/status`), 'playing');
-            return lobbyId;
-          }
+          // The game page starts the match (and picks the Codemaker) once
+          // both players are in; don't mark it as playing from here.
+          if (result.committed) return lobbyId;
         }
       }
 
