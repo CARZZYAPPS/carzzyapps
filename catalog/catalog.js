@@ -64,7 +64,7 @@ var PROJECTS = [
         tags: ['Sports', 'Arcade']
     },
     {
-        id: 'scymores-games', img: '/images/scymores-games.jpg',
+        id: 'scymores-games', img: '/images/scymore-shapes.jpg',
         title: "Scymore's Games", url: '/scymores-games/',
         cats: ['games'], kind: 'Collection',
         desc: 'New games coming soon!',
