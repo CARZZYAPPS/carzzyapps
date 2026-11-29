@@ -190,6 +190,15 @@ layout: null
     const playLabel = document.getElementById('play-label');
     const statusEl = document.getElementById('status');
 
+    // Coming back with the browser's Back button can restore this page from
+    // the back/forward cache exactly as it was left, still "Searching...".
+    window.addEventListener('pageshow', () => {
+      playBtn.disabled = false;
+      playLabel.textContent = "Join Lobby";
+      statusEl.className = "status";
+      statusEl.textContent = "";
+    });
+
     playBtn.addEventListener('click', async () => {
       try {
         playBtn.disabled = true;

@@ -34,7 +34,7 @@ layout: null
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
-<link rel="stylesheet" href="/mastermind/mastermind.css?v=1">
+<link rel="stylesheet" href="/mastermind/mastermind.css?v=2">
 <script src="/shabbos-gate.js"></script>
 </head>
 <body>
@@ -54,7 +54,7 @@ layout: null
       <li><span class="key-peg black"></span><span><b>Black:</b> right color, right spot.</span></li>
       <li><span class="key-peg white"></span><span><b>White:</b> right color, wrong spot.</span></li>
     </ul>
-    <p style="margin-top:12px;font-size:0.85rem;color:#888;">Play a rematch and you swap roles.</p>
+    <p style="margin-top:12px;font-size:0.85rem;color:#b0b0b0;">Play a rematch and you swap roles.</p>
     <label class="mm-check"><input type="checkbox" id="dont-show"> Don't show this again</label>
     <button class="mm-btn" id="rules-close-btn" onclick="closeRules()">Got it</button>
   </div>
@@ -280,9 +280,38 @@ layout: null
     return nameCache.get(uid);
   }
 
-  function showPlayer(which, name) {
-    $(`${which}-name`).textContent = name;
-    $(`${which}-avatar`).textContent = name && name !== "Waiting…" ? name.charAt(0) : "?";
+  // Avatar = profile picture when there is one, otherwise the first letter.
+  const shown = { you: { name: "", photo: null }, opp: { name: "", photo: null } };
+  function showPlayer(which, name, photo) {
+    if (name !== undefined) shown[which].name = name;
+    if (photo !== undefined) shown[which].photo = photo;
+    const { name: n, photo: p } = shown[which];
+    $(`${which}-name`).textContent = n;
+    const avatar = $(`${which}-avatar`);
+    avatar.textContent = "";
+    if (p) {
+      const img = document.createElement("img");
+      img.src = p; img.alt = ""; img.referrerPolicy = "no-referrer";
+      img.onerror = () => { if (shown[which].photo === p) showPlayer(which, undefined, null); };
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = n && n !== "Waiting…" && n !== "…" ? n.charAt(0) : "?";
+    }
+  }
+
+  // The player's own profile picture, the same one the navbar shows: none for
+  // guests, and a Google photo only if they chose it as their picture.
+  function photoOf(user) {
+    if (!user || user.isAnonymous || !user.photoURL) return null;
+    if (!/^https:\/\//i.test(user.photoURL)) return null;
+    const google = user.providerData.find(p => p.providerId === "google.com");
+    let choseGooglePhoto = false;
+    try { choseGooglePhoto = localStorage.getItem("czGooglePhoto:" + user.uid) === "1"; } catch (e) { /* ignore */ }
+    if (google && user.photoURL === google.photoURL && !choseGooglePhoto) return null;
+    return user.photoURL;
+  }
+  function safePhoto(url) {
+    return typeof url === "string" && /^https:\/\//i.test(url) ? url : null;
   }
 
   let shownOpponent = null;
@@ -290,12 +319,15 @@ layout: null
     const oppUid = uids.find(u => u !== playerUid) || null;
     if (oppUid !== shownOpponent) {
       shownOpponent = oppUid;
-      if (!oppUid) showPlayer("opp", "Waiting…");
+      if (!oppUid) showPlayer("opp", "Waiting…", null);
       else {
-        showPlayer("opp", "…");
+        showPlayer("opp", "…", null);
         lookupName(oppUid).then(name => { if (shownOpponent === oppUid) showPlayer("opp", name); });
       }
     }
+    // Each player publishes their own picture in the lobby (profiles/{uid}).
+    const oppPhoto = oppUid ? safePhoto(lobby.profiles?.[oppUid]?.photo) : null;
+    if (oppPhoto !== shown.opp.photo) showPlayer("opp", undefined, oppPhoto);
     const playing = lobby.status === "playing" && oppUid;
     const myRole = playing ? (lobby.codemaker === playerUid ? "Codemaker" : "Codebreaker") : "";
     const oppRole = playing ? (myRole === "Codemaker" ? "Codebreaker" : "Codemaker") : "";
@@ -340,11 +372,18 @@ layout: null
       if (!user) await signInAnonymously(auth);
       else if (!playerUid) {
         playerUid = user.uid;
-        showPlayer("you", user.isAnonymous ? "Guest" : (user.displayName || "…"));
+        const myPhoto = photoOf(user);
+        showPlayer("you", user.isAnonymous ? "Guest" : (user.displayName || "…"), myPhoto);
         // Keep a signed-in player's own name if the lookup comes back empty.
         lookupName(playerUid).then(name => { if (name !== "Guest" || user.isAnonymous) showPlayer("you", name); });
         await set(ref(db, `lobbies/${lobbyId}/players/${playerUid}`), true);
         onDisconnect(ref(db, `lobbies/${lobbyId}/players/${playerUid}`)).remove();
+        if (myPhoto) {
+          // Optional: if this write is refused, the opponent just sees your initial.
+          set(ref(db, `lobbies/${lobbyId}/profiles/${playerUid}`), { photo: myPhoto })
+            .then(() => onDisconnect(ref(db, `lobbies/${lobbyId}/profiles/${playerUid}`)).remove())
+            .catch(err => console.warn("Could not share profile picture:", err));
+        }
         listenToLobby();
       }
     });
