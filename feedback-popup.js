@@ -10,7 +10,8 @@
   const dismissalStorageKey = "carzzyFeedbackDismissedAt";
   const activeTimeStorageKey = "carzzyFeedbackActiveMs";
   // Set when someone closes the "Send Feedback" button with its ×.
-  // The button then stays hidden on every page; the footer still links to /feedback/.
+  // The button then stays hidden on every page until the browser tab is closed
+  // (sessionStorage); the footer's "Send feedback" link still opens the form.
   const launcherHiddenStorageKey = "carzzyFeedbackLauncherHidden";
 
   // When the form opens by itself:
@@ -311,7 +312,7 @@
 
   function isLauncherHidden() {
     try {
-      return localStorage.getItem(launcherHiddenStorageKey) === "true";
+      return sessionStorage.getItem(launcherHiddenStorageKey) === "true";
     } catch (error) {
       return false;
     }
@@ -339,7 +340,7 @@
     close.title = "Hide";
     close.addEventListener("click", () => {
       try {
-        localStorage.setItem(launcherHiddenStorageKey, "true");
+        sessionStorage.setItem(launcherHiddenStorageKey, "true");
       } catch (error) {
         console.error("Unable to save feedback button setting", error);
       }
@@ -350,7 +351,22 @@
     document.body.append(wrap);
   }
 
+  // Links marked data-feedback-popup (like "Send feedback" in the site footer)
+  // open the popup instead of going to /feedback/. Their href stays as a
+  // fallback for when this script hasn't loaded, and for ctrl/cmd-click.
+  function handleFeedbackLinks() {
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest?.("a[data-feedback-popup]");
+      if (!link) return;
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      showFeedbackPopup(true);
+    });
+  }
+
   function start() {
+    handleFeedbackLinks();
     addLauncher();
     startAutoOpenTimer();
   }
