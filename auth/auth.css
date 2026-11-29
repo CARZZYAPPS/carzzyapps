@@ -652,10 +652,10 @@ body {
     color: var(--auth-muted);
 }
 .auth-legal a {
-    color: var(--auth-text);
+    color: var(--auth-accent);
     font-weight: 600;
-    text-decoration: underline;
-    text-decoration-color: rgba(0, 209, 178, 0.5);
+    text-decoration: none;
     text-underline-offset: 2px;
 }
-.auth-legal a:hover { color: var(--auth-accent); }
+.auth-legal a:hover,
+.auth-legal a:focus-visible { text-decoration: underline; }
