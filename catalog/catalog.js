@@ -23,7 +23,7 @@ var CATEGORIES = [
 
 var PROJECTS = [
     {
-        id: 'mastermind', img: '/images/mastermind.jpg?v=3',
+        id: 'mastermind', img: '/images/mastermind.jpg?v=4',
         title: 'Mastermind', url: '/mastermind/',
         cats: ['games'], kind: 'Puzzle', featured: true,
         desc: 'Play the classic game of Mastermind online and try to crack the code in 10 moves or less.',
