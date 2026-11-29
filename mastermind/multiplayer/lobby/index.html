@@ -89,7 +89,7 @@ layout: null
       border: 1px solid #00d1b2; color: #00d1b2; font-size: 0.75rem; font-weight: 700;
     }
 
-    button {
+    #play-btn {
       display: flex; align-items: center; justify-content: center; gap: 10px;
       width: 100%;
       padding: 16px 24px;
@@ -106,12 +106,12 @@ layout: null
       box-shadow: 0 6px 22px rgba(0, 209, 178, 0.3);
       transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
     }
-    button:hover { background: #1ee6c6; transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0, 209, 178, 0.45); }
-    button:active { transform: translateY(0); }
-    button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-    button:disabled { background: #1c1c1c; color: #00d1b2; cursor: progress; box-shadow: inset 0 0 0 1px #00d1b2; transform: none; }
+    #play-btn:hover { background: #1ee6c6; transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0, 209, 178, 0.45); }
+    #play-btn:active { transform: translateY(0); }
+    #play-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+    #play-btn:disabled { background: #1c1c1c; color: #00d1b2; cursor: progress; box-shadow: inset 0 0 0 1px #00d1b2; transform: none; }
     .spinner { display: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
-    button:disabled .spinner { display: inline-block; }
+    #play-btn:disabled .spinner { display: inline-block; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
     .status { min-height: 1.3em; margin: 12px 0 0; text-align: center; color: #888; font-size: 0.85rem; }
@@ -127,7 +127,7 @@ layout: null
     }
     @media (prefers-reduced-motion: reduce) {
       .pegs span, .spinner { animation: none; }
-      button, button:hover { transition: none; transform: none; }
+      #play-btn, #play-btn:hover { transition: none; transform: none; }
     }
   </style>
 <script src="/shabbos-gate.js"></script>

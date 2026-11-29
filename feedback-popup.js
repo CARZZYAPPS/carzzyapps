@@ -9,6 +9,9 @@
   const submissionStorageKey = "carzzyFeedbackSubmitted";
   const dismissalStorageKey = "carzzyFeedbackDismissedAt";
   const activeTimeStorageKey = "carzzyFeedbackActiveMs";
+  // Set when someone closes the "Send Feedback" button with its ×.
+  // The button then stays hidden on every page; the footer still links to /feedback/.
+  const launcherHiddenStorageKey = "carzzyFeedbackLauncherHidden";
 
   // When the form opens by itself:
   //  - after someone has spent AUTO_OPEN_AFTER_MS on the site in total
@@ -23,11 +26,18 @@
 
   const launcherStyles = document.createElement("style");
   launcherStyles.textContent = `
-    #feedback-launcher {
+    #feedback-launcher-wrap {
       position: fixed !important;
       right: 8px !important;
       bottom: 8px !important;
       z-index: 999 !important; /* below the navbar and its menu */
+      display: block !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+
+    #feedback-launcher {
+      position: static !important;
       display: inline-flex !important;
       width: auto !important;
       min-width: 0 !important;
@@ -43,7 +53,11 @@
       box-shadow: 0 5px 18px rgb(0 0 0 / 35%) !important;
       color: #00d1b2 !important;
       font: 700 15px/1.2 'Segoe UI', sans-serif !important;
+      letter-spacing: normal !important;
+      text-transform: none !important;
       text-align: center !important;
+      text-shadow: none !important;
+      transform: none !important;
       cursor: pointer !important;
     }
 
@@ -53,9 +67,41 @@
       color: #080a09 !important;
     }
 
-    #feedback-launcher:focus-visible {
+    #feedback-launcher:focus-visible,
+    #feedback-launcher-close:focus-visible {
       outline: 2px solid #fff !important;
       outline-offset: 3px !important;
+    }
+
+    #feedback-launcher-close {
+      position: absolute !important;
+      top: -7px !important;
+      left: -7px !important;
+      display: grid !important;
+      place-items: center !important;
+      width: 22px !important;
+      height: 22px !important;
+      min-width: 0 !important;
+      min-height: 0 !important;
+      margin: 0 !important;
+      padding: 0 0 2px !important;
+      border: 1px solid #00d1b2 !important;
+      border-radius: 50% !important;
+      appearance: none !important;
+      background: #080a09 !important;
+      box-shadow: 0 2px 8px rgb(0 0 0 / 45%) !important;
+      color: #00d1b2 !important;
+      font: 700 15px/1 'Segoe UI', sans-serif !important;
+      letter-spacing: normal !important;
+      text-transform: none !important;
+      transform: none !important;
+      cursor: pointer !important;
+    }
+
+    #feedback-launcher-close:hover,
+    #feedback-launcher-close:focus-visible {
+      background: #00d1b2 !important;
+      color: #080a09 !important;
     }
 
   `;
@@ -263,8 +309,20 @@
     closeButton.focus({ preventScroll: true });
   }
 
+  function isLauncherHidden() {
+    try {
+      return localStorage.getItem(launcherHiddenStorageKey) === "true";
+    } catch (error) {
+      return false;
+    }
+  }
+
   function addLauncher() {
-    if (document.querySelector("#feedback-launcher")) return;
+    if (document.querySelector("#feedback-launcher-wrap")) return;
+    if (isLauncherHidden()) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "feedback-launcher-wrap";
 
     const launcher = document.createElement("button");
     launcher.id = "feedback-launcher";
@@ -272,7 +330,24 @@
     launcher.textContent = "Send Feedback";
     launcher.setAttribute("aria-label", "Open feedback form");
     launcher.addEventListener("click", () => showFeedbackPopup(true));
-    document.body.append(launcher);
+
+    const close = document.createElement("button");
+    close.id = "feedback-launcher-close";
+    close.type = "button";
+    close.textContent = "×";
+    close.setAttribute("aria-label", "Hide the Send Feedback button");
+    close.title = "Hide";
+    close.addEventListener("click", () => {
+      try {
+        localStorage.setItem(launcherHiddenStorageKey, "true");
+      } catch (error) {
+        console.error("Unable to save feedback button setting", error);
+      }
+      wrap.remove();
+    });
+
+    wrap.append(launcher, close);
+    document.body.append(wrap);
   }
 
   function start() {
