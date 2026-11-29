@@ -34,7 +34,7 @@ layout: null
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
-<link rel="stylesheet" href="/mastermind/mastermind.css?v=5">
+<link rel="stylesheet" href="/mastermind/mastermind.css?v=6">
 <script src="/shabbos-gate.js"></script>
 </head>
 <body>
@@ -70,6 +70,17 @@ layout: null
       <button class="mm-btn" id="rematch-btn" onclick="triggerRematch()">Rematch</button>
       <a class="mm-btn ghost" href="/mastermind/multiplayer/lobby/">New opponent</a>
     </div>
+  </div>
+</div>
+
+<div id="pick" class="mm-pick" hidden aria-live="polite">
+  <div class="mm-pick-card">
+    <p class="mm-pick-title" id="pick-title">Picking roles…</p>
+    <div class="mm-pick-players">
+      <div class="mm-pick-p" id="pick-you"><span class="mm-pick-tag">You</span><span class="mm-avatar"></span><span class="mm-pick-name"></span><span class="mm-pick-role"></span></div>
+      <div class="mm-pick-p" id="pick-opp"><span class="mm-avatar"></span><span class="mm-pick-name"></span><span class="mm-pick-role"></span></div>
+    </div>
+    <p class="mm-pick-result" id="pick-result"></p>
   </div>
 </div>
 
@@ -343,6 +354,75 @@ layout: null
     $("opp-card").classList.toggle("is-turn", oppTurn);
   }
 
+  // ---------- Role pick animation ----------
+  // At the start of each match (and each rematch) a highlight bounces between
+  // the two players, slows down, and lands on the Codemaker. Purely visual:
+  // the roles are already decided. Click anywhere to skip.
+  let inRound = false, roundsShown = 0, pickTimers = [];
+  function clearPick() { pickTimers.forEach(clearTimeout); pickTimers = []; }
+  function hidePick() {
+    clearPick();
+    const el = $("pick");
+    if (el.hidden) return;
+    el.classList.add("is-leaving");
+    pickTimers.push(setTimeout(() => { el.hidden = true; el.classList.remove("is-leaving"); }, 250));
+  }
+  $("pick").addEventListener("click", hidePick);
+
+  async function announceRoles(oppUid, iAmCodemaker) {
+    clearPick();
+    // Wait (briefly) for the opponent's name so the cards aren't blank.
+    await Promise.race([lookupName(oppUid), new Promise(r => setTimeout(r, 1200))]);
+    if (!inRound) return;
+    const rematch = roundsShown++ > 0;
+    const cards = { you: $("pick-you"), opp: $("pick-opp") };
+    for (const which of ["you", "opp"]) {
+      const card = cards[which];
+      card.className = "mm-pick-p";
+      card.querySelector(".mm-avatar").replaceWith($(`${which}-avatar`).cloneNode(true));
+      card.querySelector(".mm-avatar").removeAttribute("id");
+      card.querySelector(".mm-pick-name").textContent = shown[which].name;
+      card.querySelector(".mm-pick-role").textContent = "";
+    }
+    $("pick-title").textContent = rematch ? "Rematch! Swapping roles…" : "Picking roles…";
+    $("pick-result").textContent = "";
+    const el = $("pick");
+    el.classList.remove("is-leaving", "is-done");
+    el.hidden = false;
+
+    const winner = iAmCodemaker ? "you" : "opp";
+    const finish = () => {
+      for (const which of ["you", "opp"]) {
+        const isMaker = which === winner;
+        cards[which].classList.toggle("lit", isMaker);
+        cards[which].classList.toggle("chosen", isMaker);
+        cards[which].querySelector(".mm-pick-role").textContent = isMaker ? "🔒 Codemaker" : "🔍 Codebreaker";
+      }
+      el.classList.add("is-done");
+      $("pick-title").textContent = rematch ? "Roles swapped!" : "Roles picked!";
+      $("pick-result").textContent = iAmCodemaker ? "You're the Codemaker: pick a secret code!" : "You're the Codebreaker: get ready to crack the code!";
+      pickTimers.push(setTimeout(hidePick, 1900));
+    };
+
+    if (rematch || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      // A rematch just swaps roles; skip the suspense.
+      pickTimers.push(setTimeout(finish, rematch ? 500 : 0));
+      return;
+    }
+    // Alternate the highlight with growing gaps, ending on the winner.
+    const steps = 9 + (winner === "you" ? 0 : 1);
+    let t = 0;
+    for (let i = 0; i < steps; i++) {
+      const which = i % 2 === 0 ? "you" : "opp";
+      t += 70 + i * i * 2.5;
+      pickTimers.push(setTimeout(() => {
+        cards.you.classList.toggle("lit", which === "you");
+        cards.opp.classList.toggle("lit", which === "opp");
+      }, t));
+    }
+    pickTimers.push(setTimeout(finish, t + 380));
+  }
+
   window.closeEndModal = () => { $("end-modal").style.display = "none"; document.activeElement?.blur(); };
 
   const config = {
@@ -504,6 +584,17 @@ layout: null
           showFutureRows();
         }
         updatePlayers(lobby, uids);
+
+        // A fresh round (no code, no guesses yet) gets the role animation once.
+        if (lobby.status !== 'playing' || gameOver) inRound = false;
+        else if (!lobby.secret && !lobby.guesses) {
+          if (!inRound) {
+            inRound = true;
+            const oppUid = uids.find(u => u !== playerUid);
+            if (oppUid) announceRoles(oppUid, lobby.codemaker === playerUid);
+          }
+        } else inRound = true;
+        if (lobby.status !== 'playing') hidePick();
       });
     }
 
