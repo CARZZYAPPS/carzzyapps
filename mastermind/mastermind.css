@@ -409,6 +409,23 @@ body {
 @keyframes mm-rise { from { transform: translateY(16px) scale(0.96); opacity: 0; } }
 .mm-pick-title { margin: 0 0 20px; color: var(--mm-muted); font-size: 0.8rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
 .mm-pick.is-done .mm-pick-title { color: var(--mm-accent); }
+/* The coin: your picture on the front, your opponent's on the back. */
+.mm-coin-stage { position: relative; height: 185px; margin: 0 auto 6px; perspective: 700px; display: flex; justify-content: center; align-items: flex-end; padding-bottom: 18px; }
+.mm-coin { position: relative; width: 96px; height: 96px; transform-style: preserve-3d; }
+.mm-coin.land { animation: mm-land 0.35s ease-out; }
+@keyframes mm-land { 30% { scale: 1.1; } }
+.mm-coin-face {
+    position: absolute; inset: 0;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #5ff5dc, var(--mm-accent) 45%, #007a68);
+    box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.25), inset 0 -6px 10px rgba(0, 0, 0, 0.25), 0 0 24px rgba(0, 209, 178, 0.35);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+.mm-coin-back { transform: rotateX(180deg); }
+.mm-coin-face .mm-avatar { width: 74px; height: 74px; font-size: 1.9rem; background: #111; color: var(--mm-accent); box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.35); }
+.mm-coin-shadow { position: absolute; bottom: 6px; left: 50%; width: 80px; height: 12px; margin-left: -40px; border-radius: 50%; background: rgba(0, 0, 0, 0.7); filter: blur(4px); opacity: 0.5; }
 .mm-pick-players { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .mm-pick-p {
     display: flex; flex-direction: column; align-items: center; gap: 8px;

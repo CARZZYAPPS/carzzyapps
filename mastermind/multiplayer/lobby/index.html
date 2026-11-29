@@ -172,7 +172,7 @@ layout: null
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-    import { getDatabase, ref, push, set, get, query, orderByChild, equalTo, limitToFirst, runTransaction } 
+    import { getDatabase, ref, push, set, get, query, orderByChild, equalTo, limitToFirst, runTransaction, onDisconnect } 
       from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
     const firebaseConfig = {
@@ -223,24 +223,30 @@ layout: null
       }
     });
 
+    // Joins (or creates) a waiting lobby and returns its id. The game page
+    // starts the match and picks the Codemaker once both players are in.
+    // Our entry is removed if this page disconnects, so someone who closes
+    // the tab before reaching the game isn't left behind as a ghost
+    // opponent; the game page adds us back when it loads.
     async function findOrHostMatch(playerId) {
       const lobbiesRef = ref(db, 'lobbies');
-      const waitingQuery = query(lobbiesRef, orderByChild('status'), equalTo('waiting'), limitToFirst(5));
+      const waitingQuery = query(lobbiesRef, orderByChild('status'), equalTo('waiting'), limitToFirst(10));
       const snapshot = await get(waitingQuery);
-      const lobbies = snapshot.val();
+      const lobbies = snapshot.val() || {};
 
-      if (lobbies) {
-        for (const lobbyId of Object.keys(lobbies)) {
-          const result = await runTransaction(ref(db, `lobbies/${lobbyId}/players`), (players) => {
-            if (!players) return { [playerId]: true };
-            if (Object.keys(players).length >= 2) return;
-            players[playerId] = true;
-            return players;
-          });
-
-          // The game page starts the match (and picks the Codemaker) once
-          // both players are in; don't mark it as playing from here.
-          if (result.committed) return lobbyId;
+      // Oldest first (ids sort by creation time), so everyone heads for the
+      // same lobby instead of splitting up.
+      for (const lobbyId of Object.keys(lobbies).sort()) {
+        const result = await runTransaction(ref(db, `lobbies/${lobbyId}/players`), (players) => {
+          if (!players) return { [playerId]: true };
+          if (players[playerId]) return players;           // already in it
+          if (Object.keys(players).length >= 2) return;    // full
+          players[playerId] = true;
+          return players;
+        });
+        if (result.committed) {
+          await onDisconnect(ref(db, `lobbies/${lobbyId}/players/${playerId}`)).remove();
+          return lobbyId;
         }
       }
 
@@ -250,6 +256,7 @@ layout: null
         status: 'waiting',
         players: { [playerId]: true }
       });
+      await onDisconnect(ref(db, `lobbies/${newLobbyRef.key}/players/${playerId}`)).remove();
       return newLobbyRef.key;
     }
   </script>

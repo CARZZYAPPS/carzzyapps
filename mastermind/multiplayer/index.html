@@ -34,7 +34,7 @@ layout: null
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
-<link rel="stylesheet" href="/mastermind/mastermind.css?v=6">
+<link rel="stylesheet" href="/mastermind/mastermind.css?v=7">
 <script src="/shabbos-gate.js"></script>
 </head>
 <body>
@@ -75,7 +75,14 @@ layout: null
 
 <div id="pick" class="mm-pick" hidden aria-live="polite">
   <div class="mm-pick-card">
-    <p class="mm-pick-title" id="pick-title">Picking roles…</p>
+    <p class="mm-pick-title" id="pick-title">Flipping for roles…</p>
+    <div class="mm-coin-stage" aria-hidden="true">
+      <div class="mm-coin" id="coin">
+        <div class="mm-coin-face mm-coin-front" id="coin-you"></div>
+        <div class="mm-coin-face mm-coin-back" id="coin-opp"></div>
+      </div>
+      <div class="mm-coin-shadow" id="coin-shadow"></div>
+    </div>
     <div class="mm-pick-players">
       <div class="mm-pick-p" id="pick-you"><span class="mm-pick-tag">You</span><span class="mm-avatar"></span><span class="mm-pick-name"></span><span class="mm-pick-role"></span></div>
       <div class="mm-pick-p" id="pick-opp"><span class="mm-avatar"></span><span class="mm-pick-name"></span><span class="mm-pick-role"></span></div>
@@ -134,7 +141,7 @@ layout: null
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-  import { getDatabase, ref, onValue, set, update, onDisconnect, goOffline, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+  import { getDatabase, ref, onValue, set, update, onDisconnect, goOffline, runTransaction, get, query as dbQuery, orderByChild, equalTo, limitToFirst } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
   import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
   import { getFirestore, doc, getDoc, collection, query, where, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
@@ -355,11 +362,15 @@ layout: null
   }
 
   // ---------- Role pick animation ----------
-  // At the start of each match (and each rematch) a highlight bounces between
-  // the two players, slows down, and lands on the Codemaker. Purely visual:
-  // the roles are already decided. Click anywhere to skip.
-  let inRound = false, roundsShown = 0, pickTimers = [];
-  function clearPick() { pickTimers.forEach(clearTimeout); pickTimers = []; }
+  // At the start of each match a coin with each player's picture on one
+  // side is tossed and lands showing the Codemaker (a quick single flip for
+  // a rematch, where roles just swap). Purely visual: the roles are already
+  // decided. Click anywhere to skip.
+  let inRound = false, roundsShown = 0, pickTimers = [], coinAnims = [];
+  function clearPick() {
+    pickTimers.forEach(clearTimeout); pickTimers = [];
+    coinAnims.forEach(a => a.cancel()); coinAnims = [];
+  }
   function hidePick() {
     clearPick();
     const el = $("pick");
@@ -368,6 +379,12 @@ layout: null
     pickTimers.push(setTimeout(() => { el.hidden = true; el.classList.remove("is-leaving"); }, 250));
   }
   $("pick").addEventListener("click", hidePick);
+
+  function avatarCopy(which) {
+    const a = $(`${which}-avatar`).cloneNode(true);
+    a.removeAttribute("id");
+    return a;
+  }
 
   async function announceRoles(oppUid, iAmCodemaker) {
     clearPick();
@@ -379,12 +396,12 @@ layout: null
     for (const which of ["you", "opp"]) {
       const card = cards[which];
       card.className = "mm-pick-p";
-      card.querySelector(".mm-avatar").replaceWith($(`${which}-avatar`).cloneNode(true));
-      card.querySelector(".mm-avatar").removeAttribute("id");
+      card.querySelector(".mm-avatar").replaceWith(avatarCopy(which));
       card.querySelector(".mm-pick-name").textContent = shown[which].name;
       card.querySelector(".mm-pick-role").textContent = "";
+      $(`coin-${which}`).replaceChildren(avatarCopy(which));
     }
-    $("pick-title").textContent = rematch ? "Rematch! Swapping roles…" : "Picking roles…";
+    $("pick-title").textContent = rematch ? "Rematch! Swapping roles…" : "Flipping for roles…";
     $("pick-result").textContent = "";
     const el = $("pick");
     el.classList.remove("is-leaving", "is-done");
@@ -394,33 +411,44 @@ layout: null
     const finish = () => {
       for (const which of ["you", "opp"]) {
         const isMaker = which === winner;
-        cards[which].classList.toggle("lit", isMaker);
         cards[which].classList.toggle("chosen", isMaker);
+        cards[which].classList.toggle("lit", isMaker);
         cards[which].querySelector(".mm-pick-role").textContent = isMaker ? "🔒 Codemaker" : "🔍 Codebreaker";
       }
       el.classList.add("is-done");
       $("pick-title").textContent = rematch ? "Roles swapped!" : "Roles picked!";
       $("pick-result").textContent = iAmCodemaker ? "You're the Codemaker: pick a secret code!" : "You're the Codebreaker: get ready to crack the code!";
-      pickTimers.push(setTimeout(hidePick, 1900));
+      pickTimers.push(setTimeout(hidePick, 2000));
     };
 
-    if (rematch || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      // A rematch just swaps roles; skip the suspense.
-      pickTimers.push(setTimeout(finish, rematch ? 500 : 0));
+    // Your side faces up at 0°, the opponent's at 180°. A rematch starts
+    // from the old Codemaker's side and turns over once.
+    const coin = $("coin"), shadow = $("coin-shadow");
+    const endAngle = (rematch ? 180 : 360 * 5) + (winner === "opp" ? 180 : 0) - (rematch ? 180 : 0);
+    const startAngle = rematch ? (winner === "opp" ? 0 : 180) : 0;
+    const finalAngle = rematch ? startAngle + 180 : endAngle;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      coin.style.transform = `rotateX(${finalAngle}deg)`;
+      finish();
       return;
     }
-    // Alternate the highlight with growing gaps, ending on the winner.
-    const steps = 9 + (winner === "you" ? 0 : 1);
-    let t = 0;
-    for (let i = 0; i < steps; i++) {
-      const which = i % 2 === 0 ? "you" : "opp";
-      t += 70 + i * i * 2.5;
-      pickTimers.push(setTimeout(() => {
-        cards.you.classList.toggle("lit", which === "you");
-        cards.opp.classList.toggle("lit", which === "opp");
-      }, t));
-    }
-    pickTimers.push(setTimeout(finish, t + 380));
+    const duration = rematch ? 800 : 1900, height = rematch ? 30 : 68;
+    coin.style.transform = `rotateX(${startAngle}deg)`;
+    coinAnims.push(coin.animate([
+      { transform: `translateY(0) rotateX(${startAngle}deg)`, easing: "cubic-bezier(.25,.6,.4,1)" },
+      { transform: `translateY(-${height}px) rotateX(${(startAngle + finalAngle) / 2}deg)`, offset: 0.5, easing: "cubic-bezier(.6,0,.75,.4)" },
+      { transform: `translateY(0) rotateX(${finalAngle}deg)` }
+    ], { duration, fill: "forwards" }));
+    coinAnims.push(shadow.animate([
+      { transform: "scale(1)", opacity: 0.5 },
+      { transform: "scale(0.55)", opacity: 0.2, offset: 0.5 },
+      { transform: "scale(1)", opacity: 0.5 }
+    ], { duration, easing: "ease-in-out" }));
+    pickTimers.push(setTimeout(() => {
+      coin.style.transform = `rotateX(${finalAngle}deg)`;
+      coin.classList.remove("land"); void coin.offsetWidth; coin.classList.add("land");
+      finish();
+    }, duration));
   }
 
   window.closeEndModal = () => { $("end-modal").style.display = "none"; document.activeElement?.blur(); };
@@ -446,26 +474,66 @@ layout: null
     window.addEventListener("pagehide", () => {
       goOffline(db);
     });
+    // Coming back with Back/Forward can restore this page from the browser's
+    // cache with the connection closed; reload to reconnect and rejoin.
+    window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) await signInAnonymously(auth);
       else if (!playerUid) {
         playerUid = user.uid;
-        const myPhoto = photoOf(user);
+        myPhoto = photoOf(user);
         showPlayer("you", user.isAnonymous ? "Guest" : (user.displayName || "…"), myPhoto);
         // Keep a signed-in player's own name if the lookup comes back empty.
         lookupName(playerUid).then(name => { if (name !== "Guest" || user.isAnonymous) showPlayer("you", name); });
-        await set(ref(db, `lobbies/${lobbyId}/players/${playerUid}`), true);
-        onDisconnect(ref(db, `lobbies/${lobbyId}/players/${playerUid}`)).remove();
-        if (myPhoto) {
-          // Optional: if this write is refused, the opponent just sees your initial.
-          set(ref(db, `lobbies/${lobbyId}/profiles/${playerUid}`), { photo: myPhoto })
-            .then(() => onDisconnect(ref(db, `lobbies/${lobbyId}/profiles/${playerUid}`)).remove())
-            .catch(err => console.warn("Could not share profile picture:", err));
-        }
         listenToLobby();
+        // (Re)join every time the connection comes up: after a dropped
+        // connection the server has already run our disconnect cleanup and
+        // taken us out of the lobby.
+        onValue(ref(db, ".info/connected"), (snap) => { if (snap.val() === true) joinLobby(); });
       }
     });
+
+    // ---------- Joining ----------
+    // One transaction adds us to the lobby: it recreates the lobby if it's
+    // gone (e.g. we reloaded while waiting alone and it was cleaned up), lets
+    // us back into a game we're already in, and refuses a third player.
+    let myPhoto = null, joining = null, isFull = false;
+    function joinLobby() {
+      if (isFull || !playerUid) return joining;
+      if (joining) return joining;
+      joining = (async () => {
+        try {
+          const res = await runTransaction(ref(db, `lobbies/${lobbyId}`), (l) => {
+            if (!l) return { host: playerUid, status: "waiting", players: { [playerUid]: true } };
+            const players = l.players || {};
+            if (!players[playerUid] && Object.keys(players).length >= 2) return; // full
+            l.players = { ...players, [playerUid]: true };
+            if (!l.status) l.status = "waiting";
+            if (!l.host) l.host = playerUid;
+            return l;
+          });
+          if (!res.committed) {
+            isFull = true;
+            showNoGame("This game is full.");
+            return;
+          }
+          lastPlayerCount = -1; // re-arm the disconnect cleanup on the next update
+          onDisconnect(ref(db, `lobbies/${lobbyId}/players/${playerUid}`)).remove();
+          if (myPhoto) {
+            // Optional: if this write is refused, the opponent just sees your initial.
+            set(ref(db, `lobbies/${lobbyId}/profiles/${playerUid}`), { photo: myPhoto })
+              .then(() => onDisconnect(ref(db, `lobbies/${lobbyId}/profiles/${playerUid}`)).remove())
+              .catch(err => console.warn("Could not share profile picture:", err));
+          }
+        } catch (err) {
+          console.error("Could not join the game:", err);
+        } finally {
+          joining = null;
+        }
+      })();
+      return joining;
+    }
 
     function showWaiting(text) {
       $("play").hidden = true;
@@ -475,49 +543,118 @@ layout: null
       setActions("");
     }
 
+    // ---------- Opponent dropped out ----------
+    // Give a player who reloads or loses connection a few seconds to come
+    // back before the game is thrown away.
+    const GRACE_MS = 10000;
+    let graceTimer = null;
+    let graceNotice = null;
+    function startGrace() {
+      if (graceTimer) return;
+      // Don't flash a message for a quick reload or someone arriving from the lobby page.
+      graceNotice = setTimeout(() => {
+        if (graceTimer && !gameOver) setStatus("Your opponent disconnected. Waiting for them to come back…", "loss");
+      }, 3000);
+      graceTimer = setTimeout(() => {
+        graceTimer = null;
+        runTransaction(ref(db, `lobbies/${lobbyId}`), (l) => {
+          if (!l) return l;
+          if (l.status !== "playing" || Object.keys(l.players || {}).length >= 2) return; // they came back
+          l.status = "waiting";
+          delete l.codemaker; delete l.secret; delete l.guesses; delete l.rematchRequests;
+          return l;
+        }).catch(err => console.error(err));
+      }, GRACE_MS);
+    }
+    function stopGrace() { clearTimeout(graceTimer); clearTimeout(graceNotice); graceTimer = null; }
+
+    // ---------- Finding each other ----------
+    // Two people who search at the same moment, or who leave a game and
+    // search again, can end up waiting alone in two different lobbies. While
+    // waiting alone, look for another lobby with one player waiting and join
+    // it; only the newer lobby's player moves (lobby ids sort by creation
+    // time), so the two never swap past each other. Not after inviting a
+    // friend: they'd be sent to a game you'd left.
+    let invited = false, mergeTimer = null;
+    function startMergeCheck() {
+      if (mergeTimer || invited) return;
+      mergeTimer = setInterval(tryMerge, 4000);
+      tryMerge();
+    }
+    function stopMergeCheck() { clearInterval(mergeTimer); mergeTimer = null; }
+    async function tryMerge() {
+      if (invited || !playerUid) return stopMergeCheck();
+      try {
+        const snap = await get(dbQuery(ref(db, "lobbies"), orderByChild("status"), equalTo("waiting"), limitToFirst(10)));
+        const lobbies = snap.val() || {};
+        for (const id of Object.keys(lobbies).sort()) {
+          if (id >= lobbyId) break;
+          const ids = Object.keys(lobbies[id].players || {});
+          if (ids.length !== 1 || ids[0] === playerUid) continue;
+          const res = await runTransaction(ref(db, `lobbies/${id}/players`), (players) => {
+            if (!players || Object.keys(players).length !== 1 || players[playerUid]) return;
+            players[playerUid] = true;
+            return players;
+          });
+          if (res.committed && mergeTimer && !invited) {
+            stopMergeCheck();
+            // Taken out again if we never arrive; the new page adds us back.
+            await onDisconnect(ref(db, `lobbies/${id}/players/${playerUid}`)).remove();
+            location.replace(`/mastermind/multiplayer/?lobbyId=${encodeURIComponent(id)}`);
+            return;
+          }
+        }
+      } catch (err) { console.warn("Lobby check failed:", err); }
+    }
+
+    let lastLobby = null;
     function listenToLobby() {
       onValue(ref(db, `lobbies/${lobbyId}`), async (snap) => {
         const lobby = snap.val();
+        lastLobby = lobby;
+        if (isFull) return;
 
-        if (!lobby) {
-          showNoGame("This game doesn't exist or has expired.");
+        // Gone, or we're not in it (dropped connection, cleanup ran): join
+        // again. joinLobby() recreates it if needed.
+        if (!lobby || !(lobby.players && lobby.players[playerUid])) {
+          joinLobby();
           return;
         }
 
         const uids = Object.keys(lobby.players || {});
+        const status = lobby.status || "waiting";
 
         if (uids.length === 2) {
           hadOpponent = true; // Two players are connected
         }
 
-        if (lobby.status === 'playing' && uids.length < 2) {
-          await update(ref(db, `lobbies/${lobbyId}`), {
-            status: 'waiting', codemaker: null, secret: null, guesses: null, rematchRequests: null
-          });
-          return;
-        }
-
         if (uids.length !== lastPlayerCount) {
           lastPlayerCount = uids.length;
-          if (uids.length === 1 && uids[0] === playerUid) {
+          if (uids.length === 1) {
+            // Alone: if we leave, delete the whole lobby.
             onDisconnect(ref(db, `lobbies/${lobbyId}/players/${playerUid}`)).cancel();
             onDisconnect(ref(db, `lobbies/${lobbyId}`)).remove();
           } else {
+            // Cancelling at the lobby also cancels our profile cleanup; re-add both.
             onDisconnect(ref(db, `lobbies/${lobbyId}`)).cancel();
             onDisconnect(ref(db, `lobbies/${lobbyId}/players/${playerUid}`)).remove();
+            if (myPhoto) onDisconnect(ref(db, `lobbies/${lobbyId}/profiles/${playerUid}`)).remove();
           }
         }
 
-        // Two players and not started yet: start the game with a coin flip
-        // for who is Codemaker. Either player's page may get here first; the
-        // transaction makes sure only one of them starts it, so the flip
-        // can't be skipped or redone.
-        if (lobby.status === 'waiting' && uids.length === 2) {
+        if (status === "playing" && uids.length < 2) startGrace(); else stopGrace();
+        if (status === "waiting" && uids.length === 1) startMergeCheck(); else stopMergeCheck();
+
+        // Two players and not started yet (or started without a Codemaker):
+        // start the game with a coin flip for who is Codemaker. Either
+        // player's page may get here first; the transaction makes sure only
+        // one of them starts it, so the flip can't be skipped or redone.
+        if (uids.length === 2 && (status === "waiting" || !lobby.codemaker)) {
           await runTransaction(ref(db, `lobbies/${lobbyId}`), (l) => {
             if (!l) return l;
             const ids = Object.keys(l.players || {});
-            if (l.status !== 'waiting' || ids.length !== 2) return; // already started, or someone left
-            l.status = 'playing';
+            if (ids.length !== 2 || (l.status === "playing" && l.codemaker)) return;
+            l.status = "playing";
             l.codemaker = ids[Math.random() < 0.5 ? 0 : 1];
             delete l.secret; delete l.guesses; delete l.rematchRequests;
             return l;
@@ -525,7 +662,7 @@ layout: null
           return;
         }
 
-        if (lobby.status === 'waiting') {
+        if (status === "waiting") {
           resetLocalBoard();
           disableInput();
           showWaiting(hadOpponent && uids.length === 1
@@ -533,14 +670,25 @@ layout: null
             : "Waiting for an opponent to join…");
         }
 
-        if (lobby.status === 'playing') {
+        if (status === "playing") {
           $("waiting").hidden = true;
           $("play").hidden = false;
           role = playerUid === lobby.codemaker ? "Codemaker" : "Codebreaker";
-          const requests = lobby.rematchRequests ? Object.keys(lobby.rematchRequests) : [];
+          const requests = lobby.rematchRequests ? Object.keys(lobby.rematchRequests).filter(u => lobby.players[u]) : [];
           $("rematch-note").textContent = (requests.length === 1 && !lobby.rematchRequests[playerUid]) ? "Your opponent wants a rematch!" : "";
-          if (requests.length === 2 && playerUid === lobby.host) {
-            await update(ref(db, `lobbies/${lobbyId}`), { secret: null, guesses: null, codemaker: uids.find(uid => uid !== lobby.codemaker) || uids[0], status: 'playing', rematchRequests: null });
+          if (requests.length === 2) {
+            // Both want a rematch: swap roles. Either page can do it; the
+            // transaction makes sure it happens once.
+            await runTransaction(ref(db, `lobbies/${lobbyId}`), (l) => {
+              if (!l) return l;
+              const ids = Object.keys(l.players || {});
+              const reqs = Object.keys(l.rematchRequests || {}).filter(u => (l.players || {})[u]);
+              if (ids.length !== 2 || reqs.length !== 2) return;
+              l.codemaker = ids.find(u => u !== l.codemaker) || ids[0];
+              l.status = "playing";
+              delete l.secret; delete l.guesses; delete l.rematchRequests;
+              return l;
+            });
             return;
           }
 
@@ -583,10 +731,10 @@ layout: null
           }
           showFutureRows();
         }
-        updatePlayers(lobby, uids);
+        updatePlayers({ ...lobby, status }, uids);
 
         // A fresh round (no code, no guesses yet) gets the role animation once.
-        if (lobby.status !== 'playing' || gameOver) inRound = false;
+        if (status !== "playing" || gameOver) inRound = false;
         else if (!lobby.secret && !lobby.guesses) {
           if (!inRound) {
             inRound = true;
@@ -594,11 +742,12 @@ layout: null
             if (oppUid) announceRoles(oppUid, lobby.codemaker === playerUid);
           }
         } else inRound = true;
-        if (lobby.status !== 'playing') hidePick();
+        if (status !== "playing") hidePick();
       });
     }
 
     $("invite-btn").onclick = async () => {
+      invited = true; stopMergeCheck();
       const shareData = { title: "Play Mastermind!", text: "Join my game!", url: window.location.href };
       if (navigator.share) {
         try { await navigator.share(shareData); } catch (err) { console.warn(err); }
