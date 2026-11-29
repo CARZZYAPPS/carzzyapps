@@ -233,6 +233,7 @@ body {
 }
 
 /* Palette + submit. Sticks beside the board while you scroll. */
+.mm-tray[hidden] { display: none; }
 .mm-tray {
     position: sticky;
     top: 96px;
