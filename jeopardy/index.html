@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -40,116 +43,85 @@
   		gtag('config', 'G-VD38580YSL');
 	</script>
 
-      <style>
-
-        body {
-          background-color: #0a0a0a;
-          color: #ffffff;
-          font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          margin: 0;
-          padding: 50px 20px;
-        }
-
-        h1 {
-          color: #00d1b2;
-          text-shadow: 0 0 15px rgba(0, 209, 178, 0.5);
-          font-size: 2.5rem;
-          margin-bottom: 40px;
-        }
-
-        .container {
-          width: 100%;
-          max-width: 600px;
-        }
-
-        /* Crediting the source of the external link icon so it can be used for free */
-        .attribution, .attribution:visited, .attribution:active {
-          color: rgba(0, 209, 178, 0.4);
-        }
-
-        .project-card {
-          position: relative;
-          background: #151515;
-          border: 1px solid #333;
-          border-radius: 12px;
-          padding: 20px;
-          margin-bottom: 20px;
-          text-decoration: none;
-          color: white;
-          display: block;
-          transition: 0.3s;
-        }
-
-        .project-card:hover {
-          border-color: #00d1b2;
-          transform: translateY(-5px);
-          box-shadow: 0 5px 20px rgba(0, 209, 178, 0.2);
-        }
-
-        .project-title {
-          color: #00d1b2;
-          font-weight: bold;
-          font-size: 1.2rem;
-          margin-bottom: 5px;
-          display: block;
-        }
-
-        .project-desc {
-          font-size: 0.9rem;
-          color: #aaa;
-        }
-
-        .external-link-icon {
-          position: absolute;
-          top: 10px;
-          right: 10px;
-        }
-
-        footer {
-          position: absolute;
-          bottom: 40px;
-          text-align: center;
-          font-size: 0.8rem;
-          color: #444;
-        }
-
-        #logo {
-          position: fixed;
-          top: 20px;
-          left: 20px;
-        }
-
-      </style>
+    <link rel="stylesheet" href="/catalog/catalog.css">
+<script src="/shabbos-gate.js"></script>
 </head>
-  
-    <body>
 
-      <header>
-        <div id="logo">
-          <a href="https://carzzyapps.github.io"><img src="/Carzzy Apps Logo.png" style="width:150px;height:50px;"></a>
-        </div>
-        <h1>Jeopardy</h1>
-      </header>
-      
-      <div class="container">
-        
-        <!-- PROJECT 3.0 -->
-          <a href="https://carzzyapps.github.io/jeopardy/create/" class="project-card">
-            <span class="project-title">Blank Jeopardy</span>
-            <span class="project-desc">Just the base design.</span>
-            
-          </a>
+<body>
+{% include navbar.html %}
 
-      </div>
+    <script src="/nav-bar.js"></script>
+    <script src="/under-construction.js" data-feature="Jeopardy"></script>
 
-      <footer>
-        Avis & DeBus | v1.0.0 PRO
-      </footer>
+    <div class="ambient" aria-hidden="true"></div>
 
-        <script>
+    <main class="page">
+
+        <header class="cat-hero">
+            <div role="navigation" class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><a href="/games/">Games</a><span aria-hidden="true">/</span><span>Jeopardy</span></div>
+            <h1>Jeopardy</h1>
+            <p class="lead">Jeopardy-style trivia: pick a clue and answer it in the form of a question. Great for groups and classrooms.</p>
+        </header>
+
+        <section class="sec">
+            <div class="sh">
+                <div>
+                    <span class="eyebrow">Boards</span>
+                    <h2>Choose a board</h2>
+                </div>
+            </div>
+            <div class="cz-grid">
+                <a class="cz-card" href="/jeopardy/create/" data-cover="games" style="--glow:50%">
+                    <span class="cz-cover has-img">
+                        <img class="cz-shot" src="/images/jeopardy.jpg" alt="Blank Jeopardy screenshot" loading="lazy" decoding="async">
+                        <span class="cz-badges"><span>Trivia</span></span>
+                    </span>
+                    <span class="cz-body">
+                        <span class="cz-kind">Template</span>
+                        <span class="cz-title">Blank Jeopardy</span>
+                        <span class="cz-desc">Just the base design.</span>
+                        <span class="cz-foot">
+                            <span class="cz-tags"><span class="tag">Group play</span></span>
+                            <span class="cz-play">Play <span aria-hidden="true">→</span></span>
+                        </span>
+                    </span>
+                </a>
+                <a class="cz-card" href="/jeopardy/question-form/" data-cover="games" style="--glow:70%">
+                    <span class="cz-cover has-img">
+                        <img class="cz-shot" src="/images/jeopardy-question-form.jpg" alt="Send in a question screenshot" loading="lazy" decoding="async">
+                        <span class="cz-badges"><span>Trivia</span></span>
+                    </span>
+                    <span class="cz-body">
+                        <span class="cz-kind">Contribute</span>
+                        <span class="cz-title">Send in a question</span>
+                        <span class="cz-desc">Have a question you want featured on a Jeopardy board? Submit it here.</span>
+                        <span class="cz-foot">
+                            <span class="cz-tags"><span class="tag">Community</span></span>
+                            <span class="cz-play">Submit <span aria-hidden="true">→</span></span>
+                        </span>
+                    </span>
+                </a>
+            </div>
+        </section>
+
+        <section class="sec reveal">
+            <div class="sh">
+                <div>
+                    <span class="eyebrow">Keep exploring</span>
+                    <h2>Browse categories</h2>
+                </div>
+                <a class="see-all" href="/">Back to home →</a>
+            </div>
+            <div role="navigation" class="cz-cats" data-cz="cats" aria-label="Categories"></div>
+        </section>
+
+    </main>
+
+{% include site-footer.html %}
+
+    <script src="/catalog/catalog.js"></script>
+
+    <script>
           //tawk.to script
           var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
           (function(){
@@ -162,10 +134,7 @@
           })();
           
         </script>
- 
-    <script src="/feedback-popup.js"></script>
-    </body>
-	<script data-goatcounter="https://carzzyapps.goatcounter.com/count"
-        async src="//gc.zgo.at/count.js"></script>
 
+
+</body>
 </html>

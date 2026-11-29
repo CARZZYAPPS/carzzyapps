@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -40,119 +43,69 @@
   		gtag('config', 'G-VD38580YSL');
 	</script>
 
-      <style>
-
-        body {
-          background-color: #0a0a0a;
-          color: #ffffff;
-          font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          margin: 0;
-          padding: 50px 20px;
-        }
-
-        h1 {
-          color: #00d1b2;
-          text-shadow: 0 0 15px rgba(0, 209, 178, 0.5);
-          font-size: 2.5rem;
-          margin-bottom: 40px;
-        }
-
-        .container {
-          width: 100%;
-          max-width: 600px;
-        }
-
-        /* Crediting the source of the external link icon so it can be used for free */
-        .attribution, .attribution:visited, .attribution:active {
-          color: #00d1b2;
-        }
-
-        .project-card {
-          position: relative;
-          background: #151515;
-          border: 1px solid #333;
-          border-radius: 12px;
-          padding: 20px;
-          margin-bottom: 20px;
-          text-decoration: none;
-          color: white;
-          display: block;
-          transition: 0.3s;
-        }
-
-        .project-card:hover {
-          border-color: #00d1b2;
-          transform: translateY(-5px);
-          box-shadow: 0 5px 20px rgba(0, 209, 178, 0.2);
-        }
-
-        .project-title {
-          color: #00d1b2;
-          font-weight: bold;
-          font-size: 1.2rem;
-          margin-bottom: 5px;
-          display: block;
-        }
-
-        .project-desc {
-          font-size: 0.9rem;
-          color: #aaa;
-        }
-
-        .external-link-icon {
-          position: absolute;
-          top: 10px;
-          right: 10px;
-        }
-
-        footer {
-          position: absolute;
-          bottom: 40px;
-          text-align: center;
-          font-size: 0.8rem;
-          color: #aaa;
-        }
-
-        #logo {
-          position: fixed;
-          top: 20px;
-          left: 20px;
-        }
-
-      </style>
+    <link rel="stylesheet" href="/catalog/catalog.css">
+<script src="/shabbos-gate.js"></script>
 </head>
-  
-    <body>
 
-      <header>
-        <div id="logo">
-          <a href="https://carzzyapps.github.io"><img src="https://www.carzzyapps.com/carzzy-apps-logo-300.png" alt="Carzzy Apps Logo" style="width:150px;height:50px;object-fit:contain;"></a>
-        </div>
-        <h1>Scymore's Games</h1>
-      </header>
-      
-      <div class="container">
-        
-        <!-- PROJECT 1 -->
-          <a href="https://flowlab.io/game/play/3050146" class="project-card" target="_blank">
-            <span class="project-title">Shapes</span>
-            <span class="external-link-icon"><img src="external-link.png" alt="" style="width: 30px;"></span>
-            <span class="project-desc">Try to stack the shapes so that they collapse on each other and create bigger shapes</span><br>
-            <span class="project-desc">Used with permission of Scymore99</span>
-          </a>
+<body>
+{% include navbar.html %}
 
-      </div>
+    <script src="/nav-bar.js"></script>
 
-      <footer>
-        Avis & DeBus | v1.0.0 PRO<br>
-        <!-- Crediting the source of the external link icon so it can be used for free -->
-        <a class="attribution" href="https://www.flaticon.com/free-icons/external-link" target="_blank">External link icon created by Dixit Lakhani_02 - Flaticon</a>
-      </footer>
+    <div class="ambient" aria-hidden="true"></div>
 
-        <script>
+    <main class="page">
+
+        <header class="cat-hero">
+            <div role="navigation" class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><a href="/games/">Games</a><span aria-hidden="true">/</span><span>Scymore&#39;s Games</span></div>
+            <h1>Scymore&#39;s Games</h1>
+            <p class="lead">Games made by Scymore99, shared on Carzzy Apps with permission. More coming soon!</p>
+        </header>
+
+        <section class="sec">
+            <div class="sh">
+                <div>
+                    <span class="eyebrow">Collection</span>
+                    <h2>All of Scymore&#39;s games</h2>
+                </div>
+            </div>
+            <div class="cz-grid">
+                <a class="cz-card" href="https://flowlab.io/game/play/3050146" target="_blank" rel="noopener noreferrer" data-cover="games" style="--glow:40%">
+                    <span class="cz-cover has-img">
+                        <img class="cz-shot" src="/images/scymore-shapes.jpg" alt="Shapes screenshot" loading="lazy" decoding="async">
+                        <span class="cz-badges"><span>Flowlab</span></span>
+                    </span>
+                    <span class="cz-body">
+                        <span class="cz-kind">Puzzle · by Scymore99</span>
+                        <span class="cz-title">Shapes</span>
+                        <span class="cz-desc">Try to stack the shapes so that they collapse on each other and create bigger shapes.</span>
+                        <span class="cz-foot">
+                            <span class="cz-tags"><span class="tag">Used with permission</span></span>
+                            <span class="cz-play">Play <span aria-hidden="true">↗</span></span>
+                        </span>
+                    </span>
+                </a>
+            </div>
+        </section>
+
+        <section class="sec reveal">
+            <div class="sh">
+                <div>
+                    <span class="eyebrow">Keep exploring</span>
+                    <h2>Browse categories</h2>
+                </div>
+                <a class="see-all" href="/">Back to home →</a>
+            </div>
+            <div role="navigation" class="cz-cats" data-cz="cats" aria-label="Categories"></div>
+        </section>
+
+    </main>
+
+{% include site-footer.html %}
+
+    <script src="/catalog/catalog.js"></script>
+
+    <script>
           //tawk.to script
           var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
           (function(){
@@ -165,10 +118,7 @@
           })();
           
         </script>
- 
-        <script src="/feedback-popup.js"></script>
-    </body>
-	<script data-goatcounter="https://carzzyapps.goatcounter.com/count"
-        async src="//gc.zgo.at/count.js"></script>
 
+
+</body>
 </html>

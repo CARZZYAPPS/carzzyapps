@@ -91,11 +91,21 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
     gap: 44px;
     align-items: center;
 }
-.hero h1, .hero h2 {
-    margin: 18px 0 16px;
-    font-size: clamp(2.3rem, 5.2vw, 3.6rem);
-    line-height: 0.98;
+/* Home page: site name is the h1, tagline sits under it. */
+.hero .hero-title {
+    margin: 0 0 14px;
+    font-size: clamp(3.2rem, 7.6vw, 5.6rem);
+    line-height: 0.95;
+    letter-spacing: -0.035em;
     font-weight: 900;
+}
+.hero .hero-tagline {
+    margin: 0 0 18px;
+    color: var(--text);
+    font-size: clamp(1.25rem, 2.4vw, 1.6rem);
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
 }
 .hero .lead {
     margin: 0 0 26px;
@@ -535,91 +545,8 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
     padding: 44px 24px;
     background: radial-gradient(400px 200px at 50% 0%, rgba(0, 209, 178, 0.12), transparent 70%), var(--surface);
 }
-.contact-section h3, .contact-section h4 { margin: 0 0 10px; font-size: 1.6rem; font-weight: 900; }
+.contact-section h2, .contact-section h3, .contact-section h4 { margin: 0 0 10px; font-size: 1.6rem; font-weight: 900; }
 .contact-section p { margin: 0 0 22px; color: var(--muted); line-height: 1.6; }
-
-/* ---------- Site footer ---------- */
-.site-footer {
-    position: relative;
-    z-index: 0;
-    margin-top: 90px;
-    border-top: 1px solid var(--line-soft);
-    background:
-        radial-gradient(700px 260px at 15% 0%, rgba(0, 209, 178, 0.08), transparent 70%),
-        #0d0d0d;
-    color: var(--muted);
-    font-size: 0.92rem;
-}
-.site-footer::before {
-    content: "";
-    position: absolute;
-    top: -1px; left: 0; right: 0;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, var(--accent), transparent);
-    opacity: 0.6;
-}
-.ft-inner {
-    width: min(1180px, 100%);
-    margin: 0 auto;
-    padding: 56px 20px 40px;
-    display: grid;
-    grid-template-columns: 1.5fr 1fr 1fr 1.4fr;
-    gap: 40px;
-}
-.ft-logo { display: inline-block; }
-.ft-logo img { display: block; width: 150px; height: auto; }
-.ft-brand p { margin: 16px 0 20px; max-width: 300px; line-height: 1.6; }
-.ft-btn { padding: 10px 20px; font-size: 0.9rem; }
-.ft-h {
-    margin: 4px 0 16px;
-    color: var(--text);
-    font-size: 0.78rem;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-}
-.ft-col { display: flex; flex-direction: column; gap: 11px; }
-.ft-col a { color: var(--muted); text-decoration: none; width: fit-content; transition: color 0.2s; }
-.ft-col a:hover { color: var(--accent); }
-.ft-partners { gap: 14px; }
-.ft-partners a {
-    display: block;
-    width: 100%;
-    padding: 12px 14px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--surface);
-    transition: border-color 0.2s, transform 0.2s;
-}
-.ft-partners a:hover { border-color: var(--accent); transform: translateY(-2px); }
-.ft-pname { display: block; color: var(--text); font-weight: 700; }
-.ft-partners a:hover .ft-pname { color: var(--accent); }
-.ft-pdesc { display: block; margin-top: 3px; color: var(--dim); font-size: 0.8rem; line-height: 1.45; }
-.ft-bottom {
-    width: min(1180px, 100%);
-    margin: 0 auto;
-    padding: 20px 20px 32px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px 24px;
-    border-top: 1px solid var(--line-soft);
-    font-size: 0.8rem;
-    color: var(--dim);
-}
-.ft-top { margin-left: auto; color: var(--muted); text-decoration: none; font-weight: 600; }
-.ft-top:hover { color: var(--accent); }
-
-@media (max-width: 900px) {
-    .ft-inner { grid-template-columns: 1fr 1fr; }
-    .ft-brand, .ft-partners { grid-column: 1 / -1; }
-    .ft-partners { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-    .ft-partners .ft-h { grid-column: 1 / -1; margin-bottom: 2px; }
-}
-@media (max-width: 640px) {
-    .ft-inner { padding: 44px 16px 32px; gap: 32px 20px; }
-    .ft-bottom { padding: 18px 16px 28px; }
-}
 
 /* ---------- Category page header ---------- */
 .crumbs { display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 0.85rem; font-weight: 600; }
@@ -651,7 +578,7 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
 .cat-switch a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 
 .cat-hero { padding: 120px 0 10px; }
-.cat-hero h1, .cat-hero h2 { margin: 16px 0 10px; font-size: clamp(2.6rem, 7vw, 4.6rem); font-weight: 900; line-height: 1; }
+.cat-hero h1, .cat-hero h2 { margin: 16px 0 10px; color: var(--accent); font-size: clamp(2.6rem, 7vw, 4.6rem); font-weight: 900; line-height: 1; }
 .cat-hero .lead { margin: 0; max-width: 560px; color: var(--muted); font-size: 1.08rem; line-height: 1.6; }
 
 /* ---------- Responsive ---------- */
@@ -689,3 +616,30 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
     .ad-banner.kka, .kka .kka-cta { transition: none; }
     .cz-card, .cz-cat, .feature, .cz-cover::before, .cz-shot { transition: none; }
 }
+
+/* ---------- Sub-category pages (Mastermind, Leaderboards, Jeopardy…) ---------- */
+.cz-desc b { color: var(--accent); }
+.cz-badges .soon { background: rgba(24, 18, 6, 0.88); border-color: rgba(243, 199, 121, 0.6); color: #f3c779; }
+.cz-badges .arcade { background: rgba(124, 77, 255, 0.25); border-color: rgba(167, 139, 250, 0.6); color: #d8ccff; }
+
+/* Lazer Arcade card: purple/cyan version of the teal card */
+[data-cover="arcade"] {
+    --pattern: repeating-linear-gradient(135deg, rgba(167, 139, 250, 0.25) 0 2px, transparent 2px 16px);
+}
+[data-cover="arcade"] .cz-cover {
+    background:
+        radial-gradient(140% 90% at var(--glow) 0%, rgba(124, 77, 255, 0.4), transparent 60%),
+        linear-gradient(180deg, #1a1430, #101010);
+}
+.cz-card[data-cover="arcade"] .cz-title {
+    background: linear-gradient(90deg, #a78bfa, #22d3ee);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+.cz-card[data-cover="arcade"]:hover {
+    border-color: #a78bfa;
+    box-shadow: 0 18px 50px rgba(124, 77, 255, 0.3);
+}
+.cz-card[data-cover="arcade"] .cz-play { border-color: rgba(167, 139, 250, 0.5); background: rgba(124, 77, 255, 0.15); color: #c4b5fd; }
+.cz-card[data-cover="arcade"]:hover .cz-play { background: #a78bfa; color: #120b26; }

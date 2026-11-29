@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
   
@@ -56,8 +59,14 @@
       height: 100vh;
     }
 
-    h2 {
+    h1, h2 {
       font-size: 32px;
+    }
+
+    /* Was an h3; keep its original look. */
+    #usernamePrompt h2 {
+      font-size: 1.17em;
+      margin: 1em 0;
     }
 
     #ui-layer {
@@ -171,12 +180,58 @@
       color: white;
       font-weight: bold;
     }
+    #uc-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(10, 10, 10, 0.97);
+      color: #fff;
+      font-family: 'Segoe UI', sans-serif;
+      text-align: center;
+    }
+    #uc-overlay[hidden] { display: none; }
+    /* Keep the site navbar usable above the construction overlay. */
+    .cz-nav { z-index: 100001 !important; }
+    .cz-drawer-backdrop { z-index: 100002 !important; }
+    #uc-overlay .uc-box {
+      max-width: 420px;
+      padding: 28px 24px;
+      border: 1px solid #00d1b2;
+      border-radius: 12px;
+      background: #111;
+    }
+    #uc-overlay h2 { margin: 0 0 12px; color: #00d1b2; letter-spacing: 2px; }
+    #uc-overlay p { margin: 0 0 18px; line-height: 1.5; }
+    #uc-overlay a {
+      display: inline-block;
+      padding: 10px 20px;
+      border-radius: 6px;
+      background: #00d1b2;
+      color: #0a0a0a;
+      font-weight: bold;
+      text-decoration: none;
+    }
+    #uc-overlay .uc-warn { color: #ff6b6b; }
   </style>
+<script src="/shabbos-gate.js"></script>
 </head>
 
 <body>
+{% include navbar.html %}
 
   <script src="/nav-bar.js"></script>
+
+  <div id="uc-overlay" role="dialog" aria-modal="true" aria-labelledby="uc-title">
+    <div class="uc-box">
+      <h2 id="uc-title">UNDER CONSTRUCTION</h2>
+      <p id="uc-message">Rhythm Runner is being worked on. Sign in with an admin account to get access.</p>
+      <a id="uc-signin" href="/auth/sign-in/">SIGN IN</a>
+    </div>
+  </div>
 
   <div class="stats">
     SCORE: <span id="score">0</span><br>
@@ -189,7 +244,7 @@
 
   <div id="ui-layer">
     <img src="https://carzzyapps.github.io/Rhythm-Runner/rhythm-dj.png" style="width: 60px;" alt="Rhythm Runner Icon">
-    <h2 id="title">RHYTHM RUNNER</h2>
+    <h1 id="title">RHYTHM RUNNER</h1>
     <p><b>JUMP</b> spikes | <b>DUCK</b> drones</p>
     <p class="username-notice">Inappropriate or invalid usernames will be replaced with a randomly generated name. Scores are saved and appear on the leaderboard.</p>
 
@@ -199,7 +254,7 @@
 
   <!-- USERNAME PROMPT -->
   <div id="usernamePrompt">
-    <h3>ENTER USERNAME</h3>
+    <h2>ENTER USERNAME</h2>
     <p class="username-disclaimer">Use 2–20 letters, numbers, or underscores. Do not use your real name or claim someone else's username. Inappropriate or invalid usernames will be replaced with a randomly generated username. Your scores are saved and shown on the <a href="https://www.carzzyapps.com/Leaderboards/RR/" style="color: #00d1b2" target="_blank" rel="noopener" title="Opens in a new tab">leaderboard</a>.</p>
     <input id="usernameInput" type="text" maxlength="20" placeholder="Do not use your real name">
     <button id="saveUsernameBtn" class="menu-btn">SAVE</button>
@@ -212,12 +267,11 @@
     <button class="action-btn" id="duckBtn">DUCK</button>
   </div>
 
-  <script src="/firebase-config.js"></script>
+   <script src="/firebase-config.js"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import { getAuth, onAuthStateChanged, updateProfile } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-    import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
+    import { getFirestore, doc, getDoc, setDoc, runTransaction, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
     if (!window.CARZZY_FIREBASE_CONFIG) {
       throw new Error("Rhythm Runner Firebase configuration is unavailable.");
@@ -226,10 +280,6 @@
     const app = initializeApp(window.CARZZY_FIREBASE_CONFIG);
     const auth = getAuth(app);
     const db = getFirestore(app);
-    const submitRhythmRunnerScore = httpsCallable(
-      getFunctions(app),
-      "submitRhythmRunnerScore"
-    );
 
     const LEGACY_SCORE_URL = "https://script.google.com/macros/s/AKfycbyUqQ31FsONw4J5ibyvLFzIoSMvcd8qfkFwbc_j-BXEO0S3pTiqARVZ4mOm5C3rI-7sIA/exec";
     const RR_USERNAME_KEY = "rr_username";
@@ -371,8 +421,51 @@
       askForUsername();
     };
 
+    // Under-construction gate: only accounts with siteAdmins/{uid} { enabled: true } can play.
+    const ucOverlay = document.getElementById("uc-overlay");
+    const ucMessage = document.getElementById("uc-message");
+    const ucSignIn = document.getElementById("uc-signin");
+    ucSignIn.addEventListener("click", () => {
+      sessionStorage.setItem("prevPage", window.location.href);
+    });
+    // Block game keyboard input while the overlay is showing.
+    window.addEventListener("keydown", (e) => {
+      if (!ucOverlay.hidden) e.stopImmediatePropagation();
+    }, true);
+
+    async function isAdmin(user) {
+      try {
+        const snap = await getDoc(doc(db, "siteAdmins", user.uid));
+        return snap.exists() && snap.data().enabled === true;
+      } catch (error) {
+        console.warn("Could not check admin status.", error);
+        return false;
+      }
+    }
+
+    async function updateConstructionGate(user) {
+      if (!user || user.isAnonymous) {
+        ucMessage.classList.remove("uc-warn");
+        ucMessage.textContent = "Rhythm Runner is being worked on. Sign in with an admin account to play.";
+        ucSignIn.textContent = "SIGN IN";
+        ucSignIn.hidden = false;
+        ucOverlay.hidden = false;
+        return;
+      }
+      if (await isAdmin(user)) {
+        ucOverlay.hidden = true;
+        return;
+      }
+      ucMessage.classList.add("uc-warn");
+      ucMessage.textContent = "You're signed in, but your account is not an admin. Rhythm Runner is only available to admins while it's under construction.";
+      ucSignIn.textContent = "SIGN IN WITH A DIFFERENT ACCOUNT";
+      ucSignIn.hidden = false;
+      ucOverlay.hidden = false;
+    }
+
     onAuthStateChanged(auth, async (user) => {
       currentAuthUser = user;
+      updateConstructionGate(user);
       if (user) {
         await loadAuthUsername();
         await importLegacyScoresForUser();
@@ -385,44 +478,28 @@
 
     updateUsernameDisplay();
 
+    // Saves the player's best score to carzzyPlayers/{uid}.RRBest (only ever raises it).
     async function submitScore(name, score) {
-      let playerToken = currentAuthUser ? currentAuthUser.uid : localStorage.getItem("game_token");
-      if (!playerToken) {
-        playerToken = `rr-${crypto.randomUUID().replaceAll("-", "")}`;
-        localStorage.setItem("game_token", playerToken);
-      }
-
-      const result = await submitRhythmRunnerScore({
-        playerId: playerToken,
-        username: name,
-        score
+      const user = auth.currentUser;
+      if (!user) return null;
+      const newScore = Math.max(0, Math.floor(Number(score) || 0));
+      const ref = doc(db, "carzzyPlayers", user.uid);
+      return runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const current = snap.exists() && Number.isInteger(snap.data().RRBest) ? snap.data().RRBest : 0;
+        if (newScore <= current) return current;
+        tx.set(ref, { RRBest: newScore }, { merge: true });
+        return newScore;
       });
-      return result.data;
     }
 
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
     const controls = document.getElementById('controls');
 
-    // --- 1. PLAYLIST SETUP ---
     const playlist = [
-                  //stam songs
-      //'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/Bekitcha.mp3',
-      //'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/Hershy%20Weinberger%20and%20Shmueli%20Ungar%20-%20RTVT.mp3',
       'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/Arcade.mp3',
-      //'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/Ari%20Samet%20and%20Ancii%20-%20Hood.mp3',
-      //'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/Fire-shmulei_ungar.mp3',
-      //'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/Parentches.mp3',
-      //'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/Zusha-Pull_Me_Through.mp3',
-      //'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/Zusha%20-%20Everything%20Can%20Change.mp3',
-      //'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/Chaim_Shlomo_Mayesz-Baskol.mp3'
-                  //acapella songs(sferia/three weeks)
-      /*'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/acappela/Yum%20Yum(acapella).mp3',
-      'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/acappela/Yonatan_Stern_-_Nekudot__Acapella_Cover__(Single).mp3',
-      "https://github.com/CARZZYAPPS/music/raw/refs/heads/main/acappela/Ya'alili.mp3",
-      'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/acappela/Types_Of_Yidden_no_silence.mp3',
-      'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/acappela/Shulem%20Lemmer%20singing%20with%20shira%20chad%20gadyu.mp3',
-      'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/acappela/Gavriel_Pelcovitz_-_Eicha__Acapella__(Single).mp3'*/
+      'https://github.com/CARZZYAPPS/carzzyapps.github.io/raw/refs/heads/main/CarzzyAppsThemeSong.mp3'
     ];
 
     function shufflePlaylist(array) {
@@ -442,7 +519,6 @@
       bgMusic.play();
     });
 
-    // --- 2. CHEAT SETUP ---
     let ghostMode = false;
     let inputBuffer = "";
     const cheatCode = "sgdufbkhfdvjfdrfrbvforhfkjfifkkjghkdjhkhkjhjkjjjjjjjjjjjjjjjkkkkkkkkkkkkkkkkkkkklllllllllllllgdhgjgytfhgrjgfdhgjfdfjkfjhfdhgfgfggfhggfhydhfgffyfhtfthllllllllgffytgcghfddsghnbvftjkjuh215465446354685764646734670624121edd5d55d5d5d54f54f8f157ce5dd44484t8fvefiefo8ryeiluwy9eyr48rk8f4r9r3r4ru983roi48ur4iruo4ru984r4r9847r98r749r489r0328734347928343928740234873409832474533633543154053335763216574";
@@ -502,14 +578,34 @@
     document.getElementById('duckBtn').ontouchstart = (e) => { e.preventDefault(); toggleDuck(true); };
     document.getElementById('duckBtn').ontouchend = (e) => { e.preventDefault(); toggleDuck(false); };
 
-    function update() {
+    // FRAMERATE INDEPENDENCE LOGIC [1.1.1]
+    let lastTime = 0;
+    let accumulator = 0;
+    const timestep = 1000 / 90; // stable timestep 60Hz (~16.67ms) [1.2.1]
+
+    function update(timestamp) {
       if (!gameActive) return;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      ctx.strokeStyle = "rgba(0, 209, 178, 0.5)";
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(canvas.width, groundY); ctx.stroke();
+      if (!lastTime) lastTime = timestamp;
+      let elapsed = timestamp - lastTime;
+      lastTime = timestamp;
 
+      // Prevent "spiral of death" during lag spikes [1.1.1]
+      if (elapsed > 100) elapsed = 100;
+
+      accumulator += elapsed;
+
+      // Run fixed timestep steps for accurate physics regardless of monitor [1.2.1]
+      while (accumulator >= timestep) {
+        updatePhysics();
+        accumulator -= timestep;
+      }
+
+      draw();
+      requestAnimationFrame(update);
+    }
+
+    function updatePhysics() {
       spawnTimer++;
       let nextSpawn = Math.floor(Math.random() * (85 - 35) + 35);
       if (spawnTimer > Math.max(nextSpawn, 75 - gameSpeed)) {
@@ -529,23 +625,11 @@
         let o = obstacles[i];
         o.x -= gameSpeed;
 
-        ctx.fillStyle = o.type === 'drone' ? "#ff0077" : "#00d1b2";
-        if (o.type === 'drone') {
-          ctx.fillRect(o.x, o.visualY, o.w, 15);
-          ctx.fillStyle = "rgba(255, 0, 119, 0.3)";
-          ctx.fillRect(o.x - 10, o.visualY + 5, o.w + 20, 5);
-        } else {
-          ctx.beginPath();
-          ctx.moveTo(o.x, groundY);
-          ctx.lineTo(o.x + o.w / 2, groundY - o.h);
-          ctx.lineTo(o.x + o.w, groundY);
-          ctx.fill();
-        }
-
         if (!ghostMode) {
           if (o.x < player.x + player.w && o.x + o.w > player.x &&
             player.y < o.y + o.h && player.y + player.h > o.y) {
             gameOver();
+            return;
           }
         }
 
@@ -567,6 +651,29 @@
         player.dy = 0;
         player.grounded = true;
       }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = "rgba(0, 209, 178, 0.5)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(canvas.width, groundY); ctx.stroke();
+
+      for (let o of obstacles) {
+        ctx.fillStyle = o.type === 'drone' ? "#ff0077" : "#00d1b2";
+        if (o.type === 'drone') {
+          ctx.fillRect(o.x, o.visualY, o.w, 15);
+          ctx.fillStyle = "rgba(255, 0, 119, 0.3)";
+          ctx.fillRect(o.x - 10, o.visualY + 5, o.w + 20, 5);
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(o.x, groundY);
+          ctx.lineTo(o.x + o.w / 2, groundY - o.h);
+          ctx.lineTo(o.x + o.w, groundY);
+          ctx.fill();
+        }
+      }
 
       ctx.globalAlpha = ghostMode ? 0.4 : 1.0;
       ctx.shadowBlur = 10; ctx.shadowColor = "#00d1b2";
@@ -578,8 +685,6 @@
       ctx.fill(); ctx.stroke();
       ctx.shadowBlur = 0;
       ctx.globalAlpha = 1.0;
-
-      requestAnimationFrame(update);
     }
 
     function gameOver() {
@@ -591,13 +696,8 @@
         localStorage.setItem('rr_best_pro', bestScore);
         document.getElementById('best-score').innerText = bestScore;
       }
-      if (username) {
+      if (auth.currentUser) {
         submitScore(username, score)
-          .then((saved) => {
-            username = saved.username;
-            localStorage.setItem("rr_username", username);
-            updateUsernameDisplay();
-          })
           .catch((error) => {
             console.error("Could not save the Rhythm Runner score.", error);
             alert("Your score could not be saved. Check your connection and try again.");
@@ -621,6 +721,10 @@
       obstacles = [];
       gameSpeed = 10;
       spawnTimer = 0;
+      
+      // Reset loops [1.1.1, 1.2.1]
+      lastTime = 0;
+      accumulator = 0;
 
       document.getElementById('score').innerText = "0";
       document.getElementById('ui-layer').style.display = 'none';
@@ -628,7 +732,7 @@
 
       gameActive = true;
       bgMusic.play().catch(e => { });
-      update();
+      requestAnimationFrame(update);
     };
 
     document.getElementById("usernamePrompt").addEventListener('keydown', (e) => {
@@ -637,13 +741,8 @@
         document.getElementById('saveUsernameBtn').click();
       }
     });
-        
-    
-  
-    </script>
+  </script>
 
 </body>
-<script data-goatcounter="https://carzzyapps.goatcounter.com/count"
-        async src="//gc.zgo.at/count.js"></script>
 
 </html>

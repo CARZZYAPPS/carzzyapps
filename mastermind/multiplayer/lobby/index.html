@@ -1,71 +1,173 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Mastermind Multiplayer Lobby | Carzzy Apps</title>
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <style>
-    body { background: #0a0a0a; color: #eee; font-family: "segoe ui", sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
-    #lobby-container { text-align: center; width: 100%; max-width: 420px; padding: 20px; }
-    h2 { font-size: 32px; color: #00d1b2; letter-spacing: 3px; margin: 0 0 10px; text-transform: uppercase; font-weight: 800; text-shadow: 0 0 20px rgba(0, 209, 178, 0.25); }
-    h3 { color: #888; font-size: 16px; font-weight: 400; margin: 0 0 30px; line-height: 1.5; }
-    
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(900px 500px at 50% -10%, rgba(0, 209, 178, 0.12), transparent 70%),
+        #0a0a0a;
+      color: #eee;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    }
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 130px 16px 40px;
+    }
+    #lobby-container { width: 100%; max-width: 460px; text-align: center; }
+
+    .crumbs { display: flex; justify-content: center; gap: 8px; margin-bottom: 18px; font-size: 0.85rem; color: #666; }
+    .crumbs a { color: #888; text-decoration: none; }
+    .crumbs a:hover { color: #00d1b2; }
+
+    .pegs { display: flex; justify-content: center; gap: 12px; margin-bottom: 22px; }
+    .pegs span {
+      width: 26px; height: 26px; border-radius: 50%;
+      box-shadow: inset -3px -4px 6px rgba(0,0,0,0.45), inset 2px 3px 4px rgba(255,255,255,0.35), 0 4px 10px rgba(0,0,0,0.5);
+      animation: bob 2.4s ease-in-out infinite;
+    }
+    .pegs span:nth-child(1) { background: #e53935; }
+    .pegs span:nth-child(2) { background: #1e88e5; animation-delay: .15s; }
+    .pegs span:nth-child(3) { background: #43a047; animation-delay: .3s; }
+    .pegs span:nth-child(4) { background: #fdd835; animation-delay: .45s; }
+    @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.7rem, 6vw, 2.2rem);
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: #fff;
+    }
+    h1 span { color: #00d1b2; text-shadow: 0 0 24px rgba(0, 209, 178, 0.35); }
+    .tagline { margin: 0 auto 28px; max-width: 360px; color: #999; font-size: 1rem; line-height: 1.55; }
+
     .card {
-      background: #121212;
-      border: 1px solid #222;
-      border-top: 3px solid #00d1b2;
-      border-radius: 12px;
-      padding: 40px 30px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-      transition: transform 0.3s, box-shadow 0.3s;
+      position: relative;
+      background: linear-gradient(180deg, #151515, #101010);
+      border: 1px solid #242424;
+      border-radius: 18px;
+      padding: 28px 26px 26px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+      text-align: left;
+      overflow: hidden;
     }
-    .card:hover {
-      transform: translateY(-4px);
-      box-shadow: 0 15px 35px rgba(0, 209, 178, 0.12);
+    .card::before {
+      content: "";
+      position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, transparent, #00d1b2, transparent);
     }
-    
-    button {
+
+    .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 22px; }
+    .role { padding: 14px; border: 1px solid #262626; border-radius: 12px; background: #0d0d0d; }
+    .role .ico { font-size: 1.3rem; line-height: 1; }
+    .role b { display: block; margin: 8px 0 4px; color: #00d1b2; font-size: 0.82rem; letter-spacing: 0.1em; text-transform: uppercase; }
+    .role p { margin: 0; color: #888; font-size: 0.85rem; line-height: 1.45; }
+
+    .steps { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 10px; }
+    .steps li { display: flex; align-items: center; gap: 12px; color: #bbb; font-size: 0.92rem; }
+    .steps li span {
+      flex: none; width: 24px; height: 24px; border-radius: 50%;
+      display: grid; place-items: center;
+      border: 1px solid #00d1b2; color: #00d1b2; font-size: 0.75rem; font-weight: 700;
+    }
+
+    #play-btn {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      width: 100%;
+      padding: 16px 24px;
+      border: none;
+      border-radius: 50px;
       background: #00d1b2;
       color: #0a0a0a;
-      border: none;
-      padding: 16px 40px;
-      font-weight: 700;
-      border-radius: 6px;
-      cursor: pointer;
-      text-transform: uppercase;
-      letter-spacing: 2px;
+      font: inherit;
       font-size: 1rem;
-      transition: all 0.2s ease;
-      box-shadow: 0 4px 15px rgba(0, 209, 178, 0.3);
-      width: 100%;
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 6px 22px rgba(0, 209, 178, 0.3);
+      transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
     }
-    button:hover {
-      background: #00b59b;
-      transform: translateY(-2px);
-      box-shadow: 0 6px 20px rgba(0, 209, 178, 0.5);
+    #play-btn:hover { background: #1ee6c6; transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0, 209, 178, 0.45); }
+    #play-btn:active { transform: translateY(0); }
+    #play-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+    #play-btn:disabled { background: #1c1c1c; color: #00d1b2; cursor: progress; box-shadow: inset 0 0 0 1px #00d1b2; transform: none; }
+    .spinner { display: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+    #play-btn:disabled .spinner { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .status { min-height: 1.3em; margin: 12px 0 0; text-align: center; color: #888; font-size: 0.85rem; }
+    .status.error { color: #ff6b6b; }
+
+    .alt { margin-top: 20px; color: #777; font-size: 0.9rem; }
+    .alt a { color: #00d1b2; font-weight: 600; text-decoration: none; }
+    .alt a:hover { text-decoration: underline; }
+
+    @media (max-width: 420px) {
+      .card { padding: 24px 18px 20px; }
+      .roles { grid-template-columns: 1fr; }
     }
-    button:active {
-      transform: translateY(0);
-    }
-    button:disabled {
-      background: #333;
-      color: #777;
-      cursor: not-allowed;
-      box-shadow: none;
-      transform: none;
+    @media (prefers-reduced-motion: reduce) {
+      .pegs span, .spinner { animation: none; }
+      #play-btn, #play-btn:hover { transition: none; transform: none; }
     }
   </style>
+<script src="/shabbos-gate.js"></script>
 </head>
 <body>
+{% include navbar.html %}
 
   <script src="/nav-bar.js"></script>
-  <div id="lobby-container">
-    <h2>Multiplayer Mastermind</h2>
-    <h3>Play Mastermind online against other players!</h3>
-    <div class="card">
-      <button id="play-btn">Join Lobby</button>
+  <main>
+    <div id="lobby-container">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="/games/">Games</a><span aria-hidden="true">/</span><a href="/mastermind/">Mastermind</a><span aria-hidden="true">/</span><span>Multiplayer</span></nav>
+      <div class="pegs" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <h1>Multiplayer <span>Mastermind</span></h1>
+      <p class="tagline">Get matched with another player online. One sets the code, the other tries to crack it.</p>
+
+      <div class="card">
+        <div class="roles">
+          <div class="role">
+            <div class="ico" aria-hidden="true">🔒</div>
+            <b>Codemaker</b>
+            <p>Pick a secret code and try to stump your opponent.</p>
+          </div>
+          <div class="role">
+            <div class="ico" aria-hidden="true">🔍</div>
+            <b>Codebreaker</b>
+            <p>Crack the code in 10 guesses or less.</p>
+          </div>
+        </div>
+        <ol class="steps">
+          <li><span>1</span>Join the lobby to find an opponent</li>
+          <li><span>2</span>Roles are assigned when the match starts</li>
+          <li><span>3</span>Play again and you swap roles</li>
+        </ol>
+        <button id="play-btn"><span class="spinner" aria-hidden="true"></span><span id="play-label">Join Lobby</span></button>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </div>
+
+      <p class="alt">No one around? <a href="/mastermind/singleplayer/">Play singleplayer →</a></p>
     </div>
-  </div>
+  </main>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
@@ -75,7 +177,7 @@
 
     const firebaseConfig = {
       apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4",
-      authDomain: "carzzy-apps.firebaseapp.com",
+      authDomain: "www.carzzyapps.com",
       projectId: "carzzy-apps",
       databaseURL: "https://carzzy-apps-default-rtdb.firebaseio.com",
       appId: "1:716862658931:web:2d987c92c3021837dc0d06"
@@ -85,11 +187,15 @@
     const auth = getAuth(app);
     const db = getDatabase(app);
     const playBtn = document.getElementById('play-btn');
+    const playLabel = document.getElementById('play-label');
+    const statusEl = document.getElementById('status');
 
     playBtn.addEventListener('click', async () => {
       try {
         playBtn.disabled = true;
-        playBtn.innerText = "Searching...";
+        playLabel.textContent = "Searching...";
+        statusEl.className = "status";
+        statusEl.textContent = "Looking for an open match…";
 
         const cred = await signInAnonymously(auth);
         const lobbyId = await findOrHostMatch(cred.user.uid);
@@ -98,8 +204,9 @@
       } catch (error) {
         console.error("Matchmaking failed:", error);
         playBtn.disabled = false;
-        playBtn.innerText = "Join Lobby";
-        alert("Failed to join game. Please try again!");
+        playLabel.textContent = "Join Lobby";
+        statusEl.className = "status error";
+        statusEl.textContent = "Couldn't join a game. Please try again.";
       }
     });
 
@@ -134,5 +241,7 @@
       return newLobbyRef.key;
     }
   </script>
+
+{% include site-footer.html %}
 </body>
 </html>

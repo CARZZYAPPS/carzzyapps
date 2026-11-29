@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -32,11 +35,19 @@
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
 <style>
+    /* These headings were moved up one level (h2 -> h1 etc.); keep the
+       size and spacing they had before. Rules below still override this. */
+    h1 { font-size: 1.5em; margin-top: 0.83em; margin-bottom: 0.83em; }
+    h2 { font-size: 1.17em; margin-top: 1em; margin-bottom: 1em; }
+    h3 { font-size: 1em; margin-top: 1.33em; margin-bottom: 1.33em; }
+
   body { font-family: sans-serif; background: #0a0a0a; color: #ccc; display: flex; flex-direction: column; align-items: center; margin: 20px 10px; }
-  h2 { color: #00d1b2; margin-top: 100px; font-size: 32px; margin-bottom: 10px; }
-  h3 { font-size: 24px; color: #00d1b2; }
+  h1 { color: #00d1b2; margin-top: 100px; font-size: 32px; margin-bottom: 10px; }
+  h2 { font-size: 24px; color: #00d1b2; }
   .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 10; }
   .modal-content { background: #161616; padding: 25px; border-radius: 8px; text-align: center; max-width: 360px; border: 2px solid #00d1b2; position: relative; }
+  /* Same look as the status line on the multiplayer page. */
+  #status-text { color: #00d1b2; font-size: 1.17em; font-weight: bold; margin: 1em 0; }
   .game-container { position: relative; display: inline-block; margin-top: 10px; }
   .board { background: #333; padding: 20px; border-radius: 10px; border: 3px outset #00d1b2; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
   .row { position: relative; display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; opacity: 1; transition: filter 0.3s; }
@@ -91,16 +102,23 @@
     #help-btn { top: 90px; right: 10px; width: 36px; height: 36px; font-size: 18px; }
   }
 </style>
+  <style>
+    /* Base page font and spacing. These used to be applied to every page by the
+       old fetched navbar; they now live on each page that relies on them. */
+    html, body { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  </style>
+<script src="/shabbos-gate.js"></script>
 </head>
 <body>
+{% include navbar.html %}
   <script src="/nav-bar.js"></script>
 <div id="rules" class="modal">
   <div class="modal-content">
-    <h3>How to Play</h3>
+    <h2>How to Play</h2>
     <p>Your mission is to crack the secret 4-color code! Tap any circle on your active row, then select a color from the panel.</p>
     <p>Try to crack the code in 10 or less guesses!</p>
     
-    <h4 style="color: #00d1b2; font-size:18.72px">Deciphering the Clues</h4>
+    <h3 style="color: #00d1b2; font-size:18.72px">Deciphering the Clues</h3>
     <p>After each guess, tiny clue pegs will reveal how close you are to cracking the code:</p>
     
     <div style="text-align: left; display: inline-block; margin: 10px 0; line-height: 1.6;">
@@ -116,7 +134,7 @@
   <div class="modal-content">
     <!-- Close (X) button for the end modal -->
     <span onclick="closeEndModal()" style="position: absolute; top: 10px; right: 15px; font-size: 24px; cursor: pointer; color: #aaa; line-height: 1;">&times;</span>
-    <h3 id="end-title"></h3>
+    <h2 id="end-title"></h2>
     <div id="end-message"></div>
     <div style="display:flex; gap:15px; justify-content:center; margin-top:15px;">
       <button onclick="playAgain()">Play Again</button>
@@ -124,7 +142,8 @@
   </div>
 </div>
 
-<h2>Mastermind</h2>
+<h1>Mastermind</h1>
+<p id="status-text" aria-live="polite">Crack the code! Turn 1/10</p>
 <!-- Floating Help Icon -->
 <button id="help-btn" onclick="showRules()">?</button>
 
@@ -212,7 +231,11 @@
     }
   }
 
+  function setStatus(text) {
+    document.getElementById("status-text").innerText = text;
+  }
   function activateRow() {
+    setStatus(`Crack the code! Turn ${turn + 1}/10`);
     const row = document.getElementById(`row-${turn}`);
     row.classList.add("active");
     currentGuess = Array(4).fill(null);
@@ -264,9 +287,11 @@
     oldRow.classList.remove("active");
     Array.from(oldRow.querySelectorAll('.peg')).forEach(p => { p.onclick = null; p.classList.remove("selected"); });
     if (black === 4) {
+      setStatus("🏆 You cracked the code!");
       showEndModal("🏆 Perfect!", "You cracked the secret code!", secret);
       endGame();
     } else if (++turn >= 10) {
+      setStatus("❌ Game over! Out of turns.");
       showEndModal("❌ Game Over", "The secret code was:", secret);
       endGame();
     } else {

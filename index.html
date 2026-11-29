@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
 
@@ -47,7 +50,7 @@
     		"@context": "https://schema.org",
     		"@type": "WebSite",
     		"name": "Carzzy Apps",
-    		"url": "https://www.carzzyapps.com"
+    		"url": "https://www.carzzyapps.com/"
   		}
 	</script>
 
@@ -64,9 +67,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,96,600;1,96,500&display=swap">
     <link rel="stylesheet" href="/catalog/catalog.css">
+<script src="/shabbos-gate.js"></script>
 </head>
 
 <body>
+{% include navbar.html %}
 
     <script src="/nav-bar.js"></script>
 
@@ -78,8 +83,9 @@
         <header class="hero">
             <div class="hero-grid">
                 <div>
-                    <h2>Free games &amp; tools,<br><span class="accent-text">made for fun.</span></h2>
-                    <p class="lead">Rhythm runners, sports shootouts, brain-teasers, music practice and handy everyday utilities. No downloads, no sign-ups, just click and play.</p>
+                    <h1 class="hero-title"><span class="accent-text">Carzzy Apps</span></h1>
+                    <p class="hero-tagline">Free games &amp; tools, made for fun.</p>
+                    <p class="lead">Rhythm runners, sports shootouts, brain-teasers, music practice and handy everyday utilities. Sign up free to save your scores and climb the leaderboards.</p>
                     <div class="hero-actions">
                         <a class="btn btn-primary" href="#categories">Browse categories <span aria-hidden="true">↓</span></a>
                         <a class="btn btn-ghost" href="/arcade/">Visit Lazer Arcade</a>
@@ -98,7 +104,7 @@
                     </span>
                     <span class="feature-body">
                         <span class="label">Featured</span>
-                        <h4>Mastermind</h4>
+                        <h3>Mastermind</h3>
                         <p>The classic code-breaking game. Crack the secret code in 10 moves or less, playing solo or against a friend online.</p>
                         <span class="cz-play">Play now <span aria-hidden="true">→</span></span>
                     </span>
@@ -111,7 +117,7 @@
             <div class="sh">
                 <div>
                     <span class="eyebrow">Explore</span>
-                    <h3>Browse by category</h3>
+                    <h2>Browse by category</h2>
                 </div>
             </div>
             <div role="navigation" class="cz-cats" data-cz="cats" aria-label="Categories"></div>
@@ -144,7 +150,7 @@
                         <span class="lzr-text">
                             <span class="lzr-kicker"><span class="lzr-new">New</span>Games by Lazer Yudel</span>
                             <span class="lzr-title">Lazer Arcade</span>
-                            <span class="lzr-desc">Original browser games, starting with Crema Rush 3D, a full coffee-shop tycoon. Puzzle, strategy and skill-building games are on the way. Sign in with your Carzzy Apps account and your progress follows you.</span>
+                            <span class="lzr-desc">Original browser games, starting with Crema Rush 3D, a full coffee-shop tycoon. Puzzle, strategy and skill-building games are on the way. Create an account and your progress follows you.</span>
                         </span>
                         <span class="lzr-arrow" aria-hidden="true">→</span>
                     </span>
@@ -156,7 +162,7 @@
             <div class="sh">
                 <div>
                     <span class="eyebrow"><span data-cz="count" data-cat="games"></span> to play</span>
-                    <h3>Games</h3>
+                    <h2>Games</h2>
                 </div>
                 <div class="sh-actions">
                     <button class="arrow-btn" type="button" data-shelf-btn="prev" aria-controls="shelf-games" aria-label="Scroll games left">←</button>
@@ -191,9 +197,9 @@
                                 </span>
                             </span>
                         </a>
-                        <h4 class="ad-contact">
+                        <p class="ad-contact">
                             To have your business featured here, please <a href="https://www.carzzyapps.com/contact-us/">contact us</a>!
-                        </h4>
+                        </p>
                     </div>
                 </div>
             </aside>
@@ -205,7 +211,7 @@
             <div class="sh">
                 <div>
                     <span class="eyebrow"><span data-cz="count" data-cat="tools"></span> handy tools</span>
-                    <h3>Tools</h3>
+                    <h2>Tools</h2>
                 </div>
                 <div class="sh-actions">
                     <button class="arrow-btn" type="button" data-shelf-btn="prev" aria-controls="shelf-tools" aria-label="Scroll tools left">←</button>
@@ -221,7 +227,7 @@
             <div class="sh">
                 <div>
                     <span class="eyebrow"><span data-cz="count" data-cat="math"></span> for number lovers</span>
-                    <h3>Math</h3>
+                    <h2>Math</h2>
                 </div>
                 <div class="sh-actions">
                     <button class="arrow-btn" type="button" data-shelf-btn="prev" aria-controls="shelf-math" aria-label="Scroll math left">←</button>
@@ -237,7 +243,7 @@
             <div class="sh">
                 <div>
                     <span class="eyebrow"><span data-cz="count" data-cat="music"></span> with a beat</span>
-                    <h3>Music</h3>
+                    <h2>Music</h2>
                 </div>
                 <div class="sh-actions">
                     <button class="arrow-btn" type="button" data-shelf-btn="prev" aria-controls="shelf-music" aria-label="Scroll music left">←</button>
@@ -250,7 +256,7 @@
 
         <!-- CONTACT -->
         <section class="contact-section reveal">
-            <h4>Got an idea or a question?</h4>
+            <h2>Got an idea or a question?</h2>
             <p>Suggest a game, send in Jeopardy questions, or ask about featuring your business on Carzzy Apps.</p>
             <a class="btn contact-btn" href="/contact-us/">Contact us</a>
         </section>
@@ -258,54 +264,10 @@
 
     </main>
 
-    <footer class="site-footer">
-        <div class="ft-inner">
-            <div class="ft-brand">
-                <a class="ft-logo" href="/" aria-label="Carzzy Apps home"><img src="/carzzy-apps-logo-300.png" alt="Carzzy Apps" width="150" height="39"></a>
-                <p>Free games and tools, made for fun. No downloads, no sign-ups, just click and play.</p>
-                <a class="btn btn-ghost ft-btn" href="/contact-us/">Contact us</a>
-            </div>
-
-            <div class="ft-col" role="navigation" aria-label="Explore">
-                <h2 class="ft-h">Explore</h2>
-                <a href="/">Home</a>
-                <a href="/games/">Games</a>
-                <a href="/tools/">Tools</a>
-                <a href="/math/">Math</a>
-                <a href="/music/">Music</a>
-            </div>
-
-            <div class="ft-col" role="navigation" aria-label="Community">
-                <h2 class="ft-h">Community</h2>
-                <a href="/Leaderboards/">Leaderboards</a>
-                <a href="/scymores-games/">Scymore&#39;s Games</a>
-                <a href="/feedback/">Send feedback</a>
-                <a href="/contact-us/">Advertise with us</a>
-            </div>
-
-            <div class="ft-col ft-partners" role="navigation" aria-label="Partners">
-                <h2 class="ft-h">Partners</h2>
-                <a href="https://kosherkitchenai.com/" target="_blank" rel="noopener noreferrer sponsored">
-                    <span class="ft-pname">KosherKitchenAI <span aria-hidden="true">↗</span></span>
-                    <span class="ft-pdesc">Kosher recipes, meal plans &amp; grocery lists powered by AI</span>
-                </a>
-                <a href="https://ewieds.github.io/arcade" target="_blank" rel="noopener noreferrer">
-                    <span class="ft-pname">Lazer Arcade <span aria-hidden="true">↗</span></span>
-                    <span class="ft-pdesc">Original browser games by Lazer Yudel</span>
-                </a>
-            </div>
-        </div>
-
-        <div class="ft-bottom">
-            <span>&copy; <span data-cz="year">2026</span> Carzzy Apps · Made by Avis &amp; DeBus</span>
-            <a class="ft-top" href="#">Back to top <span aria-hidden="true">↑</span></a>
-        </div>
-    </footer>
+{% include site-footer.html %}
 
     <script src="/catalog/catalog.js"></script>
 
-	<script data-goatcounter="https://carzzyapps.goatcounter.com/count"
-        async src="//gc.zgo.at/count.js"></script>
 
 </body>
 <!-- hi -->

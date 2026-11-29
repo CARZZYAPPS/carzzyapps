@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
 
@@ -321,9 +324,16 @@
             }
         }
     </style>
+  <style>
+    /* Base page font and spacing. These used to be applied to every page by the
+       old fetched navbar; they now live on each page that relies on them. */
+    html, body { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  </style>
+<script src="/shabbos-gate.js"></script>
 </head>
 
 <body>
+{% include navbar.html %}
     <script src="/nav-bar.js"></script>
     <div id="game-container">
         <div id="menu-layer">
@@ -811,7 +821,6 @@
         gameLoop();
     </script>
 
-    <script data-goatcounter="https://carzzyapps.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 
 </body>
 

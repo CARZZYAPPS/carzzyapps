@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en-US">
 <head>
@@ -343,8 +346,21 @@
       }
     }
   </style>
+  <style>
+    /* Room for the site navbar. When this form is shown inside the
+       "Send Feedback" popup, nav-bar.js hides the navbar and adds
+       .cz-framed, so the form keeps its original spacing there. */
+    body { padding-top: 92px; }
+    html.cz-framed body { padding-top: 12px; }
+
+    /* Site footer runs edge to edge under the 12px body padding. */
+    body .site-footer { margin: 60px -12px -12px; width: calc(100% + 24px); }
+  </style>
+<script src="/shabbos-gate.js"></script>
 </head>
 <body>
+{% include navbar.html %}
+<script src="/nav-bar.js"></script>
   <main class="feedback-card">
     <h1>Feedback Survey</h1>
     <form id="feedback-form">
@@ -505,5 +521,6 @@
       });
     }
   </script>
+{% include site-footer.html %}
 </body>
 </html>

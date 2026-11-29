@@ -1,26 +1,19 @@
-
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
-    <script>
-    // Lazer Arcade moved to its own standalone site — forward any /arcade/* deep link there.
-    (function () {
-        var p = location.pathname;
-        if (p === "/arcade" || p.indexOf("/arcade/") === 0) {
-            location.replace("https://ewieds.github.io" + p + location.search + location.hash);
-        }
-    })();
-    </script>
-
-    <meta charset="utf-8">
-
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Page Not Found | Carzzy Apps</title>
+    <title>Page Not Found | Carzzy Apps</title>
+    <!-- Don't send people back here after signing in (see nav-bar.js). -->
+    <meta name="cz-no-return">
 
     <meta name="description" content="The page you requested could not be found. Explore Carzzy Apps for free browser games and useful tools.">
     <meta name="keywords" content="Carzzy Apps, page not found, browser games, online tools">
-    <meta name="author" content="Avis, DeBus">
+    <meta name="author" content="Carzzy Apps">
     <meta name="robots" content="noindex, follow">
     <meta name="theme-color" content="#0a0a0a">
     <meta name="color-scheme" content="dark">
@@ -42,6 +35,15 @@
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
+    <script>
+        // Lazer Arcade moved to its own standalone site — forward any /arcade/* deep link there.
+        (function () {
+            var p = location.pathname;
+            if (p === "/arcade" || p.indexOf("/arcade/") === 0) {
+                location.replace("https://ewieds.github.io" + p + location.search + location.hash);
+            }
+        })();
+    </script>
     <style>
         :root {
             --primary: #00d1b2;
@@ -56,10 +58,10 @@
         }
 
         body {
+            /* Radial gradient adds depth compared to a flat color */
             background: radial-gradient(circle at center, var(--surface) 0%, var(--bg) 90%);
             margin: 0;
             min-height: 100vh;
-            min-height: 100svh;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -71,48 +73,49 @@
             -webkit-user-select: none;
         }
 
+
         .container {
-            width: min(48vw, 700px);
-            margin: clamp(340px, 38vh, 440px) 4vw 110px auto;
+            flex: 1 0 auto;
+            margin-top: 150px;
             padding: 2rem;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: flex-start;
-            text-align: left;
+            max-width: 400px;
             animation: fadeIn 1.2s ease-out;
         }
 
-        h2 {
+        h1 {
             color: var(--primary);
-            font-size: clamp(5rem, 15vw, 9rem);
-            line-height: 1;
-            margin: 0;
+            font-size: 9rem;
+            margin: -20px;
             text-shadow: 0 0 20px rgba(0, 209, 178, 0.4);
             animation: pulseText 3s ease-in-out infinite;
         }
 
-        h3 {
+        h2 {
             color: var(--text-secondary);
-            font-size: clamp(1.75rem, 5vw, 3rem);
-            margin: 0.5rem 0 1.5rem;
+            font-size: 3rem;
+            margin: 0px;
+            margin-bottom: 2rem;
         }
 
         p {
             font-weight: bold;
-            font-size: clamp(1rem, 2.5vw, 1.2rem);
+            font-size: 1.2rem;
+            margin-bottom: 3rem;
             color: var(--primary);
         }
+
+        /* Styled button with transitions and hover effects */
 
         .btn {
             background-color: transparent;
             color: var(--primary);
             border: 2px solid var(--primary);
-            padding: 1rem 2rem;
+            padding: 1.2rem 2.5rem;
             border-radius: 100px;
             font-size: 0.9rem;
             font-weight: 700;
-            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            letter-spacing: 2px;
             cursor: pointer;
             transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
             text-decoration: none;
@@ -121,6 +124,7 @@
             overflow: hidden;
             z-index: 1;
         }
+
 
         .btn:hover {
             background-color: var(--primary);
@@ -133,84 +137,7 @@
             transform: translateY(0);
         }
 
-        .wordmark {
-            position: absolute;
-            top: 100px;
-            left: 0;
-            width: 100%;
-            padding: 0 25px;
-            z-index: 1;
-        }
-
-        .wordmark h1 {
-            display: grid;
-            grid-template-columns: repeat(12, minmax(0, 1fr));
-            align-items: center;
-            margin: 0;
-            color: var(--primary);
-            font-size: clamp(1.35rem, 7vw, 8rem);
-            line-height: 1.1;
-            font-weight: 800;
-            text-shadow: 0 0 24px rgba(0, 209, 178, 0.25);
-        }
-
-        .missing-slot {
-            grid-column: 5;
-            grid-row: 1;
-            justify-self: center;
-            width: 0.56em;
-            height: 0.5em;
-            align-self: flex-start;
-            margin-top: 0.55em;
-            border-bottom: 0.055em dashed rgba(0, 209, 178, 0.65);
-        }
-
-        .wordmark-space {
-            grid-column: 8;
-            width: 0.5em;
-        }
-
-        .repair-message {
-            max-width: 620px;
-            margin: 0 0 2rem;
-            line-height: 1.5;
-        }
-
-        .repair-message a {
-            color: white;
-            text-decoration-color: var(--primary);
-            text-underline-offset: 3px;
-        }
-
-        .repair-message a:hover,
-        .repair-message a:focus-visible {
-            color: var(--primary);
-        }
-
-        .fallen-z {
-            grid-column: 5;
-            grid-row: 2;
-            justify-self: center;
-            color: var(--primary);
-            font-size: clamp(1.35rem, 8.5vw, 8rem);
-            line-height: 1;
-            font-weight: 800;
-            text-shadow: 0 0 24px rgba(0, 209, 178, 0.4);
-            animation: fall-out 1.2s cubic-bezier(0.48, 0, 0.75, 0.35) both;
-        }
-
-        @keyframes fall-out {
-            from {
-                opacity: 0;
-                transform: translateY(calc(-100% - 0.5rem)) rotate(-15deg);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0) rotate(0);
-            }
-        }
-
+        /* Keyframe Animations */
         @keyframes fadeIn {
             from {
                 opacity: 0;
@@ -224,6 +151,7 @@
         }
 
         @keyframes pulseText {
+
             0%,
             100% {
                 opacity: 1;
@@ -234,6 +162,7 @@
             }
         }
 
+        /* Subtle background particle effect (simulated with CSS) */
         body::before {
             content: "";
             position: absolute;
@@ -247,84 +176,32 @@
             z-index: -1;
         }
 
-        @media (max-width: 600px) {
-            .container {
-                width: calc(100% - 32px);
-                margin: 220px auto 90px;
-                align-items: center;
-                text-align: center;
-            }
-
-            .repair-message {
-                margin-right: auto;
-                margin-left: auto;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .wordmark h1,
-            .fallen-z {
-                font-size: 7.3vw;
-            }
-
-            .container {
-                margin-top: 190px;
-                padding: 1.5rem;
-            }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            *,
-            *::before,
-            *::after {
-                animation-duration: 0.01ms !important;
-                animation-iteration-count: 1 !important;
-                scroll-behavior: auto !important;
-            }
-        }
-
     </style>
+<script src="/shabbos-gate.js"></script>
 </head>
 
 <body>
-    <script src="/nav-bar.js"></script>
+{% include navbar.html %}
 
-    <header class="wordmark">
-        <h1 aria-label="Carzzy Apps">
-            <span class="wordmark-letter">C</span>
-            <span class="wordmark-letter">A</span>
-            <span class="wordmark-letter">R</span>
-            <span class="wordmark-letter">Z</span>
-            <span class="missing-slot" aria-hidden="true"></span>
-            <span class="wordmark-letter">Z</span>
-            <span class="wordmark-letter">Y</span>
-            <span class="wordmark-space" aria-hidden="true"></span>
-            <span class="wordmark-letter">A</span>
-            <span class="wordmark-letter">P</span>
-            <span class="wordmark-letter">P</span>
-            <span class="wordmark-letter">S</span>
-            <span class="fallen-z" aria-hidden="true">z</span>
-        </h1>
-    </header>
+<script src="/nav-bar.js"></script>
 
     <div class="container">
 
         <samp>
-            <h2>404</h2>
-            <h3>Not Found</h3>
+            <h1>404</h1>
+            <h2>NOT FOUND</h2>
         </samp>
 
-        <p class="repair-message">
-            This page is missing its second Z. Please check out our
-            <a href="https://www.carzzyapps.com/">other games</a> while we repair it.
-        </p>
+        <p>Sorry, we could not find the resource you were looking for.</p>
 
         <a href="https://carzzyapps.github.io/" class="btn">
-            Explore Our Games
+            View Our Other Games
         </a>
 
     </div>
 
+
+{% include site-footer.html %}
 </body>
 
 </html>

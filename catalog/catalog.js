@@ -8,6 +8,7 @@
     cats:  the categories it appears in. The first one is its main category.
     kind:  the short label under the title.
     isNew: shows a "New" badge.
+    soon:  shows a "Coming soon" badge (for projects still under construction).
     img:   the card picture (a 16:9 screenshot works best, e.g. /images/my-game.jpg).
            Leave it out and the card shows a teal pattern instead.
 */
@@ -21,18 +22,18 @@ var CATEGORIES = [
 
 var PROJECTS = [
     {
-        id: 'rhythm-runner', img: '/images/rhythm-runner.jpg',
-        title: 'Rhythm Runner', url: 'https://carzzyapps.github.io/Under-Construction/',
-        cats: ['games', 'music'], kind: 'Endless runner',
-        desc: 'An endless runner where you jump spikes and duck drones, all to a built-in soundtrack.',
-        tags: ['Built-in music', 'Mobile friendly']
-    },
-    {
         id: 'mastermind', img: '/images/mastermind.jpg',
         title: 'Mastermind', url: '/mastermind/',
         cats: ['games'], kind: 'Puzzle', featured: true,
         desc: 'Play the classic game of Mastermind online and try to crack the code in 10 moves or less.',
         tags: ['Singleplayer', 'Multiplayer']
+    },
+    {
+        id: 'decrossybus', img: '/images/decrossybus.jpg',
+        title: 'DeCrossyBus', url: '/DeCrossyBus/',
+        cats: ['games'], kind: 'Arcade',
+        desc: 'Why did DeBus cross the road? To save us from copyright infringement, of course.',
+        tags: ['Arcade', 'Mobile friendly']
     },
     {
         id: 'leaderboards', img: '/images/leaderboards.jpg',
@@ -49,21 +50,21 @@ var PROJECTS = [
         tags: ['Timing', 'Quick play']
     },
     {
+        id: 'rhythm-runner', img: '/images/rhythm-runner.jpg',
+        title: 'Rhythm Runner', url: '/Under-Construction/',
+        cats: ['games', 'music'], kind: 'Endless runner',
+        desc: 'An endless runner where you jump spikes and duck drones, all to a built-in soundtrack.',
+        tags: ['Built-in music', 'Mobile friendly']
+    },
+    {
         id: 'hockey-shootout', img: '/images/hockey-shootout.jpg',
-        title: 'Hockey Shootout', url: 'https://carzzyapps.github.io/Hockey-Shootout/',
+        title: 'Hockey Shootout', url: '/Hockey-Shootout/',
         cats: ['games'], kind: 'Sports',
         desc: 'Exactly what it sounds like.',
         tags: ['Sports', 'Arcade']
     },
     {
-        id: 'decrossybus', img: '/images/decrossybus.jpg',
-        title: 'DeCrossyBus', url: 'https://carzzyapps.github.io/DeCrossyBus/',
-        cats: ['games'], kind: 'Arcade',
-        desc: 'Why did DeBus cross the road? To save us from copyright infringement, of course.',
-        tags: ['Arcade', 'Mobile friendly']
-    },
-    {
-        id: 'scymores-games', img: '/images/scymores-games.jpg',
+        id: 'scymores-games', img: '/images/scymore-shapes.jpg',
         title: "Scymore's Games", url: '/scymores-games/',
         cats: ['games'], kind: 'Collection',
         desc: 'New games coming soon!',
@@ -78,15 +79,15 @@ var PROJECTS = [
     },
     {
         id: 'radical-clicker', img: '/images/radical-clicker.jpg',
-        title: 'Radical Clicker', url: 'https://carzzyapps.github.io/Radical-Clicker/',
+        title: 'Radical Clicker', url: '/Radical-Clicker/',
         cats: ['games', 'math'], kind: 'Clicker',
         desc: 'A clicker game that counts in radicals.',
         tags: ['Math', 'Idle']
     },
     {
         id: 'jeopardy', img: '/images/jeopardy.jpg',
-        title: 'Jeopardy', url: '/jeopardy/',
-        cats: ['games'], kind: 'Trivia',
+        title: 'Jeopardy', url: '/Under-Construction/',
+        cats: ['games'], kind: 'Trivia', soon: true,
         desc: 'Have questions you want featured on a Jeopardy game? Send them in via the contact page.',
         tags: ['Trivia', 'Group play']
     },
@@ -99,7 +100,7 @@ var PROJECTS = [
     },
     {
         id: 'metronome', img: '/images/metronome.jpg',
-        title: 'Metronome', url: 'https://carzzyapps.github.io/Metronome/',
+        title: 'Metronome', url: '/Metronome/',
         cats: ['music', 'tools'], kind: 'Music tool',
         desc: 'An online metronome to keep your practice perfectly in time.',
         tags: ['Music', 'Practice']
@@ -113,14 +114,14 @@ var PROJECTS = [
     },
     {
         id: 'radical-stopwatch', img: '/images/radical-stopwatch.jpg',
-        title: 'Radical Stopwatch', url: 'https://carzzyapps.github.io/Radical-Stopwatch/',
-        cats: ['tools', 'math'], kind: 'Utility',
+        title: 'Radical Stopwatch', url: '/Radical-Stopwatch/',
+        cats: ['math'], kind: 'Utility',
         desc: 'A stopwatch that counts in radicals.',
         tags: ['Math', 'Timer']
     },
     {
         id: 'stat-calc', img: '/images/stat-calc.jpg',
-        title: 'Statistics Calculator', url: 'https://carzzyapps.github.io/Stat-Calc/',
+        title: 'Statistics Calculator', url: '/Stat-Calc/',
         cats: ['math', 'tools'], kind: 'Calculator',
         desc: 'Calculator for mean, median, mode, z-scores, and more.',
         tags: ['Statistics', 'Study']
@@ -153,7 +154,7 @@ var PROJECTS = [
     function cardHTML(p, i) {
         var main = catById(p.cats[0]);
         var glow = (i * 37 + 15) % 100;
-        var badges = '<span>' + esc(main ? main.name : '') + '</span>' + (p.isNew ? '<span class="new">New</span>' : '');
+        var badges = '<span>' + esc(main ? main.name : '') + '</span>' + (p.isNew ? '<span class="new">New</span>' : '') + (p.soon ? '<span class="soon">Coming soon</span>' : '');
         var tags = (p.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
         var cta = p.cats[0] === 'games' ? 'Play' : 'Open';
         return '' +

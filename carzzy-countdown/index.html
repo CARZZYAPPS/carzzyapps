@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -41,6 +44,10 @@
 	</script>
 
   <style>
+    /* These headings were moved up one level (h2 -> h1 etc.); keep the
+       size and spacing they had before. Rules below still override this. */
+    h1 { font-size: 1.5em; margin-top: 0.83em; margin-bottom: 0.83em; }
+
 
     html, body {
       overflow: hidden;
@@ -67,7 +74,7 @@
       box-shadow: 0 0 40px rgb(0, 209, 178);
     }
 
-    h2 {
+    h1, h2 {
       margin-top: 0;
       font-size: 2rem;
       text-align: center;
@@ -202,6 +209,15 @@
     .modal h3 {
       margin: 0;
       font-size: 1.3rem;
+    }
+
+    /* Was an h3; keep its original look instead of the shared h2 style. */
+    #settings-modal-title {
+      margin: 0;
+      font-size: 1.3rem;
+      text-align: inherit;
+      letter-spacing: normal;
+      text-shadow: none;
     }
 
     .modal p {
@@ -381,14 +397,21 @@
       }
     }
   </style>
+  <style>
+    /* Base page font and spacing. These used to be applied to every page by the
+       old fetched navbar; they now live on each page that relies on them. */
+    html, body { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  </style>
+<script src="/shabbos-gate.js"></script>
 </head>
 <body>
+{% include navbar.html %}
 
   <script src="/nav-bar.js"></script>
 
   <div class="container">
     <div class="countdown-header">
-      <h2>Carzzy Countdown</h2>
+      <h1>Carzzy Countdown</h1>
       <button type="button" class="secondary" id="settings-button">Settings</button>
     <div class="countdown" id="countdown-panel">
       <div id="current-label">No countdown set yet. To set a countdown click the settings button.</div>
@@ -407,7 +430,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
       <div class="modal-header">
         <div>
-          <h3 id="settings-modal-title">Countdown Settings</h3>
+          <h2 id="settings-modal-title">Countdown Settings</h2>
           <p>Edit the countdown name, date/time, and manage saved countdowns.</p>
         </div>
         <button class="close-button" id="close-settings-modal" aria-label="Close settings modal">×</button>
@@ -1098,7 +1121,5 @@
   </script>
   
 </body>
-	<script data-goatcounter="https://carzzyapps.goatcounter.com/count"
-        async src="//gc.zgo.at/count.js"></script>
 
 </html>

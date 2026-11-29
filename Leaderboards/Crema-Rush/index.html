@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -37,7 +40,10 @@
       user-select: none;
     }
 
-    h2 {
+    /* Cancel the body bottom padding under the site footer. */
+    body .site-footer { margin-bottom: -24px; }
+
+    h1 {
       margin: 100px 16px 40px;
       color: #00d1b2;
       font-size: 32px;
@@ -116,14 +122,9 @@
       font-size: 20px;
     }
 
-    footer {
-      margin: 50px 16px 35px;
-      color: #777;
-      font-size: 0.8rem;
-    }
 
     @media (max-width: 480px) {
-      h2 {
+      h1 {
         font-size: 25px;
       }
 
@@ -138,11 +139,13 @@
       }
     }
   </style>
+<script src="/shabbos-gate.js"></script>
 </head>
 <body>
+{% include navbar.html %}
   <script src="/nav-bar.js"></script>
 
-  <h2>CREMA RUSH — GLOBAL LEADERBOARD</h2>
+  <h1>CREMA RUSH — GLOBAL LEADERBOARD</h1>
   <p>Scores from both versions of Crema Rush share this leaderboard.</p>
   <div class="actions">
     <a href="/Crema-Rush/">Play Crema Rush</a>
@@ -160,7 +163,6 @@
     </thead>
     <tbody id="leaderboard"></tbody>
   </table>
-  <footer>Avis &amp; DeBus v1.0.0 PRO</footer>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -231,7 +233,6 @@
     refresh.addEventListener("click", loadLeaderboard);
     loadLeaderboard();
   </script>
-  <script data-goatcounter="https://carzzyapps.goatcounter.com/count"
-    async src="//gc.zgo.at/count.js"></script>
+{% include site-footer.html %}
 </body>
 </html>

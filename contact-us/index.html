@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en-US">
 
@@ -42,15 +45,20 @@
 	</script>
 
         <style>
+    /* These headings were moved up one level (h2 -> h1 etc.); keep the
+       size and spacing they had before. Rules below still override this. */
+    h1 { font-size: 1.5em; margin-top: 0.83em; margin-bottom: 0.83em; }
+
 
             body {
+                margin: 0;
                 background: #0a0a0a;
                 color: #00d1b2;
                 font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
                 text-align: center;
             }
 
-            h2 {
+            h1 {
 				margin-top: 100px;
                 font-size: 32px;
             }
@@ -95,22 +103,20 @@
                 box-shadow: 0px 0px 15px rgba(0, 209, 178, 0.5);
             }
 
-            footer {
-                margin-top: 50px;
-                margin-bottom: 29px;
-                font-size: 12.8px;
-                color: #444;
-            }
+
+
 
         </style>
 
+<script src="/shabbos-gate.js"></script>
 </head>
 
     <body>
+{% include navbar.html %}
 
 		<script src="/nav-bar.js"></script>
 
-        <h2>Contact Us</h2>
+        <h1>Contact Us</h1>
 
         <form action="https://formcarry.com/s/-sOSEHZlugr" method="post">
             <input type="text" name="Username" id="uname" placeholder="Username" required><br><br>
@@ -119,12 +125,10 @@
 			<button type="submit" class="submit-btn">Send</button>
         </form>
 
-        <footer>Avis & DeBus v1.0.0 PRO</footer>
 
+{% include site-footer.html %}
 </body>
     <script src="/feedback/firebase-config.js"></script>
     <script type="module" src="/contact-us/firebase-contact.js"></script>
-	<script data-goatcounter="https://carzzyapps.goatcounter.com/count"
-        async src="//gc.zgo.at/count.js"></script>
 
 </html>

@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -32,8 +35,14 @@
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
 <style>
+    /* These headings were moved up one level (h2 -> h1 etc.); keep the
+       size and spacing they had before. Rules below still override this. */
+    h1 { font-size: 1.5em; margin-top: 0.83em; margin-bottom: 0.83em; }
+    h2 { font-size: 1.17em; margin-top: 1em; margin-bottom: 1em; }
+    h3 { font-size: 1em; margin-top: 1.33em; margin-bottom: 1.33em; }
+
   body { font-family: sans-serif; background: #0a0a0a; color: #ccc; display: flex; flex-direction: column; align-items: center; margin: 20px 10px; }
-  h2 { color: #00d1b2; margin-top: 130px; font-size: 32px; margin-bottom: 10px; }
+  h1 { color: #00d1b2; margin-top: 130px; font-size: 32px; margin-bottom: 10px; }
   .game-container { position: relative; display: inline-block; margin-top: 10px; }
   .board { background: #333; padding: 20px; border-radius: 10px; border: 3px outset #00d1b2; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
   .row { position: relative; display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
@@ -131,18 +140,25 @@
 }
 
 </style>
+  <style>
+    /* Base page font and spacing. These used to be applied to every page by the
+       old fetched navbar; they now live on each page that relies on them. */
+    html, body { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  </style>
+<script src="/shabbos-gate.js"></script>
 </head>
 <body>
+{% include navbar.html %}
   <div id="rules" class="modal">
   <div class="modal-content">
-    <h3 style="color: #00d1b2;">How to Play (Multiplayer Mode)</h3>
+    <h2 style="color: #00d1b2;">How to Play (Multiplayer Mode)</h2>
     <p>In this multiplayer duel, players are assigned one of two roles:</p>
     <div style="text-align: left; display: inline-block; margin-bottom: 10px; line-height: 1.6;">
       🛠️ <strong>Codemaker:</strong> Set a secret 4-color code for the opponent.<br>
       🔍 <strong>Codebreaker:</strong> Guess the secret code in 10 or fewer turns.
     </div>
     
-    <h4 style="color: #00d1b2; font-size:18.72px; margin-top: 15px; margin-bottom: 5px;">Deciphering Clues</h4>
+    <h3 style="color: #00d1b2; font-size:18.72px; margin-top: 15px; margin-bottom: 5px;">Deciphering Clues</h3>
     <p>Feedback clue pegs automatically show how close the guess is:</p>
     <div style="text-align: left; display: inline-block; margin-bottom: 15px; line-height: 1.6;">
       ⚫ &nbsp; <strong>Black:</strong> Correct color in the correct spot.<br>
@@ -155,13 +171,13 @@
   </div>
 </div>
 
-<script src="https://www.carzzyapps.com/nav-bar.js"></script>
-<h2 id="role-title">Mastermind</h2>
+<script src="/nav-bar.js"></script>
+<h1 id="role-title">Mastermind</h1>
 <button id="help-btn" onclick="showRules()">?</button>
-<h3 id="status-text" style="color: #00d1b2;">
+<h2 id="status-text" style="color: #00d1b2;">
   Waiting for opponent...
   <button id="invite-btn" style="display: block; margin: 15px auto 0 auto; background: #00d1b2; color: #0a0a0a;">Invite a Player</button>
-</h3>
+</h2>
 
 <div id="secret-code-display" style="display: none; justify-content: center; align-items: center; gap: 10px; margin: 15px 0; padding: 10px; background: #121212; border: 1px solid #333; border-radius: 8px;">
 </div>
@@ -169,7 +185,7 @@
 <button id="submit-btn" style="display: none;">Submit</button>
 <div id="end-modal" class="modal" style="display:none;"><div class="modal-content">
     <span onclick="closeEndModal()" style="position: absolute; top: 10px; right: 15px; font-size: 24px; cursor: pointer; color: #aaa;">&times;</span>
-    <h3 id="end-title"></h3><div id="end-message"></div>
+    <h2 id="end-title"></h2><div id="end-message"></div>
     <div style="margin-top: 20px;"><button id="rematch-btn" onclick="triggerRematch()">Rematch</button></div>
 </div></div>
     
@@ -244,7 +260,7 @@
   window.closeEndModal = () => document.getElementById("end-modal").style.display = "none";
 
   const config = {
-    apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4", authDomain: "carzzy-apps.firebaseapp.com",
+    apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4", authDomain: "www.carzzyapps.com",
     projectId: "carzzy-apps", databaseURL: "https://carzzy-apps-default-rtdb.firebaseio.com", appId: "1:716862658931:web:2d987c92c3021837dc0d06"
   };
   const urlParams = new URLSearchParams(window.location.search), lobbyId = urlParams.get('lobbyId');
@@ -352,7 +368,9 @@
             } else {
               secret = lobby.secret;
               if (!gameOver) {
-                document.getElementById("status-text").innerText = "Secret code confirmed. Waiting for Codebreaker to guess...";
+                document.getElementById("status-text").innerText = turn > 0
+                  ? `Codebreaker is guessing. Turn ${turn + 1}/10`
+                  : "Secret code confirmed. Waiting for Codebreaker to guess...";
                 disableInput();
               }
               renderSecretDisplay(lobby.secret);
@@ -361,7 +379,7 @@
             if (lobby.secret) {
               secret = lobby.secret;
               if (!gameOver) {
-                document.getElementById("status-text").innerText = `Crack the code! Turn: ${turn + 1}/10`;
+                document.getElementById("status-text").innerText = `Crack the code! Turn ${turn + 1}/10`;
                 activateGuessRow();
               }
             } else {

@@ -58,6 +58,12 @@
     <loc>https://www.carzzyapps.com/contact-us/</loc>
   </url>
   <url>
+    <loc>https://www.carzzyapps.com/privacy-policy/</loc>
+  </url>
+  <url>
+    <loc>https://www.carzzyapps.com/terms-of-use/</loc>
+  </url>
+  <url>
     <loc>https://www.carzzyapps.com/mastermind/</loc>
   </url>
   <url>
@@ -65,5 +71,11 @@
   </url>
   <url>
     <loc>https://www.carzzyapps.com/mastermind/multiplayer/lobby/</loc>
+  </url>
+  <url>
+    <loc>https://www.carzzyapps.com/Hockey-Shootout/</loc>
+  </url>
+  <url>
+    <loc>https://www.carzzyapps.com/Dominion/</loc>
   </url>
 </urlset>

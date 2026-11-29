@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -50,6 +53,7 @@
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             color: white; height: 100vh; overflow: hidden;
             display: flex; flex-direction: column;
+            padding-top: 80px; box-sizing: border-box; /* room for the site navbar */
         }
 
         header {
@@ -142,8 +146,11 @@
             .card-value { font-size: 12px; }
         }
     </style>
+<script src="/shabbos-gate.js"></script>
 </head>
 <body>
+{% include navbar.html %}
+<script src="/nav-bar.js"></script>
 
 
     <header>
@@ -457,7 +464,6 @@
 
         const game = new Game();
     </script>
-    <script src="/feedback-popup.js"></script>
 </body>
 </html>
 
