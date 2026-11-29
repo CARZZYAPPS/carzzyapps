@@ -171,7 +171,7 @@ layout: null
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     import { getDatabase, ref, push, set, get, query, orderByChild, equalTo, limitToFirst, runTransaction } 
       from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
@@ -197,8 +197,12 @@ layout: null
         statusEl.className = "status";
         statusEl.textContent = "Looking for an open match…";
 
-        const cred = await signInAnonymously(auth);
-        const lobbyId = await findOrHostMatch(cred.user.uid);
+        // Play as the signed-in account if there is one, so the opponent sees
+        // your username; only sign in anonymously (as a guest) otherwise.
+        // Signing in anonymously would replace a signed-in account.
+        await new Promise(resolve => { const stop = onAuthStateChanged(auth, () => { stop(); resolve(); }); });
+        const user = auth.currentUser || (await signInAnonymously(auth)).user;
+        const lobbyId = await findOrHostMatch(user.uid);
 
         window.location.href = `/mastermind/multiplayer?lobbyId=${lobbyId}`;
       } catch (error) {

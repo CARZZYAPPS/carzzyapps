@@ -34,230 +34,285 @@ layout: null
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
-<style>
-    /* These headings were moved up one level (h2 -> h1 etc.); keep the
-       size and spacing they had before. Rules below still override this. */
-    h1 { font-size: 1.5em; margin-top: 0.83em; margin-bottom: 0.83em; }
-    h2 { font-size: 1.17em; margin-top: 1em; margin-bottom: 1em; }
-    h3 { font-size: 1em; margin-top: 1.33em; margin-bottom: 1.33em; }
-
-  body { font-family: sans-serif; background: #0a0a0a; color: #ccc; display: flex; flex-direction: column; align-items: center; margin: 20px 10px; }
-  h1 { color: #00d1b2; margin-top: 130px; font-size: 32px; margin-bottom: 10px; }
-  .game-container { position: relative; display: inline-block; margin-top: 10px; }
-  .board { background: #333; padding: 20px; border-radius: 10px; border: 3px outset #00d1b2; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
-  .row { position: relative; display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-  .peg { width: 40px; height: 40px; border-radius: 50%; border: 3px solid #444; background: #222; }
-  .active .peg { cursor: pointer; }
-  .active .peg.selected, #secret-code-display .peg.selected { border-color: #00d1b2; }
-  .feedback { display: grid; grid-template-columns: 10px 10px; grid-template-rows: 10px 10px; gap: 4px; padding: 5px; background: #444; border-radius: 6px; width: 36px; height: 36px; border: 1px solid #444; box-sizing: border-box; margin-left: 15px; place-content: center; place-items: center; }
-  .key-peg { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #444; background: #333; box-sizing: border-box; }
-  .key-peg.black { background: #000; border-color: #222; }
-  .key-peg.white { background: #fff; border-color: #fff; }
-  button { padding: 10px 20px; font-weight: bold; cursor: pointer; border-radius: 4px; border: 3px solid #0a0a0a; background: #00d1b2; color: #0a0a0a; font-size: 14px; }
-  #submit-btn { position: absolute; right: calc(100% + 17px); top: 50%; transform: translateY(-50%); white-space: nowrap; }
-  .picker-panel { display: none; flex-direction: column; gap: 10px; background: #2a2a2a; padding: 15px; border-radius: 8px; border: 2px solid #00d1b2; position: absolute; left: calc(100% + 20px); top: 0; }
-  .picker-btn { width: 36px; height: 36px; border-radius: 50%; cursor: pointer; }
-  .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 10; }
-  .modal-content { background: #161616; padding: 25px; border-radius: 8px; text-align: center; max-width: 360px; border: 2px solid #00d1b2; position: relative; }
-  #secret-code-display span { display: inline-block; }
-  @media (max-width: 768px) {
-    .board { padding: 12px; } .row { position: static; margin-bottom: 8px; } .peg { width: 30px; height: 30px; }
-    .feedback { width: 26px; height: 26px; padding: 3px; grid-template-columns: 7px 7px; grid-template-rows: 7px 7px; }
-    .key-peg { width: 7px; height: 7px; }
-    .picker-panel { position: static; flex-direction: row; justify-content: center; margin-top: 15px; padding: 10px; gap: 6px; } .picker-btn { width: 28px; height: 28px; }
-    #submit-btn { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); right: auto; margin-top: 15px; }
-    #secret-code-display span { display: none; } /* Hide label on mobile to keep layout single-line */
-  }
-  /* --- Rules Modal and Help Button Styles --- */
-
-/* The Modal overlay (covers the screen) */
-.modal {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.8);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 10;
-}
-
-/* The Modal content container */
-.modal-content {
-  background: #161616;
-  padding: 25px;
-  border-radius: 8px;
-  text-align: center;
-  max-width: 360px;
-  border: 2px solid #00d1b2;
-  position: relative;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-}
-
-/* Custom checkbox color */
-#dont-show {
-  accent-color: #00d1b2;
-}
-
-/* Floating "?" Help Button */
-#help-btn {
-  position: fixed;
-  top: 90px;
-  right: 10px;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: #00d1b2;
-  color: #0a0a0a;
-  border: 2px solid #0a0a0a;
-  font-size: 22px;
-  font-weight: bold;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-  z-index: 5;
-  transition: transform 0.2s, background 0.2s;
-}
-
-#help-btn:hover {
-  transform: scale(1.1);
-  background: #00b59b;
-}
-
-/* Responsive design adjustments for mobile screens */
-@media (max-width: 768px) {
-  #help-btn {
-    top: 90px;
-    right: 10px;
-    width: 36px;
-    height: 36px;
-    font-size: 18px;
-  }
-}
-
-</style>
-  <style>
-    /* Base page font and spacing. These used to be applied to every page by the
-       old fetched navbar; they now live on each page that relies on them. */
-    html, body { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-  </style>
+<link rel="stylesheet" href="/mastermind/mastermind.css?v=1">
 <script src="/shabbos-gate.js"></script>
 </head>
 <body>
 {% include navbar.html %}
-  <div id="rules" class="modal">
+<script src="/nav-bar.js"></script>
+
+<div id="rules" class="modal" role="dialog" aria-modal="true" aria-labelledby="rules-title">
   <div class="modal-content">
-    <h2 style="color: #00d1b2;">How to Play (Multiplayer Mode)</h2>
-    <p>In this multiplayer duel, players are assigned one of two roles:</p>
-    <div style="text-align: left; display: inline-block; margin-bottom: 10px; line-height: 1.6;">
-      🛠️ <strong>Codemaker:</strong> Set a secret 4-color code for the opponent.<br>
-      🔍 <strong>Codebreaker:</strong> Guess the secret code in 10 or fewer turns.
-    </div>
-    
-    <h3 style="color: #00d1b2; font-size:18.72px; margin-top: 15px; margin-bottom: 5px;">Deciphering Clues</h3>
-    <p>Feedback clue pegs automatically show how close the guess is:</p>
-    <div style="text-align: left; display: inline-block; margin-bottom: 15px; line-height: 1.6;">
-      ⚫ &nbsp; <strong>Black:</strong> Correct color in the correct spot.<br>
-      ⚪ &nbsp; <strong>White:</strong> Correct color, but in the wrong spot.
-    </div>
-    <label style="display:block; margin: 15px 0; font-size: 12px; color: #999;">
-      <input type="checkbox" id="dont-show"> Don't show rules again
-    </label>
-    <button id="rules-close-btn" onclick="closeRules()">Join Game</button>
+    <h2 id="rules-title">How to Play</h2>
+    <p>You're matched with another player and each get a role:</p>
+    <ul class="mm-list">
+      <li><span aria-hidden="true">🔒</span><span><b>Codemaker:</b> pick a secret 4-color code.</span></li>
+      <li><span aria-hidden="true">🔍</span><span><b>Codebreaker:</b> crack it in 10 guesses or fewer.</span></li>
+    </ul>
+    <h3>Reading the clues</h3>
+    <ul class="mm-list">
+      <li><span class="key-peg black"></span><span><b>Black:</b> right color, right spot.</span></li>
+      <li><span class="key-peg white"></span><span><b>White:</b> right color, wrong spot.</span></li>
+    </ul>
+    <p style="margin-top:12px;font-size:0.85rem;color:#888;">Play a rematch and you swap roles.</p>
+    <label class="mm-check"><input type="checkbox" id="dont-show"> Don't show this again</label>
+    <button class="mm-btn" id="rules-close-btn" onclick="closeRules()">Got it</button>
   </div>
 </div>
 
-<script src="/nav-bar.js"></script>
-<h1 id="role-title">Mastermind</h1>
-<button id="help-btn" onclick="showRules()">?</button>
-<h2 id="status-text" style="color: #00d1b2;">
-  Waiting for opponent...
-  <button id="invite-btn" style="display: block; margin: 15px auto 0 auto; background: #00d1b2; color: #0a0a0a;">Invite a Player</button>
-</h2>
-
-<div id="secret-code-display" style="display: none; justify-content: center; align-items: center; gap: 10px; margin: 15px 0; padding: 10px; background: #121212; border: 1px solid #333; border-radius: 8px;">
+<div id="end-modal" class="modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="end-title">
+  <div class="modal-content">
+    <button class="mm-close" type="button" onclick="closeEndModal()" aria-label="Close">&times;</button>
+    <h2 id="end-title"></h2>
+    <div id="end-message"></div>
+    <p class="mm-note" id="rematch-note"></p>
+    <div class="mm-end-actions">
+      <button class="mm-btn" id="rematch-btn" onclick="triggerRematch()">Rematch</button>
+      <a class="mm-btn ghost" href="/mastermind/multiplayer/lobby/">New opponent</a>
+    </div>
+  </div>
 </div>
-<div class="game-container"><div class="board" id="board"></div><div class="picker-panel" id="picker"></div></div>
-<button id="submit-btn" style="display: none;">Submit</button>
-<div id="end-modal" class="modal" style="display:none;"><div class="modal-content">
-    <span onclick="closeEndModal()" style="position: absolute; top: 10px; right: 15px; font-size: 24px; cursor: pointer; color: #aaa;">&times;</span>
-    <h2 id="end-title"></h2><div id="end-message"></div>
-    <div style="margin-top: 20px;"><button id="rematch-btn" onclick="triggerRematch()">Rematch</button></div>
-</div></div>
-    
+
+<main class="mm">
+  <header class="mm-head">
+    <a class="mm-back" href="/mastermind/">← Mastermind</a>
+    <div class="mm-title-row">
+      <h1>Master<span>mind</span></h1>
+      <button class="mm-help" type="button" onclick="showRules()" aria-label="How to play">?</button>
+    </div>
+    <p id="status-text" class="mm-status" aria-live="polite">Connecting…</p>
+    <div class="mm-actions" id="status-actions"></div>
+  </header>
+
+  <div class="mm-versus" id="versus">
+    <div class="mm-player is-you" id="you-card">
+      <span class="mm-avatar" id="you-avatar">?</span>
+      <span class="mm-pinfo"><span class="mm-pname" id="you-name">You</span><span class="mm-prole" id="you-role">You</span></span>
+    </div>
+    <span class="mm-vs">VS</span>
+    <div class="mm-player is-opp" id="opp-card">
+      <span class="mm-avatar" id="opp-avatar">?</span>
+      <span class="mm-pinfo"><span class="mm-pname" id="opp-name">Waiting…</span><span class="mm-prole" id="opp-role">Opponent</span></span>
+    </div>
+  </div>
+
+  <div class="mm-wait" id="waiting" hidden>
+    <div class="mm-wait-pegs" aria-hidden="true">
+      <span class="peg" data-color="red"></span><span class="peg" data-color="blue"></span><span class="peg" data-color="green"></span><span class="peg" data-color="yellow"></span>
+    </div>
+    <p id="waiting-text">Waiting for an opponent to join…</p>
+    <button class="mm-btn" id="invite-btn" type="button">Invite a friend</button>
+    <span class="mm-copied" id="copied" aria-live="polite"></span>
+  </div>
+
+  <div class="mm-play" id="play" hidden>
+    <div class="mm-board" id="board">
+      <div class="mm-code" id="code-row">
+        <span class="mm-code-label" aria-hidden="true">🔒</span>
+        <div class="mm-pegs" id="code-pegs"></div>
+        <span class="mm-code-text" id="code-text">Secret<br>code</span>
+      </div>
+    </div>
+    <aside class="mm-tray is-idle" id="tray" aria-label="Colors">
+      <p class="mm-tray-label">Pick a color</p>
+      <div class="mm-palette" id="picker"></div>
+      <button class="mm-btn" id="submit-btn" type="button" disabled>Submit</button>
+      <button class="mm-btn ghost small mm-clear" id="clear-btn" type="button">Clear row</button>
+    </aside>
+  </div>
+</main>
+
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import { getDatabase, ref, onValue, set, update, onDisconnect, goOffline } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
   import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import { getFirestore, doc, getDoc, collection, query, where, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  const $ = (id) => document.getElementById(id);
 
   window.showRules = () => {
-    document.getElementById("rules").style.display = "flex";
-    document.getElementById("dont-show").checked = localStorage.getItem("skipMPMastermindRules") !== "false";
+    $("rules").style.display = "flex";
+    $("dont-show").checked = localStorage.getItem("skipMPMastermindRules") !== "false";
   };
   window.closeRules = () => {
-    localStorage.setItem("skipMPMastermindRules", document.getElementById("dont-show").checked ? "true" : "false");
-    document.getElementById("rules").style.display = "none";
+    try { localStorage.setItem("skipMPMastermindRules", $("dont-show").checked ? "true" : "false"); } catch (e) { /* storage blocked */ }
+    $("rules").style.display = "none";
+    document.activeElement?.blur();
   };
-  window.addEventListener('load', () => {
-    if (localStorage.getItem("skipMPMastermindRules") === "true") document.getElementById("rules").style.display = "none";
-    else window.showRules();
-  });
+  let skipRules = false;
+  try { skipRules = localStorage.getItem("skipMPMastermindRules") === "true"; } catch (e) { /* storage blocked */ }
+  if (skipRules) $("rules").style.display = "none"; else window.showRules();
 
   const COLORS = ["red", "blue", "green", "yellow", "black", "white"];
   let secret = [], currentGuess = [], turn = 0, selectedIdx = 0, playerUid = "", role = "", gameOver = false, lastPlayerCount = 0;
   let hadOpponent = false; // Tracks if an opponent joined previously
+  let mode = "idle";       // "setup" (Codemaker picking the code), "guess", or "idle"
 
-  const board = document.getElementById("board");
+  const tray = $("tray"), submitBtn = $("submit-btn");
+
+  function setPeg(el, color) {
+    if (color) { el.dataset.color = color; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); }
+    else delete el.dataset.color;
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const peg = document.createElement("div");
+    peg.className = "peg covered"; peg.id = `secret-peg-${i}`;
+    peg.onclick = () => { if (mode === "setup") selectSlot(i); };
+    $("code-pegs").appendChild(peg);
+  }
+  const board = $("board");
   for (let t = 0; t < 10; t++) {
-    const row = document.createElement("div"); row.className = "row"; row.id = `row-${t}`;
-    const pegs = document.createElement("div"); pegs.style.display = "flex"; pegs.style.gap = "10px";
+    const row = document.createElement("div"); row.className = "mm-row is-future"; row.id = `row-${t}`;
+    const num = document.createElement("span"); num.className = "mm-num"; num.textContent = t + 1;
+    const pegs = document.createElement("div"); pegs.className = "mm-pegs";
     for (let i = 0; i < 4; i++) {
-      const peg = document.createElement("div"); peg.className = "peg"; peg.id = `peg-${t}-${i}`; pegs.appendChild(peg);
+      const peg = document.createElement("div"); peg.className = "peg"; peg.id = `peg-${t}-${i}`;
+      peg.onclick = () => { if (mode === "guess" && t === turn) selectSlot(i); };
+      pegs.appendChild(peg);
     }
     const feed = document.createElement("div"); feed.className = "feedback"; feed.id = `feed-${t}`;
     for (let i = 0; i < 4; i++) {
       const key = document.createElement("div"); key.className = "key-peg"; feed.appendChild(key);
     }
-    row.append(pegs, feed); board.appendChild(row);
+    row.append(num, pegs, feed); board.appendChild(row);
   }
 
-  const picker = document.getElementById("picker");
-  COLORS.forEach(c => {
-    const btn = document.createElement("div"); btn.className = "picker-btn"; btn.style.backgroundColor = c; btn.onclick = () => chooseColor(c); picker.appendChild(btn);
+  const picker = $("picker");
+  COLORS.forEach((c, n) => {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "mm-swatch"; btn.dataset.color = c;
+    btn.setAttribute("aria-label", `${c} (key ${n + 1})`);
+    btn.onclick = () => chooseColor(c);
+    picker.appendChild(btn);
   });
 
+  function slotPeg(i) {
+    return mode === "setup" ? $(`secret-peg-${i}`) : $(`peg-${turn}-${i}`);
+  }
+
+  function selectSlot(idx) {
+    document.querySelectorAll(".peg.selected").forEach(p => p.classList.remove("selected"));
+    selectedIdx = idx;
+    const peg = slotPeg(idx); if (peg) peg.classList.add("selected");
+  }
+
   function chooseColor(color) {
+    if (mode === "idle") return;
     currentGuess[selectedIdx] = color;
-    const isSecret = (role === "Codemaker" && !secret.length);
-    const pegId = isSecret ? `secret-peg-${selectedIdx}` : `peg-${turn}-${selectedIdx}`;
-    const peg = document.getElementById(pegId);
-    if (peg) {
-      peg.style.backgroundColor = color;
-      if (isSecret) selectSecretPeg((selectedIdx + 1) % 4); else selectPeg((selectedIdx + 1) % 4);
+    setPeg(slotPeg(selectedIdx), color);
+    submitBtn.disabled = currentGuess.includes(null);
+    let next = (selectedIdx + 1) % 4;
+    for (let k = 1; k <= 4; k++) {
+      const i = (selectedIdx + k) % 4;
+      if (currentGuess[i] === null) { next = i; break; }
     }
+    selectSlot(next);
   }
 
-  function selectPeg(idx) {
-    document.querySelectorAll(".row.active .peg").forEach(p => p.classList.remove("selected"));
-    selectedIdx = idx; document.getElementById(`peg-${turn}-${selectedIdx}`).classList.add("selected");
-    for (let i = 0; i < 4; i++) document.getElementById(`peg-${turn}-${i}`).onclick = () => selectPeg(i);
+  function clearSlot() {
+    if (currentGuess[selectedIdx] === null) selectedIdx = (selectedIdx + 3) % 4;
+    currentGuess[selectedIdx] = null;
+    setPeg(slotPeg(selectedIdx), null);
+    submitBtn.disabled = true;
+    selectSlot(selectedIdx);
   }
 
-  function selectSecretPeg(idx) {
-    document.querySelectorAll("#secret-code-display .peg").forEach(p => p.classList.remove("selected"));
-    selectedIdx = idx; const activePeg = document.getElementById(`secret-peg-${selectedIdx}`); if (activePeg) activePeg.classList.add("selected");
-  }
+  $("clear-btn").onclick = () => {
+    if (mode === "idle") return;
+    currentGuess = Array(4).fill(null);
+    for (let i = 0; i < 4; i++) setPeg(slotPeg(i), null);
+    submitBtn.disabled = true;
+    selectSlot(0);
+  };
+
+  document.addEventListener("keydown", (e) => {
+    if (mode === "idle" || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ($("rules").style.display !== "none" || $("end-modal").style.display !== "none") return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+    const n = Number(e.key);
+    if (n >= 1 && n <= 6) { chooseColor(COLORS[n - 1]); e.preventDefault(); }
+    else if (e.key === "Enter" && !submitBtn.disabled && !document.activeElement?.matches("button:not(.mm-swatch)")) { submitBtn.click(); e.preventDefault(); }
+    else if (e.key === "Backspace") { clearSlot(); e.preventDefault(); }
+  });
 
   function disableInput() {
-    picker.style.display = "none"; document.getElementById("submit-btn").style.display = "none";
-    document.querySelectorAll(".row").forEach(r => r.classList.remove("active"));
+    mode = "idle";
+    tray.classList.add("is-idle");
+    submitBtn.disabled = true;
+    document.querySelectorAll(".mm-row, .mm-code").forEach(r => r.classList.remove("active"));
+    document.querySelectorAll(".peg.selected").forEach(p => p.classList.remove("selected"));
   }
 
-  window.closeEndModal = () => document.getElementById("end-modal").style.display = "none";
+  function setStatus(text, kind) {
+    const el = $("status-text");
+    el.innerText = text;
+    el.className = "mm-status" + (kind ? " is-" + kind : "");
+  }
+  function setActions(html) { $("status-actions").innerHTML = html || ""; }
+
+  function showFutureRows() {
+    for (let t = 0; t < 10; t++) $(`row-${t}`).classList.toggle("is-future", !gameOver && t > turn);
+  }
+
+  // ---------- Player names ----------
+  // Names come from the public usernames collection in Firestore (doc id =
+  // uid; older accounts are found by their uid field). Guests and anyone
+  // without a username show as "Guest".
+  const nameCache = new Map();
+  let fsdb = null;
+  function lookupName(uid) {
+    if (!nameCache.has(uid)) {
+      nameCache.set(uid, (async () => {
+        try {
+          let data = null;
+          const snap = await getDoc(doc(fsdb, "usernames", uid));
+          if (snap.exists()) data = snap.data();
+          if (!data || !data.username) {
+            const legacy = await getDocs(query(collection(fsdb, "usernames"), where("uid", "==", uid), limit(1)));
+            legacy.forEach(d => { data = d.data(); });
+          }
+          if (data && typeof data.username === "string" && data.username.trim() && data.guest !== true) return data.username.trim();
+        } catch (err) { console.warn("Could not look up player name:", err); }
+        return "Guest";
+      })());
+    }
+    return nameCache.get(uid);
+  }
+
+  function showPlayer(which, name) {
+    $(`${which}-name`).textContent = name;
+    $(`${which}-avatar`).textContent = name && name !== "Waiting…" ? name.charAt(0) : "?";
+  }
+
+  let shownOpponent = null;
+  function updatePlayers(lobby, uids) {
+    const oppUid = uids.find(u => u !== playerUid) || null;
+    if (oppUid !== shownOpponent) {
+      shownOpponent = oppUid;
+      if (!oppUid) showPlayer("opp", "Waiting…");
+      else {
+        showPlayer("opp", "…");
+        lookupName(oppUid).then(name => { if (shownOpponent === oppUid) showPlayer("opp", name); });
+      }
+    }
+    const playing = lobby.status === "playing" && oppUid;
+    const myRole = playing ? (lobby.codemaker === playerUid ? "Codemaker" : "Codebreaker") : "";
+    const oppRole = playing ? (myRole === "Codemaker" ? "Codebreaker" : "Codemaker") : "";
+    $("you-role").textContent = myRole ? `You · ${myRole}` : "You";
+    $("opp-role").textContent = oppRole || "Opponent";
+    // Highlight whoever has to act next.
+    let youTurn = false, oppTurn = false;
+    if (playing && !gameOver) {
+      const makerTurn = !lobby.secret;
+      youTurn = (myRole === "Codemaker") === makerTurn;
+      oppTurn = !youTurn;
+    }
+    $("you-card").classList.toggle("is-turn", youTurn);
+    $("opp-card").classList.toggle("is-turn", oppTurn);
+  }
+
+  window.closeEndModal = () => { $("end-modal").style.display = "none"; document.activeElement?.blur(); };
 
   const config = {
     apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4", authDomain: "www.carzzyapps.com",
@@ -265,14 +320,17 @@ layout: null
   };
   const urlParams = new URLSearchParams(window.location.search), lobbyId = urlParams.get('lobbyId');
 
+  function showNoGame(text) {
+    $("play").hidden = true; $("waiting").hidden = true; $("versus").hidden = true;
+    setStatus(text, "loss");
+    setActions('<a class="mm-btn" href="/mastermind/multiplayer/lobby/">Find a match</a>');
+  }
+
   if (!lobbyId) {
-    document.getElementById("status-text").innerHTML = `
-      <div style="text-align: center;">
-        Missing or invalid lobby ID.<br><br>
-        <a href="/mastermind/multiplayer/lobby/"><button>Create Match</button></a>
-      </div>`;
+    showNoGame("Missing or invalid lobby link.");
   } else {
     const app = initializeApp(config), db = getDatabase(app), auth = getAuth(app);
+    fsdb = getFirestore(app);
 
     window.addEventListener("pagehide", () => {
       goOffline(db);
@@ -280,22 +338,31 @@ layout: null
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) await signInAnonymously(auth);
-      else {
+      else if (!playerUid) {
         playerUid = user.uid;
+        showPlayer("you", user.isAnonymous ? "Guest" : (user.displayName || "…"));
+        // Keep a signed-in player's own name if the lookup comes back empty.
+        lookupName(playerUid).then(name => { if (name !== "Guest" || user.isAnonymous) showPlayer("you", name); });
         await set(ref(db, `lobbies/${lobbyId}/players/${playerUid}`), true);
         onDisconnect(ref(db, `lobbies/${lobbyId}/players/${playerUid}`)).remove();
         listenToLobby();
       }
     });
 
+    function showWaiting(text) {
+      $("play").hidden = true;
+      $("waiting").hidden = false;
+      $("waiting-text").textContent = text;
+      setStatus("Waiting for an opponent");
+      setActions("");
+    }
+
     function listenToLobby() {
       onValue(ref(db, `lobbies/${lobbyId}`), async (snap) => {
         const lobby = snap.val();
-        
+
         if (!lobby) {
-          document.getElementById("status-text").innerHTML = `
-            <div style="text-align: center;">This lobby does not exist or has expired.<br><br><a href="/mastermind/multiplayer/lobby/"><button>Create Match</button></a></div>
-          `;
+          showNoGame("This game doesn't exist or has expired.");
           return;
         }
 
@@ -306,8 +373,8 @@ layout: null
         }
 
         if (lobby.status === 'playing' && uids.length < 2) {
-          await update(ref(db, `lobbies/${lobbyId}`), { 
-            status: 'waiting', secret: null, guesses: null, rematchRequests: null 
+          await update(ref(db, `lobbies/${lobbyId}`), {
+            status: 'waiting', secret: null, guesses: null, rematchRequests: null
           });
           return;
         }
@@ -324,8 +391,8 @@ layout: null
         }
 
         if (playerUid === lobby.host && lobby.status === 'waiting' && uids.length === 2) {
-          await update(ref(db, `lobbies/${lobbyId}`), { 
-            status: 'playing', codemaker: uids[Math.floor(Math.random() * uids.length)] 
+          await update(ref(db, `lobbies/${lobbyId}`), {
+            status: 'playing', codemaker: uids[Math.floor(Math.random() * uids.length)]
           });
           return;
         }
@@ -333,101 +400,106 @@ layout: null
         if (lobby.status === 'waiting') {
           resetLocalBoard();
           disableInput();
-          if (hadOpponent && uids.length === 1) {
-            document.getElementById("status-text").innerHTML = `
-              Opponent disconnected! Waiting for a new player...
-              <button id="invite-btn" style="display: block; margin: 15px auto 0 auto; background: #00d1b2; color: #0a0a0a;">Invite a Player</button>
-            `;
-          } else {
-            document.getElementById("status-text").innerHTML = `
-              Waiting for opponent...
-              <button id="invite-btn" style="display: block; margin: 15px auto 0 auto; background: #00d1b2; color: #0a0a0a;">Invite a Player</button>
-            `;
-          }
-          setupInviteButton();
+          showWaiting(hadOpponent && uids.length === 1
+            ? "Your opponent left. Waiting for a new player…"
+            : "Waiting for an opponent to join…");
         }
 
         if (lobby.status === 'playing') {
+          $("waiting").hidden = true;
+          $("play").hidden = false;
           role = playerUid === lobby.codemaker ? "Codemaker" : "Codebreaker";
-          document.getElementById("role-title").innerText = "Mastermind";
           const requests = lobby.rematchRequests ? Object.keys(lobby.rematchRequests) : [];
-          if (requests.length === 1 && !lobby.rematchRequests[playerUid]) {
-            document.getElementById("end-message").innerHTML += '<p style="color:#00d1b2;font-weight:bold;">Opponent wants a rematch!</p>';
-          } else if (requests.length === 2 && playerUid === lobby.host) {
+          $("rematch-note").textContent = (requests.length === 1 && !lobby.rematchRequests[playerUid]) ? "Your opponent wants a rematch!" : "";
+          if (requests.length === 2 && playerUid === lobby.host) {
             await update(ref(db, `lobbies/${lobbyId}`), { secret: null, guesses: null, codemaker: uids.find(uid => uid !== lobby.codemaker) || uids[0], status: 'playing', rematchRequests: null });
             return;
           }
 
           const hasRematch = !!(lobby.rematchRequests && lobby.rematchRequests[playerUid]);
           if (lobby.guesses) syncBoard(lobby.guesses, hasRematch); else resetLocalBoard();
+          if (!gameOver) setActions("");
 
           if (role === "Codemaker") {
             if (!lobby.secret) {
-              document.getElementById("status-text").innerText = "You are the Codemaker! Create a code and click Submit.";
+              setStatus("You're the Codemaker: pick a secret code");
               activateSetupRow();
             } else {
               secret = lobby.secret;
+              if (mode === "setup") disableInput(); // code just got locked in
+              renderSecretDisplay(lobby.secret, true);
               if (!gameOver) {
-                document.getElementById("status-text").innerText = turn > 0
-                  ? `Codebreaker is guessing. Turn ${turn + 1}/10`
-                  : "Secret code confirmed. Waiting for Codebreaker to guess...";
+                setStatus(turn > 0
+                  ? `Your opponent is guessing · Turn ${turn + 1} of 10`
+                  : "Code locked in. Waiting for the first guess…");
                 disableInput();
               }
-              renderSecretDisplay(lobby.secret);
             }
           } else {
             if (lobby.secret) {
               secret = lobby.secret;
+              renderSecretDisplay(lobby.secret, gameOver);
               if (!gameOver) {
-                document.getElementById("status-text").innerText = `Crack the code! Turn ${turn + 1}/10`;
+                setStatus(`Crack the code! Turn ${turn + 1} of 10`);
                 activateGuessRow();
               }
             } else {
-              document.getElementById("status-text").innerText = "You are the Codebreaker! Waiting for Codemaker...";
+              setStatus("You're the Codebreaker: waiting for the code…");
+              renderSecretDisplay(null, false);
               disableInput();
             }
           }
+          showFutureRows();
         }
+        updatePlayers(lobby, uids);
       });
     }
 
-    function setupInviteButton() {
-      const inviteBtn = document.getElementById("invite-btn");
-      if (inviteBtn) {
-        inviteBtn.onclick = async () => {
-          const shareData = { title: "Play Mastermind!", text: "Join my game!", url: window.location.href };
-          if (navigator.share) {
-            try { await navigator.share(shareData); } catch (err) { console.warn(err); }
-          } else {
-            try { await navigator.clipboard.writeText(window.location.href); alert("Link copied!"); }
-            catch (err) { alert("Copy the URL from your browser's address bar!"); }
-          }
-        };
+    $("invite-btn").onclick = async () => {
+      const shareData = { title: "Play Mastermind!", text: "Join my game!", url: window.location.href };
+      if (navigator.share) {
+        try { await navigator.share(shareData); } catch (err) { console.warn(err); }
+      } else {
+        try { await navigator.clipboard.writeText(window.location.href); $("copied").textContent = "Link copied! Send it to a friend."; }
+        catch (err) { $("copied").textContent = "Copy the link from your browser's address bar."; }
       }
-    }
+    };
 
     function activateSetupRow() {
-      const display = document.getElementById("secret-code-display"); display.style.display = "flex";
-      display.innerHTML = '<span style="line-height:40px;font-weight:bold;color:#00d1b2;margin-right:10px;font-size:14px;">YOUR SECRET CODE:</span>';
-      currentGuess = Array(4).fill(null); selectedIdx = 0;
-      for (let i = 0; i < 4; i++) {
-        const peg = document.createElement("div"); peg.className = "peg"; peg.id = `secret-peg-${i}`; peg.style.cursor = "pointer"; peg.onclick = () => selectSecretPeg(i); display.appendChild(peg);
-      }
-      selectSecretPeg(0); picker.style.display = "flex";
-      const btn = document.getElementById("submit-btn"); btn.style.position = "static"; btn.style.transform = "none"; btn.style.margin = "0"; display.appendChild(btn); btn.style.display = "block";
-      btn.onclick = async () => {
-        if (currentGuess.includes(null)) return alert("Select all 4 secret colors first!");
+      if (mode === "setup") return; // keep what they've picked so far
+      disableInput();
+      mode = "setup";
+      $("code-row").classList.add("active");
+      $("code-text").innerHTML = "Your<br>code";
+      currentGuess = Array(4).fill(null);
+      for (let i = 0; i < 4; i++) { const p = $(`secret-peg-${i}`); p.classList.remove("covered"); setPeg(p, null); }
+      tray.classList.remove("is-idle");
+      submitBtn.textContent = "Lock in code";
+      submitBtn.classList.remove("is-again");
+      submitBtn.disabled = true;
+      selectSlot(0);
+      submitBtn.onclick = async () => {
+        if (currentGuess.includes(null)) return;
+        submitBtn.disabled = true;
         await set(ref(db, `lobbies/${lobbyId}/secret`), currentGuess);
       };
     }
 
     function activateGuessRow() {
       if (turn >= 10) return;
-      const row = document.getElementById(`row-${turn}`); row.classList.add("active");
-      currentGuess = Array(4).fill(null); selectedIdx = 0; selectPeg(0); picker.style.display = "flex";
-      const btn = document.getElementById("submit-btn"); btn.style.position = ""; btn.style.transform = ""; btn.style.margin = ""; row.appendChild(btn); btn.style.display = "block";
-      btn.onclick = async () => {
-        if (currentGuess.includes(null)) return alert("Place colors for all 4 pegs first!");
+      if (mode === "guess" && $(`row-${turn}`).classList.contains("active")) return; // already set up for this turn
+      disableInput();
+      mode = "guess";
+      $(`row-${turn}`).classList.add("active");
+      currentGuess = Array(4).fill(null);
+      tray.classList.remove("is-idle");
+      submitBtn.textContent = "Submit";
+      submitBtn.classList.remove("is-again");
+      submitBtn.disabled = true;
+      selectSlot(0);
+      submitBtn.onclick = async () => {
+        if (currentGuess.includes(null)) return;
+        submitBtn.disabled = true;
         let black = 0, white = 0; const sMatched = Array(4).fill(false), gMatched = Array(4).fill(false);
         for (let i = 0; i < 4; i++) if (currentGuess[i] === secret[i]) { black++; sMatched[i] = gMatched[i] = true; }
         for (let i = 0; i < 4; i++) {
@@ -439,23 +511,26 @@ layout: null
     }
 
     function showEndModal(title, msg, codeColors) {
-      document.getElementById("end-title").innerText = title;
-      const msgEl = document.getElementById("end-message"); msgEl.innerHTML = `<p>${msg}</p>`;
+      $("end-title").innerText = title;
+      const msgEl = $("end-message"); msgEl.innerHTML = `<p>${msg}</p>`;
       if (codeColors) {
-        const container = document.createElement("div"); container.style.display = "flex"; container.style.justifyContent = "center"; container.style.gap = "10px"; container.style.marginTop = "15px";
+        const container = document.createElement("div"); container.className = "mm-end-code";
         codeColors.forEach(c => {
-          const peg = document.createElement("div"); peg.className = "peg"; peg.style.backgroundColor = c; peg.style.cursor = "default"; container.appendChild(peg);
+          const peg = document.createElement("div"); peg.className = "peg"; peg.dataset.color = c; container.appendChild(peg);
         });
         msgEl.appendChild(container);
       }
-      document.getElementById("end-modal").style.display = "flex";
+      $("end-modal").style.display = "flex";
     }
 
     function syncBoard(guesses, hasRematch) {
       let cracked = false;
       guesses.forEach((g, t) => {
-        for (let i = 0; i < 4; i++) document.getElementById(`peg-${t}-${i}`).style.backgroundColor = g.guess[i];
-        const keys = document.getElementById(`feed-${t}`).children; let kIdx = 0;
+        for (let i = 0; i < 4; i++) {
+          const peg = $(`peg-${t}-${i}`);
+          if (peg.dataset.color !== g.guess[i]) setPeg(peg, g.guess[i]);
+        }
+        const keys = $(`feed-${t}`).children; let kIdx = 0;
         for (let i = 0; i < 4; i++) keys[i].className = "key-peg";
         for (let i = 0; i < g.black; i++) keys[kIdx++].className = "key-peg black";
         for (let i = 0; i < g.white; i++) keys[kIdx++].className = "key-peg white";
@@ -466,58 +541,57 @@ layout: null
       if (cracked || turn >= 10) {
         const wasGameOver = gameOver; gameOver = true; disableInput();
         const isWinner = cracked ? (role === "Codebreaker") : (role === "Codemaker");
-        const title = isWinner ? "🏆 YOU WON!" : "💀 YOU LOST!";
-        const msg = cracked 
-          ? (isWinner ? "You successfully cracked the secret code!" : "The Codebreaker cracked your code!")
-          : (isWinner ? "You successfully stumped the Codebreaker!" : "You failed to crack the code!");
-        
-        const rematchText = hasRematch ? "Request Sent..." : "Rematch";
-        const rematchDisabled = hasRematch ? "disabled" : "";
+        const title = isWinner ? "🏆 You won!" : "You lost";
+        const msg = cracked
+          ? (isWinner ? `You cracked the code in ${turn} ${turn === 1 ? "guess" : "guesses"}!` : `Your code was cracked in ${turn} ${turn === 1 ? "guess" : "guesses"}.`)
+          : (isWinner ? "You stumped the Codebreaker! Your code was:" : "Out of guesses. The code was:");
 
-        document.getElementById("status-text").innerHTML = `
-          <span style="vertical-align: middle; margin-right: 15px;">${title}</span>
-          <button id="status-rematch-btn" onclick="triggerRematch()" style="padding: 5px 12px; font-size: 12px; vertical-align: middle;" ${rematchDisabled}>${rematchText}</button>
-        `;
+        const rematchText = hasRematch ? "Rematch requested…" : "Rematch";
+        setStatus(title, isWinner ? "win" : "loss");
+        setActions(`<button class="mm-btn small" id="status-rematch-btn" onclick="triggerRematch()" ${hasRematch ? "disabled" : ""}>${rematchText}</button>`);
         if (!wasGameOver) showEndModal(title, msg, secret);
-        const modalBtn = document.getElementById("rematch-btn");
+        const modalBtn = $("rematch-btn");
         if (modalBtn) { modalBtn.innerText = rematchText; modalBtn.disabled = hasRematch; }
       } else gameOver = false;
     }
 
-    function renderSecretDisplay(secretCode) {
-      const display = document.getElementById("secret-code-display"); display.style.display = "flex";
-      const btn = document.getElementById("submit-btn"); if (btn && btn.parentNode === display) document.body.appendChild(btn);
-      display.innerHTML = '<span style="line-height:40px;font-weight:bold;color:#00d1b2;margin-right:10px;font-size:14px;">YOUR SECRET CODE:</span>';
-      secretCode.forEach(color => {
-        const peg = document.createElement("div"); peg.className = "peg"; peg.style.backgroundColor = color; peg.style.cursor = "default"; display.appendChild(peg);
-      });
+    // Shows the code row: the code itself, or covered pegs for the Codebreaker.
+    function renderSecretDisplay(secretCode, visible) {
+      if (mode === "setup") return;
+      $("code-row").classList.remove("active");
+      $("code-text").innerHTML = role === "Codemaker" ? "Your<br>code" : "Secret<br>code";
+      for (let i = 0; i < 4; i++) {
+        const p = $(`secret-peg-${i}`);
+        const show = visible && secretCode;
+        p.classList.toggle("covered", !show);
+        const color = show ? secretCode[i] : null;
+        if ((p.dataset.color || null) !== color) setPeg(p, color);
+      }
     }
 
     window.triggerRematch = async () => {
       try {
         await set(ref(db, `lobbies/${lobbyId}/rematchRequests/${playerUid}`), true);
-        const modalBtn = document.getElementById("rematch-btn");
-        if (modalBtn) { modalBtn.innerText = "Request Sent..."; modalBtn.disabled = true; }
-        const statusBtn = document.getElementById("status-rematch-btn");
-        if (statusBtn) { statusBtn.innerText = "Request Sent..."; statusBtn.disabled = true; }
+        const modalBtn = $("rematch-btn");
+        if (modalBtn) { modalBtn.innerText = "Rematch requested…"; modalBtn.disabled = true; }
+        const statusBtn = $("status-rematch-btn");
+        if (statusBtn) { statusBtn.innerText = "Rematch requested…"; statusBtn.disabled = true; }
       } catch (err) { console.error("Rematch failed:", err); }
     };
 
     function resetLocalBoard() {
       gameOver = false; turn = 0; selectedIdx = 0; currentGuess = Array(4).fill(null); secret = [];
-      document.getElementById("end-modal").style.display = "none";
-      document.getElementById("secret-code-display").style.display = "none";
-      document.querySelectorAll(".peg").forEach(p => { p.style.backgroundColor = "#222"; p.classList.remove("selected"); });
-      document.querySelectorAll(".key-peg").forEach(k => k.className = "key-peg");
-      const btn = document.getElementById("rematch-btn"); if (btn) { btn.innerText = "Rematch"; btn.disabled = false; }
-      const statusBtn = document.getElementById("status-rematch-btn"); if (statusBtn) { statusBtn.innerText = "Rematch"; statusBtn.disabled = false; }
+      if (mode !== "setup") disableInput();
+      $("end-modal").style.display = "none";
+      $("rematch-note").textContent = "";
+      document.querySelectorAll(".mm-row .peg").forEach(p => { setPeg(p, null); p.classList.remove("selected"); });
+      if (mode !== "setup") document.querySelectorAll("#code-pegs .peg").forEach(p => { setPeg(p, null); p.classList.add("covered"); });
+      document.querySelectorAll(".mm-row .key-peg").forEach(k => k.className = "key-peg");
+      const btn = $("rematch-btn"); if (btn) { btn.innerText = "Rematch"; btn.disabled = false; }
+      setActions("");
+      showFutureRows();
     }
-
-    setupInviteButton();
   }
 </script>
-
-
-
 </body>
 </html>
