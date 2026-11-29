@@ -229,7 +229,21 @@ document.head.appendChild(feedbackPopupScript);
         let previousOverflow = '';
         let opener = null;
 
+        const drawer = backdrop.querySelector('.cz-drawer');
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        let closeTimer = null;
+
+        function finishClosing() {
+            clearTimeout(closeTimer);
+            closeTimer = null;
+            drawer.removeEventListener('animationend', finishClosing);
+            backdrop.classList.remove('cz-closing');
+            backdrop.hidden = true;
+        }
+
         function openDrawer() {
+            if (backdrop.classList.contains('cz-closing')) finishClosing();
+            if (!backdrop.hidden) return;
             opener = document.activeElement;
             previousOverflow = document.body.style.overflow;
             backdrop.hidden = false;
@@ -239,12 +253,17 @@ document.head.appendChild(feedbackPopupScript);
         }
 
         function closeDrawer() {
-            if (backdrop.hidden) return;
-            backdrop.hidden = true;
+            if (backdrop.hidden || backdrop.classList.contains('cz-closing')) return;
             menuButton.setAttribute('aria-expanded', 'false');
             // Put back whatever the page had, instead of forcing "auto".
             document.body.style.overflow = previousOverflow;
             if (opener && opener.focus) opener.focus();
+
+            // Slide back out the way it came in, then hide it.
+            if (reducedMotion.matches) return finishClosing();
+            backdrop.classList.add('cz-closing');
+            drawer.addEventListener('animationend', finishClosing);
+            closeTimer = setTimeout(finishClosing, 400); // in case animationend never fires
         }
 
         menuButton.addEventListener('click', openDrawer);
