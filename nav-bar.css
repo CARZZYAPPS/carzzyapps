@@ -416,12 +416,12 @@
     display: none;
     align-items: center;
     justify-content: center;
-    width: 46px;
-    height: 46px;
+    width: 56px;
+    height: 56px;
     margin: 0;
     padding: 0;
     border: 1px solid var(--cz-line);
-    border-radius: 12px;
+    border-radius: 14px;
     background: #1c1c1c;
     color: var(--cz-text);
     cursor: pointer;
