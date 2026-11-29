@@ -458,8 +458,9 @@ layout: null
           if (lobby.guesses) syncBoard(lobby.guesses, hasRematch); else resetLocalBoard();
           if (!gameOver) setActions("");
 
-          // The Codemaker has nothing to pick once the code is locked in.
-          tray.hidden = role === "Codemaker" && !!lobby.secret;
+          // Only show the color picker to whoever is picking: the Codemaker
+          // before the code is locked in, the Codebreaker after.
+          tray.hidden = (role === "Codemaker") === !!lobby.secret;
 
           if (role === "Codemaker") {
             if (!lobby.secret) {
@@ -486,8 +487,8 @@ layout: null
               }
             } else {
               setStatus("You're the Codebreaker: waiting for the code…");
-              renderSecretDisplay(null, false);
               disableInput();
+              renderSecretDisplay(null, false);
             }
           }
           showFutureRows();
