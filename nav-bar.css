@@ -587,9 +587,30 @@
     from { transform: translateX(100%); }
 }
 
+/* Closing: the reverse of opening (slide back out to the right, fade the
+   backdrop). nav-bar.js hides the menu once the slide has finished. */
+.cz-drawer-backdrop.cz-closing {
+    animation: cz-fade-out 0.25s ease-in forwards;
+    pointer-events: none; /* taps go to the page, so the menu button can reopen it */
+}
+
+.cz-drawer-backdrop.cz-closing .cz-drawer {
+    animation: cz-slide-out 0.25s ease-in forwards;
+}
+
+@keyframes cz-fade-out {
+    to { opacity: 0; }
+}
+
+@keyframes cz-slide-out {
+    to { transform: translateX(100%); }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .cz-drawer-backdrop,
-    .cz-drawer {
+    .cz-drawer,
+    .cz-drawer-backdrop.cz-closing,
+    .cz-drawer-backdrop.cz-closing .cz-drawer {
         animation: none;
     }
 
