@@ -34,7 +34,7 @@ layout: null
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
-<link rel="stylesheet" href="/mastermind/mastermind.css?v=7">
+<link rel="stylesheet" href="/mastermind/mastermind.css?v=9">
 <script src="/shabbos-gate.js"></script>
 </head>
 <body>
@@ -42,19 +42,56 @@ layout: null
 <script src="/nav-bar.js"></script>
 
 <div id="rules" class="modal" role="dialog" aria-modal="true" aria-labelledby="rules-title">
-  <div class="modal-content">
+  <div class="modal-content mm-rules">
     <h2 id="rules-title">How to Play</h2>
-    <p>You're matched with another player and each get a role:</p>
+    <p class="mm-lead">Two players, one secret code. One of you makes the code, the other tries to crack it in <b>10 guesses or fewer</b>.</p>
+
+    <h3>Roles</h3>
     <ul class="mm-list">
-      <li><span aria-hidden="true">🔒</span><span><b>Codemaker:</b> pick a secret 4-color code.</span></li>
-      <li><span aria-hidden="true">🔍</span><span><b>Codebreaker:</b> crack it in 10 guesses or fewer.</span></li>
+      <li><span aria-hidden="true">🔒</span><span><b>Codemaker:</b> picks a secret code of 4 colored pegs, then watches the guesses come in.</span></li>
+      <li><span aria-hidden="true">🔍</span><span><b>Codebreaker:</b> guesses the code. Clues after each guess show how close it was.</span></li>
     </ul>
+    <p class="mm-small">A coin flip decides who's who at the start of a match.</p>
+
+    <h3>How a match goes</h3>
+    <ol class="mm-steps">
+      <li><b>Codemaker:</b> tap each hole in the top row, pick a color, then press <b>Lock in code</b>. There are 6 colors, and colors <b>can repeat</b>.</li>
+      <li><b>Codebreaker:</b> fill the glowing row with 4 colors and press <b>Submit</b>.</li>
+      <li>Clue pegs are worked out for you, so the Codemaker can't make mistakes or cheat.</li>
+      <li>Keep guessing until the code is cracked or all 10 rows are used.</li>
+    </ol>
     <h3>Reading the clues</h3>
+    <p>After each guess, up to 4 small clue pegs appear next to it:</p>
     <ul class="mm-list">
-      <li><span class="key-peg black"></span><span><b>Black:</b> right color, right spot.</span></li>
-      <li><span class="key-peg white"></span><span><b>White:</b> right color, wrong spot.</span></li>
+      <li><span class="key-peg black"></span><span><b>Black:</b> one of your pegs is the right color <b>in the right spot</b>.</span></li>
+      <li><span class="key-peg white"></span><span><b>White:</b> one of your pegs is a right color, but <b>in the wrong spot</b>.</span></li>
+      <li><span class="key-peg"></span><span><b>Empty:</b> a peg that isn't in the code at all (or is one too many of a color).</span></li>
     </ul>
-    <p style="margin-top:12px;font-size:0.85rem;color:#b0b0b0;">Play a rematch and you swap roles.</p>
+    <ul class="mm-notes">
+      <li>The clues are <b>not in order</b>: black ones always come first, so they don't tell you <i>which</i> peg is right.</li>
+      <li>Each peg in the code is only counted once. If the code has one red and you guess two, only one of your reds gets a clue.</li>
+    </ul>
+
+    <h3>Example</h3>
+    <div class="mm-example">
+      <div class="mm-ex-row"><span class="mm-ex-label">Code</span><span class="mm-pegs"><span class="peg" data-color="red"></span><span class="peg" data-color="blue"></span><span class="peg" data-color="blue"></span><span class="peg" data-color="green"></span></span></div>
+      <div class="mm-ex-row"><span class="mm-ex-label">Guess</span><span class="mm-pegs"><span class="peg" data-color="blue"></span><span class="peg" data-color="blue"></span><span class="peg" data-color="yellow"></span><span class="peg" data-color="red"></span></span><span class="feedback"><span class="key-peg black"></span><span class="key-peg white"></span><span class="key-peg white"></span><span class="key-peg"></span></span></div>
+      <p>1 black for the blue in spot 2. 2 whites: the other blue and the red are in the code but in different spots. Yellow isn't in the code, so it gets nothing.</p>
+    </div>
+
+    <h3>Who wins</h3>
+    <ul class="mm-notes">
+      <li>The <b>Codebreaker</b> wins by getting 4 black clue pegs within 10 guesses.</li>
+      <li>The <b>Codemaker</b> wins if all 10 guesses are used without cracking it.</li>
+    </ul>
+
+    <h3>After the game</h3>
+    <ul class="mm-notes">
+      <li>Press <b>Rematch</b>. When you both do, a new game starts with the <b>roles swapped</b>.</li>
+      <li>Press <b>New opponent</b> to be matched with someone else.</li>
+      <li>If your opponent's connection drops, they have a few seconds to come back before the game ends.</li>
+    </ul>
+
     <label class="mm-check"><input type="checkbox" id="dont-show"> Don't show this again</label>
     <button class="mm-btn" id="rules-close-btn" onclick="closeRules()">Got it</button>
   </div>

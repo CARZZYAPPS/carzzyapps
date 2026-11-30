@@ -34,7 +34,7 @@ layout: null
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
-<link rel="stylesheet" href="/mastermind/mastermind.css?v=7">
+<link rel="stylesheet" href="/mastermind/mastermind.css?v=9">
 <script src="/shabbos-gate.js"></script>
 </head>
 <body>
@@ -42,15 +42,49 @@ layout: null
   <script src="/nav-bar.js"></script>
 
 <div id="rules" class="modal" role="dialog" aria-modal="true" aria-labelledby="rules-title">
-  <div class="modal-content">
+  <div class="modal-content mm-rules">
     <h2 id="rules-title">How to Play</h2>
-    <p>The computer picks a secret code of 4 colors. Colors can repeat. Crack it in 10 guesses or fewer.</p>
-    <p>Tap a hole on the glowing row, then tap a color to fill it.</p>
-    <h3>Reading the clues</h3>
-    <ul class="mm-list">
-      <li><span class="key-peg black"></span><span><b>Black:</b> right color, right spot.</span></li>
-      <li><span class="key-peg white"></span><span><b>White:</b> right color, wrong spot.</span></li>
+    <p class="mm-lead">The computer hides a secret code of <b>4 colored pegs</b>. Work out the code in <b>10 guesses or fewer</b>.</p>
+    <ul class="mm-notes">
+      <li>There are 6 colors: red, blue, green, yellow, black and white.</li>
+      <li>Colors <b>can repeat</b> (a code could be red, red, blue, red).</li>
     </ul>
+
+    <h3>Each turn</h3>
+    <ol class="mm-steps">
+      <li>Tap a hole on the glowing row, then tap a color to fill it. The next empty hole is picked for you.</li>
+      <li>Fill all 4 holes. To change one, tap that hole and pick a new color.</li>
+      <li>Press <b>Submit</b>. Clue pegs show how close you were.</li>
+    </ol>
+    <h3>Reading the clues</h3>
+    <p>After each guess, up to 4 small clue pegs appear next to it:</p>
+    <ul class="mm-list">
+      <li><span class="key-peg black"></span><span><b>Black:</b> one of your pegs is the right color <b>in the right spot</b>.</span></li>
+      <li><span class="key-peg white"></span><span><b>White:</b> one of your pegs is a right color, but <b>in the wrong spot</b>.</span></li>
+      <li><span class="key-peg"></span><span><b>Empty:</b> a peg that isn't in the code at all (or is one too many of a color).</span></li>
+    </ul>
+    <ul class="mm-notes">
+      <li>The clues are <b>not in order</b>: black ones always come first, so they don't tell you <i>which</i> peg is right.</li>
+      <li>Each peg in the code is only counted once. If the code has one red and you guess two, only one of your reds gets a clue.</li>
+    </ul>
+
+    <h3>Example</h3>
+    <div class="mm-example">
+      <div class="mm-ex-row"><span class="mm-ex-label">Code</span><span class="mm-pegs"><span class="peg" data-color="red"></span><span class="peg" data-color="blue"></span><span class="peg" data-color="blue"></span><span class="peg" data-color="green"></span></span></div>
+      <div class="mm-ex-row"><span class="mm-ex-label">Guess</span><span class="mm-pegs"><span class="peg" data-color="blue"></span><span class="peg" data-color="blue"></span><span class="peg" data-color="yellow"></span><span class="peg" data-color="red"></span></span><span class="feedback"><span class="key-peg black"></span><span class="key-peg white"></span><span class="key-peg white"></span><span class="key-peg"></span></span></div>
+      <p>1 black for the blue in spot 2. 2 whites: the other blue and the red are in the code but in different spots. Yellow isn't in the code, so it gets nothing.</p>
+    </div>
+
+    <h3>Winning</h3>
+    <p>Get 4 black clue pegs to crack the code. Use up all 10 guesses without it and the code is revealed.</p>
+
+    <h3>Tips</h3>
+    <ul class="mm-notes">
+      <li>Start with guesses like red, red, blue, blue to find out which colors are in the code.</li>
+      <li>Keep anything that scored black in the same spot, and move whites around.</li>
+      <li>On a computer: keys <b>1–6</b> pick colors, <b>Backspace</b> removes one, <b>Enter</b> submits.</li>
+    </ul>
+
     <label class="mm-check"><input type="checkbox" id="dont-show"> Don't show this again</label>
     <button class="mm-btn" id="rules-close-btn" onclick="closeRules()">Start Game</button>
   </div>
