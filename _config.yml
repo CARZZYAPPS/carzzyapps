@@ -10,7 +10,6 @@ exclude:
   - CLAUDE.md
   - README.md
   - FIREBASE_SETUP.md
-  - CNAME
   - Gemfile
   - Gemfile.lock
   - firebase.json
