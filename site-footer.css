@@ -129,6 +129,8 @@ html.cz-framed .site-footer { display: none; }
 .site-footer .ft-legal { color: var(--accent); text-decoration: none; font-weight: 600; }
 .site-footer .ft-legal:hover { text-decoration: underline; }
 .site-footer .ft-top:hover { color: var(--accent); }
+.site-footer .github { color: var(--text); }
+.site-footer .github:hover { text-decoration: underline; }
 
 @media (max-width: 900px) {
     .site-footer .ft-inner { grid-template-columns: 1fr 1fr; }
