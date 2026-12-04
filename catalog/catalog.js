@@ -38,14 +38,14 @@ var PROJECTS = [
     },
     {
         id: 'leaderboards', img: '/images/leaderboards.jpg',
-        title: 'Leaderboards', url: 'https://carzzyapps.github.io/Leaderboards/',
+        title: 'Leaderboards', url: '/Leaderboards/',
         cats: ['games'], kind: 'High scores',
         desc: "See who's on top. Click here to view the leaderboards.",
         tags: ['Rankings']
     },
     {
         id: 'right-on-time', img: '/images/right-on-time.jpg',
-        title: 'Right On Time', url: 'https://carzzyapps.github.io/right-on-time/',
+        title: 'Right On Time', url: '/right-on-time/',
         cats: ['games'], kind: 'Reflex challenge',
         desc: 'A stopwatch where you try to stop it exactly on the second.',
         tags: ['Timing', 'Quick play']
@@ -73,7 +73,7 @@ var PROJECTS = [
     },
     {
         id: '2k-hoops', img: '/images/2k-hoops.jpg',
-        title: '2K Hoops', url: 'https://carzzyapps.github.io/Basketball/',
+        title: '2K Hoops', url: '/Basketball/',
         cats: ['games'], kind: 'Sports · Made by ACM',
         desc: 'A fun online basketball game.',
         tags: ['Sports', 'Arcade', '❌ Not mobile friendly (yet!)']
@@ -94,7 +94,7 @@ var PROJECTS = [
     },
     {
         id: 'carzzy-chords', img: '/images/carzzy-chords.jpg',
-        title: 'Carzzy Chords', url: 'https://carzzyapps.github.io/Carzzy-Chords/',
+        title: 'Carzzy Chords', url: '/Carzzy-Chords/',
         cats: ['music', 'tools'], kind: 'Piano practice', isNew: true,
         desc: 'The perfect tool to practice piano chords.',
         tags: ['Piano', 'Practice']
@@ -108,7 +108,7 @@ var PROJECTS = [
     },
     {
         id: 'carzzy-countdown', img: '/images/carzzy-countdown.jpg',
-        title: 'Carzzy Countdown', url: 'https://carzzyapps.github.io/carzzy-countdown/',
+        title: 'Carzzy Countdown', url: '/carzzy-countdown/',
         cats: ['tools'], kind: 'Utility', isNew: true,
         desc: 'A simple, customizable countdown timer. Set a countdown for any event, save it, and share it with others.',
         tags: ['Save', 'Share']

@@ -1,0 +1,49 @@
+name: Deploy to Cloudflare
+
+# Builds the site with Jekyll (so the shared navbar and footer from _includes/
+# are filled in) and deploys it, plus worker/index.js, to Cloudflare Workers.
+# Builds run here on GitHub Actions, so Cloudflare's monthly build limit
+# doesn't apply.
+#
+# Needs repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Commits made by other workflows (the Firebase helper-file update) don't
+  # trigger `push`, so deploy after that workflow too.
+  workflow_run:
+    workflows: ["Firebase sign-in helper files"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+      - name: Build site
+        run: bundle exec jekyll build
+        env:
+          JEKYLL_ENV: production
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

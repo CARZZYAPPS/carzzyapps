@@ -1,5 +1,24 @@
-# GitHub Pages (Jekyll) settings.
+# Jekyll settings. The site is built by GitHub Actions
+# (.github/workflows/deploy-cloudflare.yml) and served by Cloudflare.
 # Folders starting with "_" are skipped by default; publish __/ because it
 # holds Firebase's sign-in helper files (see .github/workflows/firebase-auth-helper.yml).
 include:
   - __
+
+# Repo-only files that shouldn't be published on the site.
+exclude:
+  - CLAUDE.md
+  - README.md
+  - FIREBASE_SETUP.md
+  - CNAME
+  - Gemfile
+  - Gemfile.lock
+  - firebase.json
+  - firestore.rules
+  - functions
+  - worker
+  - wrangler.jsonc
+  - package.json
+  - package-lock.json
+  - node_modules
+  - vendor

@@ -11,3 +11,9 @@
 ## Site footer
 - The footer lives in `/_includes/site-footer.html` (styles in `/site-footer.css`). Pages add it with `{% include site-footer.html %}` just before `</body>`; edit the include, not individual pages.
 - It goes on every page except the games and tools themselves (hub pages like `/mastermind/` and `/jeopardy/` keep it).
+
+## Hosting
+- The site is hosted on Cloudflare Workers, not GitHub Pages. `.github/workflows/deploy-cloudflare.yml` builds it with Jekyll (`bundle exec jekyll build` → `_site/`) on every push to `main` and deploys with `wrangler deploy` (config in `wrangler.jsonc`).
+- Server-side code goes in `worker/index.js`; only `/api/*` requests run it. Secrets go in Cloudflare (`npx wrangler secret put NAME`), never in the repo.
+- Repo-only files (docs, Firebase config, worker code) are listed under `exclude:` in `_config.yml` so they aren't published.
+- Link to pages with site-relative paths (`/mastermind/`), not `carzzyapps.github.io` URLs.

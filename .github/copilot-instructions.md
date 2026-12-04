@@ -2,9 +2,9 @@
 
 ## Repository overview
 
-This repository is a static GitHub Pages site for a collection of small web apps and utilities. The site is not a framework app: it is mostly plain HTML, CSS, and vanilla JavaScript spread across the repo root and feature folders such as `Basketball/`, `Card-Games/`, `Leaderboards/`, `Rhythm-Runner/`, `scymores-games/`, and `trivia/`.
+This repository is a static Jekyll site hosted on Cloudflare Workers for a collection of small web apps and utilities. The site is not a framework app: it is mostly plain HTML, CSS, and vanilla JavaScript spread across the repo root and feature folders such as `Basketball/`, `Card-Games/`, `Leaderboards/`, `Rhythm-Runner/`, `scymores-games/`, and `trivia/`.
 
-The main site entry points are the root `index.html` and the page folders that each contain their own `index.html` plus optional local `script.js` and `style.css` files. Shared chrome (the navbar) lives in `_includes/navbar.html` and is built into each page by GitHub Pages' Jekyll step.
+The main site entry points are the root `index.html` and the page folders that each contain their own `index.html` plus optional local `script.js` and `style.css` files. Shared chrome (the navbar) lives in `_includes/navbar.html` and is built into each page by the Jekyll build in GitHub Actions (the site is served by Cloudflare; see CLAUDE.md).
 
 ## Build, test, and lint commands
 
