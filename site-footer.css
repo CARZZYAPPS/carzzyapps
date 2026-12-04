@@ -129,8 +129,25 @@ html.cz-framed .site-footer { display: none; }
 .site-footer .ft-legal { color: var(--accent); text-decoration: none; font-weight: 600; }
 .site-footer .ft-legal:hover { text-decoration: underline; }
 .site-footer .ft-top:hover { color: var(--accent); }
-.site-footer .github { color: var(--text); }
-.site-footer .github:hover { text-decoration: underline; }
+/* GitHub link. Per GitHub's logo guidelines the mark is shown unaltered,
+   in solid white on the dark footer, with clear space around it; only the
+   pill and its text react to hover, never the logo itself. */
+.site-footer .ft-github {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 14px 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 50px;
+    background: var(--surface);
+    color: var(--muted);
+    font-weight: 600;
+    text-decoration: none;
+    transition: border-color 0.2s, color 0.2s;
+}
+.site-footer .ft-github .ft-gh-mark { display: block; flex-shrink: 0; width: 18px; height: 18px; fill: #ffffff; }
+.site-footer .ft-github:hover,
+.site-footer .ft-github:focus-visible { border-color: var(--accent); color: var(--text); }
 
 @media (max-width: 900px) {
     .site-footer .ft-inner { grid-template-columns: 1fr 1fr; }
