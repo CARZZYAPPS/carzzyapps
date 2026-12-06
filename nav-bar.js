@@ -3,9 +3,19 @@
 // The navbar markup itself is built into each page by Jekyll from
 // _includes/navbar.html, so it shows up without waiting for this script.
 
-const feedbackPopupScript = document.createElement('script');
-feedbackPopupScript.src = '/feedback-popup.js';
-document.head.appendChild(feedbackPopupScript);
+// Subdomains (e.g. support.carzzyapps.com) load this script from
+// www.carzzyapps.com. SITE is where it came from, so links and redirects
+// below go to the main site; on the main site it's just this origin.
+const CZ_SITE = document.currentScript ? new URL(document.currentScript.src).origin : location.origin;
+const CZ_ON_MAIN_SITE = CZ_SITE === location.origin;
+
+// The feedback form only works on the main site (it talks to its parent
+// page with same-origin messages); elsewhere the footer link just opens it.
+if (CZ_ON_MAIN_SITE) {
+    const feedbackPopupScript = document.createElement('script');
+    feedbackPopupScript.src = '/feedback-popup.js';
+    document.head.appendChild(feedbackPopupScript);
+}
 
 (function () {
     // Same Firebase project the /auth pages sign people in to. The navbar uses
@@ -190,6 +200,7 @@ document.head.appendChild(feedbackPopupScript);
     function markCurrentPage() {
         const here = normalisePath(location.pathname);
         document.querySelectorAll('.cz-link, .cz-drawer-link').forEach(link => {
+            if (new URL(link.href).origin !== location.origin) return;
             const target = normalisePath(new URL(link.href).pathname);
             const isCurrent = target === '/' ? here === '/' : here.startsWith(target);
             if (isCurrent) link.setAttribute('aria-current', 'page');
@@ -320,7 +331,7 @@ document.head.appendChild(feedbackPopupScript);
     function showAuthState(u) {
         if (needsUsername(u)) {
             try { sessionStorage.setItem('prevPage', location.href); } catch (e) { /* ignore */ }
-            location.replace('/auth/choose-username/');
+            location.replace(CZ_SITE + '/auth/choose-username/');
             return;
         }
         const user = userFromFirebase(u);
@@ -332,7 +343,7 @@ document.head.appendChild(feedbackPopupScript);
         const done = () => {
             writeCache(null);
             try { localStorage.removeItem('signIn'); } catch (e) { /* ignore */ }
-            if (location.pathname.startsWith('/auth/account')) location.href = '/';
+            if (location.pathname.startsWith('/auth/account')) location.href = CZ_SITE + '/';
             else location.reload();
         };
         sharedBusy = true;   // signing out on purpose: don't let sync undo it
