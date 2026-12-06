@@ -29,14 +29,15 @@ layout: null
             /* Radial gradient adds depth compared to a flat color */
             background: radial-gradient(circle at center, #1a1a1a 0%, #0a0a0a 100%);
             margin: 0;
-            height: 100vh;
+            padding-top: 80px;
+            min-height: 100vh;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
             font-family: 'Inter', sans-serif;
             color: white;
-            overflow: hidden;
+            overflow-x: hidden;
             text-align: center;
             /* Prevent text selection which often accompanies right-click blocking */
             user-select: none;
@@ -45,6 +46,7 @@ layout: null
 
 
         .container {
+            margin: auto 0;
             padding: 2rem;
             max-width: 600px;
             animation: fadeIn 1.2s ease-out;
@@ -174,18 +176,11 @@ layout: null
             opacity: 0.05;
             z-index: -1;
         }
-            #logo {
-            position:absolute; 
-            top:20px; 
-            left:20px;
-        }
     </style>
 </head>
 <body>
-
-    <div id="logo">
-    <a href="/"><img src="/Carzzy Apps Logo.png" style="width:150px;height:50px;"></a>
-    </div>
+{% include navbar.html %}
+<script src="/nav-bar.js"></script>
     <!-- Custom Security Notification -->
     <div id="security-modal">
         <p>Please be respectful of our work. Thank You.</p>
