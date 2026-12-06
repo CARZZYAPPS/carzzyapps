@@ -143,6 +143,7 @@ function clearCookies() {
   return [
     cookie("cz_session", "", { httpOnly: true, maxAge: 0 }),
     cookie("cz_uid", "", { maxAge: 0 }),
+    cookie("cz_nav", "", { maxAge: 0 }),   // the navbar's name/photo (set by /nav-bar.js)
   ];
 }
 

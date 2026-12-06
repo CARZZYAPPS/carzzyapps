@@ -39,7 +39,8 @@ if (CZ_ON_MAIN_SITE) {
     // this keeps the two in step:
     // - signed in here, no cookie yet: start the shared session;
     // - cookie for someone this page isn't signed in as: sign in as them
-    //   with a custom token, then reload so the page sees it;
+    //   with a custom token (and on www, reload so the page's own Firebase
+    //   sees it; see reloadForSharedSignIn);
     // - this origin's user was signed out (here or by another page's own
     //   Firebase), or the cookie went away: end it on the other side too.
     // SHARED_KEY remembers which user this origin last matched to the cookie,
@@ -47,6 +48,7 @@ if (CZ_ON_MAIN_SITE) {
     const SHARED_KEY = 'czSharedUid';
     const SHARED_REFRESHED_KEY = 'czSharedRefreshed';
     const SHARED_ADOPT_KEY = 'czSharedAdopt';
+    const NAV_COOKIE = 'cz_nav';
     const SHARED_API = (() => {
         const src = document.currentScript && document.currentScript.src;
         const origin = src ? new URL(src).origin : location.origin;
@@ -56,6 +58,34 @@ if (CZ_ON_MAIN_SITE) {
             ? 'https://www.carzzyapps.com/api/auth/' : null;
     })();
     let sharedBusy = false;
+    let tokenPrefetch = null;
+
+    // After signing in or out from the shared session, www pages reload so
+    // their own Firebase (a separate copy from the navbar's) sees it. Other
+    // subdomains only reload if the page asks with
+    // <meta name="cz-reload-on-shared-sign-in">; either way the navbar fires
+    // a "cz-shared-sign-in" event on window.
+    function reloadForSharedSignIn() {
+        window.dispatchEvent(new Event('cz-shared-sign-in'));
+        if (!CZ_ON_MAIN_SITE && !document.querySelector('meta[name="cz-reload-on-shared-sign-in"]')) return false;
+        location.reload();
+        return true;
+    }
+
+    function recentlyAdopted() {
+        const last = storageGet(sessionStorage, SHARED_ADOPT_KEY);
+        return !!last && Date.now() - Number(last) < 15000;
+    }
+
+    // On a page that's about to sign in from the shared session, ask for the
+    // custom token while Firebase is still loading instead of after.
+    function prefetchSharedToken() {
+        if (!SHARED_API || recentlyAdopted()) return;
+        const cookie = readSharedCookie();
+        if (cookie && storageGet(localStorage, SHARED_KEY) !== cookie.uid) {
+            tokenPrefetch = sharedPost('custom-token').catch(() => null);
+        }
+    }
 
     function storageGet(store, key) { try { return store.getItem(key); } catch (e) { return null; } }
     function storageSet(store, key, value) {
@@ -102,10 +132,12 @@ if (CZ_ON_MAIN_SITE) {
     // Returns true if the page is reloading.
     function adoptSharedSession(cookie) {
         // Don't loop if signing in keeps failing.
-        const last = storageGet(sessionStorage, SHARED_ADOPT_KEY);
-        if (last && Date.now() - Number(last) < 15000) return Promise.resolve(false);
+        const prefetched = tokenPrefetch;
+        tokenPrefetch = null;
+        if (!prefetched && recentlyAdopted()) return Promise.resolve(false);
         storageSet(sessionStorage, SHARED_ADOPT_KEY, String(Date.now()));
-        return sharedPost('custom-token').then(({ ok, data }) => {
+        return (prefetched || sharedPost('custom-token')).then(result => {
+            const { ok, data } = result || {};
             if (!ok || !data.customToken) return false;
             const signOutFirst = auth.currentUser ? firebaseAuth.signOut(auth) : Promise.resolve();
             return signOutFirst
@@ -114,8 +146,7 @@ if (CZ_ON_MAIN_SITE) {
                     storageSet(localStorage, SHARED_KEY, data.uid);
                     storageSet(localStorage, SHARED_REFRESHED_KEY, String(Date.now()));
                     storageSet(localStorage, 'signIn', data.remember ? 'true' : null);
-                    location.reload();
-                    return true;
+                    return reloadForSharedSignIn();
                 });
         });
     }
@@ -147,8 +178,7 @@ if (CZ_ON_MAIN_SITE) {
                     storageSet(localStorage, SHARED_KEY, null);
                     writeCache(null);
                     storageSet(localStorage, 'signIn', null);
-                    location.reload();
-                    return true;
+                    return reloadForSharedSignIn();
                 })
                 // Signed in here.
                 : () => startSharedSession(u).then(() => false);
@@ -210,8 +240,30 @@ if (CZ_ON_MAIN_SITE) {
 
     // ---------- Signed-in state ----------
 
+    // The navbar's name, email and photo are also kept in the cz_nav cookie
+    // for all of carzzyapps.com, so another subdomain can show them (and the
+    // photo the person chose) straight away, before Firebase has loaded.
+    function readNavCookie() {
+        const c = document.cookie.split(/;\s*/).find(c => c.startsWith(NAV_COOKIE + '='));
+        try { return c ? JSON.parse(decodeURIComponent(c.slice(NAV_COOKIE.length + 1))) : null; } catch (e) { return null; }
+    }
+
+    function writeNavCookie(user) {
+        if (!SHARED_API) return;
+        const value = user ? encodeURIComponent(JSON.stringify(user)) : '';
+        document.cookie = NAV_COOKIE + '=' + value + '; Domain=carzzyapps.com; Path=/; Secure; SameSite=Lax; Max-Age=' +
+            (user ? 30 * 86400 : 0);
+    }
+
     function readCache() {
-        try { return JSON.parse(localStorage.getItem(CACHE_KEY)); } catch (e) { return null; }
+        let cached = null;
+        try { cached = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch (e) { /* ignore */ }
+        if (!SHARED_API) return cached;
+        const shared = readSharedCookie();
+        if (!shared) return cached;   // e.g. signed in here a moment ago, cookie not set yet
+        const nav = readNavCookie();
+        if (nav && nav.uid === shared.uid) return nav;
+        return cached && cached.uid === shared.uid ? cached : null;
     }
 
     function writeCache(user) {
@@ -219,6 +271,7 @@ if (CZ_ON_MAIN_SITE) {
             if (user) localStorage.setItem(CACHE_KEY, JSON.stringify(user));
             else localStorage.removeItem(CACHE_KEY);
         } catch (e) { /* storage blocked: the navbar still works, it just can't remember */ }
+        writeNavCookie(user);
     }
 
     function showUser(user) {
@@ -263,10 +316,19 @@ if (CZ_ON_MAIN_SITE) {
         const name = onAuthPage && isGoogleName ? '' : u.displayName;
         // The Google photo shows only for people who chose it as their
         // picture (saved by /auth/google.js; the navbar can't read Firestore).
+        // On another subdomain that choice isn't stored, so go by the photo
+        // the main site put in the cz_nav cookie.
         let choseGooglePhoto = false;
-        try { choseGooglePhoto = localStorage.getItem('czGooglePhoto:' + u.uid) === '1'; } catch (e) { /* ignore */ }
+        const savedChoice = storageGet(localStorage, 'czGooglePhoto:' + u.uid);
+        if (savedChoice !== null) {
+            choseGooglePhoto = savedChoice === '1';
+        } else if (google) {
+            const nav = readNavCookie();
+            choseGooglePhoto = !!(nav && nav.uid === u.uid && nav.photo && nav.photo === google.photoURL);
+        }
         const photo = google && u.photoURL === google.photoURL && !choseGooglePhoto ? '' : u.photoURL;
         return {
+            uid: u.uid,
             name: name || (u.email ? u.email.split('@')[0] : 'Account'),
             email: u.email || '',
             photo: photo || ''
@@ -294,6 +356,7 @@ if (CZ_ON_MAIN_SITE) {
     }
 
     function watchSignIn() {
+        prefetchSharedToken();
         const base = 'https://www.gstatic.com/firebasejs/' + FIREBASE_VERSION + '/';
         Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js')])
             .then(([appSdk, authSdk]) => {
@@ -323,7 +386,7 @@ if (CZ_ON_MAIN_SITE) {
                 authSdk.onAuthStateChanged(auth, u => {
                     // While syncing, changes are our own sign-in/out (the page then reloads).
                     if (sharedBusy) return showAuthState(u);
-                    syncSharedSession(u).then(reloading => { if (!reloading) showAuthState(u); });
+                    syncSharedSession(u).then(reloading => { if (!reloading) showAuthState(auth.currentUser); });
                 });
             })
             .catch(error => console.warn('Navbar could not check sign-in state:', error));
