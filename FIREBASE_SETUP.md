@@ -172,3 +172,28 @@ To check admin status on another page (after initializing Firebase Auth/Firestor
 const snap = await getDoc(doc(db, "siteAdmins", user.uid));
 const isSiteAdmin = snap.exists() && snap.data().enabled === true;
 ```
+
+## Sign-in shared across subdomains
+
+Firebase keeps sign-in separately for each origin, so `www.carzzyapps.com` and
+e.g. `games.carzzyapps.com` don't see each other's sign-in on their own. The
+site bridges them with a sign-in cookie for all of `carzzyapps.com`
+(`worker/shared-session.js`, kept in step by `/nav-bar.js`): sign in or out on
+one subdomain and every other subdomain follows the next time it's opened. Any
+page that loads `https://www.carzzyapps.com/nav-bar.js` takes part.
+
+One-time setup (the Worker needs these two Cloudflare secrets):
+
+1. Firebase console → Project settings → Service accounts → **Generate new
+   private key**. Store the whole JSON file as a secret, then delete the file:
+   ```bash
+   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT < carzzy-apps-key.json
+   ```
+2. A random string for signing the cookie:
+   ```bash
+   openssl rand -base64 48 | npx wrangler secret put SESSION_SECRET
+   ```
+3. If the Firebase API key has website restrictions (Google Cloud console →
+   APIs & Services → Credentials), allow `https://*.carzzyapps.com/*`.
+
+Changing `SESSION_SECRET` signs everyone out.

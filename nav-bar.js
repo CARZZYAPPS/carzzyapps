@@ -22,6 +22,148 @@ document.head.appendChild(feedbackPopupScript);
     let auth = null;
     let firebaseAuth = null;
 
+    // ---------- Sign-in shared by all carzzyapps.com subdomains ----------
+    // Firebase keeps sign-in per origin (www.carzzyapps.com and
+    // games.carzzyapps.com each have their own), so the site also keeps a
+    // sign-in cookie for the whole domain (worker/shared-session.js) and
+    // this keeps the two in step:
+    // - signed in here, no cookie yet: start the shared session;
+    // - cookie for someone this page isn't signed in as: sign in as them
+    //   with a custom token, then reload so the page sees it;
+    // - this origin's user was signed out (here or by another page's own
+    //   Firebase), or the cookie went away: end it on the other side too.
+    // SHARED_KEY remembers which user this origin last matched to the cookie,
+    // which tells "signed out elsewhere" apart from "just signed in here".
+    const SHARED_KEY = 'czSharedUid';
+    const SHARED_REFRESHED_KEY = 'czSharedRefreshed';
+    const SHARED_ADOPT_KEY = 'czSharedAdopt';
+    const SHARED_API = (() => {
+        const src = document.currentScript && document.currentScript.src;
+        const origin = src ? new URL(src).origin : location.origin;
+        // Only on the real site: the API isn't there on localhost.
+        return /^https:\/\/([a-z0-9-]+\.)*carzzyapps\.com$/.test(origin)
+            ? 'https://www.carzzyapps.com/api/auth/' : null;
+    })();
+    let sharedBusy = false;
+
+    function storageGet(store, key) { try { return store.getItem(key); } catch (e) { return null; } }
+    function storageSet(store, key, value) {
+        try { value === null ? store.removeItem(key) : store.setItem(key, value); } catch (e) { /* ignore */ }
+    }
+
+    // { uid, remember } from the cz_uid cookie, or null.
+    function readSharedCookie() {
+        const c = document.cookie.split(/;\s*/).find(c => c.startsWith('cz_uid='));
+        const value = c ? decodeURIComponent(c.slice(7)) : '';
+        const i = value.lastIndexOf(':');
+        if (i < 1) return null;
+        return { uid: value.slice(0, i), remember: value.slice(i + 1) === '1' };
+    }
+
+    function sharedPost(path, body) {
+        return fetch(SHARED_API + path, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body || {})
+        }).then(r => r.json().then(data => ({ ok: r.ok, data })));
+    }
+
+    function wantsRemember() { return storageGet(localStorage, 'signIn') === 'true'; }
+
+    function startSharedSession(u) {
+        return u.getIdToken()
+            .then(idToken => sharedPost('session', { idToken, remember: wantsRemember() }))
+            .then(({ ok }) => {
+                if (!ok) return;
+                storageSet(localStorage, SHARED_KEY, u.uid);
+                storageSet(localStorage, SHARED_REFRESHED_KEY, String(Date.now()));
+            });
+    }
+
+    function endSharedSession() {
+        storageSet(localStorage, SHARED_KEY, null);
+        if (!SHARED_API || !readSharedCookie()) return Promise.resolve();
+        return sharedPost('sign-out').catch(() => {});
+    }
+
+    // Signs this origin in as the cookie's user, then reloads.
+    // Returns true if the page is reloading.
+    function adoptSharedSession(cookie) {
+        // Don't loop if signing in keeps failing.
+        const last = storageGet(sessionStorage, SHARED_ADOPT_KEY);
+        if (last && Date.now() - Number(last) < 15000) return Promise.resolve(false);
+        storageSet(sessionStorage, SHARED_ADOPT_KEY, String(Date.now()));
+        return sharedPost('custom-token').then(({ ok, data }) => {
+            if (!ok || !data.customToken) return false;
+            const signOutFirst = auth.currentUser ? firebaseAuth.signOut(auth) : Promise.resolve();
+            return signOutFirst
+                .then(() => firebaseAuth.signInWithCustomToken(auth, data.customToken))
+                .then(() => {
+                    storageSet(localStorage, SHARED_KEY, data.uid);
+                    storageSet(localStorage, SHARED_REFRESHED_KEY, String(Date.now()));
+                    storageSet(localStorage, 'signIn', data.remember ? 'true' : null);
+                    location.reload();
+                    return true;
+                });
+        });
+    }
+
+    // Brings this origin and the shared cookie in step. Resolves true if the
+    // page is about to reload.
+    function syncSharedSession(u) {
+        if (!SHARED_API || sharedBusy) return Promise.resolve(false);
+        if (u && u.isAnonymous) return Promise.resolve(false);   // guests stay on this origin
+        const cookie = readSharedCookie();
+        const known = storageGet(localStorage, SHARED_KEY);
+        let work = null;
+
+        if (u && cookie && cookie.uid === u.uid) {
+            storageSet(localStorage, SHARED_KEY, u.uid);
+            // Keep "Stay signed in" sessions alive, and follow a change to it.
+            const refreshed = Number(storageGet(localStorage, SHARED_REFRESHED_KEY)) || 0;
+            const remember = wantsRemember();
+            if (remember !== cookie.remember || Date.now() - refreshed > 86400000) {
+                work = () => sharedPost('session/refresh', { remember }).then(({ ok }) => {
+                    if (ok) storageSet(localStorage, SHARED_REFRESHED_KEY, String(Date.now()));
+                    return false;
+                });
+            }
+        } else if (u && !cookie) {
+            work = known === u.uid
+                // Signed out on another subdomain (or the session ran out).
+                ? () => firebaseAuth.signOut(auth).then(() => {
+                    storageSet(localStorage, SHARED_KEY, null);
+                    writeCache(null);
+                    storageSet(localStorage, 'signIn', null);
+                    location.reload();
+                    return true;
+                })
+                // Signed in here.
+                : () => startSharedSession(u).then(() => false);
+        } else if (u && cookie) {
+            work = known === cookie.uid
+                // Switched account here.
+                ? () => startSharedSession(u).then(() => false)
+                // Switched account on another subdomain.
+                : () => adoptSharedSession(cookie);
+        } else if (cookie) {
+            work = known === cookie.uid
+                // Signed out here.
+                ? () => endSharedSession().then(() => false)
+                // Signed in on another subdomain.
+                : () => adoptSharedSession(cookie);
+        } else if (known) {
+            storageSet(localStorage, SHARED_KEY, null);
+        }
+
+        if (!work) return Promise.resolve(false);
+        sharedBusy = true;
+        return work()
+            .catch(error => { console.warn('Could not sync sign-in across subdomains:', error); return false; })
+            .then(reloading => { if (!reloading) sharedBusy = false; return reloading; });
+    }
+
     // ---------- Return-to page ----------
     // Every page saves itself as prevPage (per tab), so signing in or up
     // brings people back to the last page they were on. Pages that are part
@@ -167,17 +309,23 @@ document.head.appendChild(feedbackPopupScript);
                     });
                 });
                 authSdk.onAuthStateChanged(auth, u => {
-                    if (needsUsername(u)) {
-                        try { sessionStorage.setItem('prevPage', location.href); } catch (e) { /* ignore */ }
-                        location.replace('/auth/choose-username/');
-                        return;
-                    }
-                    const user = userFromFirebase(u);
-                    writeCache(user);
-                    showUser(user);
+                    // While syncing, changes are our own sign-in/out (the page then reloads).
+                    if (sharedBusy) return showAuthState(u);
+                    syncSharedSession(u).then(reloading => { if (!reloading) showAuthState(u); });
                 });
             })
             .catch(error => console.warn('Navbar could not check sign-in state:', error));
+    }
+
+    function showAuthState(u) {
+        if (needsUsername(u)) {
+            try { sessionStorage.setItem('prevPage', location.href); } catch (e) { /* ignore */ }
+            location.replace('/auth/choose-username/');
+            return;
+        }
+        const user = userFromFirebase(u);
+        writeCache(user);
+        showUser(user);
     }
 
     function signOut() {
@@ -187,8 +335,11 @@ document.head.appendChild(feedbackPopupScript);
             if (location.pathname.startsWith('/auth/account')) location.href = '/';
             else location.reload();
         };
-        if (auth && firebaseAuth) firebaseAuth.signOut(auth).then(done, done);
-        else done();
+        sharedBusy = true;   // signing out on purpose: don't let sync undo it
+        endSharedSession().then(() => {
+            if (auth && firebaseAuth) firebaseAuth.signOut(auth).then(done, done);
+            else done();
+        });
     }
 
     // ---------- Menus ----------

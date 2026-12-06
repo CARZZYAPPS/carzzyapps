@@ -7,8 +7,11 @@
 //   npx wrangler secret put STRIPE_SECRET_KEY
 // and are read here as env.STRIPE_SECRET_KEY.
 
+import { authRoutes, authPreflight } from "./shared-session.js";
+
 const routes = {
   "GET /api/hello": () => json({ message: "Hello from Cloudflare Workers" }),
+  ...authRoutes,
 };
 
 export default {
@@ -16,6 +19,9 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith("/api/")) {
+      if (request.method === "OPTIONS" && url.pathname.startsWith("/api/auth/")) {
+        return authPreflight(request);
+      }
       const handler = routes[`${request.method} ${url.pathname}`];
       if (!handler) return json({ error: "Not found" }, 404);
       try {
