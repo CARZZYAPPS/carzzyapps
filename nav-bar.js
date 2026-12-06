@@ -215,6 +215,42 @@ if (CZ_ON_MAIN_SITE) {
         '/auth/action', '/auth/reset-password', '/auth/verify-email'
     ];
 
+    // Pages on other subdomains can't share sessionStorage with www, so their
+    // links to the /auth pages carry the page in ?return=, and www saves it
+    // as prevPage. Only carzzyapps.com addresses are taken (not admin).
+    const RETURN_PARAM = 'return';
+    function isReturnableUrl(url) {
+        try {
+            const u = new URL(url);
+            return u.protocol === 'https:' && /(^|\.)carzzyapps\.com$/.test(u.hostname) &&
+                !/(^|\.)admin\.carzzyapps\.com$/.test(u.hostname);
+        } catch (e) { return false; }
+    }
+    function takeReturnParam() {
+        const params = new URLSearchParams(location.search);
+        const target = params.get(RETURN_PARAM);
+        if (target === null) return;
+        if (isReturnableUrl(target)) {
+            try { sessionStorage.setItem('prevPage', target); } catch (e) { /* ignore */ }
+        }
+        params.delete(RETURN_PARAM);
+        const query = params.toString();
+        history.replaceState(history.state, '', location.pathname + (query ? '?' + query : '') + location.hash);
+    }
+    function withReturn(url) {
+        const u = new URL(url, location.href);
+        u.searchParams.set(RETURN_PARAM, location.href);
+        return u.href;
+    }
+    function addReturnToAuthLinks() {
+        if (CZ_ON_MAIN_SITE) return;
+        document.querySelectorAll('a[href]').forEach(a => {
+            const u = new URL(a.href, location.href);
+            if (u.origin === CZ_SITE && u.pathname.startsWith('/auth/')) a.href = withReturn(u.href);
+        });
+    }
+    if (CZ_ON_MAIN_SITE) takeReturnParam();
+
     function rememberPage() {
         const here = location.pathname.toLowerCase();
         if (NO_RETURN_PATHS.some(path => here.startsWith(path))) return;
@@ -395,7 +431,7 @@ if (CZ_ON_MAIN_SITE) {
     function showAuthState(u) {
         if (needsUsername(u)) {
             try { sessionStorage.setItem('prevPage', location.href); } catch (e) { /* ignore */ }
-            location.replace(CZ_SITE + '/auth/choose-username/');
+            location.replace(CZ_ON_MAIN_SITE ? '/auth/choose-username/' : withReturn(CZ_SITE + '/auth/choose-username/'));
             return;
         }
         const user = userFromFirebase(u);
@@ -426,6 +462,7 @@ if (CZ_ON_MAIN_SITE) {
         nav.dataset.ready = 'true';
 
         markCurrentPage();
+        addReturnToAuthLinks();
         showUser(readCache());   // instant guess from last visit, confirmed by Firebase below
         watchSignIn();
 

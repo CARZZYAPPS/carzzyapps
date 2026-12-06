@@ -265,7 +265,14 @@ layout: null
         sendText.textContent = "Sending…";
         showMsg("Sending verification link…", "info");
 
-        await sendEmailVerification(user, actionCodeSettings);
+        try {
+          await sendEmailVerification(user, actionCodeSettings);
+        } catch (err) {
+          // prevPage can be on a subdomain Firebase doesn't allow as a
+          // continue URL; send the email without one rather than failing.
+          if (!actionCodeSettings || (err.code !== "auth/unauthorized-continue-uri" && err.code !== "auth/invalid-continue-uri")) throw err;
+          await sendEmailVerification(user);
+        }
 
         localStorage.setItem(`lastSentVerification_${user.uid}`, Date.now().toString());
         sendBtn.classList.remove("is-loading");
