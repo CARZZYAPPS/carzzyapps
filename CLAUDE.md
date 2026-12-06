@@ -18,4 +18,5 @@
 - Server-side code goes in `worker/index.js`; only `/api/*` requests run it. Secrets go in Cloudflare (`npx wrangler secret put NAME`), never in the repo.
 - Repo-only files (docs, Firebase config, worker code) are listed under `exclude:` in `_config.yml` so they aren't published.
 - Link to pages with site-relative paths (`/mastermind/`), not `carzzyapps.github.io` URLs.
+- `admin.carzzyapps.com` uses a separate Firebase project: never share sign-in with it (excluded in `nav-bar.js` and `worker/shared-session.js`).
 - Subdomains are separate repos with their own Workers: `admin`, `support` (CARZZYAPPS org) and `code` (CarzzyCoder). `support` builds with Jekyll and copies `_includes/navbar.html` and `site-footer.html` from this repo daily, and loads `https://www.carzzyapps.com/nav-bar.js`, so keep `nav-bar.js` working when loaded from another origin (use `CZ_SITE` for links and redirects to the main site).

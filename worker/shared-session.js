@@ -95,6 +95,8 @@ export function authPreflight(request) {
 // Every endpoint requires one, so other sites can't use them.
 function checkOrigin(request) {
   const origin = request.headers.get("Origin");
+  // admin.carzzyapps.com uses a separate Firebase project: never share with it.
+  if (origin === "https://admin.carzzyapps.com") return null;
   return origin && ALLOWED_ORIGIN.test(origin) ? origin : null;
 }
 

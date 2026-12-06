@@ -50,8 +50,9 @@ if (CZ_ON_MAIN_SITE) {
     const SHARED_API = (() => {
         const src = document.currentScript && document.currentScript.src;
         const origin = src ? new URL(src).origin : location.origin;
-        // Only on the real site: the API isn't there on localhost.
-        return /^https:\/\/([a-z0-9-]+\.)*carzzyapps\.com$/.test(origin)
+        // Only on the real site: the API isn't there on localhost. Not on
+        // admin.carzzyapps.com, which signs in to a separate Firebase project.
+        return /^https:\/\/([a-z0-9-]+\.)*carzzyapps\.com$/.test(origin) && location.hostname !== 'admin.carzzyapps.com'
             ? 'https://www.carzzyapps.com/api/auth/' : null;
     })();
     let sharedBusy = false;
