@@ -1,0 +1,28 @@
+name: Update support site
+
+# support.carzzyapps.com (CARZZYAPPS/support) builds the shared navbar and
+# footer from this repo's _includes/. When they change, start its deploy so
+# it picks them up right away.
+#
+# Needs repository secret SUBDOMAIN_DEPLOY_TOKEN: a fine-grained GitHub token
+# with "Actions: Read and write" on CARZZYAPPS/support.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "_includes/navbar.html"
+      - "_includes/site-footer.html"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start support's deploy
+        env:
+          GH_TOKEN: ${{ secrets.SUBDOMAIN_DEPLOY_TOKEN }}
+        run: gh workflow run deploy-cloudflare.yml --repo CARZZYAPPS/support --ref main
