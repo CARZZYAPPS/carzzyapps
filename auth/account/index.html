@@ -102,6 +102,11 @@ layout: null
     .cropper-view-box, .cropper-face { border-radius: 50%; outline: none; }
     .cropper-view-box { outline: 2px solid #00d1b2; box-shadow: 0 0 0 4000px rgba(0,0,0,0.4); }
 
+    /* ---------- Google account ---------- */
+    .acct-panel .g-sub { margin: 0 0 6px; font-size: 16px; color: var(--auth-text); }
+    .acct-panel .g-text { margin: 0 0 14px; line-height: 1.5; }
+    #g-unlink-wrap { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--auth-line); }
+
     @media (max-width: 760px) {
       .acct { padding-top: 100px; }
       .acct-header { padding: 20px; gap: 16px; }
@@ -156,6 +161,10 @@ layout: null
           <button class="acct-tab" role="tab" id="tab-email" aria-controls="panel-email" data-tab="email">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
             Email
+          </button>
+          <button class="acct-tab" role="tab" id="tab-google" aria-controls="panel-google" data-tab="google">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+            Google account
           </button>
           <hr>
           <button class="acct-tab is-danger" role="tab" id="tab-delete" aria-controls="panel-delete" data-tab="delete">
@@ -277,6 +286,46 @@ layout: null
             <div class="auth-msg" id="email-msg" role="alert" aria-live="polite"></div>
           </section>
 
+          <!-- Google account -->
+          <section class="acct-card acct-panel" role="tabpanel" id="panel-google" aria-labelledby="tab-google" hidden>
+            <h2>Google account</h2>
+            <p class="acct-lead" id="g-lead"></p>
+            <div class="acct-narrow">
+              <!-- No Google account linked -->
+              <div id="g-none" hidden>
+                <button type="button" class="auth-submit" id="g-link"><span class="auth-spinner" aria-hidden="true"></span><span class="auth-submit-text">Link a Google account</span></button>
+              </div>
+
+              <!-- Google account linked -->
+              <div id="g-linked" hidden>
+                <h3 class="g-sub">Use a different Google account</h3>
+                <p class="auth-hint g-text" id="g-switch-text"></p>
+                <button type="button" class="auth-submit" id="g-switch"><span class="auth-spinner" aria-hidden="true"></span><span class="auth-submit-text" id="g-switch-label">Switch Google account</span></button>
+                <button type="button" class="auth-secondary" id="g-switch-cancel" hidden>Cancel</button>
+
+                <div id="g-unlink-wrap">
+                  <h3 class="g-sub">Unlink Google</h3>
+                  <div id="g-unlink-needs-pwd" class="auth-note" hidden>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
+                    <span>Google is the only way you sign in, so you can't unlink it on its own. Switch to a different Google account above, or <a href="#password" data-goto="password">set a password</a> first.</span>
+                  </div>
+                  <form id="g-unlink-form" novalidate hidden>
+                    <p class="auth-hint g-text">You'll sign in with your email and password from now on.</p>
+                    <div class="auth-field">
+                      <label for="g-unlink-pwd">Current password</label>
+                      <div class="auth-input-wrap">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                        <input type="password" id="g-unlink-pwd" autocomplete="current-password" placeholder="Enter your password">
+                      </div>
+                    </div>
+                    <button type="submit" class="auth-submit is-danger"><span class="auth-spinner" aria-hidden="true"></span><span class="auth-submit-text">Unlink Google</span></button>
+                  </form>
+                </div>
+              </div>
+            </div>
+            <div class="auth-msg" id="google-msg" role="alert" aria-live="polite"></div>
+          </section>
+
           <!-- Delete -->
           <section class="acct-card acct-panel" role="tabpanel" id="panel-delete" aria-labelledby="tab-delete" hidden>
             <h2>Delete account</h2>
@@ -316,7 +365,7 @@ layout: null
     import {
       getAuth, onAuthStateChanged, updatePassword, verifyBeforeUpdateEmail, deleteUser,
       reauthenticateWithCredential, reauthenticateWithPopup, linkWithCredential,
-      EmailAuthProvider, GoogleAuthProvider, updateProfile
+      EmailAuthProvider, GoogleAuthProvider, updateProfile, updateEmail, unlink, linkWithPopup
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, doc, deleteDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { claimUsername, getProfile, setUseGooglePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=4";
@@ -372,6 +421,7 @@ layout: null
         case "auth/requires-recent-login": return "For your security, please sign out, sign back in, and try again.";
         case "auth/provider-already-linked":
         case "auth/credential-already-in-use": return "This account already has a password.";
+        case "google-in-use": return "That Google account is already used by another Carzzy Apps account. Choose a different one.";
         case "auth/network-request-failed":
         case "unavailable": return "Network error. Check your connection and try again.";
         case "already-exists": return "That username is already taken.";
@@ -486,6 +536,8 @@ layout: null
       // Email tab: Google-only accounts keep their Google email.
       $("email-google-note").hidden = pwd;
       $("email-form").hidden = !pwd;
+
+      renderGoogle();
 
       // Delete tab.
       $("del-pwd-field").hidden = !pwd;
@@ -709,6 +761,203 @@ layout: null
         console.error(err);
         const text = friendlyError(err);
         if (text) showMsg("email-msg", text, "error");
+      } finally {
+        setBusy(btn, false);
+      }
+    });
+
+    // ---------- Google account ----------
+
+    const googleInfo = () => user.providerData.find((p) => p.providerId === "google.com");
+
+    // Switching is two clicks: first confirm the current Google account, then
+    // choose the new one (browsers block a second popup that isn't from a
+    // click). Google is unlinked only right before the new one is chosen, and
+    // put back if that fails, so a Google-only account is never left without
+    // a way to sign in.
+    let oldGoogleCred = null;
+
+    function resetSwitch() {
+      oldGoogleCred = null;
+      $("g-switch-label").textContent = "Switch Google account";
+      $("g-switch-cancel").hidden = true;
+    }
+
+    function renderGoogle() {
+      const g = hasGoogle() ? googleInfo() : null;
+      const pwd = hasPassword();
+      $("g-none").hidden = !!g;
+      $("g-linked").hidden = !g;
+      if (!g) {
+        $("g-lead").textContent = "No Google account is linked. Link one so you can sign in with Google.";
+        return;
+      }
+      $("g-lead").textContent = "";
+      $("g-lead").append("You sign in with the Google account ");
+      const strong = document.createElement("strong");
+      strong.textContent = g.email || "linked to this account";
+      $("g-lead").append(strong, ".");
+      $("g-switch-text").textContent = oldGoogleCred
+        ? "Now choose the Google account you want to use instead."
+        : "First confirm your current Google account, then choose the new one. Your username, scores and saved games stay the same.";
+      $("g-unlink-needs-pwd").hidden = pwd;
+      $("g-unlink-form").hidden = !pwd;
+    }
+
+    function googleLinkError(err) {
+      if (err && (err.code === "auth/credential-already-in-use" || err.code === "auth/email-already-in-use" ||
+                  err.code === "auth/account-exists-with-different-credential")) {
+        return friendlyError({ code: "google-in-use" });
+      }
+      return friendlyError(err);
+    }
+
+    // A Google-only account's email is its Google email; keep it in step.
+    async function followGoogleEmail() {
+      const g = googleInfo();
+      if (hasPassword() || !g || !g.email || g.email === user.email) return;
+      try { await updateEmail(user, g.email); }
+      catch (err) { console.warn("Could not update the account email.", err); }
+    }
+
+    // After a Google account is linked: apply the person's name and photo
+    // choices to the new Google profile.
+    async function afterGoogleLinked() {
+      try { await scrubGoogleProfile(user, username, useGooglePhoto); }
+      catch (err) { console.error("Could not update profile.", err); }
+    }
+
+    // Google photo no longer available: stop using it.
+    async function afterGoogleUnlinked(oldPhoto) {
+      if (useGooglePhoto) {
+        try { await stopUsingGooglePhoto(); } catch (err) { console.error(err); }
+      }
+      rememberGooglePhotoChoice(user.uid, false);
+      if (oldPhoto && user.photoURL === oldPhoto) {
+        try { await clearProfileFields(user, { photo: true }); } catch (err) { console.error(err); }
+      }
+      profileChanged();
+    }
+
+    function newGoogleProvider() {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      return provider;
+    }
+
+    $("g-link").addEventListener("click", async () => {
+      const btn = $("g-link");
+      setBusy(btn, true, "Waiting for Google…");
+      showMsg("google-msg", "");
+      try {
+        const result = await linkWithPopup(user, newGoogleProvider());
+        user = result.user;
+        await afterGoogleLinked();
+        render();
+        showMsg("google-msg", "Google account linked! You can now sign in with Google.", "success");
+      } catch (err) {
+        console.error(err);
+        const text = googleLinkError(err);
+        if (text) showMsg("google-msg", text, "error");
+      } finally {
+        setBusy(btn, false);
+      }
+    });
+
+    $("g-switch").addEventListener("click", async () => {
+      const btn = $("g-switch");
+      showMsg("google-msg", "");
+
+      // Step 1: confirm the current Google account.
+      if (!oldGoogleCred) {
+        setBusy(btn, true, "Waiting for Google…");
+        try {
+          const result = await reauthenticateWithPopup(user, newGoogleProvider());
+          oldGoogleCred = GoogleAuthProvider.credentialFromResult(result);
+          if (!oldGoogleCred) throw new Error("No Google credential");
+          await scrubGoogleProfile(user, username, useGooglePhoto);
+          setBusy(btn, false);
+          $("g-switch-label").textContent = "Choose new Google account";
+          $("g-switch-cancel").hidden = false;
+          renderGoogle();
+        } catch (err) {
+          console.error(err);
+          setBusy(btn, false);
+          resetSwitch();
+          const text = friendlyError(err);
+          if (text) showMsg("google-msg", text, "error");
+        }
+        return;
+      }
+
+      // Step 2: swap in the new Google account right away.
+      const old = googleInfo();
+      const oldUid = old && old.uid;
+      const oldPhoto = googlePhotoOf(user);
+      const cred = oldGoogleCred;
+      setBusy(btn, true, "Waiting for Google…");
+      try {
+        user = await unlink(user, "google.com");
+        try {
+          const result = await linkWithPopup(user, newGoogleProvider());
+          user = result.user;
+        } catch (err) {
+          // Put the old Google account back.
+          try { user = (await linkWithCredential(user, cred)).user; }
+          catch (e2) { console.error("Could not re-link the old Google account.", e2); }
+          throw err;
+        }
+        const same = googleInfo() && googleInfo().uid === oldUid;
+        if (!same) {
+          if (oldPhoto && user.photoURL === oldPhoto) {
+            try { await clearProfileFields(user, { photo: true }); } catch (e2) { console.error(e2); }
+          }
+          await followGoogleEmail();
+        }
+        await afterGoogleLinked();
+        resetSwitch();
+        render();
+        showMsg("google-msg", same
+          ? "That's the same Google account, so nothing changed."
+          : "Done! From now on, sign in with " + (googleInfo().email || "your new Google account") + ".", "success");
+      } catch (err) {
+        console.error(err);
+        resetSwitch();
+        render();
+        const text = googleLinkError(err) || "Google sign-in was cancelled.";
+        showMsg("google-msg", hasGoogle()
+          ? text + " Your old Google account is still linked."
+          : text + " Link a Google account again" + (hasPassword() ? ", or sign in with your email and password." : " now so you can still sign in."), "error");
+      } finally {
+        setBusy(btn, false);
+      }
+    });
+
+    $("g-switch-cancel").addEventListener("click", () => {
+      resetSwitch();
+      renderGoogle();
+      showMsg("google-msg", "");
+    });
+
+    $("g-unlink-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button[type=submit]");
+      if (!hasPassword()) return;
+      showMsg("google-msg", "");
+      setBusy(btn, true, "Unlinking…");
+      try {
+        await confirmIdentity("g-unlink-pwd");
+        const oldPhoto = googlePhotoOf(user);
+        user = await unlink(user, "google.com");
+        await afterGoogleUnlinked(oldPhoto);
+        $("g-unlink-pwd").value = "";
+        resetSwitch();
+        render();
+        showMsg("google-msg", "Google unlinked. Sign in with your email and password from now on.", "success");
+      } catch (err) {
+        console.error(err);
+        const text = friendlyError(err);
+        if (text) showMsg("google-msg", text, "error");
       } finally {
         setBusy(btn, false);
       }
