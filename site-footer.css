@@ -88,6 +88,11 @@ html.cz-framed .site-footer { display: none; }
     transition: 0.3s;
 }
 .site-footer .ft-btn:hover { background: var(--accent); color: #0a0a0a; box-shadow: 0 0 20px rgba(0, 209, 178, 0.4); }
+.site-footer .ft-contact { display: flex; flex-direction: column; gap: 9px; margin: -6px 0 20px; }
+.site-footer .ft-contact a { display: inline-flex; align-items: center; gap: 9px; width: fit-content; color: var(--muted); transition: color 0.2s; }
+.site-footer .ft-contact a:hover { color: var(--accent); }
+.site-footer .ft-contact svg { flex-shrink: 0; color: var(--accent); }
+.site-footer .ft-contact .ft-dim { color: var(--dim); font-size: 0.85em; margin-left: 4px; }
 .site-footer .ft-h {
     margin: 4px 0 16px;
     color: var(--accent);
