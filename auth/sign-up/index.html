@@ -111,7 +111,7 @@ layout: null
       setPersistence,
       updateProfile
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { signInWithGoogle, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=8";
+    import { signInWithGoogle, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=9";
     import { claimUsername, validateUsername, USERNAME_MAX } from "/auth/username.js?v=4";
     import { attachPasswordChecklist, PASSWORD_RULES_MESSAGE } from "/auth/password-rules.js?v=1";
 
@@ -211,7 +211,7 @@ layout: null
         setLoading(false);
         let friendlyMessage = "An unexpected error occurred. Please try again.";
         switch (err.code) {
-          case "auth/email-already-in-use": friendlyMessage = "This email address is already registered."; break;
+          case "auth/email-already-in-use": friendlyMessage = "This email address is already registered. If you signed up with Google, use Continue with Google, or sign in instead."; break;
           case "already-exists": friendlyMessage = "That username is already taken."; break;
           case "auth/invalid-email": friendlyMessage = "Please enter a valid email address."; break;
           case "auth/weak-password": case 'auth/password-does-not-meet-requirements': friendlyMessage = "Password is too weak. Must be at least six characters long and include a lowercase, uppercase, numeric, and special characters."; break;

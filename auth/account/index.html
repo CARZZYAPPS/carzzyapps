@@ -370,7 +370,7 @@ layout: null
     import { getFirestore, doc, deleteDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { claimUsername, getProfile, setUseGooglePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=4";
     import { attachPasswordChecklist, PASSWORD_RULES_MESSAGE } from "/auth/password-rules.js?v=1";
-    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, CHOOSE_USERNAME_URL } from "/auth/google.js?v=8";
+    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=9";
 
     const app = initializeApp({ apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4", authDomain: "www.carzzyapps.com", projectId: "carzzy-apps" });
     const auth = getAuth(app);
@@ -415,13 +415,12 @@ layout: null
         case "auth/user-cancelled": return "Google confirmation was cancelled. Nothing was changed.";
         case "auth/cancelled-popup-request": return "";
         case "auth/popup-blocked": return "Your browser blocked the Google window. Allow pop-ups for this site and try again.";
-        case "auth/user-mismatch": return "That's a different Google account. Choose the one you use for Carzzy Apps.";
+        case "auth/user-mismatch": return googleErrorMessage(err);
         case "auth/email-already-in-use": return "That email is already used by another account.";
         case "auth/invalid-email": return "Please enter a valid email address.";
         case "auth/requires-recent-login": return "For your security, please sign out, sign back in, and try again.";
         case "auth/provider-already-linked":
         case "auth/credential-already-in-use": return "This account already has a password.";
-        case "google-in-use": return "That Google account is already used by another Carzzy Apps account. Choose a different one.";
         case "auth/network-request-failed":
         case "unavailable": return "Network error. Check your connection and try again.";
         case "already-exists": return "That username is already taken.";
@@ -804,11 +803,13 @@ layout: null
       $("g-unlink-form").hidden = !pwd;
     }
 
+    // Errors from linking a Google account: google.js knows the Google ones
+    // (e.g. that Google account or its email already belongs to another
+    // Carzzy Apps account).
+    const GOOGLE_LINK_ERRORS = ["auth/credential-already-in-use", "auth/email-already-in-use",
+      "auth/account-exists-with-different-credential", "auth/provider-already-linked"];
     function googleLinkError(err) {
-      if (err && (err.code === "auth/credential-already-in-use" || err.code === "auth/email-already-in-use" ||
-                  err.code === "auth/account-exists-with-different-credential")) {
-        return friendlyError({ code: "google-in-use" });
-      }
+      if (err && GOOGLE_LINK_ERRORS.includes(err.code)) return googleErrorMessage(err, { linking: true });
       return friendlyError(err);
     }
 

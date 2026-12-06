@@ -114,10 +114,34 @@ export async function signInWithGoogle(app, auth, staySignedIn) {
   return { needsUsername: !username };
 }
 
+// The email address an error is about (Firebase puts it on most Google
+// errors), or "".
+function emailOf(err) {
+  return (err && err.customData && err.customData.email) || "";
+}
+
 // Friendly text for Google sign-in errors. Returns "" when the person
 // cancelled, since that isn't really an error.
-export function googleErrorMessage(err) {
+// linking: true when adding a Google account to the signed-in account
+// (account settings), false when signing in or signing up with Google.
+export function googleErrorMessage(err, { linking = false } = {}) {
+  const email = emailOf(err);
+  const theEmail = email ? email : "This email";
   switch (err && err.code) {
+    case "auth/credential-already-in-use":
+      return "That Google account" + (email ? " (" + email + ")" : "") +
+        " is already linked to another Carzzy Apps account. Choose a different Google account, or unlink it from the other account first.";
+    case "auth/email-already-in-use":
+      return theEmail + " is already used by another Carzzy Apps account. Choose a different Google account.";
+    case "auth/account-exists-with-different-credential":
+      if (linking) return theEmail + " is already used by another Carzzy Apps account. Choose a different Google account.";
+      return theEmail + " already has a Carzzy Apps account, but this Google account isn't linked to it." +
+        " Sign in with the Google account that's linked, or with your email and password." +
+        " You can change the linked Google account in your account settings.";
+    case "auth/user-mismatch":
+      return "That's a different Google account. Choose the one that's linked to your Carzzy Apps account.";
+    case "auth/provider-already-linked":
+      return "A Google account is already linked. Use \"Switch Google account\" to change it.";
     case "auth/popup-closed-by-user":
     case "auth/user-cancelled":
       return "Google sign-in was cancelled. Please try again.";
@@ -127,8 +151,6 @@ export function googleErrorMessage(err) {
       return "Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.";
     case "auth/web-storage-unsupported":
       return "Google sign-in needs cookies and site storage. Turn them on for this site and try again.";
-    case "auth/account-exists-with-different-credential":
-      return "An account already exists with this email. Sign in with your email and password instead.";
     case "auth/network-request-failed":
       return "Network error. Check your connection and try again.";
     case "auth/unauthorized-domain":
