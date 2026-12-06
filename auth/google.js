@@ -136,6 +136,6 @@ export function googleErrorMessage(err) {
     case "auth/operation-not-allowed":
       return "Google sign-in isn't turned on yet.";
     default:
-      return "Google sign-in failed. Please try again.";
+      return "Google sign-in failed. Please try again. If the problem persists, <a href='/contact-us'>Contact Support</a>";
   }
 }
