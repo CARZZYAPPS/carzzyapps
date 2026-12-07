@@ -45,7 +45,7 @@ async function saveToFirebase(formData) {
   const submission = {
     username: String(formData.get("Username") || "").trim(),
     email: String(formData.get("Email address") || "").trim(),
-    comments: String(formData.get("Comments") || "").trim(),
+    comments: String(formData.get("Message") || "").trim(),
     createdAt: fs.serverTimestamp()
   };
   // Cloudinary links (images and videos) from contact-attachments.js, one per line.
