@@ -33,7 +33,28 @@ const KINDS = {
     extensions: { mp4: "MP4", m4v: "MP4", mov: "MOV", webm: "WebM" }
   }
 };
-const SUPPORTED = "JPG, PNG, GIF, WebP, HEIC or AVIF images up to 10 MB, and MP4, MOV or WebM videos up to 100 MB";
+// What to tell someone whose file was turned away, by the kind of file it is.
+const SUPPORTED = {
+  image: "Supported images are JPG, PNG, GIF, WebP, HEIC and AVIF, up to 10 MB.",
+  video: "Supported videos are MP4, MOV and WebM, up to 100 MB.",
+  other: "You can only attach images and videos."
+};
+const TOO_BIG = {
+  image: "Images can be up to 10 MB.",
+  video: "Videos can be up to 100 MB."
+};
+const OTHER_IMAGE_EXTENSIONS = ["bmp", "tif", "tiff", "svg", "ico", "jfif", "raw", "cr2", "nef", "dng", "psd"];
+const OTHER_VIDEO_EXTENSIONS = ["avi", "mkv", "wmv", "flv", "3gp", "mpg", "mpeg", "ogv", "m2ts", "mts"];
+
+// For an unsupported file: is it some other image or video format, or neither?
+function categoryOf(file) {
+  const extension = (file.name || "").split(".").pop().toLowerCase();
+  if (file.type.startsWith("image/") || OTHER_IMAGE_EXTENSIONS.includes(extension)) return "image";
+  if (file.type.startsWith("video/") || OTHER_VIDEO_EXTENSIONS.includes(extension)) return "video";
+  return "other";
+}
+
+const listNames = (names) => names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 const form = document.querySelector("form");
 const composer = document.getElementById("composer");
@@ -174,18 +195,19 @@ function preview(item) {
 function addFiles(fileList) {
   const files = Array.from(fileList || []);
   if (files.length === 0) return;
-  const unsupported = [];
+  const unsupported = { image: [], video: [], other: [] };
+  const tooBig = { image: [], video: [] };
   const problems = [];
 
   for (const file of files) {
     const kind = kindOf(file);
     const name = file.name || (kind === "video" ? "That video" : "That file");
     if (!kind) {
-      unsupported.push(name);
+      unsupported[categoryOf(file)].push(file.name || "That file");
       continue;
     }
     if (file.size > KINDS[kind].maxBytes) {
-      problems.push(`${name} is over ${KINDS[kind].maxBytes / MB} MB.`);
+      tooBig[kind].push(name);
       continue;
     }
     if (items.length >= MAX_FILES) {
@@ -212,10 +234,17 @@ function addFiles(fileList) {
     upload(item);
   }
 
-  if (unsupported.length) {
-    const names = unsupported.length === 1 ? `${unsupported[0]} can't be attached.` : `${unsupported.join(", ")} can't be attached.`;
-    problems.unshift(`${names} You can attach ${SUPPORTED}.`);
+  // One sentence per kind of problem, each saying what's allowed for that kind of file.
+  const messages = [];
+  for (const category of ["image", "video", "other"]) {
+    const names = unsupported[category];
+    if (names.length) messages.push(`${listNames(names)} can't be attached. ${SUPPORTED[category]}`);
   }
+  for (const kind of ["image", "video"]) {
+    const names = tooBig[kind];
+    if (names.length) messages.push(`${listNames(names)} ${names.length === 1 ? "is" : "are"} too large. ${TOO_BIG[kind]}`);
+  }
+  problems.unshift(...messages);
   syncField();
   showError(problems.join(" "));
 }
