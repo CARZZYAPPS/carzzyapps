@@ -1,3 +1,6 @@
+// Reference copy only. The rules deployed to ca-feedback-89122 live in the
+// CARZZYAPPS/admin repo (firestore.rules), which also has the launch countdown
+// rules; it deploys automatically when changed. Edit that file, not this one.
 rules_version = '2';
 
 service cloud.firestore {
