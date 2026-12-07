@@ -218,6 +218,125 @@ layout: null
 
             textarea { min-height: 160px; }
 
+            .field-label {
+                font-size: 14px;
+                font-weight: 600;
+                color: var(--muted);
+            }
+
+            .optional { font-weight: 400; color: #6b6b6b; }
+
+            .dropzone {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 8px;
+                padding: 22px 16px;
+                border: 2px dashed var(--line);
+                border-radius: 12px;
+                background: #0d0d0d;
+                color: var(--muted);
+                text-align: center;
+                transition: border-color 0.2s, background 0.2s;
+            }
+
+            .dropzone > svg { color: var(--accent); }
+            .dropzone.is-dragging { border-color: var(--accent); background: var(--accent-soft); }
+            .dropzone.is-full { display: none; }
+            .drop-title { margin: 0; font-size: 15px; color: var(--text); }
+            .drop-hint { margin: 0; font-size: 13px; }
+
+            .add-images-btn {
+                padding: 8px 16px;
+                border: 1px solid var(--accent);
+                border-radius: 999px;
+                background: transparent;
+                color: var(--accent);
+                font: inherit;
+                font-size: 14px;
+                font-weight: 600;
+                cursor: pointer;
+                transition: background 0.2s, color 0.2s;
+            }
+
+            .add-images-btn:hover, .add-images-btn:focus-visible { background: var(--accent); color: #0a0a0a; }
+
+            .thumbs {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+                gap: 10px;
+                margin: 0;
+                padding: 0;
+                list-style: none;
+            }
+
+            .thumbs:empty { display: none; }
+
+            .thumb {
+                position: relative;
+                aspect-ratio: 1;
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                overflow: hidden;
+                background: #0d0d0d;
+            }
+
+            .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+            .thumb.is-uploading img { opacity: 0.5; }
+            .thumb.is-error { border-color: #ff6b6b; }
+            .thumb.is-error img { opacity: 0.35; }
+
+            .thumb-status {
+                position: absolute;
+                left: 6px;
+                right: 6px;
+                bottom: 6px;
+                display: flex;
+                justify-content: center;
+            }
+
+            .thumb-progress {
+                width: 100%;
+                height: 5px;
+                border-radius: 999px;
+                background: rgba(0, 0, 0, 0.6);
+                overflow: hidden;
+            }
+
+            .thumb-progress span { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
+
+            .thumb-retry {
+                padding: 3px 10px;
+                border: 0;
+                border-radius: 999px;
+                background: #ff6b6b;
+                color: #0a0a0a;
+                font: inherit;
+                font-size: 12px;
+                font-weight: 700;
+                cursor: pointer;
+            }
+
+            .thumb-remove {
+                position: absolute;
+                top: 5px;
+                right: 5px;
+                display: grid;
+                place-items: center;
+                width: 24px;
+                height: 24px;
+                padding: 0;
+                border: 0;
+                border-radius: 50%;
+                background: rgba(0, 0, 0, 0.75);
+                color: #fff;
+                cursor: pointer;
+            }
+
+            .thumb-remove:hover { background: #ff6b6b; color: #0a0a0a; }
+
+            .image-error { margin: 0; color: #ff6b6b; font-size: 14px; }
+
             .submit-btn {
                 width: 100%;
                 background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dark) 100%);
@@ -305,6 +424,19 @@ layout: null
                             <label for="textbox">Message</label>
                             <textarea rows="7" name="Comments" id="textbox" placeholder="Your questions, comments, or ideas here" required></textarea>
                         </div>
+                        <div class="field">
+                            <span class="field-label">Images <span class="optional">(optional)</span></span>
+                            <div class="dropzone" id="dropzone">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+                                <p class="drop-title">Drag images here or paste them</p>
+                                <button type="button" class="add-images-btn" id="add-images">Choose images</button>
+                                <p class="drop-hint">Up to 5 images, 10 MB each</p>
+                                <input type="file" id="image-input" accept="image/*" multiple hidden>
+                            </div>
+                            <ul class="thumbs" id="thumbs" aria-label="Attached images"></ul>
+                            <p class="image-error" id="image-error" role="alert" hidden></p>
+                            <input type="hidden" name="Images" id="images-field" disabled>
+                        </div>
                         <button type="submit" class="submit-btn">Send message</button>
                     </form>
                 </section>
@@ -315,6 +447,7 @@ layout: null
 {% include site-footer.html %}
 </body>
     <script src="/feedback/firebase-config.js"></script>
+    <script type="module" src="/contact-us/contact-images.js"></script>
     <script type="module" src="/contact-us/firebase-contact.js"></script>
 
 </html>

@@ -31,12 +31,27 @@ if (!isConfigured) {
     submitButton.disabled = true;
 
     try {
-      await addDoc(collection(database, "contactSubmissions"), {
+      const submission = {
         username: String(formData.get("Username") || "").trim(),
         email: String(formData.get("Email address") || "").trim(),
         comments: String(formData.get("Comments") || "").trim(),
         createdAt: serverTimestamp()
-      });
+      };
+      // Cloudinary links from contact-images.js, one per line.
+      const images = String(formData.get("Images") || "").split("\n").filter(Boolean);
+      const submissions = collection(database, "contactSubmissions");
+      if (!images.length) {
+        await addDoc(submissions, submission);
+      } else {
+        try {
+          await addDoc(submissions, { ...submission, images });
+        } catch (error) {
+          // Firestore rules without the `images` field: keep the links in the message instead.
+          if (error.code !== "permission-denied") throw error;
+          const withLinks = `${submission.comments}\n\nImages:\n${images.join("\n")}`.slice(0, 5000);
+          await addDoc(submissions, { ...submission, comments: withLinks });
+        }
+      }
     } catch (error) {
       console.error("Unable to save contact submission", error);
       alert("Your message will still be sent by email, but could not be added to the admin contact list.");
