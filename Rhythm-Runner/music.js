@@ -4,6 +4,10 @@
 // its own key, tempo, drum kit and instruments). Melodies are generated from a
 // seed, so every run sounds a little different. Tempo rises each time the zones
 // loop. The game reads the same tempo map, so obstacles always land on the beat.
+//
+// During a run the player builds the track: the lead melody only sounds when
+// its notes are collected (playLead), and instrument layers join as the
+// player's groove level rises (layer 0 = drums only ... 4 = everything).
 
 export const BEATS_PER_ZONE = 64; // 16 bars of 4/4
 const MAX_BPM = 176;
@@ -160,6 +164,8 @@ export class Music {
         this.timer = null;
         this.freq = null;
         this.lastZoneLookup = 0;
+        this.layer = 4; // instrument layers playing (see LAYER_NAMES)
+        this.playerLead = false; // true: the lead only plays notes the player collects
     }
 
     // Create the audio graph. Must run inside a user gesture the first time.
@@ -326,7 +332,7 @@ export class Music {
 
     // ---------- Transport ----------
 
-    start() {
+    start({ playerLead = false, layer = 4 } = {}) {
         const ctx = this.ensure();
         if (!ctx) return false;
         const now = ctx.currentTime;
@@ -340,6 +346,8 @@ export class Music {
         this.t0 = now + 0.2 + 4 * 60 / this.bpmOf(0); // one bar of count-in
         this.step = -16;
         this.playing = true;
+        this.playerLead = playerLead;
+        this.layer = layer;
         this.delay.delayTime.setValueAtTime(0.75 * 60 / this.bpmOf(0), now);
         this.zoneMix.gain.cancelScheduledValues(now);
         this.zoneMix.gain.setValueAtTime(ZONES[0].mix, now);
@@ -418,6 +426,30 @@ export class Music {
         return m;
     }
 
+    // The lead's notes for zone z, as { step: { midi, len } }, where step counts
+    // 16ths from the start of a four-bar phrase that repeats in bars 4-13.
+    phraseFor(z) {
+        return this.melodyFor(z);
+    }
+
+    // Play one collected melody note at audio time t.
+    playLead(t, midi, beats, z) {
+        if (!this.ctx) return;
+        const zone = ZONES[z % ZONES.length];
+        const dur = Math.max(0.08, beats * 60 / this.bpmOf(z));
+        this.lead(Math.max(t, this.ctx.currentTime), midi, dur, zone.melody, 1.15);
+    }
+
+    // A short chord when the player phases through a gate.
+    stab(t, beat) {
+        if (!this.ctx) return;
+        const { zone, deg } = this.chordAt(beat);
+        const at = Math.max(t, this.ctx.currentTime);
+        [deg, deg + 2, deg + 4].forEach((i, k) => {
+            this.bell(at + k * 0.012, mtof(scaleNote(zone, zone.lead, i + 7)), 0.05, 0.3, this.sfx, 0.2, 0.15);
+        });
+    }
+
     playStep(step, t) {
         if (step < 0) {
             // Count-in: four rim clicks.
@@ -475,7 +507,7 @@ export class Music {
         }
 
         // Bass
-        if (!breakdown && bar >= 2 && !(bar === 15 && s >= 12)) {
+        if (!breakdown && bar >= 2 && this.layer >= 1 && !(bar === 15 && s >= 12)) {
             const off = zone.bassLine[s];
             if (off !== null && off !== undefined) {
                 let len = 1;
@@ -487,11 +519,11 @@ export class Music {
         // Pad: one chord per bar
         if (s === 0) {
             const tones = [deg, deg + 2, deg + 4].map((i) => foldInto(scaleNote(zone, zone.root, i), 55));
-            this.pad(t, tones, 16 * stepDur, zone.pad, breakdown ? 1.2 : 1);
+            this.pad(t, tones, 16 * stepDur, zone.pad, (breakdown ? 1.2 : 1) * (this.layer >= 2 ? 1 : 0.5));
         }
 
         // Arpeggio
-        if (zone.arp && (full || breakdown)) {
+        if (zone.arp && (full || breakdown) && this.layer >= 2) {
             const rate = zone.arp === 'updown8' ? 2 : 1;
             if (s % rate === 0) {
                 const n = s / rate;
@@ -502,8 +534,21 @@ export class Music {
             }
         }
 
-        // Lead melody
-        if (full || breakdown) {
+        // Chimes: chord tones on the off-beats once the groove reaches layer 3.
+        if (full && this.layer >= 3 && s % 4 === 2) {
+            const tones = [deg + 7, deg + 9, deg + 11, deg + 9];
+            const idx = tones[(s >> 2) % 4];
+            this.bell(t, mtof(scaleNote(zone, zone.lead, idx)), 0.045, 0.45, this.leadBus, 0.3, 0.35);
+        }
+        // Overdrive (layer 4): extra claps and sixteenth hats.
+        if (full && this.layer >= 4) {
+            if (!d.clap && (s === 4 || s === 12)) this.clap(t, 0.55);
+            if (!d.hat && s % 2 === 1) this.hat(t, 0.4, false);
+            if (s === 0 && bar % 2 === 0) this.crash(t, 0.35);
+        }
+
+        // Lead melody (during a run the player plays it by collecting notes)
+        if ((full || breakdown) && !this.playerLead) {
             const mel = this.melodyFor(z);
             const ev = mel.get((bar % 4) * 16 + s);
             if (ev) this.lead(t, ev.midi, ev.len * stepDur, zone.melody);
@@ -879,39 +924,40 @@ export class Music {
         return this.ctx ? this.ctx.currentTime : 0;
     }
 
-    orb(beat, count) {
-        if (!this.ctx) return;
-        const { zone, deg } = this.chordAt(beat);
-        const tones = [deg, deg + 2, deg + 4];
-        const k = count % 9;
-        const idx = tones[k % 3] + 7 * Math.floor(k / 3) + 7;
-        this.bell(this.t, mtof(scaleNote(zone, zone.lead, idx)), 0.09, 0.35, this.sfx, 0.15, 0.1);
-    }
-
-    jump() {
+    // Phase shift: a quick zap that rises into one colour and falls into the other.
+    shift(up) {
         if (!this.ctx) return;
         const t = this.t;
-        const n = this.noiseSrc(t, 0.16);
-        const bp = this.f('bandpass', 500, 2);
-        bp.frequency.setValueAtTime(500, t);
-        bp.frequency.exponentialRampToValueAtTime(2600, t + 0.14);
+        const o = this.o('sawtooth', up ? 300 : 900, t);
+        o.frequency.exponentialRampToValueAtTime(up ? 900 : 300, t + 0.08);
+        const bp = this.f('bandpass', 1200, 2);
         const g = this.g(0);
-        g.gain.setValueAtTime(0.12, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-        n.connect(bp).connect(g).connect(this.sfx);
+        g.gain.setValueAtTime(0.07, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+        o.connect(bp).connect(g).connect(this.sfx);
+        o.start(t);
+        o.stop(t + 0.12);
     }
 
-    slide() {
+    // Groove level changed: a rising chord when a layer joins, a fall when one drops.
+    layerChange(up, beat) {
         if (!this.ctx) return;
         const t = this.t;
-        const n = this.noiseSrc(t, 0.22);
-        const lp = this.f('lowpass', 1800, 1);
-        lp.frequency.setValueAtTime(1800, t);
-        lp.frequency.exponentialRampToValueAtTime(250, t + 0.2);
-        const g = this.g(0);
-        g.gain.setValueAtTime(0.16, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-        n.connect(lp).connect(g).connect(this.sfx);
+        if (up) {
+            const { zone, deg } = this.chordAt(beat);
+            [0, 2, 4, 7].forEach((i, k) => {
+                this.bell(t + k * 0.045, mtof(scaleNote(zone, zone.lead, deg + i + 7)), 0.06, 0.4, this.sfx, 0.3, 0.2);
+            });
+        } else {
+            const o = this.o('triangle', 600, t);
+            o.frequency.exponentialRampToValueAtTime(120, t + 0.35);
+            const g = this.g(0);
+            g.gain.setValueAtTime(0.12, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+            o.connect(g).connect(this.sfx);
+            o.start(t);
+            o.stop(t + 0.4);
+        }
     }
 
     lane() {
@@ -968,18 +1014,6 @@ export class Music {
         this.filter.frequency.cancelScheduledValues(t);
         this.filter.frequency.setValueAtTime(650, t);
         this.filter.frequency.exponentialRampToValueAtTime(20000, t + 0.9);
-    }
-
-    shieldBreak() {
-        if (!this.ctx) return;
-        const t = this.t;
-        const n = this.noiseSrc(t, 0.5);
-        const hp = this.f('highpass', 3000);
-        const g = this.g(0);
-        g.gain.setValueAtTime(0.25, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-        n.connect(hp).connect(g).connect(this.sfx);
-        this.bell(t, 1318, 0.08, 0.6, this.sfx, 0.3, 0);
     }
 
     powerDownSfx() {

@@ -1,8 +1,18 @@
-// Rhythm Runner: a 3D lane runner that moves to a soundtrack generated live by
-// music.js. Positions are measured in beats: the player is always at z = 0 and
-// everything ahead sits at z = -(itsBeat - currentBeat) * U, so the world
-// scrolls in lockstep with the music. The player acts ON the beat; obstacles
-// sit half a beat later, so a jump on the kick drum carries you over them.
+// Rhythm Runner: ride a pulse of light through an eight-sided tunnel and play
+// the soundtrack as you go. The soundtrack is generated live by music.js.
+//
+// - Turn left / right to move around the tunnel wall (the tunnel rolls so you
+//   stay at the bottom).
+// - Shift between two colours: a gate of your colour lets you through and
+//   plays a chord; a gate of the other colour, a block or a hole costs a life.
+// - Gold notes are the song's lead melody. Each one you collect is played as
+//   you hit it; miss it and that note stays silent. The notes trace the
+//   melody's shape around the tunnel: up the scale is one face to the right.
+// - Collecting and passing on the beat fills the GROOVE meter. Each level adds
+//   an instrument to the track and raises the score multiplier.
+//
+// Positions are measured in beats: the player is at z = 0 and everything ahead
+// sits at z = -(itsBeat - currentBeat) * U, so the world moves with the music.
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -10,116 +20,105 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Music, ZONES, BEATS_PER_ZONE, mulberry32 } from './music.js?v=1';
+import { Music, ZONES, BEATS_PER_ZONE, mulberry32 } from './music.js?v=2';
 
 // ---------- Tuning ----------
 const U = 8; // world units per beat
-const LANE_W = 2.2;
-const LANES = [-LANE_W, 0, LANE_W];
-const VIEW_BEATS = 21;
-const JUMP_BEATS = 1;
-const JUMP_H = 2.3;
-const FALL_SPEED = 14; // units per beat when diving out of a jump
-const SLIDE_BEATS = 1;
-const STAND_H = 1.75;
-const SLIDE_H = 0.75;
-const P_HALF_W = 0.32;
-const P_HALF_D = 0.3;
+const SIDES = 8;
+const STEP = Math.PI * 2 / SIDES;
+const R = 4.6; // tunnel radius, axis to the middle of a face
+const RIDE = R - 0.95; // the player's distance from the axis
+const VIEW_BEATS = 20;
 const MAX_LIVES = 3;
-const RUSH_K = 0.9; // rushers approach this much faster than the world
-const POWER_BEATS = 16;
-const COMBO_TIERS = [0, 10, 25, 45, 70, 100, 140, 190];
-const PTS = { orb: 10, clear: 20, perfect: 50, good: 20 };
+const MAX_LEVEL = 4;
+const LEVEL_PTS = 20; // groove points per level
+const PRISM_BEATS = 8;
+const GRACE_S = 0.1; // seconds after a gate in which a late move or shift still counts
+const LOOK_S = 0.07; // seconds before a note or gate at which its sound is scheduled
+const PTS = { note: 25, gate: 30, clear: 10, perfect: 100, good: 40 };
 
-const JUMP_COLOR = 0xff3355;
-const SLIDE_COLOR = 0xffd60a;
-const RUSH_COLOR = 0xff8c1a;
-
-// Collision boxes (half width, half depth, bottom, top). Slightly forgiving.
-const DIMS = {
-    S: { hw: 0.85, hd: 0.3, y0: 0, y1: 0.7 },
-    H: { hw: 0.85, hd: 0.8, y0: -5, y1: 0.06 },
-    D: { hw: 0.9, hd: 0.15, y0: 1.0, y1: 30 },
-    W: { hw: 0.88, hd: 0.4, y0: 0, y1: 30 },
-    R: { hw: 0.88, hd: 2.7, y0: 0, y1: 30 },
+const LAYER_NAMES = ['DRUMS', 'BASS', 'CHORDS', 'CHIMES', 'OVERDRIVE'];
+const PHASE_HEX = [0x19e6ff, 0xff2bd6];
+const PHASES = PHASE_HEX.map((c) => new THREE.Color(c));
+const BLOCK_HEX = 0xff4a1c;
+const NOTE_HEX = 0xffe58a;
+const PICKUPS = {
+    prism: { color: 0xffffff, label: 'PRISM', sub: 'Both colours pass' },
+    life: { color: 0xff5c8a, label: 'EXTRA LIFE', sub: null },
 };
 
 const THEMES = [
-    { sky: 0x06011a, horizon: 0xff2e88, fog: 0x1d0632, grid: 0x00e5c4, grid2: 0xff3df2, sunA: 0xffd319, sunB: 0xff2975, stripes: 1, ring: 0, tower: 0x00e5c4, orb: 0x3dfff0, stars: 0.35, mountains: 0xff3df2 },
-    { sky: 0x010614, horizon: 0x2d6bff, fog: 0x07142f, grid: 0x7df9ff, grid2: 0xb388ff, sunA: 0xf2fbff, sunB: 0x8fdcff, stripes: 0, ring: 0, tower: 0x9bf6ff, orb: 0xe4ffff, stars: 0.8, mountains: 0x6f84ff },
-    { sky: 0x1a0500, horizon: 0xff7a00, fog: 0x3a1200, grid: 0xffb300, grid2: 0xff4d00, sunA: 0xfff1a8, sunB: 0xff5e00, stripes: 0.55, ring: 0, tower: 0xffc233, orb: 0xfff07a, stars: 0.12, mountains: 0xff8a1f },
-    { sky: 0x000000, horizon: 0x4b12c9, fog: 0x0d0026, grid: 0xb14bff, grid2: 0x4cc9f0, sunA: 0x6fe3ff, sunB: 0x7a12c4, stripes: 0, ring: 1, tower: 0xc77dff, orb: 0xff5fd7, stars: 1, mountains: 0x8a3cff },
+    { sky: 0x06011a, horizon: 0xff2e88, fog: 0x14052a, line: 0x7b61ff, line2: 0xff3df2, sunA: 0xffd319, sunB: 0xff2975, stripes: 1, ring: 0, bars: 0x7b61ff, stars: 0.35 },
+    { sky: 0x010614, horizon: 0x2d6bff, fog: 0x061430, line: 0xa8e8ff, line2: 0x6f84ff, sunA: 0xf2fbff, sunB: 0x8fdcff, stripes: 0, ring: 0, bars: 0x9bf6ff, stars: 0.8 },
+    { sky: 0x1a0500, horizon: 0xff7a00, fog: 0x2e0e00, line: 0xd98a14, line2: 0xff5e00, sunA: 0xfff1a8, sunB: 0xff5e00, stripes: 0.55, ring: 0, bars: 0xffc233, stars: 0.12 },
+    { sky: 0x000000, horizon: 0x0c7a48, fog: 0x00140c, line: 0x2fc873, line2: 0x2a9fd0, sunA: 0x6fe3ff, sunB: 0x12a35f, stripes: 0, ring: 1, bars: 0x5cff9d, stars: 1 },
 ].map((t) => {
     const o = {};
     for (const [k, v] of Object.entries(t)) o[k] = typeof v === 'number' && k !== 'stripes' && k !== 'ring' && k !== 'stars' ? new THREE.Color(v) : v;
     return o;
 });
-const COLOR_KEYS = ['sky', 'horizon', 'fog', 'grid', 'grid2', 'sunA', 'sunB', 'tower', 'orb', 'mountains'];
+const COLOR_KEYS = ['sky', 'horizon', 'fog', 'line', 'line2', 'sunA', 'sunB', 'bars'];
 
-const POWERS = {
-    shield: { color: 0x4cc9f0, label: 'SHIELD' },
-    magnet: { color: 0xff4d6d, label: 'MAGNET' },
-    double: { color: 0xffd60a, label: '2X SCORE' },
-    heart: { color: 0xff5c8a, label: 'EXTRA LIFE' },
-};
-
-// ---------- Obstacle patterns ----------
-// Rows: [beat offset, cells for left/centre/right lanes].
-// '.' empty, S spikes (jump), H hole (jump), D laser (slide), W wall, R rusher (dodge).
-function shuffled(rng, s) {
-    const a = s.split('');
-    for (let i = a.length - 1; i > 0; i--) {
-        const j = Math.floor(rng() * (i + 1));
-        [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a.join('');
+// ---------- Patterns ----------
+// A row is eight cells, one per tunnel face (index 0 = the face you start on,
+// counting to the right): '.' empty, 'a' cyan gate, 'b' pink gate, 'X' block,
+// 'H' hole. make(rng, g, gAt) gets the face the safe route is on at the row
+// (g) and at a later offset (gAt(o)), and returns rows: { o: beat offset,
+// cells, kind, spin }. kind 'rotor' rows spin into place; 'pulse' rows swap
+// colours every beat until the last one.
+const AB = (r) => (r() < 0.5 ? 'a' : 'b');
+const other = (c) => (c === 'a' ? 'b' : 'a');
+const mod8 = (n) => ((n % SIDES) + SIDES) % SIDES;
+function rotStr(s, k) {
+    k = mod8(k);
+    return s.slice(SIDES - k) + s.slice(0, SIDES - k);
 }
-const one = (rng, ch) => shuffled(rng, ch + '..');
-function gapWalk(rng, count, fill) {
-    const rows = [];
-    let g = Math.floor(rng() * 3);
-    for (let i = 0; i < count; i++) {
-        const c = ['W', 'W', 'W'];
-        c[g] = fill ? fill[Math.floor(rng() * fill.length)] : '.';
-        rows.push([i, c.join('')]);
-        g = g === 0 ? 1 : g === 2 ? 1 : (rng() < 0.5 ? 0 : 2);
+function scatter(r, g, ch, n) {
+    const cells = '........'.split('');
+    const faces = [0, 1, 2, 3, 4, 5, 6, 7].filter((f) => f !== g);
+    for (let i = 0; i < n && faces.length; i++) {
+        const k = Math.floor(r() * faces.length);
+        cells[faces.splice(k, 1)[0]] = ch;
     }
-    return rows;
+    return cells.join('');
 }
+function keyhole(r, g, fill, width = 2) {
+    const cells = 'XXXXXXXX'.split('');
+    const start = width === 3 ? g - 1 : (r() < 0.5 ? g : g - 1);
+    for (let i = 0; i < width; i++) cells[mod8(start + i)] = fill[i % fill.length];
+    return cells.join('');
+}
+function mixRow(r, g) {
+    const cells = scatter(r, g, 'X', 3).split('');
+    for (let i = 0; i < SIDES; i++) if (cells[i] === '.') cells[i] = AB(r);
+    return cells.join('');
+}
+const ring = (c) => c.repeat(SIDES);
+const spinOf = (r) => (r() < 0.5 ? -1 : 1) * (0.6 + r() * 0.6);
 
 const PATTERNS = [
-    { id: 'jump', min: 0, w: 4, make: () => [[0, 'SSS']] },
-    { id: 'slide', min: 0, w: 4, make: () => [[0, 'DDD']] },
-    { id: 'gap', min: 0, w: 5, make: (r) => [[0, shuffled(r, 'WW.')]] },
-    { id: 'gapJump', min: 0, w: 3, make: (r) => [[0, shuffled(r, 'WWS')]] },
-    { id: 'gapSlide', min: 0, w: 3, make: (r) => [[0, shuffled(r, 'WWD')]] },
-    { id: 'choice', min: 0, w: 3, make: (r) => [[0, shuffled(r, 'SDW')]] },
-    { id: 'pair', min: 0, w: 4, make: (r) => [[0, one(r, 'SDW'[Math.floor(r() * 3)])], [2, one(r, 'SDW'[Math.floor(r() * 3)])]] },
-    { id: 'jumpSlide', min: 1, w: 3, make: () => [[0, 'SSS'], [1, 'DDD']] },
-    { id: 'slideJump', min: 1, w: 3, make: () => [[0, 'DDD'], [1, 'SSS']] },
-    { id: 'double', min: 1, w: 2, make: () => [[0, 'SSS'], [1, 'SSS']] },
-    { id: 'holes', min: 1, w: 3, make: (r) => [[0, shuffled(r, 'HH.')], [2, shuffled(r, 'HH.')]] },
-    { id: 'pit', min: 1, w: 2, make: (r) => [[0, 'HHH'], [2, shuffled(r, 'WW.')]] },
-    { id: 'zigzag', min: 1, w: 3, make: (r) => gapWalk(r, 4) },
-    { id: 'tunnel', min: 1, w: 2, make: (r) => [[0, 'W.W'], [1, r() < 0.5 ? 'WSW' : 'WDW'], [2, 'W.W'], [3, r() < 0.5 ? 'WSW' : 'WHW']] },
-    { id: 'rush', min: 1, w: 3, make: (r) => [[0, one(r, 'R')]] },
-    { id: 'rush2', min: 2, w: 3, make: (r) => [[0, shuffled(r, 'RR.')]] },
-    { id: 'rushJump', min: 2, w: 2, make: (r) => [[0, shuffled(r, 'RS.')], [2, shuffled(r, 'RD.')]] },
-    { id: 'gauntlet', min: 2, w: 3, make: (r) => [[0, shuffled(r, 'WSD')], [1, shuffled(r, 'WSD')], [2, shuffled(r, 'WSD')]] },
-    { id: 'stairs', min: 2, w: 2, make: () => [[0, 'SSS'], [1, 'SSS'], [2, 'SSS'], [3, 'SSS']] },
-    { id: 'laserJump', min: 2, w: 2, make: () => [[0, 'DDD'], [1, 'SSS'], [2, 'DDD'], [3, 'SSS']] },
-    { id: 'zigzagAct', min: 3, w: 3, make: (r) => gapWalk(r, 5, 'SD.') },
+    { id: 'ring', min: 0, w: 5, make: (r) => [{ o: 0, cells: ring(AB(r)) }] },
+    { id: 'half', min: 0, w: 4, make: (r) => [{ o: 0, cells: rotStr('aaaabbbb', Math.floor(r() * 8)) }] },
+    { id: 'blocks', min: 0, w: 4, make: (r, g) => [{ o: 0, cells: scatter(r, g, 'X', 3 + Math.floor(r() * 2)) }] },
+    { id: 'keyhole', min: 0, w: 3, make: (r, g) => [{ o: 0, cells: keyhole(r, g, '..') }] },
+    { id: 'ringPair', min: 1, w: 4, make: (r) => { const c = AB(r); return [{ o: 0, cells: ring(c) }, { o: 1, cells: ring(other(c)) }]; } },
+    { id: 'checker', min: 1, w: 3, make: (r) => [{ o: 0, cells: r() < 0.5 ? 'abababab' : 'babababa' }] },
+    { id: 'gateKey', min: 1, w: 3, make: (r, g) => [{ o: 0, cells: keyhole(r, g, AB(r) + AB(r)) }] },
+    { id: 'corridor', min: 1, w: 3, make: (r, g, gAt) => [0, 1, 2, 3].map((o) => ({ o, cells: keyhole(r, gAt(o), '...', 3) })) },
+    { id: 'triple', min: 2, w: 3, make: (r) => { const c = AB(r); return [0, 1, 2].map((o) => ({ o, cells: ring(o % 2 ? other(c) : c) })); } },
+    { id: 'mixed', min: 2, w: 3, make: (r, g) => [{ o: 0, cells: mixRow(r, g) }] },
+    { id: 'offbeat', min: 3, w: 2, make: (r) => { const c = AB(r); return [{ o: 0, cells: ring(c) }, { o: 0.5, cells: ring(other(c)) }, { o: 1, cells: ring(c) }]; } },
+    // Crystal Caverns: spinning blocks
+    { id: 'rotor', zone: 1, min: 0, w: 4, make: (r, g) => [{ o: 0, cells: scatter(r, g, 'X', 4), kind: 'rotor', spin: spinOf(r) }] },
+    { id: 'rotorGates', zone: 1, min: 1, w: 3, make: (r, g) => [{ o: 0, cells: mixRow(r, g), kind: 'rotor', spin: spinOf(r) }] },
+    // Solar Dunes: gates that swap colour on every beat
+    { id: 'pulse', zone: 2, min: 0, w: 4, make: (r) => [{ o: 0, cells: ring(AB(r)), kind: 'pulse' }] },
+    { id: 'pulseHalf', zone: 2, min: 1, w: 3, make: (r) => [{ o: 0, cells: rotStr('aaaabbbb', Math.floor(r() * 8)), kind: 'pulse' }] },
+    // Hyperspace: holes in the tunnel wall
+    { id: 'holes', zone: 3, min: 0, w: 4, make: (r, g) => [{ o: 0, cells: scatter(r, g, 'H', 4) }] },
+    { id: 'holeRun', zone: 3, min: 1, w: 3, make: (r, g, gAt) => [0, 1, 2].map((o) => ({ o, cells: scatter(r, gAt(o), 'H', 5) })) },
 ];
 
-const BUILDS = [
-    { min: 0, max: 0, make: () => [[0, 'SSS'], [2, 'SSS'], [4, 'DDD'], [6, 'SSS']] },
-    { min: 1, max: 99, make: () => [[0, 'SSS'], [1, 'SSS'], [2, 'SSS'], [3, 'SSS'], [5, 'DDD'], [6, 'DDD']] },
-    { min: 1, max: 99, make: () => [[0, 'HHH'], [1, 'HHH'], [2, 'DDD'], [4, 'SSS'], [5, 'DDD'], [6, 'SSS']] },
-    { min: 2, max: 99, make: () => [[0, 'SSS'], [1, 'DDD'], [2, 'SSS'], [3, 'DDD'], [4, 'SSS'], [5, 'SSS'], [6, 'DDD']] },
-    { min: 2, max: 99, make: (r) => gapWalk(r, 7, 'SD') },
-];
-
-const isSafe = (c) => c !== 'W' && c !== 'R';
 const smooth = (x) => x * x * (3 - 2 * x);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const hash = (n) => {
@@ -128,66 +127,46 @@ const hash = (n) => {
 };
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.floor(n).toLocaleString('en-US');
+const faceAngle = (f) => f * STEP - Math.PI / 2;
 
 // ---------- Shaders ----------
-const TRACK_VS = `
-varying vec3 vPos;
-varying float vDepth;
+const TUNNEL_VS = `
+attribute float face;
+varying float vU, vZ, vFace, vDepth;
 void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vPos = wp.xyz;
-    vec4 mv = viewMatrix * wp;
+    vU = uv.x;
+    vZ = position.z;
+    vFace = face;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vDepth = -mv.z;
     gl_Position = projectionMatrix * mv;
 }`;
 
-const TRACK_FS = `
-uniform float uDist, uPulse, uFogNear, uFogFar;
-uniform vec3 uColor, uColor2, uFog, uBase;
-varying vec3 vPos;
-varying float vDepth;
+const TUNNEL_FS = `
+uniform float uDist, uPulse, uFogNear, uFogFar, uFace, uOpacity, uBar;
+uniform vec3 uColor, uColor2, uFog, uBase, uPhase;
+varying float vU, vZ, vFace, vDepth;
 float ln(float d, float w) {
     float fw = fwidth(d);
     return 1.0 - smoothstep(w, w + fw * 1.5, abs(d));
 }
 void main() {
-    float x = vPos.x;
-    float zb = (uDist - vPos.z) / ${U.toFixed(1)};
-    float lanes = ln(abs(x) - 1.1, 0.025);
-    float edge = ln(abs(x) - 3.4, 0.05);
+    float zb = (uDist - vZ) / ${U.toFixed(1)};
+    float edge = ln(min(vU, 1.0 - vU), 0.01);
     float beatD = (fract(zb + 0.5) - 0.5) * ${U.toFixed(1)};
     float barD = (fract(zb / 4.0 + 0.5) - 0.5) * ${(4 * U).toFixed(1)};
-    float beatLine = ln(beatD, 0.04);
-    float barLine = ln(barD, 0.12);
-    float glowEdge = exp(-abs(abs(x) - 3.4) * 4.0) * 0.12;
-    float p = 1.0 + uPulse * 0.9;
+    float beatLine = ln(beatD, 0.05);
+    float barLine = ln(barD, 0.13);
+    float mine = 1.0 - step(0.5, abs(vFace - uFace));
+    float centre = exp(-pow((vU - 0.5) * 4.0, 2.0));
+    float p = 1.0 + uPulse;
     vec3 col = uBase;
-    col += uColor * (lanes * 0.36 + beatLine * 0.2 * p + glowEdge);
-    col += uColor * edge * 1.15 * p;
-    col += uColor2 * barLine * 0.9 * p;
-    float shade = 0.85 + 0.15 * step(0.5, fract(zb * 0.5));
-    col *= mix(1.0, shade, 0.5);
+    col += uColor * (edge * 1.1 * p + beatLine * 0.2 * p);
+    col += uColor2 * barLine * (0.7 + uBar) * p;
+    col += uPhase * mine * (0.05 + centre * 0.05 + beatLine * 0.35 + edge * 0.3);
     float f = smoothstep(uFogNear, uFogFar, vDepth);
-    gl_FragColor = vec4(mix(col, uFog, f), 1.0);
-    #include <colorspace_fragment>
-}`;
-
-const TERRAIN_FS = `
-uniform float uDist, uFogNear, uFogFar, uPulse;
-uniform vec3 uColor, uFog, uBase;
-varying vec3 vPos;
-varying float vDepth;
-float ln(float d, float w) {
-    float fw = fwidth(d);
-    return 1.0 - smoothstep(w, w + fw * 1.2, abs(d));
-}
-void main() {
-    vec2 g = vec2(vPos.x / 5.0, (uDist - vPos.z) / 5.0);
-    float l = max(ln(fract(g.x + 0.5) - 0.5, 0.012), ln(fract(g.y + 0.5) - 0.5, 0.012));
-    float side = smoothstep(3.6, 9.0, abs(vPos.x));
-    vec3 col = uBase + uColor * l * (0.32 + uPulse * 0.18) * side;
-    float f = smoothstep(uFogNear * 0.6, uFogFar * 1.05, vDepth);
-    gl_FragColor = vec4(mix(col, uFog, f), 1.0);
+    float a = mix(uOpacity, 1.0, max(edge, barLine));
+    gl_FragColor = vec4(mix(col, uFog, f), a);
     #include <colorspace_fragment>
 }`;
 
@@ -204,7 +183,7 @@ varying vec3 vDir;
 void main() {
     float h = vDir.y;
     vec3 c = mix(uHorizon, uTop, smoothstep(0.0, 0.42, h));
-    c = mix(uFog, c, smoothstep(-0.06, 0.03, h));
+    c = mix(uFog, c, smoothstep(-0.25, 0.03, h));
     c += uHorizon * 0.35 * exp(-abs(h) * 16.0);
     gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>
@@ -246,7 +225,78 @@ void main() {
     #include <colorspace_fragment>
 }`;
 
-// ---------- Helpers for geometry ----------
+// ---------- Geometry helpers ----------
+function tunnelGeometry(zNear, zFar) {
+    const rc = R / Math.cos(STEP / 2);
+    const pos = [], uv = [], face = [], index = [];
+    for (let f = 0; f < SIDES; f++) {
+        const a0 = faceAngle(f) - STEP / 2;
+        const a1 = a0 + STEP;
+        const base = pos.length / 3;
+        for (const [a, u] of [[a0, 0], [a1, 1]]) {
+            for (const z of [zNear, zFar]) {
+                pos.push(rc * Math.cos(a), rc * Math.sin(a), z);
+                uv.push(u, 0);
+                face.push(f);
+            }
+        }
+        index.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('face', new THREE.Float32BufferAttribute(face, 1));
+    g.setIndex(index);
+    return g;
+}
+
+// A wedge filling one face's slice of the tunnel, pointing along +x.
+const WEDGE_R0 = 0.9;
+const WEDGE_R1 = R - 0.04;
+function wedgePoints(inset) {
+    const tn = Math.tan(STEP / 2 - 0.035);
+    const d = inset * 1.08;
+    const x0 = WEDGE_R0 + inset, x1 = WEDGE_R1 - inset;
+    return [[x0, -(x0 * tn - d)], [x1, -(x1 * tn - d)], [x1, x1 * tn - d], [x0, x0 * tn - d]];
+}
+function shapeFrom(pts) {
+    const s = new THREE.Shape();
+    s.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
+    s.closePath();
+    return s;
+}
+function wedgeFill(depth) {
+    const s = shapeFrom(wedgePoints(0));
+    if (!depth) return new THREE.ShapeGeometry(s);
+    return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
+}
+function wedgeFrame(t, depth, z = 0) {
+    const s = shapeFrom(wedgePoints(0));
+    const hole = new THREE.Path();
+    const pts = wedgePoints(t);
+    hole.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) hole.lineTo(pts[i][0], pts[i][1]);
+    hole.closePath();
+    s.holes.push(hole);
+    return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false }).translate(0, 0, z - depth / 2);
+}
+// A hole in the wall: a dark patch lying on the face, with a glowing rim.
+function holeGeometries() {
+    const w = 2 * R * Math.tan(STEP / 2) * 0.92;
+    const L = 0.55 * U;
+    const x = R - 0.03;
+    const fill = new THREE.PlaneGeometry(L, w).rotateY(-Math.PI / 2).translate(x, 0, 0);
+    const t = 0.12;
+    const parts = [
+        new THREE.BoxGeometry(0.04, t, L).translate(x - 0.01, w / 2, 0),
+        new THREE.BoxGeometry(0.04, t, L).translate(x - 0.01, -w / 2, 0),
+        new THREE.BoxGeometry(0.04, w, t).translate(x - 0.01, 0, L / 2),
+        new THREE.BoxGeometry(0.04, w, t).translate(x - 0.01, 0, -L / 2),
+    ];
+    return { fill, rim: mergeGeometries(parts) };
+}
+
 function frameGeometry(w, h, d, t) {
     const parts = [];
     const add = (sx, sy, sz, x, y, z) => parts.push(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z));
@@ -277,38 +327,30 @@ function iconTexture(kind) {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const g = c.getContext('2d');
-    const col = '#' + new THREE.Color(POWERS[kind].color).getHexString();
     g.fillStyle = 'rgba(8,10,20,0.85)';
     g.beginPath();
     g.arc(64, 64, 58, 0, Math.PI * 2);
     g.fill();
     g.lineWidth = 7;
-    g.strokeStyle = col;
-    g.stroke();
-    g.fillStyle = col;
-    g.strokeStyle = col;
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    if (kind === 'shield') {
-        g.beginPath();
-        g.moveTo(64, 26); g.lineTo(96, 38); g.lineTo(92, 70);
-        g.quadraticCurveTo(86, 92, 64, 104); g.quadraticCurveTo(42, 92, 36, 70);
-        g.lineTo(32, 38); g.closePath(); g.fill();
-    } else if (kind === 'magnet') {
-        g.lineWidth = 16;
-        g.beginPath();
-        g.arc(64, 58, 24, Math.PI, 0, true);
-        g.moveTo(40, 58); g.lineTo(40, 34);
-        g.moveTo(88, 58); g.lineTo(88, 34);
+    if (kind === 'prism') {
+        const grd = g.createLinearGradient(20, 20, 108, 108);
+        grd.addColorStop(0, '#19e6ff');
+        grd.addColorStop(1, '#ff2bd6');
+        g.strokeStyle = grd;
         g.stroke();
-        g.fillStyle = '#fff';
-        g.fillRect(32, 26, 16, 12); g.fillRect(80, 26, 16, 12);
-    } else if (kind === 'double') {
-        g.font = 'bold 54px sans-serif';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText('2X', 64, 68);
+        g.fillStyle = grd;
+        g.beginPath();
+        g.moveTo(64, 22); g.lineTo(98, 64); g.lineTo(64, 106); g.lineTo(30, 64);
+        g.closePath();
+        g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.85)';
+        g.beginPath();
+        g.moveTo(64, 34); g.lineTo(80, 60); g.lineTo(64, 64); g.closePath();
+        g.fill();
     } else {
+        g.strokeStyle = '#ff5c8a';
+        g.stroke();
+        g.fillStyle = '#ff5c8a';
         g.beginPath();
         g.moveTo(64, 98);
         g.bezierCurveTo(20, 70, 28, 30, 64, 46);
@@ -335,20 +377,20 @@ export class RhythmRunner {
         const coarse = window.matchMedia('(pointer: coarse)').matches;
         this.touchDevice = coarse;
         this.quality = localStorage.getItem('rr_quality') || (coarse ? 'low' : 'high');
-        this.best = parseInt(localStorage.getItem('rr_best_pro'), 10) || 0;
+        this.best = parseInt(localStorage.getItem('rr_best_tunnel'), 10) || 0;
         const vol = parseFloat(localStorage.getItem('rr_volume'));
         this.music.setVolume(Number.isFinite(vol) ? vol : 0.8);
         this.frameTimes = [];
         this.autoLowered = false;
-        this.px = this.prevX = this.py = 0;
-        this.lane = 1;
-        this.air = null;
-        this.isSliding = false;
-        this.slideUntil = -1;
+        this.faceU = 0;
+        this.face = 0;
+        this.viewAngle = 0;
+        this.phase = 0;
+        this.phaseMix = 0;
+        this.level = 0;
+        this.prismUntil = -1;
         this.invulnUntil = -99;
-        this.magnetUntil = this.doubleUntil = -1;
-        this.shield = false;
-        this.gold = new THREE.Color(0xffd60a);
+        this.lives = MAX_LIVES;
 
         this.initRenderer();
         this.initScene();
@@ -381,13 +423,13 @@ export class RhythmRunner {
         renderer.setClearColor(0x05010d, 1);
         this.renderer = renderer;
         this.scene = new THREE.Scene();
-        this.scene.fog = new THREE.Fog(0x1d0632, 28, 165);
-        this.camera = new THREE.PerspectiveCamera(66, 1, 0.1, 1200);
-        this.camera.position.set(0, 3.3, 6.2);
+        this.scene.fog = new THREE.Fog(0x14052a, 30, 160);
+        this.camera = new THREE.PerspectiveCamera(72, 1, 0.1, 1200);
+        this.camera.position.set(0, -RIDE + 1.9, 6.2);
 
         this.composer = new EffectComposer(renderer);
         this.composer.addPass(new RenderPass(this.scene, this.camera));
-        this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.32, 0.62);
+        this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.32, 0.7);
         this.composer.addPass(this.bloom);
         this.composer.addPass(new OutputPass());
     }
@@ -409,10 +451,10 @@ export class RhythmRunner {
         this.composer.setSize(w, h);
         this.aspect = w / h;
         this.camera.aspect = this.aspect;
-        // Keep all three lanes in view on tall screens.
-        const hHalf = 30 * Math.PI / 180;
+        // On tall screens widen the view so the faces either side stay visible.
+        const hHalf = 40 * Math.PI / 180;
         const needed = 2 * Math.atan(Math.tan(hHalf) / this.aspect) * 180 / Math.PI;
-        this.baseFov = clamp(Math.max(64, needed), 64, 92);
+        this.baseFov = clamp(Math.max(70, needed), 70, 100);
         this.camera.fov = this.baseFov;
         this.camera.updateProjectionMatrix();
         this.viewW = w;
@@ -427,33 +469,35 @@ export class RhythmRunner {
         this.cur.ring = 0;
         this.cur.stars = 0.35;
 
-        // Sky dome
+        // Everything except the player and camera lives in `world`, which rolls
+        // around the tunnel's axis so the face you're on is always at the bottom.
+        this.world = new THREE.Group();
+        scene.add(this.world);
+
         this.skyMat = new THREE.ShaderMaterial({
             uniforms: { uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uFog: { value: new THREE.Color() } },
             vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, fog: false,
         });
         this.sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), this.skyMat);
         this.sky.renderOrder = -10;
-        scene.add(this.sky);
+        this.world.add(this.sky);
 
-        // Stars
         const starGeo = new THREE.BufferGeometry();
         const sp = new Float32Array(1400 * 3);
         const rnd = mulberry32(7);
         for (let i = 0; i < 1400; i++) {
             const th = rnd() * Math.PI * 2;
-            const ph = Math.acos(rnd() * 0.95);
+            const ph = Math.acos(rnd() * 2 - 1);
             sp[i * 3] = Math.sin(ph) * Math.cos(th) * 450;
-            sp[i * 3 + 1] = Math.cos(ph) * 450 + 10;
+            sp[i * 3 + 1] = Math.cos(ph) * 450;
             sp[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * 450;
         }
         starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
         this.starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0.4, depthWrite: false, fog: false });
         this.stars = new THREE.Points(starGeo, this.starMat);
         this.stars.renderOrder = -9;
-        scene.add(this.stars);
+        this.world.add(this.stars);
 
-        // Sun / moon / planet
         this.sunMat = new THREE.ShaderMaterial({
             uniforms: {
                 uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() },
@@ -464,114 +508,86 @@ export class RhythmRunner {
         this.sun = new THREE.Mesh(new THREE.PlaneGeometry(260, 170), this.sunMat);
         this.sun.position.set(0, 34, -420);
         this.sun.renderOrder = -8;
-        scene.add(this.sun);
+        this.world.add(this.sun);
 
-        // Mountains: a wireframe height field on both sides of the horizon
-        const mg = new THREE.PlaneGeometry(640, 150, 96, 22);
-        mg.rotateX(-Math.PI / 2);
-        const mp = mg.attributes.position;
-        const mr = mulberry32(42);
-        for (let i = 0; i < mp.count; i++) {
-            const x = mp.getX(i);
-            const z = mp.getZ(i);
-            const side = smooth(clamp((Math.abs(x) - 22) / 70, 0, 1));
-            const back = smooth(clamp((75 - z) / 150, 0, 1));
-            const n = Math.sin(x * 0.045) * 0.5 + Math.sin(x * 0.11 + z * 0.07) * 0.35 + Math.sin(z * 0.09 - x * 0.025) * 0.35 + mr() * 0.25;
-            mp.setY(i, Math.max(0, n + 0.55) * 34 * side * (0.35 + 0.65 * back));
-        }
-        mg.computeVertexNormals();
-        this.mountainFill = new THREE.MeshBasicMaterial({ color: 0x0a0214, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-        this.mountainWire = new THREE.MeshBasicMaterial({ color: 0xff3df2, wireframe: true, fog: false, transparent: true, opacity: 0.55 });
-        const mFill = new THREE.Mesh(mg, this.mountainFill);
-        const mWire = new THREE.Mesh(mg, this.mountainWire);
-        mFill.position.z = mWire.position.z = -300;
-        mFill.position.y = mWire.position.y = -0.5;
-        scene.add(mFill, mWire);
-
-        // Terrain grid
-        this.terrainMat = new THREE.ShaderMaterial({
+        // The tunnel
+        this.tunnelMat = new THREE.ShaderMaterial({
             uniforms: {
-                uDist: { value: 0 }, uPulse: { value: 0 }, uFogNear: { value: 28 }, uFogFar: { value: 165 },
-                uColor: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uBase: { value: new THREE.Color(0x020106) },
-            },
-            vertexShader: TRACK_VS, fragmentShader: TERRAIN_FS,
-        });
-        const terrain = new THREE.Mesh(new THREE.PlaneGeometry(700, 260), this.terrainMat);
-        terrain.rotation.x = -Math.PI / 2;
-        terrain.position.set(0, -0.04, -110);
-        scene.add(terrain);
-
-        // Track
-        this.trackMat = new THREE.ShaderMaterial({
-            uniforms: {
-                uDist: { value: 0 }, uPulse: { value: 0 }, uFogNear: { value: 28 }, uFogFar: { value: 165 },
+                uDist: { value: 0 }, uPulse: { value: 0 }, uBar: { value: 0 }, uFogNear: { value: 30 }, uFogFar: { value: 160 },
+                uFace: { value: 0 }, uOpacity: { value: 0.86 },
                 uColor: { value: new THREE.Color() }, uColor2: { value: new THREE.Color() },
-                uFog: { value: new THREE.Color() }, uBase: { value: new THREE.Color(0x05050d) },
+                uFog: { value: new THREE.Color() }, uBase: { value: new THREE.Color(0x04030a) }, uPhase: { value: new THREE.Color() },
             },
-            vertexShader: TRACK_VS, fragmentShader: TRACK_FS,
+            vertexShader: TUNNEL_VS, fragmentShader: TUNNEL_FS,
+            transparent: true, depthWrite: false, side: THREE.DoubleSide,
         });
-        const track = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 230), this.trackMat);
-        track.rotation.x = -Math.PI / 2;
-        track.position.set(0, 0, -95);
-        scene.add(track);
+        this.tunnel = new THREE.Mesh(tunnelGeometry(14, -200), this.tunnelMat);
+        this.tunnel.renderOrder = -1;
+        this.tunnel.frustumCulled = false;
+        this.world.add(this.tunnel);
 
-        // Lights
         this.hemi = new THREE.HemisphereLight(0xff2e88, 0x080810, 1.4);
         scene.add(this.hemi);
-        const dir = new THREE.DirectionalLight(0xffffff, 1.8);
-        dir.position.set(3, 9, 8);
+        const dir = new THREE.DirectionalLight(0xffffff, 1.6);
+        dir.position.set(2, 6, 8);
         scene.add(dir);
 
         this.glowTex = glowTexture();
-        this.initSideScenery();
+        this.tmpM = new THREE.Matrix4();
+        this.tmpQ = new THREE.Quaternion();
+        this.tmpQ2 = new THREE.Quaternion();
+        this.tmpE = new THREE.Euler();
+        this.tmpV = new THREE.Vector3();
+        this.tmpS = new THREE.Vector3();
+        this.zAxis = new THREE.Vector3(0, 0, 1);
+        this.initOutside();
         this.initParticles();
         this.initSpeedLines();
     }
 
-    initSideScenery() {
+    // Outside the tunnel: rings of bars that move with the music, a different
+    // shape in each zone, and a frame at every bar line.
+    initOutside() {
         const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-        const frame = frameGeometry(1, 1, 1, 0.025);
-        const octa = new THREE.OctahedronGeometry(1, 0).translate(0, 1, 0).scale(1, 0.5, 1);
+        const frame = frameGeometry(1, 1, 1, 0.03);
+        const spike = new THREE.OctahedronGeometry(1, 0).translate(0, 1, 0).scale(1, 0.5, 1);
         const cone = new THREE.ConeGeometry(1, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0);
+        const cube = new THREE.BoxGeometry(1, 1, 1);
         const defs = [
-            { solid: box, glow: frame, wire: false, dark: 0x04060a },
-            { solid: octa, glow: octa, wire: true, dark: 0x061226 },
+            { solid: box, glow: frame, wire: false, dark: 0x05030c },
+            { solid: spike, glow: spike, wire: true, dark: 0x061226 },
             { solid: cone, glow: cone, wire: true, dark: 0x160700 },
-            { solid: box, glow: frame, wire: false, dark: 0x07021a },
+            { solid: cube, glow: frameGeometry(1, 1, 1, 0.03).translate(0, -0.5, 0), wire: false, dark: 0x001208 },
         ];
         this.SLOTS = 28;
-        this.SLOT_D = 7;
-        const count = this.SLOTS * 2;
-        this.towers = defs.map((d, i) => {
+        this.SLOT_D = 6.5;
+        this.PER_RING = 12;
+        const count = this.SLOTS * this.PER_RING;
+        this.bars = defs.map((d, i) => {
             const solid = new THREE.InstancedMesh(d.solid, new THREE.MeshBasicMaterial({ color: d.dark }), count);
-            const glowMat = new THREE.MeshBasicMaterial({ color: THEMES[i].tower.clone(), wireframe: d.wire });
+            const glowMat = new THREE.MeshBasicMaterial({ color: THEMES[i].bars.clone(), wireframe: d.wire });
             const glow = new THREE.InstancedMesh(d.glow, glowMat, count);
             solid.frustumCulled = glow.frustumCulled = false;
             solid.count = glow.count = 0;
-            this.scene.add(solid, glow);
-            return { solid, glow, glowMat, base: THEMES[i].tower.clone().multiplyScalar(0.85) };
+            this.world.add(solid, glow);
+            return { solid, glow, glowMat, base: THEMES[i].bars.clone().multiplyScalar(0.9) };
         });
 
-        // Bar gates: one shape per zone (square, hexagon, triangle, ring)
-        const gateGeos = [
-            new THREE.TorusGeometry(5.1, 0.09, 6, 4).rotateZ(Math.PI / 4).translate(0, 3.6, 0),
-            new THREE.TorusGeometry(4.3, 0.09, 6, 6).translate(0, 3.72, 0),
-            new THREE.TorusGeometry(6.2, 0.1, 6, 3).rotateZ(Math.PI / 2).translate(0, 3.1, 0),
-            new THREE.TorusGeometry(4.6, 0.08, 8, 48).translate(0, 2.4, 0),
+        const rc = R / Math.cos(STEP / 2);
+        const frames = [
+            new THREE.TorusGeometry(rc + 0.05, 0.07, 6, 8).rotateZ(STEP / 2 - Math.PI / 2),
+            new THREE.TorusGeometry(rc + 0.9, 0.06, 6, 6),
+            new THREE.TorusGeometry(rc + 1.6, 0.08, 6, 3).rotateZ(Math.PI / 2),
+            new THREE.TorusGeometry(rc + 0.7, 0.05, 8, 48),
         ];
-        this.gates = gateGeos.map((g, i) => {
-            const mat = new THREE.MeshBasicMaterial({ color: THEMES[i].grid2.clone() });
+        this.frames = frames.map((g, i) => {
+            const mat = new THREE.MeshBasicMaterial({ color: THEMES[i].line2.clone() });
             const m = new THREE.InstancedMesh(g, mat, 10);
             m.frustumCulled = false;
             m.count = 0;
-            this.scene.add(m);
-            return { mesh: m, mat, base: THEMES[i].grid2.clone() };
+            this.world.add(m);
+            return { mesh: m, mat, base: THEMES[i].line2.clone() };
         });
-        this.tmpM = new THREE.Matrix4();
-        this.tmpQ = new THREE.Quaternion();
-        this.tmpE = new THREE.Euler();
-        this.tmpV = new THREE.Vector3();
-        this.tmpS = new THREE.Vector3();
     }
 
     initParticles() {
@@ -590,7 +606,7 @@ export class RhythmRunner {
         geo.setAttribute('position', new THREE.BufferAttribute(this.pPos, 3));
         geo.setAttribute('color', new THREE.BufferAttribute(this.pCol, 3));
         const mat = new THREE.PointsMaterial({
-            size: 0.32, map: this.glowTex, vertexColors: true, transparent: true,
+            size: 0.3, map: this.glowTex, vertexColors: true, transparent: true,
             blending: THREE.AdditiveBlending, depthWrite: false,
         });
         this.particles = new THREE.Points(geo, mat);
@@ -599,7 +615,7 @@ export class RhythmRunner {
     }
 
     burst(x, y, z, color, n, speed = 5, life = 0.7, world = true) {
-        const c = new THREE.Color(color);
+        const c = color instanceof THREE.Color ? color : new THREE.Color(color);
         for (let k = 0; k < n; k++) {
             const i = this.pNext;
             this.pNext = (this.pNext + 1) % this.pN;
@@ -610,7 +626,7 @@ export class RhythmRunner {
             this.pPos[i * 3 + 1] = y;
             this.pPos[i * 3 + 2] = z;
             this.pVel[i * 3] = Math.sin(ph) * Math.cos(th) * s;
-            this.pVel[i * 3 + 1] = Math.cos(ph) * s + speed * 0.3;
+            this.pVel[i * 3 + 1] = Math.cos(ph) * s;
             this.pVel[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * s;
             this.pLife[i] = this.pMax[i] = life * (0.6 + Math.random() * 0.6);
             this.pBase[i * 3] = c.r;
@@ -622,6 +638,8 @@ export class RhythmRunner {
 
     updateParticles(dt, worldSpeed) {
         const P = this.pPos, V = this.pVel, C = this.pCol, B = this.pBase;
+        const drag = Math.exp(-dt * 2.5);
+        const floor = -R + 0.1;
         for (let i = 0; i < this.pN; i++) {
             if (this.pLife[i] <= 0) continue;
             this.pLife[i] -= dt;
@@ -631,9 +649,11 @@ export class RhythmRunner {
                 C[j] = C[j + 1] = C[j + 2] = 0;
                 continue;
             }
-            V[j + 1] -= 7 * dt;
+            V[j] *= drag;
+            V[j + 1] *= drag;
+            V[j + 2] *= drag;
             P[j] += V[j] * dt;
-            P[j + 1] = Math.max(0.05, P[j + 1] + V[j + 1] * dt);
+            P[j + 1] = Math.max(floor, P[j + 1] + V[j + 1] * dt);
             P[j + 2] += (V[j + 2] + (this.pWorld[i] ? worldSpeed : 0)) * dt;
             const a = this.pLife[i] / this.pMax[i];
             C[j] = B[j] * a;
@@ -645,7 +665,7 @@ export class RhythmRunner {
     }
 
     initSpeedLines() {
-        const N = 70;
+        const N = 60;
         this.slN = N;
         this.slData = [];
         const pos = new Float32Array(N * 6);
@@ -659,10 +679,9 @@ export class RhythmRunner {
     }
 
     newSpeedLine(anywhere) {
-        let x = (Math.random() * 2 - 1) * 16;
-        let y = Math.random() * 9;
-        if (Math.abs(x) < 4.5 && y < 4.5) y += 4.5;
-        return { x, y, z: anywhere ? -Math.random() * 140 : -120 - Math.random() * 30 };
+        const a = Math.random() * Math.PI * 2;
+        const r = 1.2 + Math.random() * (R - 1.8);
+        return { x: Math.cos(a) * r, y: Math.sin(a) * r, z: anywhere ? -Math.random() * 140 : -120 - Math.random() * 30 };
     }
 
     updateSpeedLines(dt, speed) {
@@ -679,498 +698,241 @@ export class RhythmRunner {
     }
 
     // ------------------------------------------------------------------
-    // Player
+    // Player: a crystal of light with two orbiting rings
     // ------------------------------------------------------------------
     initPlayer() {
-        const dark = new THREE.MeshStandardMaterial({ color: 0x1d2230, metalness: 0.55, roughness: 0.32, emissive: 0x000000 });
-        const light = new THREE.MeshStandardMaterial({ color: 0xaab6cf, metalness: 0.45, roughness: 0.35, emissive: 0x000000 });
-        this.playerGlow = new THREE.MeshBasicMaterial({ color: 0x00e5c4 });
-        this.playerMats = [dark, light];
-        const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10);
-
         const root = new THREE.Group();
-        const body = new THREE.Group();
-        body.position.y = 0.86;
-        root.add(body);
-
-        const torso = new THREE.Mesh(cap(0.2, 0.3), light);
-        torso.position.y = 0.33;
-        torso.scale.set(1.1, 1, 0.8);
-        body.add(torso);
-        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.14), dark);
-        pack.position.set(0, 0.38, 0.17);
-        body.add(pack);
-        const spine = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.03), this.playerGlow);
-        spine.position.set(0, 0.38, 0.25);
-        body.add(spine);
-        const belt = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 20), this.playerGlow);
-        belt.rotation.x = Math.PI / 2;
-        belt.position.y = 0.12;
-        belt.scale.set(1.08, 0.82, 1);
-        body.add(belt);
-
-        const head = new THREE.Group();
-        head.position.y = 0.78;
-        body.add(head);
-        const skull = new THREE.Mesh(new THREE.SphereGeometry(0.19, 20, 14), dark);
-        head.add(skull);
-        const visor = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.035, 6, 24, Math.PI * 1.3), this.playerGlow);
-        visor.rotation.set(Math.PI / 2, 0, Math.PI * 0.85 + Math.PI);
-        visor.position.y = 0.02;
-        head.add(visor);
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.26), this.playerGlow);
-        fin.position.set(0, 0.18, 0.02);
-        head.add(fin);
-
-        const limb = (parent, x, y, upper, lower, r, mat, footed) => {
-            const pivot = new THREE.Group();
-            pivot.position.set(x, y, 0);
-            parent.add(pivot);
-            const a = new THREE.Mesh(cap(r, upper), mat);
-            a.position.y = -upper / 2 - r * 0.5;
-            pivot.add(a);
-            const joint = new THREE.Group();
-            joint.position.y = -upper - r;
-            pivot.add(joint);
-            const b = new THREE.Mesh(cap(r * 0.9, lower), mat === light ? dark : light);
-            b.position.y = -lower / 2 - r * 0.4;
-            joint.add(b);
-            if (footed) {
-                const foot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.08, 0.28), dark);
-                foot.position.set(0, -lower - r * 1.2, -0.05);
-                joint.add(foot);
-                const sole = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 0.29), this.playerGlow);
-                sole.position.set(0, -lower - r * 1.2 - 0.05, -0.05);
-                joint.add(sole);
-            } else {
-                const hand = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 10, 8), dark);
-                hand.position.y = -lower - r;
-                joint.add(hand);
-            }
-            return { pivot, joint };
-        };
-        this.legL = limb(body, -0.12, 0.02, 0.34, 0.34, 0.085, dark, true);
-        this.legR = limb(body, 0.12, 0.02, 0.34, 0.34, 0.085, dark, true);
-        this.armL = limb(body, -0.3, 0.58, 0.24, 0.22, 0.065, light, false);
-        this.armR = limb(body, 0.3, 0.58, 0.24, 0.22, 0.065, light, false);
-
-        // Shield bubble, magnet ring and blob shadow
-        this.shieldMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 1), new THREE.MeshBasicMaterial({
-            color: 0x4cc9f0, wireframe: true, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false,
-        }));
-        this.shieldMesh.position.y = 0.95;
-        this.shieldMesh.visible = false;
-        root.add(this.shieldMesh);
-        this.magnetMesh = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.04, 6, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff4d6d).multiplyScalar(1.5) }));
-        this.magnetMesh.rotation.x = Math.PI / 2;
-        this.magnetMesh.position.y = 0.08;
-        this.magnetMesh.visible = false;
-        root.add(this.magnetMesh);
-
-        this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }));
-        this.shadow.rotation.x = -Math.PI / 2;
-        this.shadow.position.y = 0.015;
-        this.scene.add(this.shadow);
-
+        root.position.set(0, -RIDE, 0);
+        this.coreMat = new THREE.MeshStandardMaterial({ color: 0x0b0f1a, metalness: 0.3, roughness: 0.25, emissive: PHASES[0].clone(), emissiveIntensity: 1.1, flatShading: true });
+        this.core = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0).scale(1, 1.25, 1), this.coreMat);
+        root.add(this.core);
+        this.innerMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const inner = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), this.innerMat);
+        root.add(inner);
+        this.ringMat = new THREE.MeshBasicMaterial({ color: PHASES[0].clone() });
+        this.rings = [0, 1].map((i) => {
+            const m = new THREE.Mesh(new THREE.TorusGeometry(0.68 + i * 0.14, 0.028, 6, 40), this.ringMat);
+            root.add(m);
+            return m;
+        });
+        this.haloMat = new THREE.SpriteMaterial({ map: this.glowTex, color: PHASES[0].clone(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.75 });
+        this.halo = new THREE.Sprite(this.haloMat);
+        this.halo.scale.setScalar(2.4);
+        root.add(this.halo);
+        // Light pool on the floor
+        this.poolMat = new THREE.MeshBasicMaterial({ map: this.glowTex, color: PHASES[0].clone(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.42 });
+        this.pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.4).rotateX(-Math.PI / 2), this.poolMat);
+        this.pool.position.y = -(R - RIDE) + 0.03;
+        root.add(this.pool);
         this.player = root;
-        this.pBody = body;
-        this.pHead = head;
         this.scene.add(root);
-        this.pose = { lean: 0, bodyY: 0.86, thighL: 0, thighR: 0, kneeL: 0, kneeR: 0, armL: 0, armR: 0, elbowL: 0, elbowR: 0, flip: 0 };
-    }
-
-    animatePlayer(dt, beat, running) {
-        const P = this.pose;
-        const phase = beat * Math.PI * 2;
-        const s = Math.sin(phase);
-        const t = {};
-        const air = this.air;
-        const sliding = this.isSliding;
-        if (this.state === 'dying' || this.state === 'over') {
-            Object.assign(t, { lean: -1.35, bodyY: 0.3, thighL: 0.4, thighR: -0.2, kneeL: -0.4, kneeR: -0.8, armL: 2.2, armR: 1.6, elbowL: 0.4, elbowR: 0.8 });
-        } else if (sliding) {
-            Object.assign(t, { lean: 1.2, bodyY: 0.34, thighL: -0.15, thighR: -0.3, kneeL: -0.2, kneeR: -0.5, armL: -0.9, armR: -0.7, elbowL: 0.6, elbowR: 0.4 });
-        } else if (air) {
-            Object.assign(t, { lean: -0.2, bodyY: 0.86, thighL: 1.25, thighR: 0.5, kneeL: -1.7, kneeR: -1.1, armL: 2.5, armR: 2.2, elbowL: 0.5, elbowR: 0.4 });
-        } else if (running) {
-            const kneeBase = -0.35;
-            Object.assign(t, {
-                lean: -0.18, bodyY: 0.86 + Math.abs(Math.cos(phase)) * 0.06,
-                thighL: s * 0.95, thighR: -s * 0.95,
-                kneeL: kneeBase - 1.15 * Math.max(0, -Math.cos(phase - 0.6)),
-                kneeR: kneeBase - 1.15 * Math.max(0, Math.cos(phase - 0.6)),
-                armL: -s * 0.85, armR: s * 0.85, elbowL: 1.35, elbowR: 1.35,
-            });
-        } else {
-            const b = Math.sin(this.time * 2) * 0.02;
-            Object.assign(t, { lean: 0, bodyY: 0.86 + b, thighL: 0.05, thighR: -0.05, kneeL: -0.08, kneeR: -0.08, armL: 0.1, armR: -0.1, elbowL: 0.3, elbowR: 0.3 });
-        }
-        const k = 1 - Math.exp(-dt * (air || sliding ? 22 : 16));
-        for (const key of Object.keys(t)) P[key] += (t[key] - P[key]) * k;
-
-        let flip = 0;
-        if (air && air.mode === 'jump' && air.flip) {
-            const p = clamp((beat - air.start) / JUMP_BEATS, 0, 1);
-            flip = -Math.PI * 2 * smooth(p);
-        }
-        this.pBody.rotation.x = P.lean + flip;
-        this.pBody.position.y = P.bodyY;
-        this.legL.pivot.rotation.x = P.thighL;
-        this.legR.pivot.rotation.x = P.thighR;
-        this.legL.joint.rotation.x = P.kneeL;
-        this.legR.joint.rotation.x = P.kneeR;
-        this.armL.pivot.rotation.x = P.armL;
-        this.armR.pivot.rotation.x = P.armR;
-        this.armL.joint.rotation.x = P.elbowL;
-        this.armR.joint.rotation.x = P.elbowR;
-        this.armL.pivot.rotation.z = -0.12;
-        this.armR.pivot.rotation.z = 0.12;
+        this.playerColor = PHASES[0].clone();
     }
 
     // ------------------------------------------------------------------
-    // Obstacles, orbs and pickups
+    // Pooled meshes for gates, blocks, holes, notes and pickups
     // ------------------------------------------------------------------
     initObjects() {
-        const glow = (hex, k = 1.6) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
-        this.mat = {
-            spike: new THREE.MeshStandardMaterial({ color: 0x40061a, emissive: JUMP_COLOR, emissiveIntensity: 0.7, metalness: 0.3, roughness: 0.35, flatShading: true }),
-            jumpGlow: glow(JUMP_COLOR, 1.8),
-            hole: new THREE.MeshBasicMaterial({ color: 0x000000 }),
-            holeInner: new THREE.MeshBasicMaterial({ color: new THREE.Color(JUMP_COLOR).multiplyScalar(0.35), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
-            metal: new THREE.MeshStandardMaterial({ color: 0x1c1f2b, metalness: 0.7, roughness: 0.3 }),
-            laser: glow(SLIDE_COLOR, 1.5),
-            field: new THREE.MeshBasicMaterial({ color: SLIDE_COLOR, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }),
-            eye: glow(0xff2244, 2.5),
-            wallBody: new THREE.MeshStandardMaterial({ color: 0x0a0d18, metalness: 0.4, roughness: 0.25, emissive: 0x00e5c4, emissiveIntensity: 0.1 }),
-            wallFrame: glow(0x00e5c4, 1.7),
-            rushBody: new THREE.MeshStandardMaterial({ color: 0x161924, metalness: 0.6, roughness: 0.3, emissive: RUSH_COLOR, emissiveIntensity: 0.06 }),
-            rushGlow: glow(RUSH_COLOR, 2),
-            rushLight: glow(0xfff2d0, 2.4),
-            orb: glow(0x3dfff0, 1.5),
-            ring: {},
-        };
-        this.haloMat = new THREE.SpriteMaterial({ map: this.glowTex, color: 0x3dfff0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
-        for (const k of Object.keys(POWERS)) this.mat.ring[k] = glow(POWERS[k].color, 1.6);
-        this.iconMats = {};
-        for (const k of Object.keys(POWERS)) this.iconMats[k] = new THREE.SpriteMaterial({ map: iconTexture(k), transparent: true, depthWrite: false });
-
-        const cone = (x) => new THREE.ConeGeometry(0.3, 0.95, 4, 1).rotateY(Math.PI / 4).translate(x, 0.535, 0);
-        const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
         this.geo = {
-            spikes: mergeGeometries([cone(-0.66), cone(0), cone(0.66), cone(-0.33).translate(0, 0, 0.32), cone(0.33).translate(0, 0, 0.32)]),
-            spikeBase: mergeGeometries([box(2.0, 0.06, 0.06, 0, 0.04, -0.45), box(2.0, 0.06, 0.06, 0, 0.04, 0.75), box(0.06, 0.06, 1.2, -1.0, 0.04, 0.15), box(0.06, 0.06, 1.2, 1.0, 0.04, 0.15)]),
-            holeFill: new THREE.PlaneGeometry(2.1, 2.2).rotateX(-Math.PI / 2).translate(0, 0.02, 0),
-            holeInner: new THREE.PlaneGeometry(1.9, 2.0).rotateX(-Math.PI / 2).translate(0, 0.025, 0),
-            holeRim: mergeGeometries([box(2.1, 0.06, 0.08, 0, 0.03, -1.1), box(2.1, 0.06, 0.08, 0, 0.03, 1.1), box(0.06, 0.06, 2.2, -1.05, 0.03, 0), box(0.06, 0.06, 2.2, 1.05, 0.03, 0)]),
-            posts: mergeGeometries([box(0.12, 1.55, 0.12, -1.02, 0.775, 0), box(0.12, 1.55, 0.12, 1.02, 0.775, 0)]),
-            beam: mergeGeometries([
-                new THREE.CylinderGeometry(0.06, 0.06, 2.04, 8).rotateZ(Math.PI / 2).translate(0, 1.22, 0),
-                new THREE.CylinderGeometry(0.03, 0.03, 2.04, 6).rotateZ(Math.PI / 2).translate(0, 1.5, 0),
-                box(0.18, 0.08, 0.18, -1.02, 1.58, 0), box(0.18, 0.08, 0.18, 1.02, 1.58, 0),
-            ]),
-            field: new THREE.PlaneGeometry(2.04, 2.0).translate(0, 2.4, 0),
-            droneBody: new THREE.SphereGeometry(0.45, 18, 10).scale(1, 0.38, 1),
-            droneRing: new THREE.TorusGeometry(0.66, 0.035, 6, 28).rotateX(Math.PI / 2),
-            droneEye: new THREE.SphereGeometry(0.11, 10, 8).translate(0, -0.05, 0.36),
-            wall: box(2.0, 2.8, 0.9, 0, 1.4, 0),
-            wallFrame: mergeGeometries([frameGeometry(2.0, 2.8, 0.9, 0.07), box(2.02, 0.08, 0.92, 0, 1.0, 0), box(2.02, 0.08, 0.92, 0, 1.9, 0)]),
-            rushBody: mergeGeometries([box(1.9, 1.45, 5.6, 0, 1.05, 0), box(1.6, 0.6, 0.6, 0, 1.45, -2.4)]),
-            rushGlow: mergeGeometries([box(0.04, 0.1, 5.4, -0.97, 0.62, 0), box(0.04, 0.1, 5.4, 0.97, 0.62, 0), box(1.7, 0.05, 5.0, 0, 0.3, 0)]),
-            rushLight: mergeGeometries([box(1.55, 0.14, 0.06, 0, 1.45, 2.82), box(0.34, 0.22, 0.06, -0.6, 0.72, 2.82), box(0.34, 0.22, 0.06, 0.6, 0.72, 2.82)]),
-            orb: new THREE.IcosahedronGeometry(0.27, 0),
-            ring: new THREE.TorusGeometry(0.72, 0.05, 6, 32),
+            gateFill: wedgeFill(0),
+            gateFrame: wedgeFrame(0.14, 0.18),
+            blockFill: wedgeFill(0.5),
+            blockFrame: wedgeFrame(0.12, 0.06, 0.28),
+            note: new THREE.OctahedronGeometry(0.3, 0),
+            ...(() => { const h = holeGeometries(); return { holeFill: h.fill, holeRim: h.rim }; })(),
         };
-
-        this.pools = { S: [], H: [], D: [], W: [], R: [], orb: [], shield: [], magnet: [], double: [], heart: [] };
+        this.mat = {
+            blockFill: new THREE.MeshStandardMaterial({ color: 0x120a0a, metalness: 0.5, roughness: 0.4, emissive: 0x2a0800 }),
+            blockFrame: new THREE.MeshBasicMaterial({ color: new THREE.Color(BLOCK_HEX).multiplyScalar(1.4) }),
+            holeFill: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 1, depthWrite: false }),
+            holeRim: new THREE.MeshBasicMaterial({ color: new THREE.Color(BLOCK_HEX).multiplyScalar(1.5), transparent: true, depthWrite: false }),
+            note: new THREE.MeshBasicMaterial({ color: new THREE.Color(NOTE_HEX).multiplyScalar(1.6) }),
+            noteHalo: new THREE.SpriteMaterial({ map: this.glowTex, color: NOTE_HEX, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7 }),
+        };
+        this.icons = { prism: iconTexture('prism'), life: iconTexture('life') };
+        this.pools = {};
+        this.rows = [];
+        this.notes = [];
+        this.pickups = [];
     }
 
     buildMesh(type) {
         const g = new THREE.Group();
-        const M = this.mat, G = this.geo;
-        const add = (geo, mat) => {
-            const m = new THREE.Mesh(geo, mat);
-            g.add(m);
-            return m;
-        };
-        if (type === 'S') {
-            add(G.spikes, M.spike);
-            add(G.spikeBase, M.jumpGlow);
+        if (type === 'gate') {
+            const fillMat = new THREE.MeshBasicMaterial({ color: PHASES[0].clone(), transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false });
+            const frameMat = new THREE.MeshBasicMaterial({ color: PHASES[0].clone() });
+            const fill = new THREE.Mesh(this.geo.gateFill, fillMat);
+            const frame = new THREE.Mesh(this.geo.gateFrame, frameMat);
+            g.add(fill, frame);
+            g.userData.fillMat = fillMat;
+            g.userData.frameMat = frameMat;
+        } else if (type === 'X') {
+            g.add(new THREE.Mesh(this.geo.blockFill, this.mat.blockFill), new THREE.Mesh(this.geo.blockFrame, this.mat.blockFrame));
         } else if (type === 'H') {
-            add(G.holeFill, M.hole);
-            add(G.holeInner, M.holeInner);
-            add(G.holeRim, M.jumpGlow);
-        } else if (type === 'D') {
-            add(G.posts, M.metal);
-            add(G.beam, M.laser);
-            add(G.field, M.field);
-            const drone = new THREE.Group();
-            drone.position.y = 3.65;
-            drone.add(new THREE.Mesh(G.droneBody, M.metal), new THREE.Mesh(G.droneRing, M.laser), new THREE.Mesh(G.droneEye, M.eye));
-            g.add(drone);
-            g.userData.drone = drone;
-        } else if (type === 'W') {
-            add(G.wall, M.wallBody);
-            add(G.wallFrame, M.wallFrame);
-        } else if (type === 'R') {
-            add(G.rushBody, M.rushBody);
-            add(G.rushGlow, M.rushGlow);
-            add(G.rushLight, M.rushLight);
-        } else if (type === 'orb') {
-            add(G.orb, M.orb);
-            const halo = new THREE.Sprite(this.haloMat);
-            halo.scale.setScalar(1.3);
-            g.add(halo);
+            const fill = new THREE.Mesh(this.geo.holeFill, this.mat.holeFill);
+            const rim = new THREE.Mesh(this.geo.holeRim, this.mat.holeRim);
+            fill.renderOrder = rim.renderOrder = 1;
+            g.add(fill, rim);
+        } else if (type === 'note') {
+            const inner = new THREE.Group();
+            inner.position.x = RIDE;
+            const gem = new THREE.Mesh(this.geo.note, this.mat.note);
+            const halo = new THREE.Sprite(this.mat.noteHalo);
+            halo.scale.setScalar(1.5);
+            inner.add(gem, halo);
+            g.add(inner);
+            g.userData.inner = inner;
+            g.userData.gem = gem;
         } else {
-            const icon = new THREE.Sprite(this.iconMats[type]);
-            icon.scale.setScalar(1.05);
-            g.add(icon);
-            const ring = add(G.ring, M.ring[type]);
-            g.userData.ring = ring;
-            const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: POWERS[type].color, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
-            halo.scale.setScalar(2.4);
-            g.add(halo);
+            const inner = new THREE.Group();
+            inner.position.x = RIDE;
+            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.icons[type], transparent: true, depthWrite: false }));
+            sprite.scale.setScalar(1.25);
+            const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.04, 6, 36), new THREE.MeshBasicMaterial({ color: new THREE.Color(PICKUPS[type].color).multiplyScalar(1.4) }));
+            inner.add(sprite, ringMesh);
+            g.add(inner);
+            g.userData.inner = inner;
+            g.userData.ring = ringMesh;
         }
-        this.scene.add(g);
+        g.userData.type = type;
         return g;
     }
 
     acquire(type) {
-        const pool = this.pools[type];
-        const m = pool.length ? pool.pop() : this.buildMesh(type);
+        const pool = this.pools[type] || (this.pools[type] = []);
+        const m = pool.pop() || this.buildMesh(type);
         m.visible = true;
-        m.scale.setScalar(1);
-        m.rotation.set(0, 0, 0);
+        this.world.add(m);
         return m;
     }
 
-    release(e) {
-        if (!e.mesh) return;
-        e.mesh.visible = false;
-        this.pools[e.type].push(e.mesh);
-        e.mesh = null;
+    release(m) {
+        if (!m) return;
+        this.world.remove(m);
+        this.pools[m.userData.type].push(m);
+    }
+
+    releaseRow(row) {
+        if (!row.meshes) return;
+        for (const m of row.meshes) if (m) this.release(m);
+        row.meshes = null;
     }
 
     // ------------------------------------------------------------------
-    // Level generation
+    // Level generation: one zone (64 beats) at a time
     // ------------------------------------------------------------------
     resetRun() {
-        for (const list of [this.obstacles, this.orbs, this.pickups]) {
-            if (list) for (const e of list) this.release(e);
-        }
-        this.rng = mulberry32((Math.random() * 1e9) >>> 0);
-        this.obstacles = [];
-        this.orbs = [];
-        this.pickups = [];
+        for (const row of this.rows || []) this.releaseRow(row);
+        for (const n of this.notes || []) { this.release(n.mesh); n.mesh = null; }
+        for (const p of this.pickups || []) { this.release(p.mesh); p.mesh = null; }
         this.rows = [];
-        this.rowAt = new Map();
-        this.pickupAt = new Map();
-        this.weave = [];
-        this.cursor = 8;
-        this.lastRowBeat = -99;
-        this.reach = [true, true, true];
-        this.lastPattern = '';
-        this.orbBeat = 2;
-        this.path = 1;
-        this.orbStreak = 6;
-        this.orbGap = 0;
+        this.notes = [];
+        this.pickups = [];
         this.rowPtr = 0;
-        this.passPtr = 0;
-        this.nextRandomPickup = 24 + Math.floor(this.rng() * 24);
+        this.notePtr = 0;
+        this.guides = new Map();
+        this.guideEnd = 0;
+        this.genZone = 0;
+        this.rng = mulberry32((Math.random() * 1e9) >>> 0);
     }
 
-    addRow(b, cellStr) {
-        const cells = cellStr.split('');
-        const gap = b - this.lastRowBeat;
-        const move = gap >= 2 ? 2 : 1;
-        const reachable = (y) => [0, 1, 2].some((x) => this.reach[x] && Math.abs(x - y) <= move);
-        let next = [0, 1, 2].map((y) => isSafe(cells[y]) && reachable(y));
-        if (!next.some(Boolean)) {
-            const opts = [0, 1, 2].filter(reachable);
-            const y = opts[Math.floor(this.rng() * opts.length)];
-            cells[y] = this.rng() < 0.5 ? '.' : 'S';
-            next = [0, 1, 2].map((yy) => isSafe(cells[yy]) && reachable(yy));
-        }
-        this.reach = next;
-        this.lastRowBeat = b;
-        const row = { b, cells, hit: false, judged: false, passed: false };
-        this.rows.push(row);
-        this.rowAt.set(b, row);
-        for (let lane = 0; lane < 3; lane++) {
-            const c = cells[lane];
-            if (c !== '.') this.obstacles.push({ beat: b + 0.5, lane, type: c, row, mesh: null, hit: false });
-        }
-    }
-
-    placeRows(start, rows) {
-        for (const [o, cells] of rows) this.addRow(start + o, cells);
-    }
-
-    genChunk() {
-        const c = this.cursor;
-        const z = Math.floor(c / BEATS_PER_ZONE);
-        const zs = z * BEATS_PER_ZONE;
-        const local = c - zs;
-        const d = z;
-        const r = this.rng;
-
-        if (local < 2) {
-            this.cursor = zs + 2;
-            return;
-        }
-        if (local >= 48 && local < 56) {
-            // Breakdown: the drums drop out, orbs weave, a power-up appears.
-            const bs = zs + 48;
-            this.weave.push([bs, bs + 8]);
-            this.pickupAt.set(bs + 2, this.randomPower());
-            if (d >= 1 && r() < 0.6) this.addRow(Math.max(bs + 5, this.lastRowBeat + 2), shuffled(r, d >= 2 ? 'WW.' : 'W..'));
-            this.cursor = bs + 8;
-            return;
-        }
-        if (local >= 56) {
-            // Build-up into the next zone: obstacles on every beat of the snare roll.
-            const options = BUILDS.filter((b) => d >= b.min && d <= b.max);
-            const pick = options[Math.floor(r() * options.length)];
-            const start = Math.max(zs + 56, this.lastRowBeat + 2);
-            this.placeRows(start, pick.make(r).filter(([o]) => start + o < zs + 63));
-            this.cursor = zs + BEATS_PER_ZONE;
-            return;
-        }
-
-        // Main section
-        const limit = zs + 47;
-        const pool = PATTERNS.filter((p) => p.min <= d && p.id !== this.lastPattern);
-        let total = 0;
-        const weights = pool.map((p) => {
-            let w = p.w;
-            if (p.min === 0 && d >= 2) w *= 0.5;
-            if (p.min >= 2 && d >= 3) w *= 1.4;
-            total += w;
-            return w;
-        });
-        let roll = r() * total;
-        let pat = pool[0];
-        for (let i = 0; i < pool.length; i++) {
-            roll -= weights[i];
-            if (roll <= 0) { pat = pool[i]; break; }
-        }
-        let rows = pat.make(r);
-        let start = Math.max(c, this.lastRowBeat + (d >= 2 ? 1 : 2));
-        const span = rows[rows.length - 1][0];
-        if (start + span > limit) {
-            if (start + 0 <= limit) {
-                rows = [[0, shuffled(r, 'WW.')]];
-            } else {
-                this.cursor = zs + 48;
-                return;
-            }
-        }
-        this.lastPattern = pat.id;
-        this.placeRows(start, rows);
-        const rest = d === 0 ? 2 + Math.floor(r() * 2) : d < 3 ? 1 + Math.floor(r() * 2) : 1;
-        this.cursor = this.lastRowBeat + rest;
-        if (this.cursor >= limit) this.cursor = zs + 48;
-
-        if (this.lastRowBeat > this.nextRandomPickup) {
-            this.pickupAt.set(this.cursor, this.randomPower());
-            this.nextRandomPickup = this.lastRowBeat + 40 + Math.floor(r() * 30);
-        }
-    }
-
-    randomPower() {
-        const r = this.rng();
-        if (r < 0.32) return 'shield';
-        if (r < 0.62) return 'magnet';
-        if (r < 0.9) return 'double';
-        return 'heart';
-    }
-
-    inWeave(k) {
-        return this.weave.some(([a, b]) => k >= a && k < b);
-    }
-
-    nextRowFrom(k) {
-        while (this.rowPtr < this.rows.length && this.rows[this.rowPtr].b < k) this.rowPtr++;
-        return this.rows[this.rowPtr] || null;
-    }
-
-    pathTarget(row) {
-        const safe = [0, 1, 2].filter((y) => isSafe(row.cells[y]));
-        if (!safe.length) return this.path;
-        // Prefer lanes that keep the following row reachable.
-        const idx = this.rows.indexOf(row);
-        const after = this.rows[idx + 1];
-        let opts = safe;
-        if (after && after.b - row.b < 2) {
-            const safe2 = [0, 1, 2].filter((y) => isSafe(after.cells[y]));
-            const good = safe.filter((y) => safe2.some((z) => Math.abs(y - z) <= 1));
-            if (good.length) opts = good;
-        }
-        let best = opts[0];
-        for (const y of opts) if (Math.abs(y - this.path) < Math.abs(best - this.path)) best = y;
-        return best;
-    }
-
-    rushNear(k, lane) {
-        for (let i = Math.max(0, this.rowPtr - 2); i < this.rows.length; i++) {
-            const row = this.rows[i];
-            if (row.b > k + 2) break;
-            if (Math.abs(row.b + 0.5 - k) < 1.6 && row.cells[lane] === 'R') return true;
-        }
-        return false;
-    }
-
-    addOrb(beat, lane, y) {
-        this.orbs.push({ beat, lane, y, x: LANES[lane], y0: y, mesh: null, taken: false, type: 'orb' });
-    }
-
-    placeOrbs(limit) {
-        while (this.orbBeat < limit) {
-            const k = this.orbBeat;
-            const row = this.rowAt.get(k);
-            const next = this.nextRowFrom(k);
-            const weave = this.inWeave(k);
-            if (next && next.b - k <= 3) {
-                const target = this.pathTarget(next);
-                if (target !== this.path) this.path += target > this.path ? 1 : -1;
-            } else if (weave && k % 2 === 0) {
-                this.path = [0, 1, 2, 1][(k / 2) % 4];
-            }
-            const lane = this.path;
-            if (row) {
-                const c = row.cells[lane];
-                if (c === 'S' || c === 'H') {
-                    this.addOrb(k + 0.25, lane, 1.55);
-                    this.addOrb(k + 0.5, lane, 2.25);
-                    this.addOrb(k + 0.75, lane, 1.55);
-                } else if (c === 'D') {
-                    this.addOrb(k + 0.5, lane, 0.42);
-                } else if (c === '.') {
-                    this.addOrb(k + 0.5, lane, 0.65);
-                }
-            } else if (this.pickupAt.has(k)) {
-                const type = this.pickupAt.get(k);
-                if (!this.rushNear(k, lane)) this.pickups.push({ beat: k, lane, type, mesh: null, taken: false });
-            } else if (!this.rushNear(k, lane)) {
-                if (weave) {
-                    this.addOrb(k, lane, 0.65);
-                    if (!this.rowAt.has(k)) this.addOrb(k + 0.5, lane, 0.65);
-                } else if (this.orbStreak > 0) {
-                    this.addOrb(k, lane, 0.65);
-                    this.orbStreak--;
-                    if (this.orbStreak === 0) this.orbGap = 1 + Math.floor(this.rng() * 3);
-                } else if (--this.orbGap <= 0) {
-                    this.orbStreak = 4 + Math.floor(this.rng() * 6);
-                }
-            }
-            this.orbBeat++;
-        }
+    // The safe route's face (0-7) at a beat.
+    guideAt(b) {
+        if (b < 0) return 0;
+        const z = Math.floor(b / BEATS_PER_ZONE);
+        const g = this.guides.get(z);
+        if (!g) return mod8(this.guideEnd);
+        const st = clamp(Math.floor((b - z * BEATS_PER_ZONE) * 4 + 1e-6), 0, 255);
+        return mod8(g[st]);
     }
 
     generate(until) {
-        let guard = 0;
-        while (this.cursor < until && guard++ < 50) this.genChunk();
-        // Orbs need to know the next row, so only fill up to the last known one.
-        this.placeOrbs(Math.min(this.cursor, this.lastRowBeat));
+        while (this.genZone * BEATS_PER_ZONE < until) this.genZoneChunk(this.genZone++);
+    }
+
+    genZoneChunk(z) {
+        const r = this.rng;
+        const base = z * BEATS_PER_ZONE;
+        const type = z % 4;
+        const diff = Math.min(z, 4);
+        const phrase = this.music.phraseFor(z);
+
+        // 1. The safe route, in 16th notes. In bars 4-13 it follows the lead
+        //    melody (a higher note is one face to the right); elsewhere it drifts.
+        const guide = new Array(256);
+        let g = this.guideEnd;
+        let prevMidi = null;
+        for (let st = 0; st < 256; st++) {
+            const bar = st >> 4;
+            if (bar >= 4 && bar <= 13) {
+                const ev = phrase.get(st % 64);
+                if (ev) {
+                    if (prevMidi !== null && ev.midi !== prevMidi) g += ev.midi > prevMidi ? 1 : -1;
+                    prevMidi = ev.midi;
+                    this.notes.push({ b: base + st / 4, face: mod8(g), midi: ev.midi, len: ev.len / 4, z, state: 0, mesh: null });
+                }
+            } else if (st % 8 === 0 && st > 0 && r() < 0.4) {
+                g += r() < 0.5 ? -1 : 1;
+            }
+            guide[st] = g;
+        }
+        this.guides.set(z, guide);
+        this.guideEnd = g;
+
+        // 2. Rows
+        const rows = [];
+        const put = (lb, row) => rows.push({
+            b: base + lb, cells: row.cells.split(''), kind: row.kind || '', spin: row.spin || 0,
+            done: false, judged: false, stabbed: false, meshes: null,
+        });
+        const gAtLocal = (lb) => this.guideAt(base + lb);
+        const options = PATTERNS.filter((p) => {
+            if (p.zone !== undefined) return p.zone === type ? p.min <= diff : z >= 4;
+            return p.min <= diff;
+        }).map((p) => ({ p, w: p.zone !== undefined ? (p.zone === type ? p.w * 2 : p.w * 0.6) : p.w }));
+        const total = options.reduce((s, o) => s + o.w, 0);
+        const pick = () => {
+            let x = r() * total;
+            for (const o of options) { x -= o.w; if (x <= 0) return o.p; }
+            return options[0].p;
+        };
+        const fill = (from, to) => {
+            let lb = from;
+            while (lb < to) {
+                const p = pick();
+                const made = p.make(r, gAtLocal(lb), (o) => gAtLocal(lb + o));
+                let last = 0;
+                for (const row of made) {
+                    if (lb + row.o >= to) break;
+                    put(lb + row.o, row);
+                    last = row.o;
+                }
+                const gap = diff === 0 ? 2 : (r() < (diff >= 2 ? 0.65 : 0.4) ? 1 : 2);
+                lb += Math.ceil(last) + gap;
+            }
+        };
+        fill(z === 0 ? 6 : 2, 16); // bars 0-3: warm-up
+        fill(16, 48); // bars 4-11: the main section, with the melody
+        // Bars 12-13: the melody alone, with a pickup in the middle
+        this.pickups.push({ b: base + 52, face: this.guideAt(base + 52), type: z % 2 === 0 ? 'prism' : 'life', taken: false, mesh: null });
+        // Bars 14-15: the build. Rings swap colour every beat (every two in zone 1).
+        let c = AB(r);
+        const every = z === 0 ? 2 : 1;
+        for (let lb = 56; lb <= 61; lb += every) {
+            put(lb, { cells: diff >= 3 && lb >= 60 ? rotStr('aaaabbbb', Math.floor(r() * 8)) : ring(c) });
+            c = other(c);
+        }
+
+        // 3. Keep the safe route open: no block or hole on it near a row.
+        for (const row of rows) {
+            for (let t = row.b - 0.5; t <= row.b + 0.1 + 1e-9; t += 0.25) {
+                const f = this.guideAt(t);
+                if (row.cells[f] === 'X' || row.cells[f] === 'H') row.cells[f] = r() < 0.5 ? '.' : AB(r);
+            }
+        }
+        rows.sort((a, b) => a.b - b.b);
+        this.rows.push(...rows);
+        this.notes.sort((a, b) => a.b - b.b);
     }
 
     // ------------------------------------------------------------------
@@ -1178,21 +940,15 @@ export class RhythmRunner {
     // ------------------------------------------------------------------
     initUI() {
         this.ui = {
-            hud: $('rr-hud'), fx: $('rr-fx'), flash: $('hud-flash'),
-            score: $('hud-score'), mult: $('hud-mult'), combo: $('hud-combo'), lives: $('hud-lives'),
+            hud: $('rr-hud'), fx: $('rr-fx'), flash: $('hud-flash'), phase: $('hud-phase'),
+            score: $('hud-score'), mult: $('hud-mult'), layer: $('hud-layer'), meter: $('hud-meter-fill'),
+            combo: $('hud-combo'), lives: $('hud-lives'),
             powers: $('hud-powers'), zoneName: $('hud-zone-name'), bpm: $('hud-bpm'), progress: $('hud-progress-fill'),
-            banner: $('hud-banner'), beat: $('hud-beat'), warnings: $('hud-warnings'), hint: $('hud-hint'),
+            banner: $('hud-banner'), beat: $('hud-beat'), hint: $('hud-hint'),
             menu: $('rr-menu'), pause: $('rr-pause'), over: $('rr-over'), best: $('best-score'),
         };
         this.ui.ticks = Array.from(this.ui.beat.querySelectorAll('.beat-tick'));
         this.ui.core = this.ui.beat.querySelector('.beat-core');
-        this.ui.warn = [0, 1, 2].map(() => {
-            const el = document.createElement('div');
-            el.className = 'hud-warn';
-            el.textContent = '!';
-            this.ui.warnings.appendChild(el);
-            return el;
-        });
         this.ui.best.textContent = fmt(this.best);
         this.shown = {};
 
@@ -1256,7 +1012,7 @@ export class RhythmRunner {
     }
 
     popup(text, cls) {
-        const v = this.tmpV.set(this.player.position.x, this.player.position.y + 2.3, 0).project(this.camera);
+        const v = this.tmpV.copy(this.player.position).setY(this.player.position.y + 1.5).project(this.camera);
         const el = document.createElement('div');
         el.className = 'fx-pop ' + cls;
         el.textContent = text;
@@ -1281,40 +1037,34 @@ export class RhythmRunner {
     }
 
     renderPowers(beat) {
-        const items = [];
-        if (this.shield) items.push(['shield', 1]);
-        if (this.magnetUntil > beat) items.push(['magnet', (this.magnetUntil - beat) / POWER_BEATS]);
-        if (this.doubleUntil > beat) items.push(['double', (this.doubleUntil - beat) / POWER_BEATS]);
-        const key = items.map((i) => i[0]).join(',');
-        if (this.shown.powers !== key) {
-            this.shown.powers = key;
-            this.ui.powers.innerHTML = items.map(([k]) => `<div class="power power-${k}"><span>${POWERS[k].label}</span><i><b></b></i></div>`).join('');
+        const on = this.prismUntil > beat;
+        if (this.shown.prism !== on) {
+            this.shown.prism = on;
+            this.ui.powers.innerHTML = on ? '<div class="power power-prism"><span>PRISM</span><i><b></b></i></div>' : '';
         }
-        const bars = this.ui.powers.querySelectorAll('b');
-        items.forEach(([, f], i) => { if (bars[i]) bars[i].style.transform = `scaleX(${clamp(f, 0, 1)})`; });
+        if (on) {
+            const bar = this.ui.powers.querySelector('b');
+            if (bar) bar.style.transform = `scaleX(${clamp((this.prismUntil - beat) / PRISM_BEATS, 0, 1)})`;
+        }
     }
 
     // ------------------------------------------------------------------
     // Input
     // ------------------------------------------------------------------
     initInput() {
-        const gameKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyA', 'KeyD', 'KeyW', 'KeyS']);
+        const turnKeys = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
+        const shiftKeys = new Set(['Space', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS', 'KeyJ', 'KeyK']);
         window.addEventListener('keydown', (e) => {
             const tag = (e.target && e.target.tagName) || '';
             if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
             if (this.dialogOpen()) return;
             if (this.state === 'playing') {
-                if (gameKeys.has(e.code)) e.preventDefault();
-                if (e.repeat && e.code !== 'ArrowDown' && e.code !== 'KeyS') return;
-                const ts = e.timeStamp;
-                switch (e.code) {
-                    case 'ArrowLeft': case 'KeyA': this.moveLane(-1, ts); break;
-                    case 'ArrowRight': case 'KeyD': this.moveLane(1, ts); break;
-                    case 'ArrowUp': case 'KeyW': case 'Space': this.jump(ts); break;
-                    case 'ArrowDown': case 'KeyS': this.downHeld = true; if (!e.repeat) this.slide(ts); break;
-                    case 'Escape': case 'KeyP': this.pause(); break;
-                    case 'KeyM': this.toggleMute(); break;
-                }
+                if (turnKeys[e.code] || shiftKeys.has(e.code)) e.preventDefault();
+                if (e.repeat) return;
+                if (turnKeys[e.code]) this.turn(turnKeys[e.code], e.timeStamp);
+                else if (shiftKeys.has(e.code)) this.shift(e.timeStamp);
+                else if (e.code === 'Escape' || e.code === 'KeyP') this.pause();
+                else if (e.code === 'KeyM') this.toggleMute();
             } else if (this.state === 'paused') {
                 if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); this.resume(); }
             } else if ((this.state === 'menu' || this.state === 'over') && (e.code === 'Enter' || e.code === 'Space')) {
@@ -1325,40 +1075,19 @@ export class RhythmRunner {
                 this.requestStart();
             }
         });
-        window.addEventListener('keyup', (e) => {
-            if (e.code === 'ArrowDown' || e.code === 'KeyS') this.downHeld = false;
-        });
 
-        // Swipes (touch or mouse drag) and taps
+        // Touch: the left and right thirds of the screen turn, the middle shifts
+        // colour. Acting on touch-down keeps it in time with the music.
         const stage = $('rr-stage');
-        let sx = 0, sy = 0, st = 0, done = false, active = false, pid = null;
         stage.addEventListener('pointerdown', (e) => {
             if (this.state !== 'playing') return;
-            active = true;
-            done = false;
-            pid = e.pointerId;
-            sx = e.clientX;
-            sy = e.clientY;
-            st = e.timeStamp;
+            const rect = stage.getBoundingClientRect();
+            const x = (e.clientX - rect.left) / rect.width;
+            if (x < 0.34) this.turn(-1, e.timeStamp);
+            else if (x > 0.66) this.turn(1, e.timeStamp);
+            else this.shift(e.timeStamp);
+            this.root.classList.add('touched');
         });
-        stage.addEventListener('pointermove', (e) => {
-            if (!active || done || e.pointerId !== pid || this.state !== 'playing') return;
-            const dx = e.clientX - sx;
-            const dy = e.clientY - sy;
-            const th = Math.max(24, Math.min(this.viewW, this.viewH) * 0.05);
-            if (Math.abs(dx) < th && Math.abs(dy) < th) return;
-            done = true;
-            if (Math.abs(dx) > Math.abs(dy)) this.moveLane(dx > 0 ? 1 : -1, e.timeStamp);
-            else if (dy < 0) this.jump(e.timeStamp);
-            else this.slide(e.timeStamp);
-        });
-        const end = (e) => {
-            if (!active || e.pointerId !== pid) return;
-            active = false;
-            if (!done && this.state === 'playing' && e.pointerType !== 'mouse' && e.timeStamp - st < 300) this.jump(st);
-        };
-        stage.addEventListener('pointerup', end);
-        stage.addEventListener('pointercancel', () => { active = false; });
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && this.state === 'playing') this.pause();
@@ -1384,79 +1113,52 @@ export class RhythmRunner {
         return this.music.beatAt(this.clock + dt);
     }
 
-    findRow(b, lane, kinds) {
-        for (let i = Math.max(0, this.passPtr - 1); i < this.rows.length; i++) {
+    secsPerBeat(b) {
+        return 60 / this.music.bpmOf(this.zoneAt(b));
+    }
+
+    turn(dir, ts) {
+        if (this.state !== 'playing') return;
+        this.faceU += dir;
+        this.face = mod8(this.faceU);
+        this.music.lane();
+        this.lastTurn = this.time;
+        this.lastTurnDir = dir;
+    }
+
+    shift(ts) {
+        if (this.state !== 'playing') return;
+        this.phase = 1 - this.phase;
+        this.music.shift(this.phase === 1);
+        this.burst(0, -RIDE, 0, PHASES[this.phase], 14, 3.5, 0.4, false);
+        if (this.beat < -0.5) return;
+        // Timing bonus: a shift that lands on a gate that needed it.
+        const b = this.beatAtEvent(ts);
+        const want = this.phase === 0 ? 'a' : 'b';
+        for (let i = Math.max(0, this.rowPtr - 1); i < this.rows.length; i++) {
             const row = this.rows[i];
             if (row.b > b + 0.5) break;
-            if (row.judged || Math.abs(row.b - b) > 0.5) continue;
-            if (kinds.includes(row.cells[lane])) return row;
+            if (row.done || row.judged || Math.abs(row.b - b) > 0.5) continue;
+            if (row.cells[this.face] !== want) continue;
+            row.judged = true;
+            const err = b - row.b;
+            const secs = Math.abs(err) * this.secsPerBeat(row.b);
+            const m = this.mult();
+            if (secs <= 0.075) {
+                this.perfects++;
+                this.score += PTS.perfect * m;
+                this.addGroove(2);
+                this.popup('PERFECT', 'is-perfect');
+                this.music.perfect();
+            } else if (secs <= 0.15) {
+                this.score += PTS.good * m;
+                this.addGroove(1);
+                this.popup('GOOD', 'is-good');
+            } else {
+                this.popup(err < 0 ? 'EARLY' : 'LATE', 'is-off');
+            }
+            break;
         }
-        return null;
-    }
-
-    judge(b, lane, kinds) {
-        const row = this.findRow(b, lane, kinds);
-        if (!row) return false;
-        row.judged = true;
-        const err = b - row.b;
-        const secs = Math.abs(err) * 60 / this.music.bpmOf(this.zoneAt(row.b));
-        const m = this.scoreMult();
-        if (secs <= 0.075) {
-            this.perfects++;
-            this.addScore(PTS.perfect * m);
-            this.addCombo(1);
-            this.popup('PERFECT', 'is-perfect');
-            this.music.perfect();
-            return true;
-        }
-        if (secs <= 0.15) {
-            this.goods++;
-            this.addScore(PTS.good * m);
-            this.popup('GOOD', 'is-good');
-        } else {
-            this.popup(err < 0 ? 'EARLY' : 'LATE', 'is-off');
-        }
-        return false;
-    }
-
-    jump(ts) {
-        if (this.state !== 'playing' || this.beat < -0.5) return;
-        const b = this.beatAtEvent(ts);
-        if (this.air) {
-            // Buffer a jump pressed just before landing.
-            if (this.air.mode === 'jump' && this.air.start + JUMP_BEATS - b < 0.3) this.jumpQueued = b;
-            return;
-        }
-        this.startJump(b, this.judge(b, this.lane, ['S', 'H']));
-    }
-
-    startJump(b, perfect) {
-        this.air = { mode: 'jump', start: b, flip: perfect };
-        this.slideUntil = -1;
-        this.jumps++;
-        this.music.jump();
-    }
-
-    slide(ts) {
-        if (this.state !== 'playing' || this.beat < -0.5) return;
-        const b = this.beatAtEvent(ts);
-        this.judge(b, this.lane, ['D']);
-        if (this.air) {
-            this.air = { mode: 'fall', start: b, y0: this.py };
-            this.slideQueued = true;
-            return;
-        }
-        this.slideUntil = b + SLIDE_BEATS;
-        this.music.slide();
-    }
-
-    moveLane(dir, ts) {
-        if (this.state !== 'playing') return;
-        const nl = clamp(this.lane + dir, 0, 2);
-        if (nl === this.lane) return;
-        if (this.beat >= -0.5) this.judge(this.beatAtEvent(ts), this.lane, ['W', 'R']);
-        this.lane = nl;
-        this.music.lane();
     }
 
     // ------------------------------------------------------------------
@@ -1467,7 +1169,7 @@ export class RhythmRunner {
     }
 
     startRun() {
-        if (!this.music.start()) {
+        if (!this.music.start({ playerLead: true, layer: 0 })) {
             this.banner('NO AUDIO', 'This browser cannot play Web Audio', 'is-small');
             return;
         }
@@ -1476,40 +1178,34 @@ export class RhythmRunner {
         this.setScreen('play');
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
         this.score = 0;
-        this.combo = 0;
-        this.maxCombo = 0;
-        this.orbCount = 0;
+        this.streak = 0;
+        this.maxStreak = 0;
+        this.notesHit = 0;
+        this.notesSeen = 0;
         this.perfects = 0;
-        this.goods = 0;
-        this.jumps = 0;
         this.lives = MAX_LIVES;
-        this.shield = false;
-        this.magnetUntil = -1;
-        this.doubleUntil = -1;
+        this.level = 0;
+        this.groove = 0;
+        this.prismUntil = -1;
         this.invulnUntil = -99;
-        this.lane = 1;
-        this.px = 0;
-        this.prevX = 0;
-        this.py = 0;
-        this.air = null;
-        this.slideUntil = -1;
-        this.downHeld = false;
-        this.jumpQueued = null;
-        this.slideQueued = false;
+        this.faceU = 0;
+        this.face = 0;
+        this.viewAngle = 0;
+        this.phase = 0;
         this.zone = 0;
         this.lastCount = -99;
         this.shake = 0;
-        this.hitTint = 0;
         this.clockInit = false;
         this.clock = this.music.now();
         this.clockPerf = performance.now();
         this.beat = this.music.beatAt(this.clock);
-        this.multTier = 0;
         this.frameTimes = [];
         this.shown = {};
         this.renderLives();
+        this.root.classList.remove('touched');
         this.ui.hint.classList.add('is-on');
         this.player.visible = true;
+        this.player.scale.setScalar(1);
         this.generate(VIEW_BEATS + 12);
     }
 
@@ -1551,61 +1247,57 @@ export class RhythmRunner {
             this.music.stop(false);
         }
         this.state = 'menu';
-        for (const list of [this.obstacles, this.orbs, this.pickups]) for (const e of list) this.release(e);
-        this.obstacles = [];
-        this.orbs = [];
-        this.pickups = [];
-        this.air = null;
-        this.slideUntil = -1;
+        this.resetRun();
         this.player.visible = true;
+        this.player.scale.setScalar(1);
         this.ui.best.textContent = fmt(this.best);
         this.setScreen('menu');
     }
 
-    scoreMult() {
-        return (this.multTier + 1) * (this.doubleUntil > this.beat ? 2 : 1);
+    mult() {
+        return this.level + 1;
     }
 
-    addScore(n) {
-        this.score += n;
+    addStreak() {
+        this.streak++;
+        if (this.streak > this.maxStreak) this.maxStreak = this.streak;
     }
 
-    addCombo(n) {
-        this.combo += n;
-        if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-        let tier = 0;
-        for (let i = 0; i < COMBO_TIERS.length; i++) if (this.combo >= COMBO_TIERS[i]) tier = i;
-        if (tier > this.multTier) {
-            this.multTier = tier;
+    addGroove(n) {
+        this.groove += n;
+        while (this.groove >= LEVEL_PTS && this.level < MAX_LEVEL) {
+            this.groove -= LEVEL_PTS;
+            this.level++;
+            this.music.layer = this.level;
+            this.music.layerChange(true, this.beat);
+            this.banner(LAYER_NAMES[this.level], `GROOVE ${this.level + 1} · x${this.mult()} SCORE`, 'is-small');
             this.ui.mult.classList.remove('is-bump');
             void this.ui.mult.offsetWidth;
             this.ui.mult.classList.add('is-bump');
         }
+        if (this.level >= MAX_LEVEL) this.groove = Math.min(this.groove, LEVEL_PTS);
     }
 
-    takeHit(o) {
+    loseGroove() {
+        this.groove = 0;
+        if (this.level > 0) {
+            this.level--;
+            this.music.layer = this.level;
+            this.music.layerChange(false, this.beat);
+        }
+    }
+
+    takeHit(what) {
         if (this.beat < this.invulnUntil) return;
-        o.row.hit = true;
-        if (o.mesh) {
-            this.burst(o.mesh.position.x, 1, o.mesh.position.z, o.type === 'D' ? SLIDE_COLOR : o.type === 'R' ? RUSH_COLOR : o.type === 'W' ? this.cur.grid : JUMP_COLOR, 40, 7, 0.9);
-            this.release(o);
-        }
-        o.hit = true;
-        this.shake = 0.5;
-        if (this.shield) {
-            this.shield = false;
-            this.invulnUntil = this.beat + 1;
-            this.music.shieldBreak();
-            this.burst(this.px, 1, 0, 0x4cc9f0, 50, 6, 0.8);
-            this.popup('SHIELD SAVED YOU', 'is-power');
-            return;
-        }
         this.lives--;
-        this.combo = 0;
-        this.multTier = 0;
-        this.invulnUntil = this.beat + 2.5;
+        this.streak = 0;
+        this.loseGroove();
+        this.invulnUntil = this.beat + 2;
+        this.shake = 0.45;
         this.music.hit();
         this.flash('is-hit');
+        this.popup(what, 'is-off');
+        this.burst(0, -RIDE, 0, BLOCK_HEX, 40, 7, 0.8, false);
         this.renderLives();
         if (this.lives <= 0) this.die();
     }
@@ -1614,9 +1306,7 @@ export class RhythmRunner {
         this.state = 'dying';
         this.deathAt = performance.now();
         this.music.stop(true);
-        this.air = null;
-        this.slideUntil = -1;
-        this.burst(this.px, 1, 0, this.cur.grid, 80, 8, 1.2);
+        this.burst(0, -RIDE, 0, this.playerColor, 90, 9, 1.3, false);
         this.ui.hud.classList.add('is-hidden');
     }
 
@@ -1627,7 +1317,7 @@ export class RhythmRunner {
         const newBest = score > this.best;
         if (newBest) {
             this.best = score;
-            localStorage.setItem('rr_best_pro', String(score));
+            localStorage.setItem('rr_best_tunnel', String(score));
         }
         this.ui.best.textContent = fmt(this.best);
         const z = Math.max(0, Math.floor(Math.max(0, this.beat) / BEATS_PER_ZONE));
@@ -1635,8 +1325,8 @@ export class RhythmRunner {
         $('over-best').hidden = !newBest;
         $('over-best-val').textContent = fmt(this.best);
         $('over-zone').textContent = `${z + 1} · ${ZONES[z % ZONES.length].name}`;
-        $('over-combo').textContent = fmt(this.maxCombo);
-        $('over-orbs').textContent = fmt(this.orbCount);
+        $('over-combo').textContent = fmt(this.maxStreak);
+        $('over-notes').textContent = this.notesSeen ? `${Math.round(100 * this.notesHit / this.notesSeen)}%` : '–';
         $('over-perfect').textContent = fmt(this.perfects);
         const secs = Math.max(0, this.music.timeAtBeat(Math.max(0, this.beat)) - this.music.t0);
         $('over-time').textContent = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
@@ -1700,194 +1390,171 @@ export class RhythmRunner {
             if (whole < 0) this.banner(whole === -4 ? 'READY' : String(-whole), null, 'is-count');
             else {
                 this.banner('GO!', ZONES[0].name, 'is-count');
-                setTimeout(() => this.ui.hint.classList.remove('is-on'), 2500);
+                setTimeout(() => this.ui.hint.classList.remove('is-on'), 4000);
             }
         }
         const z = this.zoneAt(beat);
         if (beat >= 0 && z > this.zone) {
             this.zone = z;
-            const bonus = 500 * z;
-            this.addScore(bonus);
+            const bonus = 500 * z * this.mult();
+            this.score += bonus;
             const loop = Math.floor(z / ZONES.length);
             this.banner(ZONES[z % ZONES.length].name, `ZONE ${z + 1}${loop ? ' · LOOP ' + (loop + 1) : ''} · ${this.music.bpmOf(z)} BPM · +${fmt(bonus)}`, 'is-zone');
         }
+        const local = beat - z * BEATS_PER_ZONE;
+        if (beat >= 0 && Math.floor(local) === 48 && this.shown.solo !== z) {
+            this.shown.solo = z;
+            this.banner('SOLO', 'Play the melody', 'is-small');
+        }
 
         this.generate(beat + VIEW_BEATS + 10);
-        this.updatePlayerState(beat, dt);
-        this.checkCollisions(prevBeat, beat);
-        this.collect(prevBeat, beat, dt);
-        this.passRows(beat);
+        // A long stall (the browser froze) shouldn't count as hitting everything.
+        const stalled = beat - prevBeat > 1.5;
+        this.updateNotes(beat, stalled);
+        this.updateRows(beat, stalled);
+        this.updatePickups(beat);
+        this.cleanup(beat);
         this.updateHud(beat);
         this.trackFps(dt);
     }
 
-    updatePlayerState(beat, dt) {
-        this.prevX = this.px;
-        this.px += (LANES[this.lane] - this.px) * (1 - Math.exp(-dt * 20));
-        if (this.air) {
-            if (this.air.mode === 'jump') {
-                const p = (beat - this.air.start) / JUMP_BEATS;
-                if (p >= 1) this.land(this.air.start + JUMP_BEATS);
-                else this.py = 4 * JUMP_H * p * (1 - p);
+    updateNotes(beat, stalled) {
+        const spb = this.secsPerBeat(beat);
+        const look = LOOK_S / spb;
+        const grace = GRACE_S / spb;
+        for (let i = this.notePtr; i < this.notes.length; i++) {
+            const n = this.notes[i];
+            if (n.b > beat + look) break;
+            if (n.state !== 0) continue;
+            if (n.face === this.face && beat >= n.b - look && !stalled) {
+                n.state = 1;
+                this.notesHit++;
+                this.notesSeen++;
+                this.music.playLead(this.music.timeAtBeat(n.b), n.midi, n.len, n.z);
+                this.score += PTS.note * this.mult();
+                this.addStreak();
+                this.addGroove(1);
+                this.burst(0, -RIDE, -0.5, NOTE_HEX, 10, 3, 0.45, false);
+                this.noteGlow = 1;
+                continue;
+            }
+            if (beat > n.b + grace) {
+                n.state = 2;
+                this.notesSeen++;
+                this.streak = 0;
+                this.groove = Math.max(0, this.groove - 1);
+            }
+        }
+        while (this.notePtr < this.notes.length && this.notes[this.notePtr].state !== 0) this.notePtr++;
+    }
+
+    updateRows(beat, stalled) {
+        const spb = this.secsPerBeat(beat);
+        const look = LOOK_S / spb;
+        const grace = GRACE_S / spb;
+        const prism = this.prismUntil > beat;
+        const want = this.phase === 0 ? 'a' : 'b';
+        for (let i = this.rowPtr; i < this.rows.length; i++) {
+            const row = this.rows[i];
+            if (row.b > beat + look) break;
+            if (row.done) continue;
+            const cell = row.cells[this.face];
+            // Schedule the gate's chord so it sounds exactly on the beat.
+            if (!row.stabbed && (cell === 'a' || cell === 'b') && (cell === want || prism)) {
+                row.stabbed = true;
+                this.music.stab(this.music.timeAtBeat(row.b), row.b);
+            }
+            if (beat < row.b + grace) continue;
+            row.done = true;
+            if (stalled) continue;
+            if (cell === 'X') this.takeHit('BLOCKED');
+            else if (cell === 'H') this.takeHit('FELL');
+            else if (cell === 'a' || cell === 'b') {
+                if (cell === want || prism) {
+                    this.score += PTS.gate * this.mult();
+                    this.addStreak();
+                    this.addGroove(1);
+                    this.burst(0, -RIDE + 0.4, -0.3, PHASES[cell === 'a' ? 0 : 1], 18, 5, 0.5, false);
+                    this.gateFlash = 1;
+                } else {
+                    this.takeHit(cell === 'a' ? 'NEEDED CYAN' : 'NEEDED PINK');
+                }
             } else {
-                const y = this.air.y0 - (beat - this.air.start) * FALL_SPEED;
-                if (y <= 0) this.land(beat);
-                else this.py = y;
+                this.score += PTS.clear * this.mult();
             }
+            if (this.state !== 'playing') return;
         }
-        if (this.downHeld && this.isSliding && !this.air) this.slideUntil = Math.max(this.slideUntil, beat + 0.15);
-        this.isSliding = !this.air && beat < this.slideUntil;
+        while (this.rowPtr < this.rows.length && this.rows[this.rowPtr].done) this.rowPtr++;
     }
 
-    land(b) {
-        this.air = null;
-        this.py = 0;
-        if (this.slideQueued) {
-            this.slideQueued = false;
-            this.slideUntil = b + SLIDE_BEATS;
-            this.music.slide();
-        }
-        if (this.jumpQueued !== null) {
-            const q = this.jumpQueued;
-            this.jumpQueued = null;
-            this.startJump(b, this.judge(q, this.lane, ['S', 'H']));
-        }
-    }
-
-    playerYAt(b) {
-        const a = this.air;
-        if (!a) return 0;
-        if (a.mode === 'jump') {
-            const p = (b - a.start) / JUMP_BEATS;
-            return p <= 0 || p >= 1 ? 0 : 4 * JUMP_H * p * (1 - p);
-        }
-        return Math.max(0, a.y0 - (b - a.start) * FALL_SPEED);
-    }
-
-    checkCollisions(prevBeat, beat) {
-        if (beat < this.invulnUntil) return;
-        const span = Math.max(0, beat - prevBeat);
-        // A long stall (e.g. the browser froze) shouldn't count as running into everything.
-        if (span > 1.5) return;
-        const n = clamp(Math.ceil(span * U / 0.3), 1, 14);
-        const h = this.isSliding ? SLIDE_H : STAND_H;
-        for (const o of this.obstacles) {
-            if (o.beat > beat + 1) break;
-            if (o.hit || o.beat < prevBeat - 1) continue;
-            const D = DIMS[o.type];
-            const k = o.type === 'R' ? 1 + RUSH_K : 1;
-            const lx = LANES[o.lane];
-            for (let i = 1; i <= n; i++) {
-                const f = i / n;
-                const b = prevBeat + span * f;
-                const dz = (o.beat - b) * U * k;
-                if (Math.abs(dz) > D.hd + P_HALF_D) continue;
-                const x = this.prevX + (this.px - this.prevX) * f;
-                if (Math.abs(x - lx) > D.hw + P_HALF_W) continue;
-                const y0 = this.playerYAt(b);
-                if (y0 + h <= D.y0 || y0 >= D.y1) continue;
-                this.takeHit(o);
-                if (this.state !== 'playing') return;
-                return;
-            }
-        }
-    }
-
-    collect(prevBeat, beat, dt) {
-        const magnet = this.magnetUntil > beat;
-        const h = this.isSliding ? SLIDE_H : STAND_H;
-        for (const o of this.orbs) {
-            if (o.beat > beat + 3) break;
-            if (o.taken) continue;
-            if (magnet && o.beat < beat + 2.2 && o.beat > beat - 0.2) {
-                const kk = 1 - Math.exp(-dt * 14);
-                o.x += (this.px - o.x) * kk;
-                o.y += (this.py + 0.9 - o.y) * kk;
-            }
-            const dzNow = (o.beat - beat) * U;
-            const dzPrev = (o.beat - prevBeat) * U;
-            if (dzNow > 0.6 || dzPrev < -0.6) continue;
-            if (Math.abs(o.x - this.px) > (magnet ? 1.2 : 0.75)) continue;
-            if (o.y < this.py - 0.4 || o.y > this.py + h + 0.4) continue;
-            o.taken = true;
-            this.orbCount++;
-            this.addScore(PTS.orb * this.scoreMult());
-            this.addCombo(1);
-            this.music.orb(beat, this.combo);
-            if (o.mesh) this.burst(o.mesh.position.x, o.mesh.position.y, o.mesh.position.z, this.cur.orb, 8, 3, 0.45);
-            this.release(o);
-        }
+    updatePickups(beat) {
+        const grace = GRACE_S / this.secsPerBeat(beat);
         for (const p of this.pickups) {
-            if (p.beat > beat + 2) break;
-            if (p.taken) continue;
-            const dzNow = (p.beat - beat) * U;
-            const dzPrev = (p.beat - prevBeat) * U;
-            if (!(dzPrev >= -0.8 && dzNow <= 0.8)) continue;
-            if (Math.abs(LANES[p.lane] - this.px) > 0.95) continue;
+            if (p.b > beat + 0.1) break;
+            if (p.taken || beat > p.b + grace) continue;
+            if (p.face !== this.face) continue;
             p.taken = true;
-            this.applyPower(p.type, beat);
-            if (p.mesh) this.burst(p.mesh.position.x, 1.2, p.mesh.position.z, POWERS[p.type].color, 30, 5, 0.8);
-            this.release(p);
-        }
-    }
-
-    applyPower(type, beat) {
-        this.music.powerup();
-        if (type === 'shield') this.shield = true;
-        if (type === 'magnet') this.magnetUntil = beat + POWER_BEATS;
-        if (type === 'double') this.doubleUntil = beat + POWER_BEATS;
-        if (type === 'heart') {
-            if (this.lives < MAX_LIVES) {
+            this.music.powerup();
+            if (p.type === 'prism') {
+                this.prismUntil = beat + PRISM_BEATS;
+            } else if (this.lives < MAX_LIVES) {
                 this.lives++;
                 this.renderLives();
             } else {
-                this.addScore(250 * this.scoreMult());
+                this.score += 250 * this.mult();
             }
+            this.popup(PICKUPS[p.type].label, 'is-power');
+            this.flash('is-power');
+            this.burst(0, -RIDE, 0, PICKUPS[p.type].color, 30, 5, 0.8, false);
+            if (p.mesh) { this.release(p.mesh); p.mesh = null; }
         }
-        this.popup(POWERS[type].label, 'is-power');
-        this.flash('is-power');
     }
 
-    passRows(beat) {
-        while (this.passPtr < this.rows.length && this.rows[this.passPtr].b + 0.5 < beat - 0.45) {
-            const row = this.rows[this.passPtr++];
-            if (row.hit) continue;
-            row.passed = true;
-            this.addScore(PTS.clear * this.scoreMult());
-            this.addCombo(1);
-        }
-        // Drop old entities
-        for (const list of [this.obstacles, this.orbs, this.pickups]) {
+    cleanup(beat) {
+        const cut = (list, getB) => {
             let n = 0;
-            while (n < list.length && list[n].beat < beat - 3) {
-                this.release(list[n]);
-                n++;
-            }
-            if (n) list.splice(0, n);
+            while (n < list.length && getB(list[n]) < beat - 3) n++;
+            return n;
+        };
+        let n = cut(this.rows, (r) => r.b);
+        if (n && n <= this.rowPtr) {
+            for (let i = 0; i < n; i++) this.releaseRow(this.rows[i]);
+            this.rows.splice(0, n);
+            this.rowPtr -= n;
         }
-        if (this.rows.length > 400) {
-            const cut = Math.min(this.passPtr, this.rowPtr, 200);
-            if (cut > 0) {
-                for (const row of this.rows.slice(0, cut)) this.rowAt.delete(row.b);
-                this.rows.splice(0, cut);
-                this.passPtr -= cut;
-                this.rowPtr -= cut;
-            }
+        n = cut(this.notes, (x) => x.b);
+        if (n && n <= this.notePtr) {
+            for (let i = 0; i < n; i++) { this.release(this.notes[i].mesh); this.notes[i].mesh = null; }
+            this.notes.splice(0, n);
+            this.notePtr -= n;
         }
+        n = cut(this.pickups, (p) => p.b);
+        if (n) {
+            for (let i = 0; i < n; i++) { this.release(this.pickups[i].mesh); this.pickups[i].mesh = null; }
+            this.pickups.splice(0, n);
+        }
+        for (const z of this.guides.keys()) if ((z + 2) * BEATS_PER_ZONE < beat) this.guides.delete(z);
     }
 
     updateHud(beat) {
         const ui = this.ui;
         this.setText('score', ui.score, fmt(this.score));
-        this.setText('mult', ui.mult, 'x' + this.scoreMult());
-        ui.mult.classList.toggle('is-double', this.doubleUntil > beat);
-        this.setText('combo', ui.combo, String(this.combo));
+        this.setText('mult', ui.mult, 'x' + this.mult());
+        this.setText('layer', ui.layer, LAYER_NAMES[this.level]);
+        ui.meter.style.transform = `scaleX(${this.level >= MAX_LEVEL ? 1 : clamp(this.groove / LEVEL_PTS, 0, 1)})`;
+        ui.mult.classList.toggle('is-max', this.level >= MAX_LEVEL);
+        this.setText('combo', ui.combo, String(this.streak));
         const z = this.zoneAt(beat);
         this.setText('zone', ui.zoneName, ZONES[z % ZONES.length].name);
         this.setText('bpm', ui.bpm, this.music.bpmOf(z) + ' BPM');
         const prog = beat < 0 ? 0 : (beat - z * BEATS_PER_ZONE) / BEATS_PER_ZONE;
         ui.progress.style.transform = `scaleX(${clamp(prog, 0, 1)})`;
         this.renderPowers(beat);
+        const ph = this.prismUntil > beat ? 'prism' : this.phase === 0 ? 'a' : 'b';
+        if (this.shown.phase !== ph) {
+            this.shown.phase = ph;
+            ui.phase.className = 'is-' + ph;
+        }
 
         // Beat ticks slide into the centre on every beat.
         const fr = beat - Math.floor(beat);
@@ -1902,21 +1569,6 @@ export class RhythmRunner {
         }
         const pulse = beat >= -4 ? Math.exp(-fr * 6) : 0;
         ui.core.style.transform = `rotate(45deg) scale(${1 + pulse * 0.45})`;
-
-        // Rusher warnings
-        const warn = [false, false, false];
-        for (const o of this.obstacles) {
-            if (o.beat > beat + 7) break;
-            if (o.type === 'R' && o.beat - beat > 0.4) warn[o.lane] = true;
-        }
-        for (let i = 0; i < 3; i++) {
-            const el = ui.warn[i];
-            el.classList.toggle('is-on', warn[i]);
-            if (warn[i]) {
-                const v = this.tmpV.set(LANES[i], 0, -26).project(this.camera);
-                el.style.left = ((v.x + 1) / 2 * this.viewW) + 'px';
-            }
-        }
     }
 
     trackFps(dt) {
@@ -1934,17 +1586,17 @@ export class RhythmRunner {
 
     updateDying(now, dt) {
         const t = (now - this.deathAt) / 1000;
-        this.py = Math.max(0, this.py - dt * 4);
-        this.player.rotation.z += dt * 2 * Math.max(0, 1 - t);
+        this.player.scale.setScalar(Math.max(0.001, 1 - t * 1.5));
         if (t > 1.5) this.gameOver();
     }
 
     updateAttract(dt) {
         if (this.state === 'menu') {
             this.beat += dt * 100 / 60;
-            this.px += (0 - this.px) * (1 - Math.exp(-dt * 4));
-            this.py = 0;
-            this.player.rotation.z = 0;
+            this.faceU = Math.round(this.time * 0.15) % 64;
+            this.face = mod8(this.faceU);
+            this.phase = Math.floor(this.beat / 4) % 2;
+            this.level = 2;
         }
     }
 
@@ -1967,25 +1619,15 @@ export class RhythmRunner {
         this.skyMat.uniforms.uHorizon.value.copy(c.horizon);
         this.skyMat.uniforms.uFog.value.copy(c.fog);
         this.scene.fog.color.copy(c.fog);
-        this.trackMat.uniforms.uColor.value.copy(c.grid);
-        this.trackMat.uniforms.uColor2.value.copy(c.grid2);
-        this.trackMat.uniforms.uFog.value.copy(c.fog);
-        this.terrainMat.uniforms.uColor.value.copy(c.grid2);
-        this.terrainMat.uniforms.uFog.value.copy(c.fog);
+        this.tunnelMat.uniforms.uColor.value.copy(c.line);
+        this.tunnelMat.uniforms.uColor2.value.copy(c.line2);
+        this.tunnelMat.uniforms.uFog.value.copy(c.fog);
         this.sunMat.uniforms.uA.value.copy(c.sunA);
         this.sunMat.uniforms.uB.value.copy(c.sunB);
         this.sunMat.uniforms.uStripes.value = c.stripes;
         this.sunMat.uniforms.uRing.value = c.ring;
         this.starMat.opacity = c.stars;
-        this.mountainWire.color.copy(c.mountains);
-        this.mountainFill.color.copy(c.fog).multiplyScalar(0.55);
         this.hemi.color.copy(c.horizon);
-        this.mat.orb.color.copy(c.orb).multiplyScalar(1.5);
-        this.haloMat.color.copy(c.orb);
-        this.mat.wallFrame.color.copy(c.grid).multiplyScalar(1.7);
-        this.mat.wallBody.emissive.copy(c.grid);
-        const doubled = this.state === 'playing' && this.doubleUntil > beat;
-        this.playerGlow.color.copy(doubled ? this.gold : c.grid).multiplyScalar(1.6);
     }
 
     render(dt) {
@@ -1997,18 +1639,34 @@ export class RhythmRunner {
         const speed = this.state === 'dying' || this.state === 'over' || frozen ? 0 : U * bpm / 60;
         const fr = beat - Math.floor(beat);
         const pulse = beat >= -4 ? Math.exp(-fr * 5) : 0;
-        const dist = beat * U;
+        const barPulse = Math.exp(-(beat / 4 - Math.floor(beat / 4)) * 12);
+
+        // Roll the tunnel so the player's face is at the bottom.
+        if (!frozen) {
+            const target = this.faceU * STEP;
+            const k = this.state === 'menu' ? 1 - Math.exp(-dt * 2) : 1 - Math.exp(-dt * 22);
+            this.viewAngle += (target - this.viewAngle) * k;
+        }
+        this.world.rotation.z = -this.viewAngle;
 
         this.applyTheme(beat);
-        this.trackMat.uniforms.uDist.value = dist;
-        this.trackMat.uniforms.uPulse.value = pulse;
-        this.terrainMat.uniforms.uDist.value = dist;
-        this.terrainMat.uniforms.uPulse.value = pulse;
+        const tu = this.tunnelMat.uniforms;
+        tu.uDist.value = beat * U;
+        tu.uPulse.value = pulse * (0.45 + this.level * 0.08);
+        tu.uBar.value = barPulse;
+        tu.uFace.value = this.face;
         this.sunMat.uniforms.uTime.value = this.time;
         this.sunMat.uniforms.uPulse.value = pulse;
 
+        // Player colour: cyan or pink, or cycling while a prism is active.
+        const prism = this.state === 'playing' && this.prismUntil > beat;
+        this.phaseMix += ((this.phase) - this.phaseMix) * (1 - Math.exp(-dt * 18));
+        this.playerColor.copy(PHASES[0]).lerp(PHASES[1], this.phaseMix);
+        if (prism) this.playerColor.setHSL((this.time * 0.8) % 1, 1, 0.6);
+        tu.uPhase.value.copy(this.playerColor);
+
         const spec = this.state === 'playing' ? this.music.spectrum() : null;
-        this.updateScenery(beat, spec, pulse);
+        this.updateOutside(beat, spec, pulse, barPulse);
 
         if (playing || this.state === 'dying' || this.state === 'over') this.placeEntities(beat);
         if (!frozen) {
@@ -2018,115 +1676,123 @@ export class RhythmRunner {
         this.slMat.opacity = clamp((bpm - 100) / 120, 0.08, 0.4) * (speed > 0 ? 1 : 0);
 
         // Player
-        const running = this.state === 'playing' || this.state === 'menu' || frozen;
-        if (!frozen) this.animatePlayer(dt, beat, running && beat >= -4 || this.state === 'menu');
-        this.player.position.set(this.px, this.py, 0);
-        if (this.state !== 'dying' && this.state !== 'over') this.player.rotation.z = clamp((this.prevX - this.px) * 2.2, -0.35, 0.35);
         const blink = this.state === 'playing' && beat < this.invulnUntil;
-        this.player.visible = !(blink && Math.floor(this.time * 14) % 2 === 0);
-        this.shieldMesh.visible = this.state === 'playing' && !!this.shield;
-        this.shieldMesh.rotation.y += dt * 1.5;
-        this.shieldMesh.scale.setScalar(1 + pulse * 0.06);
-        this.magnetMesh.visible = this.state === 'playing' && this.magnetUntil > beat;
-        this.magnetMesh.rotation.z += dt * 4;
-        this.shadow.position.x = this.px;
-        const sh = 1 - clamp(this.py / 3.5, 0, 0.7);
-        this.shadow.scale.set(sh, sh * (this.isSliding ? 1.6 : 1), 1);
-        if (this.state === 'playing' && !this.air && Math.random() < 0.5) {
-            this.burst(this.px + (Math.random() - 0.5) * 0.3, 0.1, 0.35, this.cur.grid, 1, 0.6, 0.35);
+        this.player.visible = this.state !== 'over' && !(blink && Math.floor(this.time * 14) % 2 === 0);
+        if (!frozen) {
+            this.core.rotation.y += dt * (2 + pulse * 3);
+            this.rings[0].rotation.set(Math.PI / 2 + Math.sin(this.time * 1.7) * 0.5, this.time * 2.2, 0);
+            this.rings[1].rotation.set(Math.PI / 2 + Math.cos(this.time * 1.3) * 0.6, -this.time * 1.6, 0.4);
+        }
+        const glow = 1 + pulse * 0.35 + (this.noteGlow || 0) * 0.6;
+        this.coreMat.emissive.copy(this.playerColor);
+        this.coreMat.emissiveIntensity = 0.75 * glow;
+        this.ringMat.color.copy(this.playerColor).multiplyScalar(1.3);
+        this.haloMat.color.copy(this.playerColor);
+        this.haloMat.opacity = 0.38 + pulse * 0.2;
+        this.poolMat.color.copy(this.playerColor);
+        this.core.scale.setScalar(1 + pulse * 0.12);
+        this.noteGlow = Math.max(0, (this.noteGlow || 0) - dt * 4);
+        this.gateFlash = Math.max(0, (this.gateFlash || 0) - dt * 4);
+        this.player.position.y = -RIDE + Math.sin(this.time * 3) * 0.05;
+        if (this.state === 'playing' && Math.random() < 0.7) {
+            this.burst((Math.random() - 0.5) * 0.25, -RIDE + (Math.random() - 0.5) * 0.25, 0.35, this.playerColor, 1, 0.5, 0.4);
         }
 
         this.updateCamera(dt, pulse, bpm);
-        if (this.quality === 'high') this.composer.render(dt);
-        else this.renderer.render(this.scene, this.camera);
+        if (this.quality === 'high') {
+            this.bloom.strength = 0.48 + this.level * 0.04;
+            this.composer.render(dt);
+        } else {
+            this.renderer.render(this.scene, this.camera);
+        }
     }
 
     updateCamera(dt, pulse, bpm) {
         const cam = this.camera;
-        if (this.state === 'menu') {
-            const t = this.time * 0.25;
-            cam.position.set(Math.sin(t) * 4.2, 1.9 + Math.sin(t * 0.7) * 0.35, 4.6 + Math.cos(t) * 0.8);
-            cam.lookAt(0, 1.25, -2.5);
-            cam.fov = this.baseFov;
-        } else if (this.state === 'dying' || this.state === 'over') {
+        const tall = this.aspect < 0.8;
+        if (this.state === 'dying' || this.state === 'over') {
             const t = this.state === 'over' ? (performance.now() - this.overAt) / 1000 + 1.5 : (performance.now() - this.deathAt) / 1000;
-            const a = t * 0.22;
-            cam.position.set(this.px + Math.sin(a) * 5, 2.4 + Math.min(t, 2) * 0.4, Math.cos(a) * 5.5);
-            cam.lookAt(this.px, 0.8, 0);
-        } else {
-            const tx = this.px * 0.6;
-            const ty = 2.75 + this.py * 0.3 + pulse * 0.04;
-            const tz = 5.4 + (this.aspect < 0.8 ? 1.2 : 0);
-            const k = 1 - Math.exp(-dt * 10);
-            cam.position.x += (tx - cam.position.x) * k;
-            cam.position.y += (ty + (this.aspect < 0.8 ? 0.7 : 0) - cam.position.y) * k;
-            cam.position.z += (tz - cam.position.z) * k;
-            if (this.shake > 0 && !this.reducedMotion) {
-                cam.position.x += (Math.random() - 0.5) * this.shake;
-                cam.position.y += (Math.random() - 0.5) * this.shake;
-            }
-            this.shake = Math.max(0, (this.shake || 0) - dt * 1.4);
-            cam.lookAt(this.px * 0.4, 1.15 + this.py * 0.2, -9);
-            cam.fov = this.baseFov + clamp((bpm - 116) * 0.12, 0, 8) + pulse * 0.6;
+            const back = Math.min(t, 2.5);
+            cam.position.set(Math.sin(t * 0.3) * 1.2, -RIDE + 1.9 + back * 0.4, 6.2 + back * 1.6);
+            cam.lookAt(0, -RIDE + 0.6, -8);
+            cam.updateProjectionMatrix();
+            return;
         }
+        const ty = -RIDE + 1.9 + (tall ? 0.5 : 0) + pulse * 0.03;
+        const tz = 6.2 + (tall ? 1.4 : 0);
+        const k = 1 - Math.exp(-dt * 10);
+        cam.position.x += (0 - cam.position.x) * k;
+        cam.position.y += (ty - cam.position.y) * k;
+        cam.position.z += (tz - cam.position.z) * k;
+        if (this.shake > 0 && !this.reducedMotion) {
+            cam.position.x += (Math.random() - 0.5) * this.shake;
+            cam.position.y += (Math.random() - 0.5) * this.shake;
+        }
+        this.shake = Math.max(0, (this.shake || 0) - dt * 1.4);
+        cam.lookAt(0, -RIDE + 1.2, -12);
+        // Lean into turns.
+        const lag = this.faceU * STEP - this.viewAngle;
+        if (!this.reducedMotion) cam.rotateZ(clamp(lag * 0.25, -0.2, 0.2));
+        cam.fov = this.baseFov + clamp((bpm - 116) * 0.12, 0, 8) + pulse * 0.5;
         cam.updateProjectionMatrix();
-        this.sky.position.copy(cam.position);
-        this.stars.position.copy(cam.position);
     }
 
-    updateScenery(beat, spec, pulse) {
+    updateOutside(beat, spec, pulse, barPulse) {
         const dist = beat * U;
         const D = this.SLOT_D;
-        const k0 = Math.floor((dist - 16) / D);
+        const k0 = Math.floor((dist - 14) / D);
         const counts = [0, 0, 0, 0];
-        const M = this.tmpM, Q = this.tmpQ, E = this.tmpE, V = this.tmpV, S = this.tmpS;
+        const M = this.tmpM, Q = this.tmpQ, Q2 = this.tmpQ2, E = this.tmpE, V = this.tmpV, S = this.tmpS;
+        const rc = R / Math.cos(STEP / 2);
         for (let k = k0; k < k0 + this.SLOTS; k++) {
             const slotBeat = k * D / U;
             const type = this.zoneAt(slotBeat) % 4;
             const zPos = -(k * D - dist);
-            for (const side of [-1, 1]) {
-                const n = k * 2 + (side > 0 ? 1 : 0);
+            for (let j = 0; j < this.PER_RING; j++) {
+                const n = k * this.PER_RING + j;
                 const h1 = hash(n);
                 const h2 = hash(n + 91.7);
                 let amp;
                 if (spec) {
-                    const bin = 2 + ((k * 7 + (side > 0 ? 23 : 0)) % 60 + 60) % 60;
+                    const bin = 2 + ((j * 5 + k * 3) % 60 + 60) % 60;
                     amp = spec[bin] / 255;
                 } else {
-                    amp = 0.35 + 0.3 * Math.sin(this.time * 2.4 + k * 0.9 + side);
+                    amp = 0.35 + 0.3 * Math.sin(this.time * 2.4 + k * 0.9 + j);
                 }
-                let sx, sy, sz, y = 0, rx = 0, ry = 0, rz = 0;
+                const a = (j + (k % 2) * 0.5) * Math.PI * 2 / this.PER_RING;
+                let sx, sy, sz, out = 0;
+                Q2.identity();
                 if (type === 0) {
-                    sx = 2 + h2 * 1.6; sz = 2 + h1 * 1.4; sy = 2.5 + h2 * 7 + amp * 7;
+                    sx = 0.9 + h2 * 0.8; sz = 1.2 + h1 * 1.2; sy = 1.5 + h2 * 4 + amp * 9;
                 } else if (type === 1) {
-                    sx = sz = 0.7 + h2 * 0.8; sy = 3 + h1 * 6 + amp * 6; rz = (h2 - 0.5) * 0.5; ry = h1 * 3;
+                    sx = sz = 0.5 + h2 * 0.6; sy = 2 + h1 * 4 + amp * 7;
+                    Q2.setFromEuler(E.set(0, h1 * 3, (h2 - 0.5) * 0.5));
                 } else if (type === 2) {
-                    sx = sz = 2.4 + h2 * 2.2; sy = 2.5 + h1 * 5 + amp * 5;
+                    sx = sz = 1.4 + h2 * 1.6; sy = 1.5 + h1 * 3 + amp * 6;
                 } else {
-                    sx = sy = sz = 0.9 + h2 * 1.3 + amp * 0.8;
-                    y = 1.5 + h1 * 6 + amp * 1.5;
-                    rx = this.time * (0.4 + h1) + k;
-                    ry = this.time * (0.3 + h2);
+                    sx = sy = sz = 0.7 + h2 * 1.1 + amp * 0.9;
+                    out = 2 + h1 * 6 + amp * 2;
+                    Q2.setFromEuler(E.set(this.time * (0.4 + h1) + k, this.time * (0.3 + h2), 0));
                 }
-                const x = side * (8.5 + h1 * 6 + Math.max(sx, sz) * 0.6);
-                V.set(x, y, zPos);
-                Q.setFromEuler(E.set(rx, ry, rz));
+                const r0 = rc + 0.5 + out;
+                V.set(Math.cos(a) * r0, Math.sin(a) * r0, zPos);
+                Q.setFromAxisAngle(this.zAxis, a - Math.PI / 2).multiply(Q2);
                 S.set(sx, sy, sz);
                 M.compose(V, Q, S);
-                const t = this.towers[type];
+                const t = this.bars[type];
                 const i = counts[type]++;
                 t.solid.setMatrixAt(i, M);
                 t.glow.setMatrixAt(i, M);
             }
         }
-        this.towers.forEach((t, i) => {
+        this.bars.forEach((t, i) => {
             t.solid.count = t.glow.count = counts[i];
             t.solid.instanceMatrix.needsUpdate = true;
             t.glow.instanceMatrix.needsUpdate = true;
-            t.glowMat.color.copy(t.base).multiplyScalar(1 + pulse * 0.6);
+            t.glowMat.color.copy(t.base).multiplyScalar(0.8 + pulse * 0.6);
         });
 
-        // Bar gates
+        // A frame around the tunnel at every bar line
         const gc = [0, 0, 0, 0];
         const m0 = Math.floor(beat / 4) - 1;
         for (let m = m0; m < m0 + 7; m++) {
@@ -2135,48 +1801,83 @@ export class RhythmRunner {
             if (zPos > 12 || zPos < -175) continue;
             const type = this.zoneAt(gb) % 4;
             V.set(0, 0, zPos);
-            Q.identity();
+            Q.setFromAxisAngle(this.zAxis, type === 0 || type === 3 ? 0 : gb * 0.05);
             S.set(1, 1, 1);
             M.compose(V, Q, S);
-            this.gates[type].mesh.setMatrixAt(gc[type]++, M);
+            this.frames[type].mesh.setMatrixAt(gc[type]++, M);
         }
-        const barPulse = Math.exp(-(beat / 4 - Math.floor(beat / 4)) * 4 * 3);
-        this.gates.forEach((g, i) => {
+        this.frames.forEach((g, i) => {
             g.mesh.count = gc[i];
             g.mesh.instanceMatrix.needsUpdate = true;
-            g.mat.color.copy(g.base).multiplyScalar(1.1 + barPulse * 1.2);
+            g.mat.color.copy(g.base).multiplyScalar(1 + barPulse * 1.2);
         });
     }
 
     placeEntities(beat) {
         const t = this.time;
         const pulse = Math.exp(-(beat - Math.floor(beat)) * 5);
-        for (const o of this.obstacles) {
-            if (o.beat > beat + VIEW_BEATS) break;
-            if (o.hit) continue;
-            if (!o.mesh) o.mesh = this.acquire(o.type);
-            const k = o.type === 'R' ? 1 + RUSH_K : 1;
-            o.mesh.position.set(LANES[o.lane], 0, -(o.beat - beat) * U * k);
-            if (o.type === 'D' && o.mesh.userData.drone) {
-                o.mesh.userData.drone.position.y = 3.65 + Math.sin(t * 3 + o.beat) * 0.1;
-                o.mesh.userData.drone.rotation.y = t * 2;
+        const prism = this.prismUntil > beat;
+        // Rows
+        for (let i = 0; i < this.rows.length; i++) {
+            const row = this.rows[i];
+            if (row.b > beat + VIEW_BEATS) break;
+            const zPos = -(row.b - beat) * U;
+            if (zPos > 0.9) { // passed: make way for the camera
+                this.releaseRow(row);
+                continue;
+            }
+            if (!row.meshes) {
+                row.meshes = row.cells.map((c) => (c === '.' ? null : this.acquire(c === 'a' || c === 'b' ? 'gate' : c)));
+            }
+            const ahead = row.b - beat;
+            const spinOff = row.kind === 'rotor' ? row.spin * Math.max(0, ahead) * STEP * 0.5 : 0;
+            const flip = row.kind === 'pulse' && ahead > 0 && Math.floor(ahead) % 2 === 1;
+            for (let f = 0; f < SIDES; f++) {
+                const m = row.meshes[f];
+                if (!m) continue;
+                m.position.set(0, 0, zPos);
+                m.rotation.z = faceAngle(f) + spinOff;
+                const c = row.cells[f];
+                if (c === 'a' || c === 'b') {
+                    let p = c === 'a' ? 0 : 1;
+                    if (flip) p = 1 - p;
+                    const col = PHASES[p];
+                    const near = clamp(1 - ahead / 3, 0, 1);
+                    m.userData.frameMat.color.copy(col).multiplyScalar(1.1 + pulse * 0.3);
+                    m.userData.fillMat.color.copy(col);
+                    // Fade the fill as the gate reaches the camera so it never floods the screen.
+                    const close = clamp(ahead / 0.6, 0, 1);
+                    m.userData.fillMat.opacity = ((prism ? 0.08 : 0.13) + near * 0.06 + (row.kind === 'pulse' ? pulse * 0.1 : 0)) * close;
+                }
             }
         }
-        for (const o of this.orbs) {
-            if (o.beat > beat + VIEW_BEATS) break;
-            if (o.taken) continue;
-            if (!o.mesh) o.mesh = this.acquire('orb');
-            o.mesh.position.set(o.x, o.y + Math.sin(t * 4 + o.beat * 2) * 0.06, -(o.beat - beat) * U);
-            o.mesh.rotation.set(t * 1.3, t * 2 + o.beat, 0);
-            o.mesh.scale.setScalar(1 + pulse * 0.3);
+        // Notes
+        for (const n of this.notes) {
+            if (n.b > beat + VIEW_BEATS) break;
+            const zPos = -(n.b - beat) * U;
+            if (n.state !== 0 || zPos > 0.9) {
+                if (n.mesh) { this.release(n.mesh); n.mesh = null; }
+                continue;
+            }
+            if (!n.mesh) n.mesh = this.acquire('note');
+            n.mesh.position.set(0, 0, zPos);
+            n.mesh.rotation.z = faceAngle(n.face);
+            n.mesh.userData.gem.rotation.set(t * 1.3, t * 2 + n.b, 0);
+            n.mesh.userData.inner.scale.setScalar(1 + pulse * 0.25);
         }
+        // Pickups
         for (const p of this.pickups) {
-            if (p.beat > beat + VIEW_BEATS) break;
-            if (p.taken) continue;
+            if (p.b > beat + VIEW_BEATS) break;
+            const zPos = -(p.b - beat) * U;
+            if (p.taken || zPos > 0.9) {
+                if (p.mesh) { this.release(p.mesh); p.mesh = null; }
+                continue;
+            }
             if (!p.mesh) p.mesh = this.acquire(p.type);
-            p.mesh.position.set(LANES[p.lane], 1.2 + Math.sin(t * 3) * 0.12, -(p.beat - beat) * U);
-            if (p.mesh.userData.ring) p.mesh.userData.ring.rotation.set(Math.PI / 2 + Math.sin(t) * 0.3, t * 2, 0);
-            p.mesh.scale.setScalar(1 + pulse * 0.15);
+            p.mesh.position.set(0, 0, zPos);
+            p.mesh.rotation.z = faceAngle(p.face);
+            p.mesh.userData.ring.rotation.set(Math.PI / 2 + Math.sin(t) * 0.3, t * 2, 0);
+            p.mesh.userData.inner.scale.setScalar(1 + pulse * 0.15);
         }
     }
 }

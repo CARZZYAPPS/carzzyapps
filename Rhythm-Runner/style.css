@@ -137,10 +137,71 @@ body {
   animation: rr-bump 0.35s ease-out;
 }
 
-.hud-mult.is-double {
+.hud-mult.is-max {
   color: #fff;
   text-shadow: 0 0 10px #ffd60a, 0 0 22px #ffd60a;
 }
+
+.hud-layer {
+  margin-top: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  opacity: 0.9;
+}
+
+.hud-layer {
+  white-space: nowrap;
+}
+
+.hud-layer b {
+  color: #ffe58a;
+}
+
+@media (max-width: 480px) {
+  .hud-top { grid-template-columns: auto 1fr auto; }
+  .hud-zone { font-size: 9px; letter-spacing: 1.5px; }
+  .hud-zone #hud-bpm { display: block; margin: 2px 0 0; }
+  .hud-progress { width: 84px; }
+  .hud-right { gap: 8px; }
+  .hud-layer-label { display: none; }
+  .hud-meter { width: 70px; }
+}
+
+.hud-meter {
+  width: 110px;
+  height: 4px;
+  margin: 4px 0 0 auto;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.hud-meter i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #ffd60a, #ffe58a);
+  box-shadow: 0 0 8px #ffd60a;
+}
+
+/* A glow around the screen edge in the player's colour */
+#hud-phase {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: box-shadow 0.12s, opacity 0.3s;
+}
+
+#rr-app.is-playing #hud-phase {
+  opacity: 1;
+}
+
+#hud-phase.is-a { box-shadow: inset 0 0 70px rgba(25, 230, 255, 0.28); }
+#hud-phase.is-b { box-shadow: inset 0 0 70px rgba(255, 43, 214, 0.28); }
+#hud-phase.is-prism { box-shadow: inset 0 0 70px rgba(255, 255, 255, 0.3); }
 
 .hud-combo {
   margin-top: 5px;
@@ -217,9 +278,8 @@ body {
   box-shadow: 0 0 8px currentColor;
 }
 
-.power-shield { color: #4cc9f0; }
-.power-magnet { color: #ff4d6d; }
-.power-double { color: #ffd60a; }
+.power-prism { color: #fff; }
+.power-prism b { background: linear-gradient(90deg, #19e6ff, #ff2bd6); }
 
 .hud-banner {
   position: absolute;
@@ -318,29 +378,6 @@ body {
 
 .hud-hint.is-on {
   opacity: 0.95;
-}
-
-.hud-warn {
-  position: absolute;
-  top: 36%;
-  width: 34px;
-  height: 34px;
-  margin-left: -17px;
-  border-radius: 8px;
-  background: #ff8c1a;
-  color: #120600;
-  font-family: 'Orbitron', 'Segoe UI', sans-serif;
-  font-weight: 900;
-  font-size: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 0 18px #ff8c1a;
-  opacity: 0;
-}
-
-.hud-warn.is-on {
-  animation: rr-warn 0.25s ease-in-out infinite alternate;
 }
 
 #hud-flash {
@@ -931,10 +968,6 @@ html body.rr-in-run #feedback-launcher-wrap {
   100% { opacity: 0; }
 }
 
-@keyframes rr-warn {
-  from { opacity: 0.55; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1.08); }
-}
 
 @keyframes rr-glow {
   from { text-shadow: 0 0 6px rgba(255, 214, 10, 0.4); }

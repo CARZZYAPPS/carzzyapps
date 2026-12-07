@@ -11,8 +11,8 @@ layout: null
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Rhythm Runner | Carzzy Apps</title>
 
-    <meta name="description" content="Run to the beat in a 3D rhythm runner with a soundtrack made live as you play: jump spikes, slide under lasers and dodge walls across four zones.">
-    <meta name="keywords" content="Rhythm Runner, rhythm game, 3D runner, endless runner, music game, browser game">
+    <meta name="description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colours to pass gates, collect the melody's notes and build the track layer by layer.">
+    <meta name="keywords" content="Rhythm Runner, rhythm game, 3D tunnel game, music game, browser game">
     <meta name="author" content="Avis, DeBus">
     <meta name="robots" content="index, follow, max-image-preview:large">
     <meta name="theme-color" content="#05010d">
@@ -22,13 +22,13 @@ layout: null
     <meta property="og:site_name" content="Carzzy Apps">
     <meta property="og:locale" content="en_US">
     <meta property="og:title" content="Rhythm Runner | Carzzy Apps">
-    <meta property="og:description" content="Run to the beat in a 3D rhythm runner with a soundtrack made live as you play: jump spikes, slide under lasers and dodge walls across four zones.">
+    <meta property="og:description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colours to pass gates, collect the melody's notes and build the track layer by layer.">
     <meta property="og:url" content="https://www.carzzyapps.com/Rhythm-Runner/">
     <meta property="og:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
     <meta property="og:image:alt" content="Carzzy Apps logo">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="Rhythm Runner | Carzzy Apps">
-    <meta name="twitter:description" content="Run to the beat in a 3D rhythm runner with a soundtrack made live as you play: jump spikes, slide under lasers and dodge walls across four zones.">
+    <meta name="twitter:description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colours to pass gates, collect the melody's notes and build the track layer by layer.">
     <meta name="twitter:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
     <meta name="twitter:image:alt" content="Carzzy Apps logo">
     <link rel="canonical" href="https://www.carzzyapps.com/Rhythm-Runner/">
@@ -47,7 +47,7 @@ layout: null
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=2">
+  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=3">
 
   <script type="importmap">
     {
@@ -78,6 +78,7 @@ layout: null
     <div id="rr-stage"></div>
     <div id="rr-fx" aria-hidden="true"></div>
     <div id="hud-flash" aria-hidden="true"></div>
+    <div id="hud-phase" class="is-a" aria-hidden="true"></div>
 
     <div id="rr-hud" class="is-hidden">
       <div class="hud-top">
@@ -93,18 +94,19 @@ layout: null
         <div class="hud-right">
           <div class="hud-multbox">
             <div class="hud-mult" id="hud-mult">x1</div>
-            <div class="hud-combo"><span id="hud-combo">0</span> COMBO</div>
+            <div class="hud-layer"><span class="hud-layer-label">GROOVE: </span><b id="hud-layer">DRUMS</b></div>
+            <div class="hud-meter"><i id="hud-meter-fill"></i></div>
+            <div class="hud-combo"><span id="hud-combo">0</span> STREAK</div>
           </div>
           <button type="button" id="hud-pause" class="hud-pause" aria-label="Pause">
             <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg>
           </button>
         </div>
       </div>
-      <div id="hud-warnings"></div>
       <div id="hud-banner" class="hud-banner" aria-live="polite"></div>
       <div id="hud-hint" class="hud-hint">
-        <span class="only-keys">Move ON the beat: ← → lanes · ↑ jump · ↓ slide</span>
-        <span class="only-touch">Move ON the beat: swipe ← → ↑ ↓ · tap to jump</span>
+        <span class="only-keys">← → turn · SPACE switch colour · collect the gold notes</span>
+        <span class="only-touch">Tap left / right to turn · tap the middle to switch colour</span>
       </div>
       <div class="hud-beat" id="hud-beat" aria-hidden="true">
         <i class="beat-tick"></i><i class="beat-tick"></i><i class="beat-tick"></i>
@@ -116,7 +118,7 @@ layout: null
     <section id="rr-menu" class="rr-screen" aria-labelledby="rr-title">
       <div class="rr-card">
         <h1 class="rr-logo" id="rr-title"><span>RHYTHM</span><span>RUNNER</span></h1>
-        <p class="rr-tag">A 3D runner where the whole world moves to the music. The soundtrack is made live as you play, so every run sounds a little different.</p>
+        <p class="rr-tag">Ride a pulse of light through a tunnel that moves to the music, and play the song as you go. The soundtrack is made live, so every run sounds different.</p>
         <button type="button" id="startBtn" class="rr-btn rr-btn-play" disabled>LOADING…</button>
         <p id="rr-error" class="rr-error" hidden></p>
         <div class="rr-meta">
@@ -126,24 +128,23 @@ layout: null
         <p id="rr-account" class="rr-account" hidden></p>
 
         <div class="rr-howto">
-          <span><span class="only-keys"><kbd>←</kbd><kbd>→</kbd></span><span class="only-touch">Swipe ← →</span></span><span>Change lanes and dodge walls and trains</span>
-          <span><span class="only-keys"><kbd>↑</kbd><kbd>Space</kbd></span><span class="only-touch">Swipe ↑ / tap</span></span><span>Jump over spikes and holes</span>
-          <span><span class="only-keys"><kbd>↓</kbd></span><span class="only-touch">Swipe ↓</span></span><span>Slide under lasers (dives in mid-air)</span>
-          <span class="tip">Move on the beat for PERFECT bonuses and a bigger combo.</span>
+          <span><span class="only-keys"><kbd>←</kbd><kbd>→</kbd></span><span class="only-touch">Tap left / right</span></span><span>Turn around the tunnel wall</span>
+          <span><span class="only-keys"><kbd>Space</kbd></span><span class="only-touch">Tap the middle</span></span><span>Switch colour: cyan ⇄ pink</span>
+          <span class="tip">Gates only let your own colour through. Gold notes are the melody: collect them to play it. Hit the beat to build the track, one instrument at a time.</span>
         </div>
 
         <ul class="rr-legend">
-          <li style="--c: #ff3355">Jump</li>
-          <li style="--c: #ffd60a">Slide</li>
-          <li style="--c: #00e5c4">Dodge walls</li>
-          <li style="--c: #ff8c1a">Dodge trains</li>
+          <li style="--c: #19e6ff">Cyan gate</li>
+          <li style="--c: #ff2bd6">Pink gate</li>
+          <li style="--c: #ff4a1c">Block / hole: go around</li>
+          <li style="--c: #ffe58a">Note: collect</li>
         </ul>
 
         <ul class="rr-zones" aria-label="Zones">
-          <li style="--c: #00e5c4">NEON DRIVE</li>
-          <li style="--c: #9bf6ff">CRYSTAL CAVERNS</li>
-          <li style="--c: #ffb300">SOLAR DUNES</li>
-          <li style="--c: #c77dff">HYPERSPACE</li>
+          <li style="--c: #9d8bff">NEON DRIVE</li>
+          <li style="--c: #a8e8ff">CRYSTAL CAVERNS</li>
+          <li style="--c: #ffb627">SOLAR DUNES</li>
+          <li style="--c: #3ddc84">HYPERSPACE</li>
         </ul>
 
         <div class="rr-settings">
@@ -176,14 +177,14 @@ layout: null
 
     <section id="rr-over" class="rr-screen" hidden aria-labelledby="rr-over-title">
       <div class="rr-card">
-        <h2 class="rr-over-title" id="rr-over-title">SYSTEM CRASH</h2>
+        <h2 class="rr-over-title" id="rr-over-title">SIGNAL LOST</h2>
         <div class="rr-final"><span id="over-score">0</span><small>SCORE</small></div>
         <div id="over-best" class="rr-newbest" hidden>NEW BEST!</div>
         <div class="rr-bestline">Best: <b id="over-best-val">0</b></div>
         <div class="rr-stats">
           <div class="rr-stat wide"><small>ZONE REACHED</small><b id="over-zone">1</b></div>
-          <div class="rr-stat"><small>MAX COMBO</small><b id="over-combo">0</b></div>
-          <div class="rr-stat"><small>ORBS</small><b id="over-orbs">0</b></div>
+          <div class="rr-stat"><small>BEST STREAK</small><b id="over-combo">0</b></div>
+          <div class="rr-stat"><small>NOTES PLAYED</small><b id="over-notes">0</b></div>
           <div class="rr-stat"><small>PERFECTS</small><b id="over-perfect">0</b></div>
           <div class="rr-stat"><small>TIME</small><b id="over-time">0:00</b></div>
         </div>
@@ -208,7 +209,7 @@ layout: null
       startBtn.textContent = "UNAVAILABLE";
     };
     try {
-      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=2");
+      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=3");
       window.rrGame = new RhythmRunner();
       startBtn.disabled = false;
       startBtn.textContent = "▶ PLAY";

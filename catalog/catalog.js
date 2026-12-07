@@ -54,7 +54,7 @@ var PROJECTS = [
         id: 'rhythm-runner', img: '/images/rhythm-runner.jpg',
         title: 'Rhythm Runner', url: '/Under-Construction/',
         cats: ['games', 'music'], kind: 'Endless runner',
-        desc: 'A 3D rhythm runner: jump, slide and dodge on the beat through four zones, to a soundtrack made live as you play.',
+        desc: 'Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colours to pass gates and collect the melody note by note.',
         tags: ['3D', 'Built-in music', 'Mobile friendly']
     },
     {
