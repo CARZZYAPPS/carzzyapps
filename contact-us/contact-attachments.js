@@ -12,7 +12,8 @@
 import { setBusy } from "./submit-state.js";
 
 const CLOUD_NAME = "u5bvfdsm";
-const UPLOAD_PRESET = "Carzzy-Apps-Profile-Pictures";
+// Unsigned preset for contact attachments (allowed formats are set on it in Cloudinary).
+const UPLOAD_PRESET = "Carzzy-Apps-Contact-Form-Pics-Vids";
 const UPLOAD_TAG = "contact-us";
 const MAX_FILES = 5;
 const MB = 1024 * 1024;
