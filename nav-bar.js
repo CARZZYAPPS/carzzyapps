@@ -473,17 +473,40 @@ if (CZ_ON_MAIN_SITE) {
         const accountMenu = nav.querySelector('.cz-account-menu');
         const smallScreen = window.matchMedia('(max-width: 1080px)');
 
+        let accountCloseTimer = null;
+
+        function accountMenuOpen() {
+            return !accountMenu.hidden && !accountMenu.classList.contains('cz-closing');
+        }
+
+        function finishAccountClose() {
+            clearTimeout(accountCloseTimer);
+            accountCloseTimer = null;
+            accountMenu.removeEventListener('animationend', finishAccountClose);
+            accountMenu.classList.remove('cz-closing');
+            accountMenu.hidden = true;
+        }
+
         function setAccountMenu(open) {
-            accountMenu.hidden = !open;
             accountButton.setAttribute('aria-expanded', String(open));
+            if (open) {
+                if (accountMenu.classList.contains('cz-closing')) finishAccountClose();
+                accountMenu.hidden = false;   // the pop-in animation plays as it appears
+                return;
+            }
+            if (!accountMenuOpen()) return;
+            // Animate it closed, then hide it.
+            accountMenu.classList.add('cz-closing');
+            accountMenu.addEventListener('animationend', finishAccountClose);
+            accountCloseTimer = setTimeout(finishAccountClose, 300); // in case animationend never fires
         }
 
         accountButton.addEventListener('click', () => {
             if (smallScreen.matches) return openDrawer();
-            setAccountMenu(accountMenu.hidden);
+            setAccountMenu(!accountMenuOpen());
         });
         document.addEventListener('click', event => {
-            if (!accountMenu.hidden && !event.target.closest('.cz-account')) setAccountMenu(false);
+            if (accountMenuOpen() && !event.target.closest('.cz-account')) setAccountMenu(false);
         });
 
         // Drawer (small screens)
@@ -493,7 +516,6 @@ if (CZ_ON_MAIN_SITE) {
         let opener = null;
 
         const drawer = backdrop.querySelector('.cz-drawer');
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
         let closeTimer = null;
 
         function finishClosing() {
@@ -523,7 +545,6 @@ if (CZ_ON_MAIN_SITE) {
             if (opener && opener.focus) opener.focus();
 
             // Slide back out the way it came in, then hide it.
-            if (reducedMotion.matches) return finishClosing();
             backdrop.classList.add('cz-closing');
             drawer.addEventListener('animationend', finishClosing);
             closeTimer = setTimeout(finishClosing, 400); // in case animationend never fires
@@ -538,7 +559,7 @@ if (CZ_ON_MAIN_SITE) {
 
         document.addEventListener('keydown', event => {
             if (event.key !== 'Escape') return;
-            if (!accountMenu.hidden) { setAccountMenu(false); accountButton.focus(); }
+            if (accountMenuOpen()) { setAccountMenu(false); accountButton.focus(); }
             closeDrawer();
         });
     }

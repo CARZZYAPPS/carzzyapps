@@ -606,24 +606,29 @@
     to { transform: translateX(100%); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .cz-drawer-backdrop,
-    .cz-drawer,
-    .cz-drawer-backdrop.cz-closing,
-    .cz-drawer-backdrop.cz-closing .cz-drawer {
-        animation: none;
-    }
-
-    .cz-nav *,
-    .cz-drawer * {
-        transition: none !important;
-    }
-
-    .cz-btn-solid:hover,
-    .cz-btn:active {
-        transform: none;
-    }
+/* Account dropdown: pops down from the account button, and back up when it
+   closes (nav-bar.js hides it once the closing animation has finished). */
+.cz-account-menu {
+    transform-origin: top right;
+    animation: cz-pop-in 0.18s ease-out;
 }
+
+.cz-account-menu.cz-closing {
+    animation: cz-pop-out 0.15s ease-in forwards;
+    pointer-events: none;
+}
+
+@keyframes cz-pop-in {
+    from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+}
+
+@keyframes cz-pop-out {
+    to { opacity: 0; transform: translateY(-8px) scale(0.96); }
+}
+
+/* These animations play on every computer on purpose, including ones set to
+   "reduce motion" (often switched on without people knowing, e.g. Windows'
+   "Animation effects" off), so the menus behave the same everywhere. */
 
 /* ---------- Breakpoints ---------- */
 
