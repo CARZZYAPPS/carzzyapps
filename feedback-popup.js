@@ -170,7 +170,9 @@
   }
 
   function isBusy() {
-    // Don't interrupt someone who is typing or using the navbar menus.
+    // Don't interrupt someone who is typing or using the navbar menus, or a
+    // page that marks itself busy (a game in progress sets data-cz-busy).
+    if (document.querySelector("[data-cz-busy]")) return true;
     const active = document.activeElement;
     if (active && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))) return true;
     const drawer = document.querySelector(".cz-drawer-backdrop");

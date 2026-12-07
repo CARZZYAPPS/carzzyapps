@@ -54,8 +54,8 @@ var PROJECTS = [
         id: 'rhythm-runner', img: '/images/rhythm-runner.jpg',
         title: 'Rhythm Runner', url: '/Under-Construction/',
         cats: ['games', 'music'], kind: 'Endless runner',
-        desc: 'An endless runner where you jump spikes and duck drones, all to a built-in soundtrack.',
-        tags: ['Built-in music', 'Mobile friendly']
+        desc: 'A 3D rhythm runner: jump, slide and dodge on the beat through four zones, to a soundtrack made live as you play.',
+        tags: ['3D', 'Built-in music', 'Mobile friendly']
     },
     {
         id: 'hockey-shootout', img: '/images/hockey-shootout.jpg',

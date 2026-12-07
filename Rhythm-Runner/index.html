@@ -3,32 +3,32 @@ layout: null
 ---
 <!DOCTYPE html>
 <html lang="en">
-  
+
 <head>
 
     <meta charset="utf-8">
 
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Rhythm Runner | Carzzy Apps</title>
 
-    <meta name="description" content="Run to the music in this endless runner: jump over spikes and duck under drones.">
-    <meta name="keywords" content="Rhythm Runner, endless runner, music game, browser game">
+    <meta name="description" content="Run to the beat in a 3D rhythm runner with a soundtrack made live as you play: jump spikes, slide under lasers and dodge walls across four zones.">
+    <meta name="keywords" content="Rhythm Runner, rhythm game, 3D runner, endless runner, music game, browser game">
     <meta name="author" content="Avis, DeBus">
     <meta name="robots" content="index, follow, max-image-preview:large">
-    <meta name="theme-color" content="#0a0a0a">
+    <meta name="theme-color" content="#05010d">
     <meta name="color-scheme" content="dark">
     <meta name="application-name" content="Carzzy Apps">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Carzzy Apps">
     <meta property="og:locale" content="en_US">
     <meta property="og:title" content="Rhythm Runner | Carzzy Apps">
-    <meta property="og:description" content="Run to the music in this endless runner: jump over spikes and duck under drones.">
+    <meta property="og:description" content="Run to the beat in a 3D rhythm runner with a soundtrack made live as you play: jump spikes, slide under lasers and dodge walls across four zones.">
     <meta property="og:url" content="https://www.carzzyapps.com/Rhythm-Runner/">
     <meta property="og:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
     <meta property="og:image:alt" content="Carzzy Apps logo">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="Rhythm Runner | Carzzy Apps">
-    <meta name="twitter:description" content="Run to the music in this endless runner: jump over spikes and duck under drones.">
+    <meta name="twitter:description" content="Run to the beat in a 3D rhythm runner with a soundtrack made live as you play: jump spikes, slide under lasers and dodge walls across four zones.">
     <meta name="twitter:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
     <meta name="twitter:image:alt" content="Carzzy Apps logo">
     <link rel="canonical" href="https://www.carzzyapps.com/Rhythm-Runner/">
@@ -36,7 +36,7 @@ layout: null
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
   <!-- Google tag (gtag.js) -->
-	<script async src="https://www.googletagmanager.com/gtag/js?id=G-VD38580YSL"></script>	
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-VD38580YSL"></script>
 	<script>
   		window.dataLayer = window.dataLayer || [];
   		function gtag(){dataLayer.push(arguments);}
@@ -44,179 +44,19 @@ layout: null
   		gtag('config', 'G-VD38580YSL');
 	</script>
 
-  <style>
-    body {
-      background: #0a0a0a;
-      color: white;
-      font-family: 'Segoe UI', sans-serif;
-      margin: 0;
-      overflow: hidden;
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      height: 100vh;
-    }
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=1">
 
-    h1, h2 {
-      font-size: 32px;
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
     }
-
-    /* Was an h3; keep its original look. */
-    #usernamePrompt h2 {
-      font-size: 1.17em;
-      margin: 1em 0;
-    }
-
-    #ui-layer {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      background: rgba(15, 15, 15, 0.95);
-      padding: 30px;
-      border-radius: 12px;
-      border: 1px solid #00d1b2;
-    }
-
-    .menu-btn {
-      padding: 12px 30px;
-      background: #00d1b2;
-      border: none;
-      border-radius: 30px;
-      color: white;
-      font-weight: bold;
-      margin-top: 10px;
-      cursor: pointer;
-    }
-
-    .username-notice {
-      max-width: 310px;
-      margin: 0 auto 10px;
-      color: #b4bfbb;
-      font-size: 12px;
-      line-height: 1.45;
-    }
-
-    #usernamePrompt {
-      display: none;
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      background: #111;
-      padding: 25px;
-      border-radius: 12px;
-      border: 1px solid #00d1b2;
-      width: 260px;
-    }
-
-    #usernamePrompt .username-disclaimer {
-      color: #d3d8d6;
-      font-size: 13px;
-      line-height: 1.5;
-    }
-
-    #usernameInput {
-      width: 90%;
-      padding: 10px;
-      border-radius: 8px;
-      border: 1px solid #00d1b2;
-      background: #0a0a0a;
-      color: white;
-      text-align: center;
-    }
-
-    #usernameDisplay {
-      position: absolute;
-      top: 100px;
-      left: 20px;
-      color: #00d1b2;
-      font-size: 16px;
-    }
-
-    #changeUsernameBtn {
-      display: none;
-
-    }
-
-    canvas {
-      background: #050505;
-      width: 100%;
-      max-width: 800px;
-      border-bottom: 4px solid #00d1b2;
-    }
-
-    .stats {
-      position: absolute;
-      top: 100px;
-      right: 20px;
-      color: #00d1b2;
-      font-size: 18px;
-      font-weight: bold;
-    }
-
-    #best-label {
-      color: #ffd700;
-      font-size: 14px;
-    }
-
-    .controls {
-      position: fixed;
-      bottom: 30px;
-      display: none;
-      gap: 40px;
-      left: 50%;
-      transform: translateX(-50%);
-    }
-
-    .action-btn {
-      width: 95px;
-      height: 95px;
-      background: rgba(0, 209, 178, 0.2);
-      border: 3px solid #00d1b2;
-      border-radius: 50%;
-      color: white;
-      font-weight: bold;
-    }
-    #uc-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 100000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      background: rgba(10, 10, 10, 0.97);
-      color: #fff;
-      font-family: 'Segoe UI', sans-serif;
-      text-align: center;
-    }
-    #uc-overlay[hidden] { display: none; }
-    /* Keep the site navbar usable above the construction overlay. */
-    .cz-nav { z-index: 100001 !important; }
-    .cz-drawer-backdrop { z-index: 100002 !important; }
-    #uc-overlay .uc-box {
-      max-width: 420px;
-      padding: 28px 24px;
-      border: 1px solid #00d1b2;
-      border-radius: 12px;
-      background: #111;
-    }
-    #uc-overlay h2 { margin: 0 0 12px; color: #00d1b2; letter-spacing: 2px; }
-    #uc-overlay p { margin: 0 0 18px; line-height: 1.5; }
-    #uc-overlay a {
-      display: inline-block;
-      padding: 10px 20px;
-      border-radius: 6px;
-      background: #00d1b2;
-      color: #0a0a0a;
-      font-weight: bold;
-      text-decoration: none;
-    }
-    #uc-overlay .uc-warn { color: #ff6b6b; }
-  </style>
+  </script>
 <script src="/shabbos-gate.js"></script>
 </head>
 
@@ -233,41 +73,166 @@ layout: null
     </div>
   </div>
 
-  <div class="stats">
-    SCORE: <span id="score">0</span><br>
-    <div id="best-label">BEST: <span id="best-score">0</span>
-      <span title="Not based on highest score of user.&#10;Based on highest score saved in the browsing data."> ⓘ</span>
+  <main id="rr-app">
+    <canvas id="rr-canvas" aria-label="Rhythm Runner game view"></canvas>
+    <div id="rr-stage"></div>
+    <div id="rr-fx" aria-hidden="true"></div>
+    <div id="hud-flash" aria-hidden="true"></div>
+
+    <div id="rr-hud" class="is-hidden">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="hud-lives" id="hud-lives" aria-label="Lives"></div>
+          <div class="hud-powers" id="hud-powers"></div>
+        </div>
+        <div class="hud-center">
+          <div class="hud-score" id="hud-score" aria-live="off">0</div>
+          <div class="hud-zone"><span id="hud-zone-name">NEON DRIVE</span><span id="hud-bpm">116 BPM</span></div>
+          <div class="hud-progress"><div id="hud-progress-fill"></div></div>
+        </div>
+        <div class="hud-right">
+          <div class="hud-multbox">
+            <div class="hud-mult" id="hud-mult">x1</div>
+            <div class="hud-combo"><span id="hud-combo">0</span> COMBO</div>
+          </div>
+          <button type="button" id="hud-pause" class="hud-pause" aria-label="Pause">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="hud-warnings"></div>
+      <div id="hud-banner" class="hud-banner" aria-live="polite"></div>
+      <div id="hud-hint" class="hud-hint">
+        <span class="only-keys">Move ON the beat: ← → lanes · ↑ jump · ↓ slide</span>
+        <span class="only-touch">Move ON the beat: swipe ← → ↑ ↓ · tap to jump</span>
+      </div>
+      <div class="hud-beat" id="hud-beat" aria-hidden="true">
+        <i class="beat-tick"></i><i class="beat-tick"></i><i class="beat-tick"></i>
+        <i class="beat-tick"></i><i class="beat-tick"></i><i class="beat-tick"></i>
+        <i class="beat-core"></i>
+      </div>
+    </div>
+
+    <section id="rr-menu" class="rr-screen" aria-labelledby="rr-title">
+      <div class="rr-card">
+        <h1 class="rr-logo" id="rr-title"><span>RHYTHM</span><span>RUNNER</span></h1>
+        <p class="rr-tag">A 3D runner where the whole world moves to the music. The soundtrack is made live as you play, so every run sounds a little different.</p>
+        <button type="button" id="startBtn" class="rr-btn rr-btn-play" disabled>LOADING…</button>
+        <p id="rr-error" class="rr-error" hidden></p>
+        <div class="rr-meta">
+          <span>BEST <b id="best-score">0</b></span>
+          <span id="usernameDisplay"></span>
+          <button type="button" id="changeUsernameBtn" class="rr-link" style="display: none">Change username</button>
+        </div>
+
+        <div class="rr-howto">
+          <span><span class="only-keys"><kbd>←</kbd><kbd>→</kbd></span><span class="only-touch">Swipe ← →</span></span><span>Change lanes and dodge walls and trains</span>
+          <span><span class="only-keys"><kbd>↑</kbd><kbd>Space</kbd></span><span class="only-touch">Swipe ↑ / tap</span></span><span>Jump over spikes and holes</span>
+          <span><span class="only-keys"><kbd>↓</kbd></span><span class="only-touch">Swipe ↓</span></span><span>Slide under lasers (dives in mid-air)</span>
+          <span class="tip">Move on the beat for PERFECT bonuses and a bigger combo.</span>
+        </div>
+
+        <ul class="rr-legend">
+          <li style="--c: #ff3355">Jump</li>
+          <li style="--c: #ffd60a">Slide</li>
+          <li style="--c: #00e5c4">Dodge walls</li>
+          <li style="--c: #ff8c1a">Dodge trains</li>
+        </ul>
+
+        <ul class="rr-zones" aria-label="Zones">
+          <li style="--c: #00e5c4">NEON DRIVE</li>
+          <li style="--c: #9bf6ff">CRYSTAL CAVERNS</li>
+          <li style="--c: #ffb300">SOLAR DUNES</li>
+          <li style="--c: #c77dff">HYPERSPACE</li>
+        </ul>
+
+        <div class="rr-settings">
+          <label>Graphics
+            <span class="seg"><button type="button" data-quality="high">High</button><button type="button" data-quality="low">Low</button></span>
+          </label>
+          <label>Volume <input type="range" class="rr-volume" min="0" max="100" value="80" aria-label="Volume"></label>
+        </div>
+
+        <a class="rr-link" href="/Leaderboards/RR/">View the leaderboard</a>
+      </div>
+    </section>
+
+    <section id="rr-pause" class="rr-screen" hidden aria-labelledby="rr-pause-title">
+      <div class="rr-card">
+        <h2 class="rr-pause-title" id="rr-pause-title">PAUSED</h2>
+        <div class="rr-stack">
+          <button type="button" id="resumeBtn" class="rr-btn rr-btn-play">RESUME</button>
+          <button type="button" id="restartBtn" class="rr-btn rr-btn-ghost">RESTART</button>
+          <button type="button" id="quitBtn" class="rr-btn rr-btn-ghost">QUIT TO MENU</button>
+        </div>
+        <div class="rr-settings" style="margin-top: 18px">
+          <label>Graphics
+            <span class="seg"><button type="button" data-quality="high">High</button><button type="button" data-quality="low">Low</button></span>
+          </label>
+          <label>Volume <input type="range" class="rr-volume" min="0" max="100" value="80" aria-label="Volume"></label>
+        </div>
+      </div>
+    </section>
+
+    <section id="rr-over" class="rr-screen" hidden aria-labelledby="rr-over-title">
+      <div class="rr-card">
+        <h2 class="rr-over-title" id="rr-over-title">SYSTEM CRASH</h2>
+        <div class="rr-final"><span id="over-score">0</span><small>SCORE</small></div>
+        <div id="over-best" class="rr-newbest" hidden>NEW BEST!</div>
+        <div class="rr-bestline">Best: <b id="over-best-val">0</b></div>
+        <div class="rr-stats">
+          <div class="rr-stat wide"><small>ZONE REACHED</small><b id="over-zone">1</b></div>
+          <div class="rr-stat"><small>MAX COMBO</small><b id="over-combo">0</b></div>
+          <div class="rr-stat"><small>ORBS</small><b id="over-orbs">0</b></div>
+          <div class="rr-stat"><small>PERFECTS</small><b id="over-perfect">0</b></div>
+          <div class="rr-stat"><small>TIME</small><b id="over-time">0:00</b></div>
+        </div>
+        <p id="over-save" class="rr-save"></p>
+        <button type="button" id="againBtn" class="rr-btn rr-btn-play">PLAY AGAIN</button>
+        <div class="rr-row">
+          <button type="button" id="menuBtn" class="rr-btn rr-btn-ghost">MENU</button>
+          <a class="rr-btn rr-btn-ghost" href="/Leaderboards/RR/">LEADERBOARD</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- USERNAME PROMPT -->
+  <div id="usernamePrompt" role="dialog" aria-modal="true" aria-labelledby="usernamePromptTitle">
+    <h2 id="usernamePromptTitle">ENTER USERNAME</h2>
+    <p class="username-disclaimer">Use 2–20 letters, numbers, or underscores. Do not use your real name or claim someone else's username. Inappropriate or invalid usernames will be replaced with a randomly generated username. Your scores are saved and shown on the <a href="/Leaderboards/RR/" target="_blank" rel="noopener" title="Opens in a new tab">leaderboard</a>.</p>
+    <input id="usernameInput" type="text" maxlength="20" placeholder="Do not use your real name" autocomplete="off">
+    <div class="rr-row">
+      <button type="button" id="cancelUsernameBtn" class="rr-btn rr-btn-ghost">CANCEL</button>
+      <button type="button" id="saveUsernameBtn" class="rr-btn rr-btn-play" style="font-size: 14px; padding: 12px">SAVE</button>
     </div>
   </div>
 
-  <div id="usernameDisplay"></div>
+  <!-- The game: 3D scene (three.js) and a soundtrack synthesized in the browser. -->
+  <script type="module">
+    const startBtn = document.getElementById("startBtn");
+    const showError = (text) => {
+      const el = document.getElementById("rr-error");
+      el.textContent = text;
+      el.hidden = false;
+      startBtn.textContent = "UNAVAILABLE";
+    };
+    try {
+      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=1");
+      window.rrGame = new RhythmRunner();
+      startBtn.disabled = false;
+      startBtn.textContent = "▶ PLAY";
+    } catch (error) {
+      console.error("Rhythm Runner could not start.", error);
+      const noWebGL = /WebGL/i.test(String(error && error.message));
+      showError(noWebGL
+        ? "Rhythm Runner needs WebGL, which this browser or device doesn't support."
+        : "Rhythm Runner couldn't load. Check your connection and reload the page.");
+    }
+  </script>
 
-  <div id="ui-layer">
-    <img src="/Rhythm-Runner/rhythm-dj.png" style="width: 60px;" alt="Rhythm Runner Icon">
-    <h1 id="title">RHYTHM RUNNER</h1>
-    <p><b>JUMP</b> spikes | <b>DUCK</b> drones</p>
-    <p class="username-notice">Inappropriate or invalid usernames will be replaced with a randomly generated name. Scores are saved and appear on the leaderboard.</p>
-
-    <button id="startBtn" class="menu-btn">START GAME</button><br>
-    <button id="changeUsernameBtn" class="menu-btn">CHANGE USERNAME</button>
-  </div>
-
-  <!-- USERNAME PROMPT -->
-  <div id="usernamePrompt">
-    <h2>ENTER USERNAME</h2>
-    <p class="username-disclaimer">Use 2–20 letters, numbers, or underscores. Do not use your real name or claim someone else's username. Inappropriate or invalid usernames will be replaced with a randomly generated username. Your scores are saved and shown on the <a href="https://www.carzzyapps.com/Leaderboards/RR/" style="color: #00d1b2" target="_blank" rel="noopener" title="Opens in a new tab">leaderboard</a>.</p>
-    <input id="usernameInput" type="text" maxlength="20" placeholder="Do not use your real name">
-    <button id="saveUsernameBtn" class="menu-btn">SAVE</button>
-  </div>
-
-  <canvas id="gameCanvas"></canvas>
-
-  <div class="controls" id="controls">
-    <button class="action-btn" id="jumpBtn">JUMP</button>
-    <button class="action-btn" id="duckBtn">DUCK</button>
-  </div>
-
-   <script src="/firebase-config.js"></script>
+  <!-- Accounts, usernames and the leaderboard -->
+  <script src="/firebase-config.js"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import { getAuth, onAuthStateChanged, updateProfile } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
@@ -286,7 +251,6 @@ layout: null
     const RR_LEGACY_IMPORT_KEY = "rr_legacy_imported";
 
     let username = localStorage.getItem(RR_USERNAME_KEY) || null;
-    let currentAuthUser = null;
 
     function normalizeLegacyUsername(value) {
       return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -294,7 +258,7 @@ layout: null
 
     function updateUsernameDisplay() {
       if (username) {
-        document.getElementById("usernameDisplay").innerText = "USER: " + username;
+        document.getElementById("usernameDisplay").innerText = "Playing as " + username;
         document.getElementById("changeUsernameBtn").style.display = "inline";
       } else {
         document.getElementById("usernameDisplay").innerText = "";
@@ -305,6 +269,11 @@ layout: null
     function askForUsername() {
       document.getElementById("usernamePrompt").style.display = "block";
       document.getElementById("usernameInput").value = username || "";
+      document.getElementById("usernameInput").focus();
+    }
+
+    function closeUsernamePrompt() {
+      document.getElementById("usernamePrompt").style.display = "none";
     }
 
     async function loadAuthUsername() {
@@ -390,7 +359,7 @@ layout: null
         username = null;
         localStorage.removeItem(RR_USERNAME_KEY);
         localStorage.removeItem("game_token");
-        document.getElementById("usernamePrompt").style.display = "none";
+        closeUsernamePrompt();
         updateUsernameDisplay();
         return;
       }
@@ -401,7 +370,7 @@ layout: null
           throw new Error("Username cannot be empty.");
         }
 
-        document.getElementById("usernamePrompt").style.display = "none";
+        closeUsernamePrompt();
         updateUsernameDisplay();
         await importLegacyScoresForUser();
 
@@ -417,9 +386,20 @@ layout: null
       }
     };
 
+    document.getElementById("cancelUsernameBtn").onclick = closeUsernamePrompt;
+
     document.getElementById("changeUsernameBtn").onclick = () => {
       askForUsername();
     };
+
+    document.getElementById("usernamePrompt").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("saveUsernameBtn").click();
+      } else if (e.key === "Escape") {
+        closeUsernamePrompt();
+      }
+    });
 
     // Under-construction gate: only accounts with siteAdmins/{uid} { enabled: true } can play.
     const ucOverlay = document.getElementById("uc-overlay");
@@ -464,7 +444,6 @@ layout: null
     }
 
     onAuthStateChanged(auth, async (user) => {
-      currentAuthUser = user;
       updateConstructionGate(user);
       if (user) {
         await loadAuthUsername();
@@ -493,254 +472,27 @@ layout: null
       });
     }
 
-    const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d');
-    const controls = document.getElementById('controls');
-
-    const playlist = [
-      'https://github.com/CARZZYAPPS/music/raw/refs/heads/main/Arcade.mp3',
-      'https://github.com/CARZZYAPPS/carzzyapps.github.io/raw/refs/heads/main/CarzzyAppsThemeSong.mp3'
-    ];
-
-    function shufflePlaylist(array) {
-      for (let i = array.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [array[i], array[j]] = [array[j], array[i]];
-      }
-    }
-
-    let currentTrackIndex = 0;
-    const bgMusic = new Audio(playlist[currentTrackIndex]);
-    bgMusic.volume = 1.0;
-
-    bgMusic.addEventListener('ended', () => {
-      currentTrackIndex = (currentTrackIndex + 1) % playlist.length;
-      bgMusic.src = playlist[currentTrackIndex];
-      bgMusic.play();
-    });
-
-    let ghostMode = false;
-    let inputBuffer = "";
-    const cheatCode = "sgdufbkhfdvjfdrfrbvforhfkjfifkkjghkdjhkhkjhjkjjjjjjjjjjjjjjjkkkkkkkkkkkkkkkkkkkklllllllllllllgdhgjgytfhgrjgfdhgjfdfjkfjhfdhgfgfggfhggfhydhfgffyfhtfthllllllllgffytgcghfddsghnbvftjkjuh215465446354685764646734670624121edd5d55d5d5d54f54f8f157ce5dd44484t8fvefiefo8ryeiluwy9eyr48rk8f4r9r3r4ru983roi48ur4iruo4ru984r4r9847r98r749r489r0328734347928343928740234873409832474533633543154053335763216574";
-
-    let gameActive = false, score = 0, bestScore = localStorage.getItem('rr_best_pro') || 0;
-    document.getElementById('best-score').innerText = bestScore;
-
-    let player = { x: 60, y: 0, w: 35, h: 45, baseH: 45, dy: 0, jumpPower: -15, grounded: true, isDucking: false };
-    let obstacles = [], gravity = 0.8, groundY = 0;
-    let gameSpeed = 10, spawnTimer = 0;
-    let isJumpKeyPressed = false;
-
-    function resize() {
-      canvas.width = window.innerWidth;
-      canvas.height = 350;
-      groundY = canvas.height - 50;
-      player.y = groundY - player.h;
-    }
-    window.onresize = resize;
-    resize();
-
-    function jump() {
-      if (player.grounded && gameActive && !player.isDucking && !isJumpKeyPressed) {
-        player.dy = player.jumpPower;
-        player.grounded = false;
-        isJumpKeyPressed = true;
-      }
-    }
-
-    function toggleDuck(ducking) {
-      if (!player.grounded && ducking) return;
-      player.isDucking = ducking;
-      player.h = ducking ? 22 : player.baseH;
-      player.y = groundY - player.h;
-    }
-
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'ArrowUp' || e.code === 'Space') jump();
-      if (e.code === 'ArrowDown') toggleDuck(true);
-
-      inputBuffer += e.key.toUpperCase();
-      if (inputBuffer.includes(cheatCode)) {
-        ghostMode = !ghostMode;
-        inputBuffer = "";
-        document.getElementById('cheat-indicator').style.display = ghostMode ? 'block' : 'none';
-      }
-      if (inputBuffer.length > 5) inputBuffer = inputBuffer.substring(1);
-    });
-
-    window.addEventListener('keyup', (e) => {
-      if (e.code === 'ArrowUp' || e.code === 'Space') isJumpKeyPressed = false;
-      if (e.code === 'ArrowDown') toggleDuck(false);
-    });
-
-    document.getElementById('jumpBtn').ontouchstart = (e) => { e.preventDefault(); jump(); };
-    document.getElementById('jumpBtn').ontouchend = (e) => { e.preventDefault(); isJumpKeyPressed = false; };
-    document.getElementById('duckBtn').ontouchstart = (e) => { e.preventDefault(); toggleDuck(true); };
-    document.getElementById('duckBtn').ontouchend = (e) => { e.preventDefault(); toggleDuck(false); };
-
-    // FRAMERATE INDEPENDENCE LOGIC [1.1.1]
-    let lastTime = 0;
-    let accumulator = 0;
-    const timestep = 1000 / 90; // stable timestep 60Hz (~16.67ms) [1.2.1]
-
-    function update(timestamp) {
-      if (!gameActive) return;
-
-      if (!lastTime) lastTime = timestamp;
-      let elapsed = timestamp - lastTime;
-      lastTime = timestamp;
-
-      // Prevent "spiral of death" during lag spikes [1.1.1]
-      if (elapsed > 100) elapsed = 100;
-
-      accumulator += elapsed;
-
-      // Run fixed timestep steps for accurate physics regardless of monitor [1.2.1]
-      while (accumulator >= timestep) {
-        updatePhysics();
-        accumulator -= timestep;
-      }
-
-      draw();
-      requestAnimationFrame(update);
-    }
-
-    function updatePhysics() {
-      spawnTimer++;
-      let nextSpawn = Math.floor(Math.random() * (85 - 35) + 35);
-      if (spawnTimer > Math.max(nextSpawn, 75 - gameSpeed)) {
-        const isDrone = Math.random() > 0.8;
-        obstacles.push({
-          x: canvas.width, w: 30,
-          h: isDrone ? 1000 : 45,
-          y: isDrone ? groundY - 1030 : groundY - 45,
-          visualY: isDrone ? groundY - 55 : groundY - 45,
-          type: isDrone ? 'drone' : 'spike',
-          passed: false
-        });
-        spawnTimer = 0;
-      }
-
-      for (let i = obstacles.length - 1; i >= 0; i--) {
-        let o = obstacles[i];
-        o.x -= gameSpeed;
-
-        if (!ghostMode) {
-          if (o.x < player.x + player.w && o.x + o.w > player.x &&
-            player.y < o.y + o.h && player.y + player.h > o.y) {
-            gameOver();
-            return;
-          }
+    // Hooks the game calls (see game.js): ask for a username before the first
+    // run, and save each finished run's score.
+    window.rrBridge = {
+      beforeStart() {
+        if (!username) {
+          askForUsername();
+          return false;
         }
-
-        if (o.x + o.w < player.x && !o.passed) {
-          o.passed = true;
-          score += 10;
-          document.getElementById('score').innerText = score;
-          gameSpeed += 0.12;
-        }
-        if (o.x < -50) obstacles.splice(i, 1);
-      }
-
-      if (!player.grounded) {
-        player.dy += gravity;
-        player.y += player.dy;
-      }
-      if (player.y > groundY - player.h) {
-        player.y = groundY - player.h;
-        player.dy = 0;
-        player.grounded = true;
-      }
-    }
-
-    function draw() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      ctx.strokeStyle = "rgba(0, 209, 178, 0.5)";
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(canvas.width, groundY); ctx.stroke();
-
-      for (let o of obstacles) {
-        ctx.fillStyle = o.type === 'drone' ? "#ff0077" : "#00d1b2";
-        if (o.type === 'drone') {
-          ctx.fillRect(o.x, o.visualY, o.w, 15);
-          ctx.fillStyle = "rgba(255, 0, 119, 0.3)";
-          ctx.fillRect(o.x - 10, o.visualY + 5, o.w + 20, 5);
-        } else {
-          ctx.beginPath();
-          ctx.moveTo(o.x, groundY);
-          ctx.lineTo(o.x + o.w / 2, groundY - o.h);
-          ctx.lineTo(o.x + o.w, groundY);
-          ctx.fill();
+        return true;
+      },
+      async saveScore(score) {
+        if (!auth.currentUser) return "signed-out";
+        try {
+          await submitScore(username, score);
+          return "saved";
+        } catch (error) {
+          console.error("Could not save the Rhythm Runner score.", error);
+          return "error";
         }
       }
-
-      ctx.globalAlpha = ghostMode ? 0.4 : 1.0;
-      ctx.shadowBlur = 10; ctx.shadowColor = "#00d1b2";
-      ctx.fillStyle = player.isDucking ? "#008a76" : "#111";
-      ctx.strokeStyle = "#00d1b2";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(player.x, player.y, player.w, player.h, 5);
-      ctx.fill(); ctx.stroke();
-      ctx.shadowBlur = 0;
-      ctx.globalAlpha = 1.0;
-    }
-
-    function gameOver() {
-      gameActive = false;
-      bgMusic.pause();
-      bgMusic.currentTime = 0;
-      if (score > bestScore) {
-        bestScore = score;
-        localStorage.setItem('rr_best_pro', bestScore);
-        document.getElementById('best-score').innerText = bestScore;
-      }
-      if (auth.currentUser) {
-        submitScore(username, score)
-          .catch((error) => {
-            console.error("Could not save the Rhythm Runner score.", error);
-            alert("Your score could not be saved. Check your connection and try again.");
-          });
-      }
-
-      document.getElementById('ui-layer').style.display = 'block';
-      document.getElementById('title').innerText = "SYSTEM CRASH";
-      controls.style.display = 'none';
-    }
-
-    document.getElementById('startBtn').onclick = () => {
-      if (!username) {
-        askForUsername();
-        return;
-      }
-      shufflePlaylist(playlist);
-      currentTrackIndex = 0;
-      bgMusic.src = playlist[currentTrackIndex];
-      score = 0;
-      obstacles = [];
-      gameSpeed = 10;
-      spawnTimer = 0;
-      
-      // Reset loops [1.1.1, 1.2.1]
-      lastTime = 0;
-      accumulator = 0;
-
-      document.getElementById('score').innerText = "0";
-      document.getElementById('ui-layer').style.display = 'none';
-      controls.style.display = 'flex';
-
-      gameActive = true;
-      bgMusic.play().catch(e => { });
-      requestAnimationFrame(update);
     };
-
-    document.getElementById("usernamePrompt").addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        document.getElementById('saveUsernameBtn').click();
-      }
-    });
   </script>
 
 </body>
