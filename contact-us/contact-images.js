@@ -1,6 +1,6 @@
 // Image attachments for the contact form.
-// People can add images with the button, by dragging them onto the drop zone
-// (or anywhere on the form) or by pasting. Each image uploads to Cloudinary
+// People can add images with the + button under the message, by dropping them
+// on the message box or by pasting into it. Each image uploads to Cloudinary
 // right away; the links go in the hidden "Images" field, so Formcarry's email
 // includes them, and firebase-contact.js saves them as the submission's
 // `images` list. The admin site deletes them from Cloudinary when a
@@ -13,7 +13,8 @@ const MAX_IMAGES = 5;
 const MAX_BYTES = 10 * 1024 * 1024;
 
 const form = document.querySelector("form");
-const dropzone = document.getElementById("dropzone");
+const composer = document.getElementById("composer");
+const textBox = document.getElementById("textbox");
 const fileInput = document.getElementById("image-input");
 const addButton = document.getElementById("add-images");
 const thumbs = document.getElementById("thumbs");
@@ -36,7 +37,7 @@ function syncField() {
   field.value = urls.join("\n");
   // A disabled field isn't sent, so messages without images don't get an empty "Images" line.
   field.disabled = urls.length === 0;
-  dropzone.classList.toggle("is-full", items.length >= MAX_IMAGES);
+  addButton.disabled = items.length >= MAX_IMAGES;
 }
 
 function render(item) {
@@ -165,39 +166,39 @@ fileInput.addEventListener("change", () => {
   fileInput.value = "";
 });
 
-// Drag and drop: the whole form is a target; the drop zone lights up.
+// Drag and drop onto the message box.
 const hasFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
 let dragDepth = 0;
 
-form.addEventListener("dragenter", (event) => {
+composer.addEventListener("dragenter", (event) => {
   if (!hasFiles(event)) return;
   event.preventDefault();
   dragDepth++;
-  dropzone.classList.add("is-dragging");
+  composer.classList.add("is-dragging");
 });
-form.addEventListener("dragover", (event) => {
+composer.addEventListener("dragover", (event) => {
   if (!hasFiles(event)) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = "copy";
 });
-form.addEventListener("dragleave", (event) => {
+composer.addEventListener("dragleave", (event) => {
   if (!hasFiles(event)) return;
   dragDepth = Math.max(0, dragDepth - 1);
-  if (dragDepth === 0) dropzone.classList.remove("is-dragging");
+  if (dragDepth === 0) composer.classList.remove("is-dragging");
 });
-form.addEventListener("drop", (event) => {
+composer.addEventListener("drop", (event) => {
   if (!hasFiles(event)) return;
   event.preventDefault();
   dragDepth = 0;
-  dropzone.classList.remove("is-dragging");
+  composer.classList.remove("is-dragging");
   addFiles(event.dataTransfer.files);
 });
 // Dropping an image elsewhere on the page shouldn't navigate away from the form.
 window.addEventListener("dragover", (event) => { if (hasFiles(event)) event.preventDefault(); });
 window.addEventListener("drop", (event) => { if (hasFiles(event)) event.preventDefault(); });
 
-// Paste anywhere on the page. Pasting text still works as normal.
-document.addEventListener("paste", (event) => {
+// Paste into the message box. Pasting text still works as normal.
+textBox.addEventListener("paste", (event) => {
   const files = Array.from(event.clipboardData?.files || []).filter((file) => file.type.startsWith("image/"));
   if (files.length === 0) return;
   event.preventDefault();
