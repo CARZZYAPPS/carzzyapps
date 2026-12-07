@@ -35,133 +35,132 @@ layout: null
   <style>
     :root {
       color-scheme: dark;
-      font-family: "Segoe UI", sans-serif;
-      color: #edf2ef;
-      background: #090d0d;
-      font-synthesis: none;
-      text-rendering: optimizeLegibility;
-      -webkit-font-smoothing: antialiased;
+      --bg: #090d0d;
       --panel: #111716;
-      --line: #27322e;
+      --panel-2: #0c1110;
+      --line: #232d2a;
+      --line-strong: #2f3c37;
+      --text: #edf2ef;
       --muted: #9aa59f;
+      --dim: #76827c;
       --teal: #00d1b2;
     }
     * { box-sizing: border-box; }
-    body { min-width: 320px; min-height: 100vh; margin: 0; }
+    html, body { background: var(--bg); }
+    body {
+      min-width: 320px; min-height: 100vh; margin: 0;
+      color: var(--text); font-family: "DM Sans", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+    }
     a { color: inherit; }
-    .page { width: min(100% - 40px, 1060px); margin: 0 auto; padding: 28px 0 64px; }
-    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 22px; border-bottom: 1px solid #1e2724; }
-    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
-    .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid #265149; border-radius: 10px; color: var(--teal); background: rgba(0,209,178,.09); }
-    .brand-mark svg { width: 18px; height: 18px; }
-    .brand-name { font: 800 13px Manrope, sans-serif; letter-spacing: -.3px; }
-    .back-link { color: #aab5af; font-size: 11px; text-decoration: none; }
-    .back-link:hover { color: var(--teal); }
-    .intro { position: relative; overflow: hidden; padding: 52px 0 40px; }
-    .intro::after { position: absolute; top: 5px; right: 6%; width: 235px; height: 235px; border: 1px solid rgba(0,209,178,.12); border-radius: 50%; box-shadow: 0 0 0 28px rgba(0,209,178,.025), 0 0 0 58px rgba(0,209,178,.018); content: ""; pointer-events: none; }
-    .eyebrow { display: flex; align-items: center; gap: 8px; color: var(--teal); font-size: 10px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }
+    .page { width: min(100% - 40px, 1040px); margin: 0 auto; padding: 112px 0 64px; }
+
+    .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; font-weight: 500; text-decoration: none; }
+    .back-link svg { width: 16px; height: 16px; }
+    .back-link:hover, .back-link:focus-visible { color: var(--teal); }
+
+    /* ---------- Listing ---------- */
+    .intro { padding: 28px 0 32px; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; color: var(--teal); font-size: 12px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }
     .eyebrow::before { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 10px rgba(0,209,178,.7); content: ""; }
-    h1 { max-width: 720px; margin: 14px 0 10px; font: 700 clamp(32px, 5vw, 52px)/1.08 Manrope, sans-serif; letter-spacing: -1.7px; }
-    .intro-copy { max-width: 510px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
-    .section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 15px; margin-bottom: 16px; }
-    .section-heading h2 { margin: 0; font: 700 16px Manrope, sans-serif; }
-    .section-heading p { margin: 4px 0 0; color: #7f8a84; font-size: 11px; }
-    .launch-count { color: #87938d; font-size: 10px; }
-    .launch-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    .launch-card { --accent: var(--teal); overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); text-decoration: none; transition: border-color .16s, transform .16s; }
-    .launch-card:hover { border-color: color-mix(in srgb, var(--accent) 50%, #27322e); transform: translateY(-2px); }
-    .card-head { min-height: 125px; padding: 19px 20px 16px; border-bottom: 1px solid #242d2a; background: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--accent) 15%, transparent), transparent 49%), #121917; }
-    .card-topline { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .category { color: var(--accent); font-size: 9px; font-weight: 700; letter-spacing: 1.15px; text-transform: uppercase; }
-    .release-date { color: #a5b0aa; font-size: 10px; }
-    .card-head h2 { margin: 19px 0 5px; font: 700 18px Manrope, sans-serif; letter-spacing: -.45px; }
-    .tagline { margin: 0; color: #9da9a2; font-size: 11px; line-height: 1.5; }
-    .card-body { padding: 16px 20px 18px; }
-    .timer { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-    .timer-unit { padding: 10px 5px; border: 1px solid #29332f; border-radius: 8px; text-align: center; background: #0c1110; }
-    .timer-unit strong { display: block; font: 700 22px Manrope, sans-serif; letter-spacing: -.5px; }
-    .timer-unit span { display: block; margin-top: 3px; color: #849089; font-size: 8px; letter-spacing: .7px; text-transform: uppercase; }
-    .timer-ended { padding: 12px 0; color: var(--accent); font: 700 16px Manrope, sans-serif; }
-    .launch-ended { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-    .detail .launch-ended { justify-content: center; margin-top: 25px; }
-    .launch-ended .timer-ended { padding: 0; }
-    .card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 15px; color: #8d9992; font-size: 10px; }
-    .card-cta { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 700; }
-    .card-cta svg { width: 14px; height: 14px; }
-    .detail { --accent: var(--teal); max-width: 800px; margin: 20px auto 0; padding: clamp(24px, 5vw, 48px); border: 1px solid #2c3934; border-radius: 17px; background: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--accent) 13%, transparent), transparent 48%), #111716; }
-    .detail .category { display: inline-block; }
-    .detail h1 { margin-top: 18px; }
-    .detail-copy { max-width: 600px; margin: 0; color: #a4afa9; font-size: 13px; line-height: 1.75; white-space: pre-line; }
-    .detail-date { margin: 22px 0 12px; color: #a3aea8; font-size: 11px; }
+    .intro h1 { margin: 12px 0 10px; font: 800 clamp(32px, 5vw, 48px)/1.1 Manrope, sans-serif; letter-spacing: -1.2px; }
+    .intro p { max-width: 540px; margin: 0; color: var(--muted); font-size: 16px; line-height: 1.6; }
+
+    .launch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+    .launch-card {
+      --accent: var(--teal);
+      position: relative; display: flex; flex-direction: column; gap: 18px;
+      padding: 22px; border: 1px solid var(--line); border-radius: 14px;
+      background: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--accent) 12%, transparent), transparent 55%), var(--panel);
+      transition: border-color .16s, transform .16s;
+    }
+    .launch-card:hover, .launch-card:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); transform: translateY(-2px); }
+    .card-topline { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; }
+    .badge.live::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; content: ""; }
+    .release-date { color: var(--dim); font-size: 13px; }
+    .launch-card h2 { margin: 0; font: 700 21px/1.25 Manrope, sans-serif; letter-spacing: -.4px; }
+    .launch-card h2 a { text-decoration: none; }
+    .launch-card h2 a::after { position: absolute; inset: 0; border-radius: inherit; content: ""; }
+    .launch-card h2 a:focus-visible { outline: none; }
+    .launch-card:has(h2 a:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .tagline { margin: 6px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; color: var(--dim); font-size: 13px; }
+    .card-cta { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 700; }
+    .card-cta svg { width: 16px; height: 16px; }
+    .launch-card .action-link { position: relative; z-index: 1; }
+
+    /* ---------- Timer ---------- */
+    .timer { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .timer-unit { padding: 14px 6px 12px; border: 1px solid var(--line-strong); border-radius: 10px; text-align: center; background: var(--panel-2); }
+    .timer-unit strong { display: block; font: 800 clamp(24px, 3.4vw, 32px)/1 Manrope, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+    .timer-unit span { display: block; margin-top: 7px; color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; }
+
+    .launch-ended { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line-strong)); border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, var(--panel-2)); }
+    .timer-ended { color: var(--accent); font: 700 18px Manrope, sans-serif; }
+    .timer-ended small { display: block; margin-top: 3px; color: var(--muted); font: 500 13px "DM Sans", sans-serif; }
+
+    /* ---------- Buttons ---------- */
+    .action-link, .share-button {
+      min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 9px;
+      color: #d7e0db; background: #171e1c; font: 600 14px "DM Sans", sans-serif; text-decoration: none; cursor: pointer;
+    }
+    .action-link svg, .share-button svg { width: 16px; height: 16px; }
+    .action-link:hover, .share-button:hover, .action-link:focus-visible, .share-button:focus-visible { border-color: var(--accent, var(--teal)); }
+    .action-link.primary { border-color: var(--accent, var(--teal)); color: #08110f; background: var(--accent, var(--teal)); }
+    .action-link.primary:hover { filter: brightness(1.08); }
+
+    /* ---------- Detail ---------- */
+    .detail-wrap { max-width: 760px; margin: 0 auto; }
+    .detail-wrap .back-link { margin: 28px 0 18px; }
+    .detail {
+      --accent: var(--teal);
+      padding: clamp(24px, 5vw, 44px); border: 1px solid var(--line-strong); border-radius: 16px; text-align: center;
+      background: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--accent) 14%, transparent), transparent 50%), var(--panel);
+    }
+    .detail h1 { margin: 16px 0 10px; font: 800 clamp(28px, 5vw, 44px)/1.12 Manrope, sans-serif; letter-spacing: -1px; overflow-wrap: anywhere; }
+    .detail-copy { max-width: 560px; margin: 0 auto; color: var(--muted); font-size: 16px; line-height: 1.65; white-space: pre-line; }
+    .detail-date { margin: 16px 0 26px; color: var(--muted); font-size: 14px; }
     .detail .timer { gap: 12px; }
-    .detail .timer-unit { padding: 17px 8px; border-color: color-mix(in srgb, var(--accent) 25%, #29332f); }
-    .detail .timer-unit strong { color: var(--accent); font-size: clamp(24px, 6vw, 38px); }
-    .detail .timer-unit span { font-size: 9px; }
-    .detail-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
-    .action-link, .share-button { min-height: 39px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 13px; border: 1px solid #34413c; border-radius: 8px; color: #d7e0db; background: #171e1c; font: 600 11px "DM Sans", sans-serif; text-decoration: none; cursor: pointer; }
-    .action-link:hover, .share-button:hover { border-color: var(--accent); }
-    .action-link.primary { border-color: var(--accent); color: #08110f; background: var(--accent); }
-    .home-link { margin-bottom: 14px; }
-    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    .detail .timer-unit { padding: clamp(16px, 4vw, 26px) 6px; border-color: color-mix(in srgb, var(--accent) 28%, var(--line-strong)); }
+    .detail .timer-unit strong { color: var(--accent); font-size: clamp(28px, 7vw, 52px); }
+    .detail .launch-ended { justify-content: center; flex-direction: column; text-align: center; padding: 24px; }
+    .detail-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 26px; }
+
+    /* ---------- States ---------- */
+    .state { grid-column: 1 / -1; min-height: 200px; display: grid; place-items: center; padding: 28px; border: 1px dashed var(--line-strong); border-radius: 14px; text-align: center; }
+    .state h2 { margin: 0 0 8px; font: 700 18px Manrope, sans-serif; }
+    .state p { max-width: 420px; margin: 0 auto; color: var(--muted); font-size: 14px; line-height: 1.6; }
+    .state .action-link { margin-top: 18px; }
+    .spinner { width: 20px; height: 20px; display: inline-block; border: 2px solid #43514a; border-top-color: var(--teal); border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
     .toast {
-      position: fixed; z-index: 5; right: 24px; bottom: 24px; display: flex; align-items: center; gap: 10px;
-      max-width: calc(100vw - 32px); padding: 13px 17px; border: 1px solid #2d6558; border-radius: 10px;
+      position: fixed; z-index: 1001; left: 50%; bottom: 24px; display: flex; align-items: center; gap: 10px;
+      max-width: calc(100vw - 32px); padding: 12px 16px; border: 1px solid #2d6558; border-radius: 10px;
       color: #e8f5f0; background: #14201c; box-shadow: 0 12px 35px rgba(0,0,0,.4);
-      font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; transform: translateY(8px);
+      font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transform: translate(-50%, 8px);
       transition: opacity .18s ease, transform .18s ease;
     }
-    .toast.visible { opacity: 1; transform: translateY(0); }
-    .toast-icon { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; color: #07110f; background: var(--teal); }
-    .toast-icon svg { width: 13px; height: 13px; }
-    .state { min-height: 190px; display: grid; place-items: center; padding: 25px; border: 1px dashed #303b36; border-radius: 12px; text-align: center; }
-    .state h2 { margin: 0 0 7px; font: 700 15px Manrope, sans-serif; }
-    .state p { max-width: 400px; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
-    .spinner { width: 18px; height: 18px; display: inline-block; border: 2px solid #43514a; border-top-color: var(--teal); border-radius: 50%; animation: spin .7s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    footer { padding-top: 34px; margin-top: 36px; border-top: 1px solid #1e2724; color: #738078; font-size: 10px; text-align: center; }
+    .toast.visible { opacity: 1; transform: translate(-50%, 0); }
+
+    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     .hidden { display: none !important; }
-    @media (max-width: 680px) {
-      .page { width: min(100% - 30px, 1060px); padding-top: 18px; }
-      .intro { padding: 40px 0 30px; }
-      .intro::after { right: -100px; opacity: .6; }
-      .launch-grid { grid-template-columns: 1fr; }
-      .detail .timer { gap: 7px; }
-      .detail .timer-unit { padding: 12px 5px; }
-      .toast { right: 16px; bottom: 16px; }
+
+    @media (max-width: 600px) {
+      .page { width: min(100% - 28px, 1040px); padding-top: 96px; }
+      .intro { padding: 20px 0 24px; }
+      .launch-card { padding: 18px; gap: 16px; }
+      .timer, .detail .timer { gap: 6px; }
+      .timer-unit { padding: 12px 2px 10px; }
+      .timer-unit span { font-size: 10px; letter-spacing: .5px; }
     }
-    @media (max-width: 380px) {
-      .timer { gap: 5px; }
-      .timer-unit strong { font-size: 18px; }
-      .timer-unit { padding: 9px 3px; }
+    @media (max-width: 360px) {
+      .timer-unit span { font-size: 9px; letter-spacing: 0; }
     }
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-    }
-    body { background: #090d0d; }
-    .page { width: min(100% - 32px, 960px); margin: 0 auto; padding: 112px 0 40px; }
-    .launch-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 14px; }
-    .launch-card { display: block; padding: 22px; border-radius: 12px; }
-    .card-head { min-height: 0; padding: 0 0 17px; border: 0; background: none; }
-    .card-topline { justify-content: flex-start; }
-    .release-date, .tagline, .card-footer { display: none; }
-    .card-head h2 { margin: 0; font-size: 19px; }
-    .card-body { padding: 0; }
-    .timer { gap: 9px; }
-    .timer-unit { padding: 14px 6px; border-radius: 9px; }
-    .timer-unit strong { font-size: clamp(22px, 4vw, 30px); }
-    .detail { max-width: 700px; margin: clamp(35px, 10vh, 100px) auto 0; padding: clamp(22px, 5vw, 42px); border-radius: 12px; text-align: center; }
-    .detail h1 { margin: 0 0 27px; font-size: clamp(25px, 5vw, 40px); letter-spacing: -1px; }
-    .detail .timer { gap: 10px; }
-    .detail .timer-unit { padding: clamp(14px, 4vw, 24px) 7px; border-radius: 10px; }
-    .detail .timer-unit strong { font-size: clamp(24px, 7vw, 46px); }
-    .detail .timer-unit span { font-size: 9px; }
-    .detail .timer { margin-top: 25px; }
-    .state { min-height: 180px; }
-    @media (max-width: 530px) {
-      .page { padding-top: 98px; }
-      .launch-card { padding: 17px; }
-      .timer { gap: 6px; }
-      .timer-unit { padding: 12px 3px; }
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     }
   </style>
 <script src="/shabbos-gate.js"></script>
@@ -170,15 +169,23 @@ layout: null
 {% include navbar.html %}
   <script src="/nav-bar.js"></script>
   <main class="page">
-    <a class="action-link home-link" href="/">Return to Home</a>
     <section id="listing-view">
-      <h1 class="visually-hidden">Upcoming Launch Countdowns</h1>
-      <div id="launch-grid" class="launch-grid" aria-live="off">
+      <a class="back-link" href="/">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        Home
+      </a>
+      <header class="intro">
+        <span class="eyebrow">Coming soon</span>
+        <h1>Launch Countdowns</h1>
+        <p>See what’s coming next from Carzzy Apps and count down to new games, updates and announcements.</p>
+      </header>
+      <div id="launch-grid" class="launch-grid" aria-live="polite">
         <div class="state"><div><span class="spinner" aria-label="Loading"></span><p style="margin-top:12px">Loading upcoming launches…</p></div></div>
       </div>
     </section>
-    <section id="detail-view" class="hidden"></section>
+    <section id="detail-view" class="detail-wrap hidden"></section>
   </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import {
@@ -198,7 +205,16 @@ layout: null
     const listingView = document.getElementById("listing-view");
     const detailView = document.getElementById("detail-view");
     const launchGrid = document.getElementById("launch-grid");
+    const toast = document.getElementById("toast");
     const db = getFirestore(initializeApp(firebaseConfig));
+    const icons = {
+      back: '<path d="M15 18l-6-6 6-6"/>',
+      arrow: '<path d="M9 6l6 6-6 6"/>',
+      external: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+      link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>'
+    };
+    const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+    const dateTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" });
 
     function element(tag, className, text) {
       const node = document.createElement(tag);
@@ -207,24 +223,45 @@ layout: null
       return node;
     }
 
+    function icon(name) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "2");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      svg.setAttribute("aria-hidden", "true");
+      svg.innerHTML = icons[name];
+      return svg;
+    }
+
+    function text(value) {
+      return typeof value === "string" ? value.trim() : "";
+    }
+
     function dateOf(data) {
       return data.targetAt?.toDate instanceof Function ? data.targetAt.toDate() : null;
     }
 
-    function timer(target, large = false) {
-      const container = element("div", "timer");
-      if (large) container.classList.add("large");
+    function timeParts(target) {
       const remaining = Math.max(0, target.getTime() - Date.now());
-      const values = [
-        ["Days", Math.floor(remaining / 86400000)],
-        ["Hours", Math.floor((remaining % 86400000) / 3600000)],
-        ["Minutes", Math.floor((remaining % 3600000) / 60000)],
-        ["Seconds", Math.floor((remaining % 60000) / 1000)]
+      return [
+        ["Days", String(Math.floor(remaining / 86400000))],
+        ["Hours", String(Math.floor((remaining % 86400000) / 3600000)).padStart(2, "0")],
+        ["Minutes", String(Math.floor((remaining % 3600000) / 60000)).padStart(2, "0")],
+        ["Seconds", String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")]
       ];
-      for (const [label, value] of values) {
+    }
+
+    function timer(target, liveUrl) {
+      const container = element("div", "timer");
+      container.setAttribute("role", "timer");
+      container.dataset.targetTime = String(target.getTime());
+      container.dataset.liveUrl = liveUrl;
+      for (const [label, value] of timeParts(target)) {
         const unit = element("div", "timer-unit");
-        unit.append(element("strong", "", label === "Days" ? String(value) : String(value).padStart(2, "0")));
-        unit.append(element("span", "", label));
+        unit.append(element("strong", "", value), element("span", "", label));
         container.append(unit);
       }
       return container;
@@ -240,75 +277,136 @@ layout: null
       }
     }
 
-    function endedState(data) {
+    function endedState(liveUrl, target) {
       const container = element("div", "launch-ended");
-      container.append(element("div", "timer-ended", "Now live"));
-      const liveUrl = safeLiveUrl(data.liveUrl);
+      const label = element("div", "timer-ended", "It’s out now!");
+      if (target) label.append(element("small", "", `Launched ${dateFormat.format(target)}`));
+      container.append(label);
       if (liveUrl) {
-        const button = element("a", "action-link primary", "Now Live");
+        const button = element("a", "action-link primary", "Check it out");
         button.href = liveUrl;
         button.target = "_blank";
         button.rel = "noopener noreferrer";
+        button.append(icon("external"));
         container.append(button);
       }
       return container;
     }
 
+    function badge(data, ended) {
+      if (ended) return element("span", "badge live", "Live");
+      return element("span", "badge", text(data.category) || "Upcoming");
+    }
+
     function makeCard(id, data) {
       const target = dateOf(data);
       if (!target) return null;
-      const accent = accents[data.accent] || accents.teal;
+      const ended = target <= new Date();
+      const liveUrl = safeLiveUrl(data.liveUrl);
       const card = element("article", "launch-card");
-      card.style.setProperty("--accent", accent);
-      const head = element("div", "card-head");
-      const titleLink = element("a", "", data.title || "Upcoming launch");
-      titleLink.href = `?id=${encodeURIComponent(id)}`;
+      card.style.setProperty("--accent", accents[data.accent] || accents.teal);
+
+      const topline = element("div", "card-topline");
+      topline.append(badge(data, ended), element("span", "release-date", dateFormat.format(target)));
+
+      const heading = element("div");
       const title = element("h2");
+      const titleLink = element("a", "", text(data.title) || "Upcoming launch");
+      titleLink.href = `?id=${encodeURIComponent(id)}`;
       title.append(titleLink);
-      head.append(title);
-      const body = element("div", "card-body");
-      if (target <= new Date()) {
-        body.append(endedState(data));
-      } else {
-        const countdown = timer(target);
-        countdown.dataset.targetTime = String(target.getTime());
-        countdown.dataset.liveUrl = safeLiveUrl(data.liveUrl);
-        body.append(countdown);
-      }
-      card.append(head, body);
+      heading.append(title);
+      const tagline = text(data.tagline);
+      if (tagline) heading.append(element("p", "tagline", tagline));
+
+      card.append(topline, heading, ended ? endedState(liveUrl, target) : timer(target, liveUrl));
+
+      const footer = element("div", "card-footer");
+      footer.append(element("span", "", ended ? "Released" : "Counting down"));
+      const cta = element("span", "card-cta", "View countdown");
+      cta.append(icon("arrow"));
+      footer.append(cta);
+      card.append(footer);
       return card;
     }
 
-    function renderLaunchDetails(id, data) {
-      const target = dateOf(data);
-      if (!target) throw new TypeError("This launch does not have a valid date.");
-      const accent = accents[data.accent] || accents.teal;
-      listingView.classList.add("hidden");
-      detailView.classList.remove("hidden");
-      detailView.replaceChildren();
-      const card = element("article", "detail");
-      card.style.setProperty("--accent", accent);
-      card.append(element("h1", "", data.title || "Upcoming launch"));
-      if (target <= new Date()) {
-        card.append(endedState(data));
-      } else {
-        const countdown = timer(target, true);
-        countdown.dataset.targetTime = String(target.getTime());
-        countdown.dataset.liveUrl = safeLiveUrl(data.liveUrl);
-        card.append(countdown);
-      }
-      detailView.append(card);
-      document.title = `${data.title || "Launch countdown"} | Carzzy Apps`;
+    function backLink() {
+      const back = element("a", "back-link");
+      back.href = "/launch-countdowns/";
+      back.append(icon("back"), "All launches");
+      return back;
     }
 
-    function showState(title, message, isError = false) {
-      launchGrid.replaceChildren();
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add("visible");
+      clearTimeout(showToast.timeout);
+      showToast.timeout = setTimeout(() => toast.classList.remove("visible"), 2200);
+    }
+
+    async function share(title) {
+      const url = window.location.href;
+      if (navigator.share) {
+        try { await navigator.share({ title, url }); return; } catch (error) { if (error.name === "AbortError") return; }
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast("Link copied");
+      } catch {
+        showToast("Couldn’t copy the link");
+      }
+    }
+
+    function renderLaunchDetails(data) {
+      const target = dateOf(data);
+      if (!target) throw new TypeError("This launch does not have a valid date.");
+      const ended = target <= new Date();
+      const liveUrl = safeLiveUrl(data.liveUrl);
+      const title = text(data.title) || "Upcoming launch";
+      listingView.classList.add("hidden");
+      detailView.classList.remove("hidden");
+      detailView.replaceChildren(backLink());
+
+      const card = element("article", "detail");
+      card.style.setProperty("--accent", accents[data.accent] || accents.teal);
+      card.append(badge(data, ended), element("h1", "", title));
+      const description = text(data.description) || text(data.tagline);
+      if (description) card.append(element("p", "detail-copy", description));
+      card.append(element("p", "detail-date", `${ended ? "Launched" : "Launches"} ${dateTimeFormat.format(target)}`));
+      card.append(ended ? endedState(liveUrl) : timer(target, liveUrl));
+
+      const actions = element("div", "detail-actions");
+      const shareButton = element("button", "share-button", "Share");
+      shareButton.type = "button";
+      shareButton.prepend(icon("link"));
+      shareButton.addEventListener("click", () => share(title));
+      actions.append(shareButton);
+      card.append(actions);
+
+      detailView.append(card);
+      document.title = `${title} | Launch Countdown | Carzzy Apps`;
+    }
+
+    function stateBox(title, message, withBack = false) {
       const state = element("div", "state");
       const content = document.createElement("div");
-      content.append(element("h2", "", title));
-      content.append(element("p", "", message));
+      content.append(element("h2", "", title), element("p", "", message));
+      if (withBack) {
+        const back = element("a", "action-link primary", "View all launches");
+        back.href = "/launch-countdowns/";
+        content.append(back);
+      }
       state.append(content);
-      launchGrid.append(state);
+      return state;
+    }
+
+    function showState(title, message) {
+      launchGrid.replaceChildren(stateBox(title, message));
+    }
+
+    function showDetailState(title, message) {
+      listingView.classList.add("hidden");
+      detailView.classList.remove("hidden");
+      detailView.replaceChildren(backLink(), stateBox(title, message, true));
     }
 
     function updateTimers() {
@@ -316,13 +414,13 @@ layout: null
         const target = new Date(Number(node.dataset.targetTime));
         if (Number.isNaN(target.getTime())) continue;
         if (target <= new Date()) {
-          node.replaceWith(endedState({ liveUrl: node.dataset.liveUrl }));
-        } else {
-          const replacement = timer(target, node.closest(".detail") != null);
-          replacement.dataset.targetTime = node.dataset.targetTime;
-          replacement.dataset.liveUrl = node.dataset.liveUrl;
-          node.replaceWith(replacement);
+          node.replaceWith(endedState(node.dataset.liveUrl));
+          continue;
         }
+        const values = node.querySelectorAll("strong");
+        timeParts(target).forEach(([, value], index) => {
+          if (values[index] && values[index].textContent !== value) values[index].textContent = value;
+        });
       }
     }
 
@@ -333,26 +431,25 @@ layout: null
           where("status", "==", "published"),
           limit(100)
         ));
+        const now = Date.now();
         const launches = snapshot.docs
-          .map((item) => ({ id: item.id, data: item.data() }))
-          .filter(({ data }) => dateOf(data))
-          .sort((a, b) => dateOf(a.data) - dateOf(b.data));
+          .map((item) => ({ id: item.id, data: item.data(), time: dateOf(item.data())?.getTime() }))
+          .filter(({ time }) => Number.isFinite(time));
+        // Upcoming launches first (soonest first), then ones already out (newest first).
+        const upcoming = launches.filter((l) => l.time > now).sort((a, b) => a.time - b.time);
+        const released = launches.filter((l) => l.time <= now).sort((a, b) => b.time - a.time);
         launchGrid.replaceChildren();
         if (launches.length === 0) {
           showState("A little quiet for now.", "No launches are scheduled at the moment. Check back soon to see what’s next.");
           return;
         }
-        for (const launch of launches) {
+        for (const launch of [...upcoming, ...released]) {
           const card = makeCard(launch.id, launch.data);
           if (card) launchGrid.append(card);
         }
       } catch (error) {
         console.error("Unable to load public countdowns.", error);
-        showState(
-          "Launches are unavailable right now.",
-          "We couldn’t load the launch schedule. Please try again in a moment.",
-          true
-        );
+        showState("Launches are unavailable right now.", "We couldn’t load the launch schedule. Please try again in a moment.");
       }
     }
 
@@ -360,49 +457,32 @@ layout: null
       try {
         const snapshot = await getDoc(doc(db, "launchCountdowns", id));
         if (!snapshot.exists() || snapshot.data().status !== "published") {
-          detailView.replaceChildren();
-          detailView.classList.remove("hidden");
-          listingView.classList.add("hidden");
-          const state = element("div", "state");
-          const content = document.createElement("div");
-          content.append(element("h2", "", "This launch isn’t public."));
-          content.append(element("p", "", "The countdown may be a draft or have been removed."));
-          const back = element("a", "action-link primary", "View all launches");
-          back.href = "/launch-countdowns/";
-          content.append(back);
-          state.append(content);
-          detailView.append(state);
+          showDetailState("This launch isn’t public.", "The countdown may be a draft or have been removed.");
           return;
         }
-        renderLaunchDetails(snapshot.id, snapshot.data());
+        renderLaunchDetails(snapshot.data());
       } catch (error) {
         console.error("Unable to load public countdown.", error);
-        detailView.replaceChildren();
-        detailView.classList.remove("hidden");
-        listingView.classList.add("hidden");
-        const state = element("div", "state");
-        const content = document.createElement("div");
-        content.append(element("h2", "", error.code === "permission-denied"
-          ? "This launch isn’t public."
-          : "This countdown couldn’t be loaded."));
-        content.append(element("p", "", error.code === "permission-denied"
-          ? "The countdown may still be a draft or may have been removed."
-          : "Please check your connection and try again."));
-        const back = element("a", "action-link primary", "View all launches");
-        back.href = "/launch-countdowns/";
-        content.append(back);
-        state.append(content);
-        detailView.append(state);
+        if (error.code === "permission-denied") {
+          showDetailState("This launch isn’t public.", "The countdown may still be a draft or may have been removed.");
+        } else {
+          showDetailState("This countdown couldn’t be loaded.", "Please check your connection and try again.");
+        }
       }
     }
 
     const launchId = new URLSearchParams(window.location.search).get("id");
     if (launchId && /^[A-Za-z0-9_-]{1,128}$/.test(launchId)) {
+      listingView.classList.add("hidden");
+      detailView.classList.remove("hidden");
+      detailView.replaceChildren(stateBox("", ""));
+      detailView.firstChild.firstChild.replaceChildren(Object.assign(element("span", "spinner"), { ariaLabel: "Loading" }));
       loadDetail(launchId);
     } else {
       loadListing();
     }
     window.setInterval(updateTimers, 1000);
   </script>
+{% include site-footer.html %}
 </body>
 </html>
