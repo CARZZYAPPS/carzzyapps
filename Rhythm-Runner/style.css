@@ -491,7 +491,6 @@ body {
 }
 
 .rr-btn:focus-visible,
-.rr-link:focus-visible,
 .seg button:focus-visible {
   outline: 2px solid #ffd60a;
   outline-offset: 3px;
@@ -547,14 +546,15 @@ body {
   display: none;
 }
 
-.rr-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #00e5c4;
+.rr-account {
+  margin: 10px 0 0;
+  color: #c9c3e6;
   font-size: 13px;
-  text-decoration: underline;
-  cursor: pointer;
+}
+
+.rr-account a {
+  color: #00e5c4;
+  font-weight: 700;
 }
 
 .rr-howto {
@@ -796,57 +796,6 @@ body {
   font-family: 'Orbitron', 'Segoe UI', sans-serif;
   letter-spacing: 5px;
   color: #00e5c4;
-}
-
-/* ---------- Username prompt ---------- */
-
-#usernamePrompt {
-  display: none;
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  z-index: 50;
-  transform: translate(-50%, -50%);
-  width: min(320px, calc(100vw - 32px));
-  box-sizing: border-box;
-  padding: 24px;
-  border: 1px solid #00e5c4;
-  border-radius: 16px;
-  background: #0c0a1c;
-  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55), 0 0 40px rgba(0, 229, 196, 0.25);
-  text-align: center;
-}
-
-#usernamePrompt h2 {
-  margin: 0 0 10px;
-  font-family: 'Orbitron', 'Segoe UI', sans-serif;
-  font-size: 18px;
-  letter-spacing: 3px;
-  color: #00e5c4;
-}
-
-#usernamePrompt .username-disclaimer {
-  margin: 0 0 14px;
-  color: #d3d8d6;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-#usernamePrompt .username-disclaimer a {
-  color: #00e5c4;
-}
-
-#usernameInput {
-  width: 100%;
-  box-sizing: border-box;
-  margin-bottom: 12px;
-  padding: 10px;
-  border: 1px solid #00e5c4;
-  border-radius: 8px;
-  background: #05010d;
-  color: #fff;
-  font-size: 15px;
-  text-align: center;
 }
 
 /* ---------- Under-construction gate ---------- */

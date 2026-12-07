@@ -1369,8 +1369,6 @@ export class RhythmRunner {
     }
 
     dialogOpen() {
-        const p = $('usernamePrompt');
-        if (p && p.style.display === 'block') return true;
         const uc = $('uc-overlay');
         return !!(uc && !uc.hidden);
     }
@@ -1465,8 +1463,6 @@ export class RhythmRunner {
     // Game flow
     // ------------------------------------------------------------------
     requestStart() {
-        const bridge = window.rrBridge || {};
-        if (typeof bridge.beforeStart === 'function' && !bridge.beforeStart()) return;
         this.startRun();
     }
 
@@ -1656,7 +1652,7 @@ export class RhythmRunner {
                     save.textContent = 'Score saved to the leaderboard.';
                     save.classList.add('is-ok');
                 } else if (status === 'signed-out') {
-                    save.textContent = 'Sign in to save your scores to the leaderboard.';
+                    save.textContent = "You're not signed in, so this score wasn't saved. Sign in to save your scores to the leaderboard.";
                 } else {
                     save.textContent = 'Your score could not be saved. Check your connection and try again.';
                     save.classList.add('is-err');

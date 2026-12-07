@@ -47,7 +47,7 @@ layout: null
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=1">
+  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=2">
 
   <script type="importmap">
     {
@@ -122,8 +122,8 @@ layout: null
         <div class="rr-meta">
           <span>BEST <b id="best-score">0</b></span>
           <span id="usernameDisplay"></span>
-          <button type="button" id="changeUsernameBtn" class="rr-link" style="display: none">Change username</button>
         </div>
+        <p id="rr-account" class="rr-account" hidden></p>
 
         <div class="rr-howto">
           <span><span class="only-keys"><kbd>←</kbd><kbd>→</kbd></span><span class="only-touch">Swipe ← →</span></span><span>Change lanes and dodge walls and trains</span>
@@ -197,16 +197,6 @@ layout: null
     </section>
   </main>
 
-  <!-- USERNAME PROMPT -->
-  <div id="usernamePrompt" role="dialog" aria-modal="true" aria-labelledby="usernamePromptTitle">
-    <h2 id="usernamePromptTitle">ENTER USERNAME</h2>
-    <p class="username-disclaimer">Use 2–20 letters, numbers, or underscores. Do not use your real name or claim someone else's username. Inappropriate or invalid usernames will be replaced with a randomly generated username. Your scores are saved and shown on the <a href="/Leaderboards/RR/" target="_blank" rel="noopener" title="Opens in a new tab">leaderboard</a>.</p>
-    <input id="usernameInput" type="text" maxlength="20" placeholder="Do not use your real name" autocomplete="off">
-    <div class="rr-row">
-      <button type="button" id="cancelUsernameBtn" class="rr-btn rr-btn-ghost">CANCEL</button>
-      <button type="button" id="saveUsernameBtn" class="rr-btn rr-btn-play" style="font-size: 14px; padding: 12px">SAVE</button>
-    </div>
-  </div>
 
   <!-- The game: 3D scene (three.js) and a soundtrack synthesized in the browser. -->
   <script type="module">
@@ -218,7 +208,7 @@ layout: null
       startBtn.textContent = "UNAVAILABLE";
     };
     try {
-      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=1");
+      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=2");
       window.rrGame = new RhythmRunner();
       startBtn.disabled = false;
       startBtn.textContent = "▶ PLAY";
@@ -235,8 +225,8 @@ layout: null
   <script src="/firebase-config.js"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import { getAuth, onAuthStateChanged, updateProfile } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, runTransaction, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
     if (!window.CARZZY_FIREBASE_CONFIG) {
       throw new Error("Rhythm Runner Firebase configuration is unavailable.");
@@ -247,33 +237,35 @@ layout: null
     const db = getFirestore(app);
 
     const LEGACY_SCORE_URL = "https://script.google.com/macros/s/AKfycbyUqQ31FsONw4J5ibyvLFzIoSMvcd8qfkFwbc_j-BXEO0S3pTiqARVZ4mOm5C3rI-7sIA/exec";
-    const RR_USERNAME_KEY = "rr_username";
     const RR_LEGACY_IMPORT_KEY = "rr_legacy_imported";
 
-    let username = localStorage.getItem(RR_USERNAME_KEY) || null;
+    // The name comes from the player's account; signed-out players have none.
+    let username = null;
 
     function normalizeLegacyUsername(value) {
       return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
     }
 
+    // Menu line: who is playing, or a note that scores need an account.
     function updateUsernameDisplay() {
-      if (username) {
-        document.getElementById("usernameDisplay").innerText = "Playing as " + username;
-        document.getElementById("changeUsernameBtn").style.display = "inline";
+      const display = document.getElementById("usernameDisplay");
+      const account = document.getElementById("rr-account");
+      const user = auth.currentUser;
+      if (user && !user.isAnonymous) {
+        display.textContent = username ? "Playing as " + username : "";
+        account.hidden = true;
+        account.textContent = "";
       } else {
-        document.getElementById("usernameDisplay").innerText = "";
-        document.getElementById("changeUsernameBtn").style.display = "none";
+        display.textContent = "";
+        account.textContent = "";
+        account.append("Scores are only saved when you're signed in. ");
+        const link = document.createElement("a");
+        link.href = "/auth/sign-in/";
+        link.textContent = "Sign in";
+        link.addEventListener("click", () => sessionStorage.setItem("prevPage", window.location.href));
+        account.append(link);
+        account.hidden = false;
       }
-    }
-
-    function askForUsername() {
-      document.getElementById("usernamePrompt").style.display = "block";
-      document.getElementById("usernameInput").value = username || "";
-      document.getElementById("usernameInput").focus();
-    }
-
-    function closeUsernamePrompt() {
-      document.getElementById("usernamePrompt").style.display = "none";
     }
 
     async function loadAuthUsername() {
@@ -283,7 +275,6 @@ layout: null
         const profile = profileSnap.data();
         if (profile && typeof profile.username === "string" && profile.username.trim()) {
           username = profile.username.trim();
-          localStorage.setItem(RR_USERNAME_KEY, username);
           return username;
         }
       } catch (error) {
@@ -291,7 +282,6 @@ layout: null
       }
       if (auth.currentUser.displayName) {
         username = auth.currentUser.displayName.trim();
-        localStorage.setItem(RR_USERNAME_KEY, username);
       }
       return username;
     }
@@ -321,85 +311,6 @@ layout: null
         console.warn("Could not import legacy Rhythm Runner scores.", error);
       }
     }
-
-    async function saveUsernameInAuthSystem(value) {
-      const nextUsername = value.trim();
-      if (!nextUsername) return null;
-
-      if (auth.currentUser) {
-        const usernamesRef = collection(db, "usernames");
-        const lower = nextUsername.toLowerCase();
-        const nameQuery = query(usernamesRef, where("usernameLower", "==", lower));
-        const matches = await getDocs(nameQuery);
-        const isTakenByAnotherUser = matches.docs.some((docSnap) => docSnap.id !== auth.currentUser.uid && docSnap.data().uid !== auth.currentUser.uid);
-
-        if (isTakenByAnotherUser) {
-          throw new Error("taken");
-        }
-
-        await setDoc(doc(db, "usernames", auth.currentUser.uid), {
-          uid: auth.currentUser.uid,
-          guest: false,
-          username: nextUsername,
-          usernameLower: lower
-        }, { merge: true });
-
-        await updateProfile(auth.currentUser, { displayName: nextUsername });
-      }
-
-      username = nextUsername;
-      localStorage.setItem(RR_USERNAME_KEY, username);
-      return username;
-    }
-
-    document.getElementById("saveUsernameBtn").onclick = async () => {
-      const input = document.getElementById("usernameInput").value.trim();
-
-      if (input.toUpperCase() === "RR") {
-        username = null;
-        localStorage.removeItem(RR_USERNAME_KEY);
-        localStorage.removeItem("game_token");
-        closeUsernamePrompt();
-        updateUsernameDisplay();
-        return;
-      }
-
-      try {
-        const saved = await saveUsernameInAuthSystem(input);
-        if (!saved) {
-          throw new Error("Username cannot be empty.");
-        }
-
-        closeUsernamePrompt();
-        updateUsernameDisplay();
-        await importLegacyScoresForUser();
-
-        if (input && input.toUpperCase() !== saved.toUpperCase()) {
-          alert("That username could not be used. Your randomly generated username is " + saved + ".");
-        }
-      } catch (error) {
-        const message = error && error.message === "taken"
-          ? "That username is already taken. Please choose another one."
-          : "Your username could not be saved. Check your connection and try again.";
-        console.error("Could not save the Rhythm Runner username.", error);
-        alert(message);
-      }
-    };
-
-    document.getElementById("cancelUsernameBtn").onclick = closeUsernamePrompt;
-
-    document.getElementById("changeUsernameBtn").onclick = () => {
-      askForUsername();
-    };
-
-    document.getElementById("usernamePrompt").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        document.getElementById("saveUsernameBtn").click();
-      } else if (e.key === "Escape") {
-        closeUsernamePrompt();
-      }
-    });
 
     // Under-construction gate: only accounts with siteAdmins/{uid} { enabled: true } can play.
     const ucOverlay = document.getElementById("uc-overlay");
@@ -445,14 +356,13 @@ layout: null
 
     onAuthStateChanged(auth, async (user) => {
       updateConstructionGate(user);
-      if (user) {
+      username = null;
+      updateUsernameDisplay();
+      if (user && !user.isAnonymous) {
         await loadAuthUsername();
-        await importLegacyScoresForUser();
-      } else {
-        username = localStorage.getItem(RR_USERNAME_KEY) || null;
+        updateUsernameDisplay();
         await importLegacyScoresForUser();
       }
-      updateUsernameDisplay();
     });
 
     updateUsernameDisplay();
@@ -472,18 +382,11 @@ layout: null
       });
     }
 
-    // Hooks the game calls (see game.js): ask for a username before the first
-    // run, and save each finished run's score.
+    // Hook the game calls (see game.js) to save each finished run's score.
+    // Only signed-in players' scores are saved.
     window.rrBridge = {
-      beforeStart() {
-        if (!username) {
-          askForUsername();
-          return false;
-        }
-        return true;
-      },
       async saveScore(score) {
-        if (!auth.currentUser) return "signed-out";
+        if (!auth.currentUser || auth.currentUser.isAnonymous) return "signed-out";
         try {
           await submitScore(username, score);
           return "saved";
