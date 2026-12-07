@@ -1,5 +1,5 @@
 // Controls the contact form's Send button for contact-images.js and
-// firebase-contact.js: it's disabled while a required field is empty or
+// send-message.js: it's disabled while a required field is empty or
 // invalid, or while something is in progress (setBusy shows what).
 
 const form = document.querySelector("form");

@@ -31,7 +31,7 @@ A plain static server does not run Jekyll, so the shared navbar will not appear.
 - `index.html` is the homepage and acts as a catalog page listing the app sections.
 - `_includes/navbar.html` is the shared navbar markup, `nav-bar.css` its styles (all selectors prefixed `.cz-`), and `nav-bar.js` the mobile-menu behaviour plus the feedback popup loader. Pages include the navbar with `{% include navbar.html %}` right after `<body>` and must start with Jekyll front matter (`---` / `layout: null` / `---`). `nav-bar.html` is a built copy of the include, used only as a fallback by `nav-bar.js` on pages without the include.
 - `firebase-config.js` holds the existing site's public Firebase web config; the feedback and contact forms use the admin project's `feedback/firebase-config.js`.
-- `contact-us/firebase-contact.js` saves submissions to the admin project's `contactSubmissions` collection, then submits them to Formcarry for email delivery. If the Firestore write fails, it still submits to Formcarry.
+- `contact-us/send-message.js` sends each message in the background to both the admin project's `contactSubmissions` collection and Formcarry (email), then shows a thank-you if at least one of them got it, or an error if both failed.
 - `feedback/index.html` is a modal-sized feedback form that writes to the admin Firebase project; `feedback/firestore.rules` allows public creation and signed-in reads for feedback and contact submissions, but denies updates and deletes.
 - `firestore.rules` governs Firestore access for the existing site project; keep feedback-project rules in `feedback/firestore.rules`.
 - `api/score.js` is a lightweight in-memory serverless API stub for score submissions and leaderboard data; it is not a durable production backend.

@@ -2,7 +2,7 @@
 // People can add images with the + button under the message, by dropping them
 // on the message box or by pasting into it. Each image uploads to Cloudinary
 // right away; the links go in the hidden "Images" field, so Formcarry's email
-// includes them, and firebase-contact.js saves them as the submission's
+// includes them, and send-message.js saves them as the submission's
 // `images` list. The admin site deletes them from Cloudinary when a
 // submission is deleted (only images tagged "contact-us").
 
@@ -158,6 +158,12 @@ function addFiles(fileList) {
   showError(problems.join(" "));
 }
 
+// Removes every attached image (after a message is sent).
+export function clearImages() {
+  for (const item of [...items]) remove(item);
+  showError("");
+}
+
 // Button
 addButton.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", () => {
@@ -204,7 +210,7 @@ textBox.addEventListener("paste", (event) => {
   addFiles(files);
 });
 
-// Hold the submission until uploads finish. This runs before firebase-contact.js's
+// Hold the submission until uploads finish. This runs before send-message.js's
 // submit handler (capture phase on document), so neither Firebase nor Formcarry
 // gets a message with images missing.
 document.addEventListener("submit", (event) => {
