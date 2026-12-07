@@ -435,16 +435,16 @@ layout: null
                     <form action="https://formcarry.com/s/-sOSEHZlugr" method="post">
                         <div class="field">
                             <label for="uname">Username</label>
-                            <input type="text" name="Username" id="uname" placeholder="Your Carzzy Apps username" autocomplete="username" required>
+                            <input type="text" name="Username" id="uname" maxlength="100" placeholder="Your Carzzy Apps username" autocomplete="username" required>
                         </div>
                         <div class="field">
                             <label for="email">Email</label>
-                            <input type="email" name="Email address" id="email" placeholder="you@example.com" autocomplete="email" required>
+                            <input type="email" name="Email address" id="email" maxlength="254" placeholder="you@example.com" autocomplete="email" required>
                         </div>
                         <div class="field">
                             <label for="textbox">Message</label>
                             <div class="composer" id="composer">
-                                <textarea rows="7" name="Comments" id="textbox" placeholder="Your questions, comments, or ideas here" required aria-describedby="composer-hint"></textarea>
+                                <textarea rows="7" name="Comments" id="textbox" maxlength="5000" placeholder="Your questions, comments, or ideas here" required aria-describedby="composer-hint"></textarea>
                                 <ul class="thumbs" id="thumbs" aria-label="Attached images"></ul>
                                 <div class="composer-bar">
                                     <button type="button" class="add-images-btn" id="add-images" aria-label="Add images" title="Add images">
