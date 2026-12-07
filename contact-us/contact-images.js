@@ -6,6 +6,8 @@
 // `images` list. The admin site deletes them from Cloudinary when a
 // submission is deleted (only images tagged "contact-us").
 
+import { setBusy } from "./submit-state.js";
+
 const CLOUD_NAME = "u5bvfdsm";
 const UPLOAD_PRESET = "Carzzy-Apps-Profile-Pictures";
 const UPLOAD_TAG = "contact-us";
@@ -20,8 +22,6 @@ const addButton = document.getElementById("add-images");
 const thumbs = document.getElementById("thumbs");
 const errorBox = document.getElementById("image-error");
 const field = document.getElementById("images-field");
-const submitButton = form.querySelector("button[type=submit]");
-const submitLabel = submitButton.textContent;
 
 const items = [];
 let nextId = 0;
@@ -101,8 +101,7 @@ function finish(item) {
 function maybeSend() {
   if (!sendWhenReady || items.some((i) => i.status === "uploading")) return;
   sendWhenReady = false;
-  submitButton.disabled = false;
-  submitButton.textContent = submitLabel;
+  setBusy("images", null);
   if (!items.some((i) => i.status === "error")) form.requestSubmit();
 }
 
@@ -222,8 +221,7 @@ document.addEventListener("submit", (event) => {
   }
   if (!form.reportValidity()) return;
   sendWhenReady = true;
-  submitButton.disabled = true;
-  submitButton.textContent = "Uploading images…";
+  setBusy("images", "Uploading images…");
 }, true);
 
 syncField();

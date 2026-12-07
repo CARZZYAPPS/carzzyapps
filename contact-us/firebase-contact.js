@@ -5,6 +5,8 @@
 // Firebase SDK is loaded in the background; a message sent before it finishes
 // loading waits for it instead of going only to Formcarry.
 
+import { setBusy } from "./submit-state.js";
+
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2";
 const SAVE_TIMEOUT_MS = 12000;
 
@@ -14,8 +16,6 @@ const isConfigured = config && Object.values(config).every(
 );
 
 const form = document.querySelector("form");
-const submitButton = form?.querySelector("button[type=submit]");
-const submitLabel = submitButton?.textContent;
 
 let firestore = null;
 function loadFirestore() {
@@ -67,6 +67,7 @@ if (!isConfigured || !form) {
   }
 
   let sendingToFormcarry = false;
+  let sending = false;
   form.addEventListener("submit", async (event) => {
     if (sendingToFormcarry) return;
     event.preventDefault();
@@ -75,10 +76,10 @@ if (!isConfigured || !form) {
       field.setCustomValidity(field.value.trim() ? "" : "Please fill out this field.");
     }
     if (!form.reportValidity()) return;
-    if (submitButton.disabled) return;
+    if (sending) return;
 
-    submitButton.disabled = true;
-    submitButton.textContent = "Sending…";
+    sending = true;
+    setBusy("sending", "Sending…");
     try {
       await withTimeout(save(new FormData(form)));
     } catch (error) {
@@ -99,9 +100,7 @@ if (!isConfigured || !form) {
     }
   });
 
-  // Coming back with the Back button can restore the page as it was; re-enable it.
-  window.addEventListener("pageshow", () => {
-    submitButton.disabled = false;
-    submitButton.textContent = submitLabel;
-  });
+  // Coming back with the Back button can restore the page mid-send
+  // (submit-state.js re-enables the button).
+  window.addEventListener("pageshow", () => { sending = false; });
 }
