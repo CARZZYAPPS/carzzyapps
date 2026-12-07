@@ -392,6 +392,36 @@ body {
   animation: rr-flash 0.7s ease-out;
 }
 
+/* Colour switch: a quick chromatic flash at the screen edge */
+#hud-shift {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+#hud-shift.to-a,
+#hud-shift.to-b {
+  animation: rr-shift 0.28s ease-out;
+}
+
+#hud-shift.to-a {
+  box-shadow: inset 6px 0 40px rgba(255, 43, 214, 0.35), inset -6px 0 40px rgba(25, 230, 255, 0.55), inset 0 0 120px rgba(25, 230, 255, 0.25);
+}
+
+#hud-shift.to-b {
+  box-shadow: inset -6px 0 40px rgba(25, 230, 255, 0.35), inset 6px 0 40px rgba(255, 43, 214, 0.55), inset 0 0 120px rgba(255, 43, 214, 0.25);
+}
+
+@keyframes rr-shift {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #hud-shift.to-a, #hud-shift.to-b { animation-duration: 0.15s; }
+}
+
 #hud-flash.is-power {
   background: radial-gradient(ellipse at center, transparent 45%, rgba(255, 255, 255, 0.22));
   animation: rr-flash 0.5s ease-out;

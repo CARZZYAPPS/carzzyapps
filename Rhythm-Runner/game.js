@@ -20,7 +20,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Music, ZONES, BEATS_PER_ZONE, mulberry32 } from './music.js?v=2';
+import { Music, ZONES, BEATS_PER_ZONE, mulberry32 } from './music.js?v=3';
 
 // ---------- Tuning ----------
 const U = 8; // world units per beat
@@ -726,9 +726,35 @@ export class RhythmRunner {
         this.pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.4).rotateX(-Math.PI / 2), this.poolMat);
         this.pool.position.y = -(R - RIDE) + 0.03;
         root.add(this.pool);
+        // Shockwaves: one for colour switches, one for collected notes.
+        this.shocks = [0, 1].map(() => {
+            const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+            const m = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 48), mat);
+            m.visible = false;
+            root.add(m);
+            return { mesh: m, mat, t: 0, size: 1 };
+        });
         this.player = root;
         this.scene.add(root);
         this.playerColor = PHASES[0].clone();
+    }
+
+    shockwave(i, color, size) {
+        const s = this.shocks[i];
+        s.t = 1;
+        s.size = size;
+        s.mat.color.set(color);
+    }
+
+    updateShocks(dt) {
+        for (const s of this.shocks) {
+            if (s.t <= 0) { s.mesh.visible = false; continue; }
+            s.t = Math.max(0, s.t - dt * 3.2);
+            const p = 1 - s.t;
+            s.mesh.visible = true;
+            s.mesh.scale.setScalar(1 + p * 3.2 * s.size);
+            s.mat.opacity = s.t * s.t * 1.2;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -768,6 +794,7 @@ export class RhythmRunner {
             g.add(fill, frame);
             g.userData.fillMat = fillMat;
             g.userData.frameMat = frameMat;
+            g.userData.frame = frame;
         } else if (type === 'X') {
             g.add(new THREE.Mesh(this.geo.blockFill, this.mat.blockFill), new THREE.Mesh(this.geo.blockFrame, this.mat.blockFrame));
         } else if (type === 'H') {
@@ -942,7 +969,7 @@ export class RhythmRunner {
     // ------------------------------------------------------------------
     initUI() {
         this.ui = {
-            hud: $('rr-hud'), fx: $('rr-fx'), flash: $('hud-flash'), phase: $('hud-phase'),
+            hud: $('rr-hud'), fx: $('rr-fx'), flash: $('hud-flash'), phase: $('hud-phase'), shift: $('hud-shift'),
             score: $('hud-score'), mult: $('hud-mult'), layer: $('hud-layer'), meter: $('hud-meter-fill'),
             combo: $('hud-combo'), lives: $('hud-lives'),
             powers: $('hud-powers'), zoneName: $('hud-zone-name'), bpm: $('hud-bpm'), progress: $('hud-progress-fill'),
@@ -1134,7 +1161,13 @@ export class RhythmRunner {
         if (this.state !== 'playing') return;
         this.phase = 1 - this.phase;
         this.music.shift(this.phase === 1);
-        this.burst(0, -RIDE, 0, PHASES[this.phase], 14, 3.5, 0.4, false);
+        this.burst(0, -RIDE, 0, PHASES[this.phase], 22, 4.5, 0.45, false);
+        this.shockwave(0, PHASE_HEX[this.phase], 1);
+        this.corePunch = 1;
+        const fx = this.ui.shift;
+        fx.className = '';
+        void fx.offsetWidth;
+        fx.className = this.phase === 0 ? 'to-a' : 'to-b';
         if (this.beat < -0.5) return;
         // Timing bonus: a shift that lands on a gate that needed it.
         const b = this.beatAtEvent(ts);
@@ -1344,11 +1377,14 @@ export class RhythmRunner {
         this.setScreen('over');
         const bridge = window.rrBridge || {};
         if (typeof bridge.saveScore === 'function' && score > 0) {
-            save.textContent = 'Saving score…';
+            if (newBest) save.textContent = 'Saving score…';
             Promise.resolve(bridge.saveScore(score)).then((status) => {
-                if (status === 'saved') {
-                    save.textContent = 'Score saved to the leaderboard.';
+                // Only a new record changes the leaderboard, so only say so then.
+                if (status === 'record') {
+                    save.textContent = 'New record saved to the leaderboard.';
                     save.classList.add('is-ok');
+                } else if (status === 'saved') {
+                    save.textContent = '';
                 } else if (status === 'signed-out') {
                     save.textContent = "You're not signed in, so this score wasn't saved. Sign in to save your scores to the leaderboard.";
                 } else {
@@ -1439,10 +1475,14 @@ export class RhythmRunner {
                 this.notesHit++;
                 this.notesSeen++;
                 this.music.playLead(this.music.timeAtBeat(n.b), n.midi, n.len, n.z);
+                this.music.sparkle(this.music.timeAtBeat(n.b), n.midi);
                 this.score += PTS.note * this.mult();
                 this.addStreak();
                 this.addGroove(1);
-                this.burst(0, -RIDE, -0.5, NOTE_HEX, 10, 3, 0.45, false);
+                this.burst(0, -RIDE, -0.5, NOTE_HEX, 16, 3.5, 0.5, false);
+                // A streak of gold that trails away behind the player.
+                for (let k = 0; k < 6; k++) this.burst((Math.random() - 0.5) * 0.3, -RIDE + 0.2 + Math.random() * 0.4, -0.2, NOTE_HEX, 1, 0.8, 0.6);
+                this.shockwave(1, NOTE_HEX, 0.55);
                 this.noteGlow = 1;
                 continue;
             }
@@ -1698,7 +1738,10 @@ export class RhythmRunner {
         this.haloMat.color.copy(this.playerColor);
         this.haloMat.opacity = 0.38 + pulse * 0.2;
         this.poolMat.color.copy(this.playerColor);
-        this.core.scale.setScalar(1 + pulse * 0.12);
+        this.corePunch = Math.max(0, (this.corePunch || 0) - dt * 6);
+        this.core.scale.setScalar(1 + pulse * 0.12 + this.corePunch * 0.35);
+        this.core.rotation.z = this.corePunch * 0.8;
+        this.updateShocks(frozen ? 0 : dt);
         this.noteGlow = Math.max(0, (this.noteGlow || 0) - dt * 4);
         this.gateFlash = Math.max(0, (this.gateFlash || 0) - dt * 4);
         this.player.position.y = -RIDE + Math.sin(this.time * 3) * 0.05;
@@ -1851,11 +1894,14 @@ export class RhythmRunner {
                     if (flip) p = 1 - p;
                     const col = PHASES[p];
                     const near = clamp(1 - ahead / 3, 0, 1);
-                    m.userData.frameMat.color.copy(col).multiplyScalar(1.1 + pulse * 0.3);
+                    // Gates you can pass right now glow and pulse; the others dim.
+                    const open = prism || p === this.phase;
+                    m.userData.frameMat.color.copy(col).multiplyScalar(open ? 1.35 + pulse * 0.55 : 0.6 + pulse * 0.1);
+                    m.userData.frame.scale.setScalar(open ? 1 + pulse * 0.025 : 1);
                     m.userData.fillMat.color.copy(col);
                     // Fade the fill as the gate reaches the camera so it never floods the screen.
                     const close = clamp(ahead / 0.6, 0, 1);
-                    m.userData.fillMat.opacity = ((prism ? 0.08 : 0.13) + near * 0.06 + (row.kind === 'pulse' ? pulse * 0.1 : 0)) * close;
+                    m.userData.fillMat.opacity = ((open ? 0.16 : 0.07) + near * 0.06 + (row.kind === 'pulse' ? pulse * 0.1 : 0)) * close;
                 }
             }
         }

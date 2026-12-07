@@ -440,6 +440,12 @@ export class Music {
         this.lead(Math.max(t, this.ctx.currentTime), midi, dur, zone.melody, 1.15);
     }
 
+    // A bright chime an octave above a collected note.
+    sparkle(t, midi) {
+        if (!this.ctx) return;
+        this.bell(Math.max(t, this.ctx.currentTime), mtof(midi + 24), 0.035, 0.35, this.sfx, 0.25, 0.2);
+    }
+
     // A short chord when the player phases through a gate.
     stab(t, beat) {
         if (!this.ctx) return;

@@ -47,7 +47,7 @@ layout: null
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=3">
+  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=4">
 
   <script type="importmap">
     {
@@ -79,6 +79,7 @@ layout: null
     <div id="rr-fx" aria-hidden="true"></div>
     <div id="hud-flash" aria-hidden="true"></div>
     <div id="hud-phase" class="is-a" aria-hidden="true"></div>
+    <div id="hud-shift" aria-hidden="true"></div>
 
     <div id="rr-hud" class="is-hidden">
       <div class="hud-top">
@@ -209,7 +210,7 @@ layout: null
       startBtn.textContent = "UNAVAILABLE";
     };
     try {
-      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=4");
+      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=5");
       window.rrGame = new RhythmRunner();
       startBtn.disabled = false;
       startBtn.textContent = "▶ PLAY";
@@ -371,6 +372,7 @@ layout: null
     updateUsernameDisplay();
 
     // Saves the player's best score to carzzyPlayers/{uid}.RRBest (only ever raises it).
+    // Resolves to { best, record }: record is true when the score beat the old best.
     async function submitScore(name, score) {
       const user = auth.currentUser;
       if (!user) return null;
@@ -379,9 +381,9 @@ layout: null
       return runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
         const current = snap.exists() && Number.isInteger(snap.data().RRBest) ? snap.data().RRBest : 0;
-        if (newScore <= current) return current;
+        if (newScore <= current) return { best: current, record: false };
         tx.set(ref, { RRBest: newScore }, { merge: true });
-        return newScore;
+        return { best: newScore, record: true };
       });
     }
 
@@ -410,9 +412,9 @@ layout: null
       async saveScore(score) {
         if (!auth.currentUser || auth.currentUser.isAnonymous) return "signed-out";
         try {
-          const best = await submitScore(username, score);
-          if (Number.isInteger(best)) setBest(best);
-          return "saved";
+          const result = await submitScore(username, score);
+          if (result && Number.isInteger(result.best)) setBest(result.best);
+          return result && result.record ? "record" : "saved";
         } catch (error) {
           console.error("Could not save the Rhythm Runner score.", error);
           return "error";
