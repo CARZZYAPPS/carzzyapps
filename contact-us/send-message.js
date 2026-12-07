@@ -7,7 +7,7 @@
 // Without JavaScript the form still posts to Formcarry the normal way.
 
 import { setBusy, refresh } from "./submit-state.js";
-import { clearImages } from "./contact-images.js";
+import { clearAttachments } from "./contact-attachments.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2";
 const TIMEOUT_MS = 15000;
@@ -48,8 +48,8 @@ async function saveToFirebase(formData) {
     comments: String(formData.get("Comments") || "").trim(),
     createdAt: fs.serverTimestamp()
   };
-  // Cloudinary links from contact-images.js, one per line.
-  const images = String(formData.get("Images") || "").split("\n").filter(Boolean);
+  // Cloudinary links (images and videos) from contact-attachments.js, one per line.
+  const images = String(formData.get("Attachments") || "").split("\n").filter(Boolean);
   const submissions = fs.collection(database, "contactSubmissions");
   if (!images.length) return fs.addDoc(submissions, submission);
   try {
@@ -57,7 +57,7 @@ async function saveToFirebase(formData) {
   } catch (error) {
     // Firestore rules without the `images` field: keep the links in the message instead.
     if (error.code !== "permission-denied") throw error;
-    const withLinks = `${submission.comments}\n\nImages:\n${images.join("\n")}`.slice(0, 5000);
+    const withLinks = `${submission.comments}\n\nAttachments:\n${images.join("\n")}`.slice(0, 5000);
     return fs.addDoc(submissions, { ...submission, comments: withLinks });
   }
 }
@@ -133,7 +133,7 @@ if (form) {
   document.getElementById("send-another").addEventListener("click", () => {
     // Keep the name and email for a second message.
     document.getElementById("textbox").value = "";
-    clearImages();
+    clearAttachments();
     showError("");
     thanks.hidden = true;
     card.hidden = false;

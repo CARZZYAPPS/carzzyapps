@@ -1,4 +1,4 @@
-// Controls the contact form's Send button for contact-images.js and
+// Controls the contact form's Send button for contact-attachments.js and
 // send-message.js: it's disabled while a required field is empty or
 // invalid, or while something is in progress (setBusy shows what).
 
@@ -17,7 +17,7 @@ export function refresh() {
   button.textContent = status || label;
 }
 
-// setBusy("images", "Uploading images…") … setBusy("images", null)
+// setBusy("attachments", "Uploading files…") … setBusy("attachments", null)
 export function setBusy(reason, text) {
   if (text) busy.set(reason, text);
   else busy.delete(reason);
