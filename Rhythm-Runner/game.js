@@ -377,7 +377,9 @@ export class RhythmRunner {
         const coarse = window.matchMedia('(pointer: coarse)').matches;
         this.touchDevice = coarse;
         this.quality = localStorage.getItem('rr_quality') || (coarse ? 'low' : 'high');
-        this.best = parseInt(localStorage.getItem('rr_best_tunnel'), 10) || 0;
+        // Best score comes from the leaderboard database (via window.rrBridge in
+        // index.html); null while signed out or not loaded yet.
+        this.best = null;
         const vol = parseFloat(localStorage.getItem('rr_volume'));
         this.music.setVolume(Number.isFinite(vol) ? vol : 0.8);
         this.frameTimes = [];
@@ -949,8 +951,10 @@ export class RhythmRunner {
         };
         this.ui.ticks = Array.from(this.ui.beat.querySelectorAll('.beat-tick'));
         this.ui.core = this.ui.beat.querySelector('.beat-core');
-        this.ui.best.textContent = fmt(this.best);
         this.shown = {};
+        const bridge = window.rrBridge;
+        this.setBest(bridge && Number.isFinite(bridge.best) ? bridge.best : null);
+        window.addEventListener('rr-best', (e) => this.setBest(e.detail));
 
         $('startBtn').addEventListener('click', () => this.requestStart());
         $('againBtn').addEventListener('click', () => this.requestStart());
@@ -1250,8 +1254,16 @@ export class RhythmRunner {
         this.resetRun();
         this.player.visible = true;
         this.player.scale.setScalar(1);
-        this.ui.best.textContent = fmt(this.best);
+        this.setBest(this.best);
         this.setScreen('menu');
+    }
+
+    // Shows the best score from the database, or a dash when there is none.
+    setBest(value) {
+        this.best = Number.isFinite(value) ? Math.max(value, this.best || 0) : null;
+        const text = this.best === null ? '–' : fmt(this.best);
+        this.ui.best.textContent = text;
+        $('over-best-val').textContent = text;
     }
 
     mult() {
@@ -1314,16 +1326,12 @@ export class RhythmRunner {
         this.state = 'over';
         this.overAt = performance.now();
         const score = Math.floor(this.score);
-        const newBest = score > this.best;
-        if (newBest) {
-            this.best = score;
-            localStorage.setItem('rr_best_tunnel', String(score));
-        }
-        this.ui.best.textContent = fmt(this.best);
+        // Only a signed-in player has a best score (it's kept in the database).
+        const newBest = this.best !== null && score > this.best;
+        if (newBest) this.setBest(score);
         const z = Math.max(0, Math.floor(Math.max(0, this.beat) / BEATS_PER_ZONE));
         $('over-score').textContent = fmt(score);
         $('over-best').hidden = !newBest;
-        $('over-best-val').textContent = fmt(this.best);
         $('over-zone').textContent = `${z + 1} · ${ZONES[z % ZONES.length].name}`;
         $('over-combo').textContent = fmt(this.maxStreak);
         $('over-notes').textContent = this.notesSeen ? `${Math.round(100 * this.notesHit / this.notesSeen)}%` : '–';

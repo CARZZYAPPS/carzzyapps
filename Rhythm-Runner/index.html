@@ -122,7 +122,7 @@ layout: null
         <button type="button" id="startBtn" class="rr-btn rr-btn-play" disabled>LOADING…</button>
         <p id="rr-error" class="rr-error" hidden></p>
         <div class="rr-meta">
-          <span>BEST <b id="best-score">0</b></span>
+          <span>BEST <b id="best-score">–</b></span>
           <span id="usernameDisplay"></span>
         </div>
         <p id="rr-account" class="rr-account" hidden></p>
@@ -180,7 +180,7 @@ layout: null
         <h2 class="rr-over-title" id="rr-over-title">SIGNAL LOST</h2>
         <div class="rr-final"><span id="over-score">0</span><small>SCORE</small></div>
         <div id="over-best" class="rr-newbest" hidden>NEW BEST!</div>
-        <div class="rr-bestline">Best: <b id="over-best-val">0</b></div>
+        <div class="rr-bestline">Best: <b id="over-best-val">–</b></div>
         <div class="rr-stats">
           <div class="rr-stat wide"><small>ZONE REACHED</small><b id="over-zone">1</b></div>
           <div class="rr-stat"><small>BEST STREAK</small><b id="over-combo">0</b></div>
@@ -209,7 +209,7 @@ layout: null
       startBtn.textContent = "UNAVAILABLE";
     };
     try {
-      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=3");
+      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=4");
       window.rrGame = new RhythmRunner();
       startBtn.disabled = false;
       startBtn.textContent = "▶ PLAY";
@@ -359,7 +359,9 @@ layout: null
       updateConstructionGate(user);
       username = null;
       updateUsernameDisplay();
+      setBest(null);
       if (user && !user.isAnonymous) {
+        loadBest(user);
         await loadAuthUsername();
         updateUsernameDisplay();
         await importLegacyScoresForUser();
@@ -383,13 +385,33 @@ layout: null
       });
     }
 
-    // Hook the game calls (see game.js) to save each finished run's score.
-    // Only signed-in players' scores are saved.
+    // The best score shown in the game is the one saved in the database
+    // (carzzyPlayers/{uid}.RRBest). The game listens for "rr-best" events.
+    function setBest(value) {
+      window.rrBridge.best = value;
+      window.dispatchEvent(new CustomEvent("rr-best", { detail: value }));
+    }
+
+    async function loadBest(user) {
+      try {
+        const snap = await getDoc(doc(db, "carzzyPlayers", user.uid));
+        if (auth.currentUser !== user) return;
+        const best = snap.exists() && Number.isInteger(snap.data().RRBest) ? snap.data().RRBest : 0;
+        setBest(best);
+      } catch (error) {
+        console.error("Could not load the Rhythm Runner best score.", error);
+      }
+    }
+
+    // Hooks the game calls (see game.js): the best score, and saving each
+    // finished run's score. Only signed-in players' scores are saved.
     window.rrBridge = {
+      best: null,
       async saveScore(score) {
         if (!auth.currentUser || auth.currentUser.isAnonymous) return "signed-out";
         try {
-          await submitScore(username, score);
+          const best = await submitScore(username, score);
+          if (Number.isInteger(best)) setBest(best);
           return "saved";
         } catch (error) {
           console.error("Could not save the Rhythm Runner score.", error);
