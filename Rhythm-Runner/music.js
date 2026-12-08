@@ -183,6 +183,14 @@ export class Music {
             ctx = new AC();
         }
         this.ctx = ctx;
+        // A second, tiny context for the prism sting: the game pauses the main
+        // one while it shows "YOU'RE INVINCIBLE", and the sting has to play then.
+        // Made here, during a tap or key press, so browsers let it play.
+        try {
+            this.fxCtx = new AC();
+        } catch (e) {
+            this.fxCtx = null;
+        }
 
         this.master = ctx.createGain();
         this.master.gain.value = this.muted ? 0 : this.volume;
@@ -982,6 +990,91 @@ export class Music {
         const t = this.t;
         this.bell(t, 1760, 0.05, 0.25, this.sfx, 0.1, 0);
         this.bell(t + 0.05, 2637, 0.04, 0.3, this.sfx, 0.1, 0);
+    }
+
+    // Prism pickup: a whoosh up into a sparkling major arpeggio over a shimmering
+    // chord, about 1.4 s long. Plays on its own context (see ensure()).
+    prismSting() {
+        const ctx = this.fxCtx;
+        if (!ctx || this.muted) return;
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const t = ctx.currentTime + 0.02;
+        const out = ctx.createGain();
+        out.gain.value = this.volume * 2;
+        const lim = ctx.createDynamicsCompressor();
+        lim.threshold.value = -8;
+        lim.ratio.value = 12;
+        out.connect(lim).connect(ctx.destination);
+        // Echoes for sparkle.
+        const dl = ctx.createDelay(1);
+        dl.delayTime.value = 0.14;
+        const fb = ctx.createGain();
+        fb.gain.value = 0.35;
+        const wet = ctx.createGain();
+        wet.gain.value = 0.4;
+        dl.connect(fb).connect(dl);
+        dl.connect(wet).connect(out);
+        const voice = (type, freq, start, dur, vol, echo = true) => {
+            const o = ctx.createOscillator();
+            o.type = type;
+            o.frequency.value = freq;
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0, start);
+            g.gain.linearRampToValueAtTime(vol, start + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+            o.connect(g).connect(out);
+            if (echo) g.connect(dl);
+            o.start(start);
+            o.stop(start + dur + 0.05);
+            return o;
+        };
+        // Whoosh: a sawtooth sweeping up through an opening filter.
+        const sw = ctx.createOscillator();
+        sw.type = 'sawtooth';
+        sw.frequency.setValueAtTime(110, t);
+        sw.frequency.exponentialRampToValueAtTime(880, t + 0.35);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(300, t);
+        lp.frequency.exponentialRampToValueAtTime(6000, t + 0.35);
+        const sg = ctx.createGain();
+        sg.gain.setValueAtTime(0.001, t);
+        sg.gain.exponentialRampToValueAtTime(0.18, t + 0.3);
+        sg.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+        sw.connect(lp).connect(sg).connect(out);
+        sw.start(t);
+        sw.stop(t + 0.5);
+        // Sparkling arpeggio, two octaves up.
+        [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => {
+            const st = t + 0.3 + i * 0.055;
+            voice('triangle', mtof(m), st, 0.5, 0.08);
+            voice('sine', mtof(m + 12), st, 0.3, 0.025);
+        });
+        // Shimmering chord underneath, with a fast tremolo.
+        const trem = ctx.createOscillator();
+        trem.frequency.value = 9;
+        const tg = ctx.createGain();
+        tg.gain.value = 0.015;
+        const pad = ctx.createGain();
+        pad.gain.setValueAtTime(0, t + 0.3);
+        pad.gain.linearRampToValueAtTime(0.035, t + 0.45);
+        pad.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
+        trem.connect(tg).connect(pad.gain);
+        pad.connect(out);
+        pad.connect(dl);
+        trem.start(t + 0.3);
+        trem.stop(t + 1.55);
+        [60, 64, 67, 72].forEach((m) => {
+            [-6, 6].forEach((cents) => {
+                const o = ctx.createOscillator();
+                o.type = 'triangle';
+                o.frequency.value = mtof(m);
+                o.detune.value = cents;
+                o.connect(pad);
+                o.start(t + 0.3);
+                o.stop(t + 1.55);
+            });
+        });
     }
 
     powerup() {

@@ -20,7 +20,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Music, ZONES, BEATS_PER_ZONE, mulberry32 } from './music.js?v=3';
+import { Music, ZONES, BEATS_PER_ZONE, mulberry32 } from './music.js?v=4';
 
 // ---------- Tuning ----------
 const U = 8; // world units per beat
@@ -1266,6 +1266,7 @@ export class RhythmRunner {
     prismFreeze(beat) {
         this.state = 'frozen';
         this.music.pause();
+        this.music.prismSting();
         this.renderPowers(beat);
         const secs = this.music.timeAtBeat(this.prismUntil) - this.music.timeAtBeat(beat);
         this.banner("YOU'RE INVINCIBLE", `EVERY GATE LETS YOU THROUGH FOR ${secs.toFixed(1)}s`, 'is-prism');
@@ -1277,7 +1278,6 @@ export class RhythmRunner {
                 this.clockInit = false;
                 this.state = 'playing';
                 this.lastFrame = performance.now();
-                this.music.powerup();
                 if (document.hidden) this.pause();
             });
         }, 1400);
