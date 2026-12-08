@@ -31,6 +31,9 @@
     --cz-muted: #a6a6a6;
     font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
     line-height: 1.3;
+    /* Pages like the leaderboards center their body text; the navbar
+       would inherit that (all: revert keeps inherited values). */
+    text-align: left;
     -webkit-font-smoothing: antialiased;
 }
 
