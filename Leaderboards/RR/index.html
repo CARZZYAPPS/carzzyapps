@@ -60,6 +60,8 @@ layout: null
       margin: 0;
       background:
         radial-gradient(900px 500px at 50% -120px, rgba(0, 209, 178, 0.18), transparent 70%),
+        linear-gradient(rgba(0, 209, 178, .035) 1px, transparent 1px) 0 0 / 44px 44px,
+        linear-gradient(90deg, rgba(0, 209, 178, .035) 1px, transparent 1px) 0 0 / 44px 44px,
         #0a0a0a;
       color: #fff;
       font-family: 'Segoe UI', system-ui, sans-serif;
@@ -161,81 +163,71 @@ layout: null
     /* ---------- Podium ---------- */
     .podium {
       display: grid;
-      grid-template-columns: 1fr 1.12fr 1fr;
+      grid-template-columns: 1fr 1.15fr 1fr;
       align-items: end;
-      gap: 12px;
-      margin: 104px 0 22px;
+      gap: 14px;
+      margin: 44px 0 18px;
     }
     .pod {
       --c: var(--silver);
-      position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
       min-width: 0;
-      padding: 0 12px 18px;
-      border-radius: 20px;
-      background:
-        radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%),
-        linear-gradient(180deg, #17191c, #101214);
-      border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .06);
+      padding: 22px 14px 20px;
+      border-radius: 22px;
+      background: linear-gradient(180deg, #141a1b, #0f1213);
+      border: 1px solid rgba(255, 255, 255, .08);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .05);
       opacity: 0;
       animation: rise .6s cubic-bezier(.2, .8, .2, 1) forwards;
     }
-    .pod.p1 { --c: var(--gold); animation-delay: .25s; padding-bottom: 30px; }
+    .pod.p1 {
+      --c: var(--gold);
+      padding: 30px 14px 28px;
+      border-color: rgba(0, 209, 178, .55);
+      background:
+        radial-gradient(100% 60% at 50% 0%, rgba(0, 209, 178, .16), transparent 70%),
+        linear-gradient(180deg, #121c1b, #0e1312);
+      box-shadow: 0 0 0 1px rgba(0, 209, 178, .15), 0 18px 50px rgba(0, 209, 178, .14);
+      animation-delay: .25s;
+    }
     .pod.p2 { --c: var(--silver); animation-delay: .1s; }
     .pod.p3 { --c: var(--bronze); animation-delay: .4s; }
-    .pod .crown {
-      position: absolute;
-      top: calc(var(--avs) / -2 - 34px);
-      z-index: 2;
-      color: var(--gold);
-      filter: drop-shadow(0 2px 8px rgba(255, 207, 64, .6));
-    }
-    .pod:not(.p1) .crown { display: none; }
-    .crown svg { width: 30px; height: 30px; display: block; }
-    .pod .pic { position: relative; margin-top: calc(var(--avs) / -2); }
-    .pod { --avs: clamp(64px, 17vw, 84px); }
-    .pod.p1 { --avs: clamp(78px, 21vw, 104px); }
-    .pod .av {
-      --size: var(--avs);
-      border: 3px solid var(--c);
-      box-shadow: 0 0 0 5px #0a0a0a, 0 0 28px color-mix(in srgb, var(--c) 50%, transparent);
-    }
-    .medal {
-      position: absolute;
-      left: 50%;
-      bottom: -10px;
-      transform: translateX(-50%);
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      display: grid;
-      place-items: center;
-      background: linear-gradient(145deg, color-mix(in srgb, var(--c) 100%, #fff 35%), color-mix(in srgb, var(--c) 75%, #000));
-      border: 2px solid #0a0a0a;
-      color: #1a1405;
+    .place {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--c);
       font-size: 13px;
       font-weight: 900;
+      letter-spacing: 2.5px;
     }
+    .place svg { width: 15px; height: 15px; }
+    .pod .av {
+      --size: clamp(58px, 15vw, 76px);
+      margin-top: 14px;
+      box-shadow: 0 0 0 2px var(--c), 0 0 0 6px #0f1213, 0 0 24px color-mix(in srgb, var(--c) 40%, transparent);
+    }
+    .pod.p1 .av { --size: clamp(68px, 18vw, 92px); }
     .pod .name {
       max-width: 100%;
-      margin-top: 18px;
-      font-weight: 700;
-      font-size: 16px;
+      margin-top: 14px;
+      font-weight: 800;
+      font-size: 18px;
       justify-content: center;
     }
+    .pod.p1 .name .nm { color: #9ff5e7; }
     .pod .score {
-      margin-top: 8px;
-      color: var(--c);
-      font-weight: 800;
-      font-size: 22px;
+      margin-top: 12px;
+      color: #fff;
+      font-weight: 900;
+      font-size: clamp(20px, 5vw, 30px);
       font-variant-numeric: tabular-nums;
-      letter-spacing: .5px;
+      line-height: 1;
     }
-    .pod.p1 .score { font-size: 28px; }
-    .pod .pts { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; }
+    .pod.p1 .score { font-size: clamp(24px, 6vw, 38px); }
+    .pts { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 4px; }
     .pod.empty { opacity: .5; }
     .pod.empty .name, .pod.empty .score { color: #666; }
     .pod.me .name::after { content: " (you)"; color: var(--teal); font-weight: 600; }
@@ -269,40 +261,52 @@ layout: null
     .you .rank-big { color: var(--teal); font-size: 28px; font-weight: 800; }
 
     /* ---------- List ---------- */
-    .list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin: 0;
-      padding: 0;
-      list-style: none;
+    .table {
+      border: 1px solid rgba(255, 255, 255, .08);
+      border-radius: 20px;
+      background: linear-gradient(180deg, #121617, #0e1112);
+      overflow: hidden;
     }
-    .list:empty { display: none; }
+    .table[hidden] { display: none; }
+    .thead {
+      display: flex;
+      gap: 14px;
+      padding: 14px 22px 12px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-align: left;
+    }
+    .thead .h-rank { width: 34px; text-align: center; }
+    .thead .h-player { flex: 1; }
+    .list { margin: 0; padding: 0; list-style: none; }
     .row {
       display: flex;
       align-items: center;
       gap: 14px;
-      padding: 10px 18px 10px 12px;
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      background: var(--card);
+      padding: 12px 22px;
+      border-top: 1px solid var(--line);
       text-align: left;
-      transition: background .15s, border-color .15s, transform .15s;
+      transition: background .15s;
     }
-    .row:hover { background: var(--card-hi); border-color: rgba(255, 255, 255, .14); transform: translateX(2px); }
+    .row:first-child { border-top: none; }
+    .row:hover { background: rgba(0, 209, 178, .05); }
     .row .rank {
       width: 34px;
       flex: none;
       color: var(--muted);
+      font-size: 17px;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       text-align: center;
     }
-    .row .name {
-      flex: 1;
-      min-width: 0;
-      font-weight: 600;
-    }
+    .row .av { --size: 44px; }
+    .row .who { flex: 1; min-width: 0; }
+    .row .name { font-weight: 700; font-size: 16px; }
+    .row .sub { margin-top: 3px; color: var(--muted); font-size: 13px; }
+    .row .right { text-align: right; }
 
     /* Name + staff role tag */
     .name { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; }
@@ -351,11 +355,13 @@ layout: null
     .pod .name .nm { max-width: 100%; }
     .pod.me .name::after { margin-top: -2px; }
     .row .score {
+      font-size: 18px;
+      font-weight: 900;
       color: var(--teal);
       font-weight: 700;
       font-variant-numeric: tabular-nums;
     }
-    .row.me { background: var(--teal-dim); border-color: rgba(0, 209, 178, .5); }
+    .row.me { background: var(--teal-dim); box-shadow: inset 3px 0 0 var(--teal); }
     .row.me .name::after { content: " (you)"; color: var(--teal); font-weight: 600; }
 
     .lb-status {
@@ -380,7 +386,9 @@ layout: null
     @media (max-width: 480px) {
       .lb { padding-top: 84px; }
       .podium { gap: 6px; }
-      .pod { padding: 0 6px 14px; }
+      .pod, .pod.p1 { padding-left: 6px; padding-right: 6px; }
+      .row, .thead { padding-left: 12px; padding-right: 14px; }
+      .row .av { --size: 38px; }
       .pod .score { font-size: 17px; }
       .pod.p1 .score { font-size: 21px; }
       .pod .name { font-size: 14px; }
@@ -433,7 +441,10 @@ layout: null
       <div class="rank-big" id="you-rank"></div>
     </div>
 
-    <ol id="list" class="list" aria-label="Ranks 4 to 100"></ol>
+    <div id="table" class="table" hidden>
+      <div class="thead" aria-hidden="true"><span class="h-rank">#</span><span class="h-player">PLAYER</span><span>SCORE</span></div>
+      <ol id="list" class="list" aria-label="Ranks 4 to 100"></ol>
+    </div>
   </main>
 
   <script src="/firebase-config.js"></script>
@@ -545,15 +556,11 @@ layout: null
       for (const place of [2, 1, 3]) {
         const player = players[place - 1];
         const pod = el("div", `pod p${place}`);
-        const crown = el("div", "crown");
-        crown.appendChild(svgIcon("M2 5l3 3 3-5 3 5 3-3-1 8H3z", true));
-        pod.appendChild(crown);
-        const pic = el("div", "pic");
-        pic.appendChild(avatar(player || { name: "?" }));
-        const medal = el("span", "medal", String(place));
-        medal.setAttribute("aria-label", `Place ${place}`);
-        pic.appendChild(medal);
-        pod.appendChild(pic);
+        const place_ = el("div", "place");
+        if (place === 1) place_.appendChild(svgIcon("M2 5l3 3 3-5 3 5 3-3-1 8H3z", true));
+        place_.appendChild(document.createTextNode(["1ST", "2ND", "3RD"][place - 1]));
+        pod.appendChild(place_);
+        pod.appendChild(avatar(player || { name: "?" }));
         if (player) {
           pod.appendChild(nameWithTag("div", player));
           pod.appendChild(el("div", "score", fmt(player.score)));
@@ -573,14 +580,23 @@ layout: null
       const list = $("list");
       list.innerHTML = "";
       players.slice(3).forEach((player, i) => {
+        const rank = i + 4;
         const li = el("li", "row");
         li.dataset.uid = player.uid;
-        li.appendChild(el("span", "rank", String(i + 4)));
+        li.appendChild(el("span", "rank", String(rank)));
         li.appendChild(avatar(player));
-        li.appendChild(nameWithTag("span", player));
-        li.appendChild(el("span", "score", fmt(player.score)));
+        const who = el("div", "who");
+        who.appendChild(nameWithTag("div", player));
+        const gap = players[rank - 2].score - player.score;
+        who.appendChild(el("div", "sub", gap > 0 ? `${fmt(gap)} behind #${rank - 1}` : `Tied with #${rank - 1}`));
+        li.appendChild(who);
+        const right = el("div", "right");
+        right.appendChild(el("div", "score", fmt(player.score)));
+        right.appendChild(el("div", "pts", "points"));
+        li.appendChild(right);
         list.appendChild(li);
       });
+      $("table").hidden = players.length <= 3;
     }
 
     // Highlights the signed-in player and shows their rank.
