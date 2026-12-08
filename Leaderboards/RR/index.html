@@ -152,13 +152,15 @@ layout: null
     .pod.p2 { --c: var(--silver); animation-delay: .1s; }
     .pod.p3 { --c: var(--bronze); animation-delay: .4s; }
     .pod .crown {
-      height: 26px;
-      margin-bottom: 2px;
+      height: 30px;
+      margin-bottom: 0;
+      color: var(--gold);
       font-size: 24px;
       line-height: 26px;
       filter: drop-shadow(0 2px 6px rgba(255, 207, 64, 0.5));
     }
     .pod:not(.p1) .crown { visibility: hidden; }
+    .crown svg { width: 30px; height: 30px; }
     .pod .av {
       --size: clamp(64px, 18vw, 84px);
       border: 3px solid var(--c);
@@ -280,7 +282,7 @@ layout: null
       line-height: 1.4;
       text-transform: uppercase;
     }
-    .tag-icon { font-size: 10px; letter-spacing: 0; }
+    .tag svg { flex: none; font-size: 11px; }
     .tag-owner {
       --tc: #ffcf40;
       background: linear-gradient(90deg, rgba(255, 207, 64, .28), rgba(255, 140, 50, .22));
@@ -392,7 +394,7 @@ layout: null
       <p class="lb-kicker">Global Leaderboard</p>
       <h1>Rhythm Runner Leaderboard</h1>
       <p>The top 100 runners of all time.</p>
-      <a class="lb-play" href="/Rhythm-Runner/">&#9654; Play Rhythm Runner</a>
+      <a class="lb-play" href="/Rhythm-Runner/"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M5 3l8 5-8 5z"/></svg> Play Rhythm Runner</a>
     </header>
 
     <div id="skeleton" class="skel" aria-hidden="true">
@@ -519,19 +521,33 @@ layout: null
     // Staff roles (from .github/staff.json; keep the list in step with
     // .github/scripts/sync-staff-roles.js). Unknown roles get a plain tag.
     const ROLE_TAGS = {
-      owner: { label: "Owner", icon: "\u2605" },
-      admin: { label: "Admin", icon: "\u{1F6E1}\uFE0E" },
-      developer: { label: "Dev", icon: "</>" },
-      moderator: { label: "Mod", icon: "\u2691" },
-      tester: { label: "Tester", icon: "\u2714\uFE0E" },
+      owner: { label: "Owner", icon: ["M8 1.5l1.9 4.1 4.5.5-3.4 3 1 4.4L8 11.3 4 13.5l1-4.4-3.4-3 4.5-.5z", true] },
+      admin: { label: "Admin", icon: ["M8 1.5l5 2v4c0 3.2-2.2 5.6-5 6.9-2.8-1.3-5-3.7-5-6.9v-4z"] },
+      developer: { label: "Dev", icon: ["M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"] },
+      moderator: { label: "Mod", icon: ["M3.5 14V2.5M3.5 3h8l-2 3 2 3h-8"] },
+      tester: { label: "Tester", icon: ["M3 8.5l3 3 7-7"] },
     };
+
+    // An inline SVG icon in the site's style (stroked, or filled).
+    function svgIcon(path, filled = false) {
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(NS, "svg");
+      const attrs = { width: "1em", height: "1em", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" };
+      if (filled) attrs.fill = "currentColor";
+      else Object.assign(attrs, { fill: "none", stroke: "currentColor", "stroke-width": "1.75", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v);
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("d", path);
+      svg.appendChild(p);
+      return svg;
+    }
 
     function roleTag(role) {
       if (!role || !/^[a-z]{1,20}$/.test(role)) return null;
-      const info = ROLE_TAGS[role] || { label: role, icon: "" };
+      const info = ROLE_TAGS[role] || { label: role, icon: null };
       const tag = el("span", `tag tag-${role}`);
       tag.title = `Carzzy Apps ${info.label === "Dev" ? "Developer" : info.label === "Mod" ? "Moderator" : info.label}`;
-      if (info.icon) tag.appendChild(el("span", "tag-icon", info.icon));
+      if (info.icon) tag.appendChild(svgIcon(...info.icon));
       tag.appendChild(document.createTextNode(info.label));
       return tag;
     }
@@ -551,7 +567,9 @@ layout: null
       for (const place of [2, 1, 3]) {
         const player = players[place - 1];
         const pod = el("div", `pod p${place}`);
-        pod.appendChild(el("div", "crown", "\u{1F451}"));
+        const crown = el("div", "crown");
+        crown.appendChild(svgIcon("M2 5l3 3 3-5 3 5 3-3-1 8H3z", true));
+        pod.appendChild(crown);
         if (player) {
           pod.appendChild(avatar(player));
           pod.appendChild(nameWithTag("div", player));
