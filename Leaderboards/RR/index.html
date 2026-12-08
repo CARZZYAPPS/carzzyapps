@@ -164,7 +164,9 @@ layout: null
     .podium {
       display: grid;
       grid-template-columns: 1fr 1.15fr 1fr;
-      align-items: end;
+      /* Stepped: every card reaches the same bottom line and the tops step
+         down, so 1st is always tallest, then 2nd, then 3rd. */
+      align-items: stretch;
       gap: 14px;
       margin: 44px 0 18px;
     }
@@ -192,8 +194,9 @@ layout: null
       box-shadow: 0 0 0 1px rgba(0, 209, 178, .15), 0 18px 50px rgba(0, 209, 178, .14);
       animation-delay: .25s;
     }
-    .pod.p2 { --c: var(--silver); animation-delay: .1s; }
-    .pod.p3 { --c: var(--bronze); animation-delay: .4s; }
+    .pod { justify-content: center; }
+    .pod.p2 { --c: var(--silver); animation-delay: .1s; margin-top: 30px; }
+    .pod.p3 { --c: var(--bronze); animation-delay: .4s; margin-top: 60px; }
     .place {
       display: inline-flex;
       align-items: center;
@@ -228,6 +231,11 @@ layout: null
     }
     .pod.p1 .score { font-size: clamp(24px, 6vw, 38px); }
     .pts { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 4px; }
+    .pod .gap { margin-top: 10px; color: var(--muted); font-size: 13px; }
+    /* The gap to the player above only shows for the signed-in player. */
+    .pod .gap, .row .sub { display: none; }
+    .pod.me .gap, .row.me .sub { display: block; }
+    .pod.p1 .gap { color: #9ff5e7; }
     .pod.empty { opacity: .5; }
     .pod.empty .name, .pod.empty .score { color: #666; }
     .pod.me .name::after { content: " (you)"; color: var(--teal); font-weight: 600; }
@@ -571,6 +579,12 @@ layout: null
           pod.appendChild(el("div", "score", "—"));
         }
         pod.appendChild(el("div", "pts", "points"));
+        if (player && players[place - 2]) {
+          const gap = players[place - 2].score - player.score;
+          pod.appendChild(el("div", "gap", gap > 0 ? `${fmt(gap)} behind #${place - 1}` : `Tied with #${place - 1}`));
+        } else if (player && players[1]) {
+          pod.appendChild(el("div", "gap", `Leading by ${fmt(player.score - players[1].score)}`));
+        }
         podium.appendChild(pod);
       }
       podium.hidden = false;
