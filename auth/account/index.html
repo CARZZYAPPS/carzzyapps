@@ -368,9 +368,9 @@ layout: null
       EmailAuthProvider, GoogleAuthProvider, updateProfile, updateEmail, unlink, linkWithPopup
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, doc, deleteDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-    import { claimUsername, getProfile, setUseGooglePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=4";
+    import { claimUsername, getProfile, setUseGooglePhoto, publishProfilePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=5";
     import { attachPasswordChecklist, PASSWORD_RULES_MESSAGE } from "/auth/password-rules.js?v=1";
-    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=9";
+    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=10";
 
     const app = initializeApp({ apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4", authDomain: "www.carzzyapps.com", projectId: "carzzy-apps" });
     const auth = getAuth(app);
@@ -652,6 +652,7 @@ layout: null
         const data = await resp.json();
         await updateProfile(user, { photoURL: data.secure_url });
         await stopUsingGooglePhoto();
+        await publishProfilePhoto(app, user, false);
         profileChanged();
         closeCrop();
         renderAvatar();
@@ -694,6 +695,7 @@ layout: null
       try {
         await clearProfileFields(user, { photo: true });
         await stopUsingGooglePhoto();
+        await publishProfilePhoto(app, user, false);
         profileChanged();
         renderAvatar();
         showMsg("picture-msg", "Profile picture removed.", "success");

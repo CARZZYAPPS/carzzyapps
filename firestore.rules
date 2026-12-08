@@ -20,6 +20,15 @@ service cloud.firestore {
     }
 
     match /usernames/{username} {
+      // Optional photoURL: the profile picture the person chose, shown on
+      // leaderboards ("" = none). Kept in step by /auth/username.js.
+      function validPhotoURL(data) {
+        return !('photoURL' in data)
+          || (data.photoURL is string
+            && data.photoURL.size() <= 2048
+            && (data.photoURL == '' || data.photoURL.matches('^https://[^\\s"<>]+$')));
+      }
+
       // Legacy: doc id = lowercase username, fields uid/guest/username.
       function validUsernameClaim(data) {
         return data.keys().hasAll(['uid', 'guest', 'username'])
@@ -29,13 +38,14 @@ service cloud.firestore {
           && data.username.matches('^[^/]{1,30}$')
           && username.matches('^[^/]{1,30}$')
           && (!('useGooglePhoto' in data) || data.useGooglePhoto is bool)
+          && validPhotoURL(data)
           && (data.guest
             ? request.auth.token.firebase.sign_in_provider == 'anonymous'
             : request.auth.token.email is string);
       }
       // Current sign-up: doc id = uid, fields uid/guest/username/usernameLower,
       // plus optional useGooglePhoto (whether a Google user's Google photo is
-      // their profile picture).
+      // their profile picture) and photoURL (see validPhotoURL).
       function validUidClaim(data) {
         return username == request.auth.uid
           && data.keys().hasAll(['uid', 'guest', 'username', 'usernameLower'])
@@ -46,6 +56,7 @@ service cloud.firestore {
           && !data.username.matches('.*/.*')
           && data.usernameLower == data.username.lower()
           && (!('useGooglePhoto' in data) || data.useGooglePhoto is bool)
+          && validPhotoURL(data)
           && (data.guest
             ? request.auth.token.firebase.sign_in_provider == 'anonymous'
             : request.auth.token.email is string);

@@ -44,66 +44,265 @@ layout: null
 	</script>
 
   <style>
+    :root {
+      --teal: #00d1b2;
+      --teal-dim: rgba(0, 209, 178, 0.14);
+      --card: #131517;
+      --card-hi: #1a1d20;
+      --line: rgba(255, 255, 255, 0.07);
+      --muted: #9aa3a8;
+      --gold: #ffcf40;
+      --silver: #c9d3dc;
+      --bronze: #e0965a;
+    }
+
     body {
       margin: 0;
-      background: #0a0a0a;
-      color: white;
-      font-family: 'Segoe UI', sans-serif;
+      background:
+        radial-gradient(900px 500px at 50% -120px, rgba(0, 209, 178, 0.18), transparent 70%),
+        #0a0a0a;
+      color: #fff;
+      font-family: 'Segoe UI', system-ui, sans-serif;
       text-align: center;
-      user-select: none;
     }
 
-    h1, h2 {
-      margin-top: 100px;
-      color: #00d1b2;
-      margin-bottom: 40px;
-      font-size: 32px;
+    .lb {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 96px 16px 56px;
     }
 
-    table {
-      width: 90%;
-      max-width: 600px;
-      margin: auto;
-      border: #00d1b2 solid 1px;
-      border-collapse: collapse;
+    .lb-kicker {
+      color: var(--teal);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+    }
+    .lb-hero h1 {
+      margin: 0;
+      font-size: clamp(30px, 7vw, 46px);
+      letter-spacing: 1px;
+      background: linear-gradient(180deg, #fff 30%, #9ff5e7);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .lb-hero p {
+      margin: 10px auto 0;
+      max-width: 460px;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.5;
+    }
+    .lb-hero p a { color: var(--teal); }
+    .lb-hero .lb-kicker { margin: 0 0 6px; max-width: none; color: var(--teal); font-size: 13px; }
+    .lb-play {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
       margin-top: 20px;
-      font-size: 18px;
-      box-shadow: 0px 0px 15px rgba(0, 209, 178, 0.5);
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: var(--teal);
+      color: #0a0a0a;
+      font-weight: 700;
+      text-decoration: none;
+      box-shadow: 0 6px 24px rgba(0, 209, 178, 0.35);
+      transition: transform .15s, box-shadow .15s;
+    }
+    .lb-play:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(0, 209, 178, 0.45); }
+
+    /* ---------- Avatars ---------- */
+    .av {
+      --size: 40px;
+      flex: none;
+      width: var(--size);
+      height: var(--size);
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background: var(--av-bg, #2a2f33);
+      color: #fff;
+      font-weight: 700;
+      font-size: calc(var(--size) * 0.42);
+      text-transform: uppercase;
+    }
+    .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    /* ---------- Podium ---------- */
+    .podium {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr 1fr;
+      align-items: end;
+      gap: 10px;
+      margin: 48px 0 28px;
+    }
+    .pod {
+      --c: var(--silver);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 0;
+      opacity: 0;
+      animation: rise .6s cubic-bezier(.2, .8, .2, 1) forwards;
+    }
+    .pod.p1 { --c: var(--gold); animation-delay: .25s; }
+    .pod.p2 { --c: var(--silver); animation-delay: .1s; }
+    .pod.p3 { --c: var(--bronze); animation-delay: .4s; }
+    .pod .crown {
+      height: 26px;
+      margin-bottom: 2px;
+      font-size: 24px;
+      line-height: 26px;
+      filter: drop-shadow(0 2px 6px rgba(255, 207, 64, 0.5));
+    }
+    .pod:not(.p1) .crown { visibility: hidden; }
+    .pod .av {
+      --size: clamp(64px, 18vw, 84px);
+      border: 3px solid var(--c);
+      box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.6), 0 0 26px color-mix(in srgb, var(--c) 55%, transparent);
+    }
+    .pod.p1 .av { --size: clamp(80px, 23vw, 108px); }
+    .pod .name {
+      max-width: 100%;
+      margin-top: 10px;
+      overflow: hidden;
+      font-weight: 700;
+      font-size: 16px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .pod .score {
+      margin: 2px 0 10px;
+      color: var(--c);
+      font-weight: 700;
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+    }
+    .pod .block {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 10px;
+      border-radius: 14px 14px 4px 4px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--c) 30%, #15181a), #111315 85%);
+      border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+      border-bottom: none;
+      color: var(--c);
+      font-size: 34px;
+      font-weight: 800;
+      box-sizing: border-box;
+    }
+    .pod.p1 .block { height: 150px; font-size: 44px; }
+    .pod.p2 .block { height: 108px; }
+    .pod.p3 .block { height: 80px; }
+    .pod.empty .name, .pod.empty .score { color: #555; }
+    .pod.me .name::after { content: " (you)"; color: var(--teal); font-weight: 600; }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(30px); }
+      to { opacity: 1; transform: none; }
     }
 
-    thead {
-      background: rgba(0, 209, 178, 0.1);
+    /* ---------- Your rank ---------- */
+    .you {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin: 0 0 18px;
+      padding: 14px 18px;
+      border: 1px solid rgba(0, 209, 178, 0.5);
+      border-radius: 14px;
+      background: var(--teal-dim);
+      text-align: left;
+    }
+    .you[hidden] { display: none; }
+    .you .label { color: var(--muted); font-size: 13px; }
+    .you .val { font-size: 18px; font-weight: 700; }
+    .you .grow { flex: 1; min-width: 0; }
+    .you .rank-big { color: var(--teal); font-size: 26px; font-weight: 800; }
+
+    /* ---------- List ---------- */
+    .list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--card);
+      overflow: hidden;
+    }
+    .list:empty { display: none; }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 18px;
+      border-top: 1px solid var(--line);
+      text-align: left;
+      transition: background .15s;
+    }
+    .row:first-child { border-top: none; }
+    .row:hover { background: var(--card-hi); }
+    .row .rank {
+      width: 34px;
+      flex: none;
+      color: var(--muted);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+    .row .name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .row .score {
+      color: var(--teal);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .row.me { background: var(--teal-dim); box-shadow: inset 3px 0 0 var(--teal); }
+    .row.me .name::after { content: " (you)"; color: var(--teal); font-weight: 600; }
+
+    .lb-status {
+      padding: 40px 0;
+      color: var(--muted);
+      font-size: 17px;
+    }
+    .lb-status.load-error { color: #ff6b6b; }
+
+    /* Loading placeholders */
+    .skel { min-height: 900px; }
+    .skel .sk {
+      border-radius: 12px;
+      background: linear-gradient(90deg, #15181a 0%, #1f2326 50%, #15181a 100%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s linear infinite;
+    }
+    .skel .sk-podium { height: 290px; margin: 48px 0 28px; }
+    .skel .sk-row { height: 58px; margin-bottom: 6px; }
+    @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+    @media (max-width: 480px) {
+      .lb { padding-top: 84px; }
+      .podium { gap: 6px; }
+      .pod .name { font-size: 14px; }
+      .pod .score { font-size: 13px; }
+      .row { gap: 10px; padding: 10px 12px; }
+      .row .rank { width: 26px; }
     }
 
-    th, td {
-      padding: 12px;
-      border-bottom: 1px solid #00d1b2;
+    @media (prefers-reduced-motion: reduce) {
+      .pod { animation: none; opacity: 1; }
+      .skel .sk { animation: none; }
     }
-
-    tr:hover, tr:nth-child(even):hover {
-      background: rgba(0, 209, 178, 0.2)
-    }
-
-    th {
-      color: #00d1b2;
-      font-size: 20px;
-    }
-
-    tr:nth-child(even) {
-      background: rgba(0, 209, 178, 0.1);
-    }
-
-    #loading {
-      margin-top: 30px;
-      min-height: 1383px;
-      color: #00d1b2;
-      font-size: 20px;
-    }
-
-    #loading.load-error {
-      min-height: 0;
-    }
-
 
     #uc-overlay {
       position: fixed;
@@ -157,28 +356,41 @@ layout: null
     </div>
   </div>
 
-  <h1>RHYTHM RUNNER — GLOBAL LEADERBOARD</h1>
-  <p style="margin-bottom: 40px;">Our leaderboard system isn't perfect, so if there is a bug, <a href="/contact-us" style="color:#00d1b2">let us know</a>.</p>
+  <main class="lb">
+    <header class="lb-hero">
+      <p class="lb-kicker">Global Leaderboard</p>
+      <h1>Rhythm Runner</h1>
+      <p>The top 100 runners of all time. Our leaderboard system isn't perfect, so if you spot a bug, <a href="/contact-us">let us know</a>.</p>
+      <a class="lb-play" href="/Rhythm-Runner/">&#9654; Play Rhythm Runner</a>
+    </header>
 
-  <div id="loading">Loading leaderboard...</div>
+    <div id="skeleton" class="skel" aria-hidden="true">
+      <div class="sk sk-podium"></div>
+      <div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div>
+      <div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div>
+    </div>
+    <p id="status" class="lb-status" role="status" hidden></p>
 
-  <table style="display:none;" id="leaderboardTable">
-    <thead>
-      <tr>
-        <th>#</th>
-        <th>Username</th>
-        <th>Score</th>
-      </tr>
-    </thead>
-    <tbody id="leaderboard"></tbody>
-  </table>
+    <section id="podium" class="podium" aria-label="Top three" hidden></section>
+
+    <div id="you" class="you" hidden>
+      <div id="you-av"></div>
+      <div class="grow">
+        <div class="label">Your rank</div>
+        <div class="val" id="you-text"></div>
+      </div>
+      <div class="rank-big" id="you-rank"></div>
+    </div>
+
+    <ol id="list" class="list" aria-label="Ranks 4 to 100"></ol>
+  </main>
 
   <script src="/firebase-config.js"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
     import {
-      collection, doc, getDoc, getDocs, getFirestore, limit, orderBy, query
+      collection, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, updateDoc
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
     if (!window.CARZZY_FIREBASE_CONFIG) {
@@ -207,6 +419,9 @@ layout: null
     }
 
     onAuthStateChanged(auth, async (user) => {
+      currentUser = user && !user.isAnonymous ? user : null;
+      leaderboardReady.then(() => showYou(), () => {});
+      if (currentUser) leaderboardReady.finally(() => publishOwnPhoto(currentUser)).catch(() => {});
       if (!user || user.isAnonymous) {
         ucMessage.classList.remove("uc-warn");
         ucMessage.textContent = "The Rhythm Runner leaderboard is being worked on. Sign in with an admin account to view it.";
@@ -224,6 +439,145 @@ layout: null
       ucOverlay.hidden = false;
     });
 
+    // ---------- Leaderboard ----------
+
+    let currentUser = null;
+    let players = [];   // [{ uid, name, photo, score }] best first
+    const $ = (id) => document.getElementById(id);
+
+    // A steady colour per name for people without a picture.
+    function colourFor(text) {
+      let h = 0;
+      for (const ch of text) h = (h * 31 + ch.codePointAt(0)) % 360;
+      return `linear-gradient(135deg, hsl(${h} 55% 42%), hsl(${(h + 40) % 360} 60% 30%))`;
+    }
+
+    function isSafePhoto(url) {
+      return typeof url === "string" && url.length <= 2048 && /^https:\/\/[^\s"<>]+$/.test(url);
+    }
+
+    function avatar(player) {
+      const box = document.createElement("div");
+      box.className = "av";
+      const initial = () => {
+        box.textContent = [...(player.name || "?")][0] || "?";
+        box.style.setProperty("--av-bg", colourFor(player.name || "?"));
+      };
+      if (isSafePhoto(player.photo)) {
+        const img = document.createElement("img");
+        img.src = player.photo;
+        img.alt = "";
+        img.loading = "lazy";
+        img.referrerPolicy = "no-referrer";
+        img.onerror = () => { img.remove(); initial(); };
+        box.appendChild(img);
+      } else {
+        initial();
+      }
+      return box;
+    }
+
+    const fmt = (n) => Number(n).toLocaleString();
+
+    function el(tag, className, text) {
+      const e = document.createElement(tag);
+      if (className) e.className = className;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+
+    function renderPodium() {
+      const podium = $("podium");
+      podium.innerHTML = "";
+      // Second, first, third: the winner stands in the middle.
+      for (const place of [2, 1, 3]) {
+        const player = players[place - 1];
+        const pod = el("div", `pod p${place}`);
+        pod.appendChild(el("div", "crown", "\u{1F451}"));
+        if (player) {
+          pod.appendChild(avatar(player));
+          pod.appendChild(el("div", "name", player.name));
+          pod.appendChild(el("div", "score", fmt(player.score)));
+          pod.dataset.uid = player.uid;
+        } else {
+          pod.classList.add("empty");
+          pod.appendChild(avatar({ name: "?" }));
+          pod.appendChild(el("div", "name", "Open spot"));
+          pod.appendChild(el("div", "score", "—"));
+        }
+        const block = el("div", "block", String(place));
+        block.setAttribute("aria-label", `Place ${place}`);
+        pod.appendChild(block);
+        podium.appendChild(pod);
+      }
+      podium.hidden = false;
+    }
+
+    function renderList() {
+      const list = $("list");
+      list.innerHTML = "";
+      players.slice(3).forEach((player, i) => {
+        const li = el("li", "row");
+        li.dataset.uid = player.uid;
+        li.appendChild(el("span", "rank", String(i + 4)));
+        li.appendChild(avatar(player));
+        li.appendChild(el("span", "name", player.name));
+        li.appendChild(el("span", "score", fmt(player.score)));
+        list.appendChild(li);
+      });
+    }
+
+    // Highlights the signed-in player and shows their rank.
+    async function showYou() {
+      document.querySelectorAll(".me").forEach((e) => e.classList.remove("me"));
+      const box = $("you");
+      if (!currentUser) { box.hidden = true; return; }
+      const uid = currentUser.uid;
+      document.querySelectorAll(`[data-uid="${CSS.escape(uid)}"]`).forEach((e) => e.classList.add("me"));
+
+      const index = players.findIndex((p) => p.uid === uid);
+      const me = index >= 0 ? players[index] : {
+        uid, name: currentUser.displayName || "You", photo: currentUser.photoURL, score: 0
+      };
+      if (index < 0) {
+        try {
+          const snap = await getDoc(doc(db, "carzzyPlayers", uid));
+          if (snap.exists() && Number.isInteger(snap.data().RRBest)) me.score = snap.data().RRBest;
+        } catch (e) { /* show without a score */ }
+      }
+      const youAv = $("you-av");
+      youAv.innerHTML = "";
+      youAv.appendChild(avatar(me));
+      $("you-text").textContent = index >= 0
+        ? `${me.name} · ${fmt(me.score)}`
+        : me.score > 0 ? `Best ${fmt(me.score)} · not in the top 100 yet` : "No score yet — go play!";
+      $("you-rank").textContent = index >= 0 ? `#${index + 1}` : "";
+      box.hidden = false;
+    }
+
+    // Puts the signed-in player's chosen picture on their public profile
+    // (usernames/{uid}.photoURL) so it shows here for everyone. A Google
+    // photo only counts if they chose it. Accounts set up before pictures
+    // were published get theirs the first time they visit.
+    async function publishOwnPhoto(user) {
+      try {
+        const ref = doc(db, "usernames", user.uid);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return;
+        const data = snap.data();
+        const google = user.providerData.find((p) => p.providerId === "google.com");
+        let photo = user.photoURL || "";
+        if (google && photo === google.photoURL && data.useGooglePhoto !== true) photo = "";
+        if (!isSafePhoto(photo)) photo = "";
+        if ((data.photoURL || "") === photo) return;
+        await updateDoc(ref, { photoURL: photo });
+        const me = players.find((p) => p.uid === user.uid);
+        if (me) { me.photo = photo; renderPodium(); renderList(); showYou(); }
+      } catch (e) {
+        console.warn("Could not publish your profile picture.", e);
+      }
+    }
+
     async function loadLeaderboard() {
       try {
         const snapshot = await getDocs(query(
@@ -232,42 +586,38 @@ layout: null
           limit(100)
         ));
 
-        // Look up each player's username from usernames/{uid}.
-        const names = await Promise.all(snapshot.docs.map(async (playerDoc) => {
+        // Each player's username and picture come from usernames/{uid}.
+        players = await Promise.all(snapshot.docs.map(async (playerDoc) => {
+          const player = { uid: playerDoc.id, name: "Player", photo: "", score: playerDoc.data().RRBest };
           try {
             const u = await getDoc(doc(db, "usernames", playerDoc.id));
-            return (u.exists() && u.data().username) || "Player";
-          } catch (e) {
-            return "Player";
-          }
+            if (u.exists()) {
+              player.name = u.data().username || "Player";
+              player.photo = u.data().photoURL || "";
+            }
+          } catch (e) { /* keep "Player" */ }
+          return player;
         }));
 
-        const tbody = document.getElementById("leaderboard");
-        tbody.innerHTML = "";
-
-        snapshot.docs.forEach((scoreDoc, i) => {
-          const row = scoreDoc.data();
-          const tr = document.createElement("tr");
-          for (const value of [i + 1, names[i], row.RRBest]) {
-            const cell = document.createElement("td");
-            cell.textContent = String(value);
-            tr.appendChild(cell);
-          }
-          tbody.appendChild(tr);
-        });
-
-        document.getElementById("loading").style.display = "none";
-        document.getElementById("leaderboardTable").style.display = "table";
-
+        $("skeleton").remove();
+        if (!players.length) {
+          $("status").textContent = "No scores yet. Be the first on the board!";
+          $("status").hidden = false;
+        }
+        renderPodium();
+        renderList();
       } catch (err) {
         console.error("Failed to load the Rhythm Runner leaderboard.", err);
-        const loading = document.getElementById("loading");
-        loading.classList.add("load-error");
-        loading.innerText = "Failed to load leaderboard.";
+        $("skeleton").remove();
+        $("status").textContent = "Failed to load leaderboard.";
+        $("status").classList.add("load-error");
+        $("status").hidden = false;
+        throw err;
       }
     }
 
-    loadLeaderboard();
+    const leaderboardReady = loadLeaderboard();
+    leaderboardReady.catch(() => {});
   </script>
 
 {% include site-footer.html %}

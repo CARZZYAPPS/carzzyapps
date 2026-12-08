@@ -6,7 +6,7 @@
 // app/auth objects they pass in come from the same SDK copy.
 
 import {
-  getFirestore, doc, getDoc, setDoc, collection, query, where, getDocs, limit, runTransaction
+  getFirestore, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, limit, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 export const USERNAME_MAX = 20;
@@ -56,6 +56,28 @@ export async function setUseGooglePhoto(app, user, username, useGooglePhoto) {
     usernameLower: username.toLowerCase(),
     useGooglePhoto: !!useGooglePhoto
   }, { merge: true });
+}
+
+// Copies the person's profile picture (user.photoURL, or "" for none) to
+// photoURL in their public usernames/{uid} record, so leaderboards can show
+// it. A Google photo only counts if they chose it (useGooglePhoto). Does
+// nothing for older accounts without a usernames/{uid} record, and never
+// throws: a missing picture on a leaderboard isn't worth an error.
+export async function publishProfilePhoto(app, user, useGooglePhoto = false) {
+  if (!user || user.isAnonymous) return;
+  try {
+    const google = user.providerData.find((p) => p.providerId === "google.com");
+    let photo = user.photoURL || "";
+    if (google && photo === google.photoURL && !useGooglePhoto) photo = "";
+    if (!/^https:\/\/[^\s"<>]+$/.test(photo) || photo.length > 2048) photo = "";
+    const db = getFirestore(app);
+    const ref = doc(db, "usernames", user.uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists() || (snap.data().photoURL || "") === photo) return;
+    await updateDoc(ref, { photoURL: photo });
+  } catch (e) {
+    console.warn("Could not publish the profile picture.", e);
+  }
 }
 
 // Saves the username for this user. Throws an error with code

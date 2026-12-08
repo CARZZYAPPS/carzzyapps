@@ -15,7 +15,8 @@ import {
   signInWithPopup,
   updateProfile
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { getProfile } from "/auth/username.js?v=4";
+import { getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getProfile, publishProfilePhoto } from "/auth/username.js?v=5";
 
 export const CHOOSE_USERNAME_URL = "/auth/choose-username/";
 
@@ -92,6 +93,7 @@ export async function scrubGoogleProfile(user, username, useGooglePhoto = false)
   await clearProfileFields(user, clear);
   rememberUsername(user.uid, username);
   if (google) rememberGooglePhotoChoice(user.uid, useGooglePhoto && !!googlePhoto);
+  await publishProfilePhoto(getApp(), user, useGooglePhoto);
   profileChanged();
 }
 
