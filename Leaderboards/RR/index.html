@@ -228,6 +228,8 @@ layout: null
     }
     .pod.p1 .score { font-size: clamp(24px, 6vw, 38px); }
     .pts { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 4px; }
+    .pod .gap { margin-top: 10px; color: var(--muted); font-size: 13px; }
+    .pod.p1 .gap { color: #9ff5e7; }
     .pod.empty { opacity: .5; }
     .pod.empty .name, .pod.empty .score { color: #666; }
     .pod.me .name::after { content: " (you)"; color: var(--teal); font-weight: 600; }
@@ -571,6 +573,12 @@ layout: null
           pod.appendChild(el("div", "score", "—"));
         }
         pod.appendChild(el("div", "pts", "points"));
+        if (player && players[place - 2]) {
+          const gap = players[place - 2].score - player.score;
+          pod.appendChild(el("div", "gap", gap > 0 ? `${fmt(gap)} behind #${place - 1}` : `Tied with #${place - 1}`));
+        } else if (player && players[1]) {
+          pod.appendChild(el("div", "gap", `Leading by ${fmt(player.score - players[1].score)}`));
+        }
         podium.appendChild(pod);
       }
       podium.hidden = false;
