@@ -38,7 +38,7 @@ const LOOK_S = 0.07; // seconds before a note or gate at which its sound is sche
 const PTS = { note: 25, gate: 30, clear: 10, perfect: 100, good: 40 };
 
 const LAYER_NAMES = ['DRUMS', 'BASS', 'CHORDS', 'CHIMES', 'OVERDRIVE'];
-const PHASE_HEX = [0x00d1b2, 0xff2bd6];
+const PHASE_HEX = [0x19e6ff, 0xff2bd6];
 const PHASES = PHASE_HEX.map((c) => new THREE.Color(c));
 const BLOCK_HEX = 0xff4a1c;
 const NOTE_HEX = 0xffe58a;
@@ -334,7 +334,7 @@ function iconTexture(kind) {
     g.lineWidth = 7;
     if (kind === 'prism') {
         const grd = g.createLinearGradient(20, 20, 108, 108);
-        grd.addColorStop(0, '#00d1b2');
+        grd.addColorStop(0, '#19e6ff');
         grd.addColorStop(1, '#ff2bd6');
         g.strokeStyle = grd;
         g.stroke();
@@ -970,6 +970,7 @@ export class RhythmRunner {
     initUI() {
         this.ui = {
             hud: $('rr-hud'), fx: $('rr-fx'), flash: $('hud-flash'), phase: $('hud-phase'), shift: $('hud-shift'),
+            prism: $('hud-prism'), prismLeft: $('hud-prism-left'), prismColor: $('hud-prism-color'),
             score: $('hud-score'), mult: $('hud-mult'), layer: $('hud-layer'), meter: $('hud-meter-fill'),
             combo: $('hud-combo'), lives: $('hud-lives'),
             powers: $('hud-powers'), zoneName: $('hud-zone-name'), bpm: $('hud-bpm'), progress: $('hud-progress-fill'),
@@ -1074,6 +1075,16 @@ export class RhythmRunner {
 
     renderPowers(beat) {
         const on = this.prismUntil > beat;
+        // Countdown above the beat marker: beats left, and the color you'll be after.
+        const el = this.ui.prism;
+        el.classList.toggle('is-on', on);
+        if (on) {
+            const left = Math.ceil(this.prismUntil - beat);
+            this.setText('prismLeft', this.ui.prismLeft, String(left));
+            this.setText('prismColor', this.ui.prismColor, this.phase === 0 ? 'CYAN' : 'PINK');
+            el.classList.toggle('is-ending', left <= 2);
+            el.classList.toggle('is-b', this.phase === 1);
+        }
         if (this.shown.prism !== on) {
             this.shown.prism = on;
             this.ui.powers.innerHTML = on ? '<div class="power power-prism"><span>PRISM</span><i><b></b></i></div>' : '';
@@ -1505,7 +1516,6 @@ export class RhythmRunner {
         const spb = this.secsPerBeat(beat);
         const look = LOOK_S / spb;
         const grace = GRACE_S / spb;
-        const prism = this.prismUntil > beat;
         const want = this.phase === 0 ? 'a' : 'b';
         for (let i = this.rowPtr; i < this.rows.length; i++) {
             const row = this.rows[i];
@@ -1513,6 +1523,7 @@ export class RhythmRunner {
             if (row.done) continue;
             const cell = row.cells[this.face];
             // Schedule the gate's chord so it sounds exactly on the beat.
+            const prism = this.prismUntil > row.b;
             if (!row.stabbed && (cell === 'a' || cell === 'b') && (cell === want || prism)) {
                 row.stabbed = true;
                 this.music.stab(this.music.timeAtBeat(row.b), row.b);
@@ -1549,7 +1560,7 @@ export class RhythmRunner {
             p.taken = true;
             this.music.powerup();
             if (p.type === 'prism') {
-                this.prismUntil = beat + PRISM_BEATS;
+                this.prismUntil = Math.ceil(beat + PRISM_BEATS);
             } else if (this.lives < MAX_LIVES) {
                 this.lives++;
                 this.renderLives();
@@ -1603,7 +1614,7 @@ export class RhythmRunner {
         const prog = beat < 0 ? 0 : (beat - z * BEATS_PER_ZONE) / BEATS_PER_ZONE;
         ui.progress.style.transform = `scaleX(${clamp(prog, 0, 1)})`;
         this.renderPowers(beat);
-        const ph = this.prismUntil > beat ? 'prism' : this.phase === 0 ? 'a' : 'b';
+        const ph = this.phase === 0 ? 'a' : 'b';
         if (this.shown.phase !== ph) {
             this.shown.phase = ph;
             ui.phase.className = 'is-' + ph;
@@ -1711,11 +1722,12 @@ export class RhythmRunner {
         this.sunMat.uniforms.uTime.value = this.time;
         this.sunMat.uniforms.uPulse.value = pulse;
 
-        // Player color: cyan or pink, or cycling while a prism is active.
-        const prism = this.state === 'playing' && this.prismUntil > beat;
+        // Player color is always your real color (cyan or pink), even with a
+        // prism, so you know what you'll be when it runs out. The prism shows
+        // as rainbow rings, which blink during its last two beats.
+        const prismLeft = this.state === 'playing' ? this.prismUntil - beat : 0;
         this.phaseMix += ((this.phase) - this.phaseMix) * (1 - Math.exp(-dt * 18));
         this.playerColor.copy(PHASES[0]).lerp(PHASES[1], this.phaseMix);
-        if (prism) this.playerColor.setHSL((this.time * 0.8) % 1, 1, 0.6);
         tu.uPhase.value.copy(this.playerColor);
 
         const spec = this.state === 'playing' ? this.music.spectrum() : null;
@@ -1739,7 +1751,14 @@ export class RhythmRunner {
         const glow = 1 + pulse * 0.35 + (this.noteGlow || 0) * 0.6;
         this.coreMat.emissive.copy(this.playerColor);
         this.coreMat.emissiveIntensity = 0.75 * glow;
-        this.ringMat.color.copy(this.playerColor).multiplyScalar(1.3);
+        if (prismLeft > 0) {
+            const blinkOff = prismLeft < 2 && Math.floor(this.time * 10) % 2 === 0;
+            this.ringMat.color.setHSL((this.time * 0.8) % 1, 1, 0.6).multiplyScalar(blinkOff ? 0.25 : 1.4);
+            this.rings.forEach((r) => r.scale.setScalar(1.25));
+        } else {
+            this.ringMat.color.copy(this.playerColor).multiplyScalar(1.3);
+            this.rings.forEach((r) => r.scale.setScalar(1));
+        }
         this.haloMat.color.copy(this.playerColor);
         this.haloMat.opacity = 0.38 + pulse * 0.2;
         this.poolMat.color.copy(this.playerColor);
@@ -1900,7 +1919,7 @@ export class RhythmRunner {
                     const col = PHASES[p];
                     const near = clamp(1 - ahead / 3, 0, 1);
                     // Gates you can pass right now glow and pulse; the others dim.
-                    const open = prism || p === this.phase;
+                    const open = this.prismUntil > row.b || p === this.phase;
                     m.userData.frameMat.color.copy(col).multiplyScalar(open ? 1.35 + pulse * 0.55 : 0.6 + pulse * 0.1);
                     m.userData.frame.scale.setScalar(open ? 1 + pulse * 0.025 : 1);
                     m.userData.fillMat.color.copy(col);

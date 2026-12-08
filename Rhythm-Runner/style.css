@@ -199,9 +199,62 @@ body {
   opacity: 1;
 }
 
-#hud-phase.is-a { box-shadow: inset 0 0 70px rgba(0, 209, 178, 0.28); }
+#hud-phase.is-a { box-shadow: inset 0 0 70px rgba(25, 230, 255, 0.28); }
 #hud-phase.is-b { box-shadow: inset 0 0 70px rgba(255, 43, 214, 0.28); }
-#hud-phase.is-prism { box-shadow: inset 0 0 70px rgba(255, 255, 255, 0.3); }
+/* Prism countdown, above the beat marker */
+.hud-prism {
+  position: absolute;
+  bottom: 104px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  border-image: linear-gradient(90deg, #19e6ff, #ffd60a, #ff2bd6) 1;
+  background: rgba(5, 1, 13, 0.7);
+  font-family: 'Orbitron', 'Segoe UI', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-align: center;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.hud-prism.is-on {
+  opacity: 1;
+}
+
+.hud-prism b {
+  font-size: 18px;
+  color: #ffd60a;
+}
+
+.hud-prism-sub {
+  margin-top: 2px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-weight: 600;
+}
+
+.hud-prism-sub span {
+  color: #19e6ff;
+}
+
+.hud-prism.is-b .hud-prism-sub span {
+  color: #ff2bd6;
+}
+
+.hud-prism.is-on.is-ending {
+  animation: rr-prism-end 0.3s ease-in-out infinite alternate;
+}
+
+@keyframes rr-prism-end {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
 
 .hud-combo {
   margin-top: 5px;
@@ -279,7 +332,7 @@ body {
 }
 
 .power-prism { color: #fff; }
-.power-prism b { background: linear-gradient(90deg, #00d1b2, #ff2bd6); }
+.power-prism b { background: linear-gradient(90deg, #19e6ff, #ff2bd6); }
 
 .hud-banner {
   position: absolute;
@@ -406,11 +459,11 @@ body {
 }
 
 #hud-shift.to-a {
-  box-shadow: inset 6px 0 40px rgba(255, 43, 214, 0.35), inset -6px 0 40px rgba(0, 209, 178, 0.55), inset 0 0 120px rgba(0, 209, 178, 0.25);
+  box-shadow: inset 6px 0 40px rgba(255, 43, 214, 0.35), inset -6px 0 40px rgba(25, 230, 255, 0.55), inset 0 0 120px rgba(25, 230, 255, 0.25);
 }
 
 #hud-shift.to-b {
-  box-shadow: inset -6px 0 40px rgba(0, 209, 178, 0.35), inset 6px 0 40px rgba(255, 43, 214, 0.55), inset 0 0 120px rgba(255, 43, 214, 0.25);
+  box-shadow: inset -6px 0 40px rgba(25, 230, 255, 0.35), inset 6px 0 40px rgba(255, 43, 214, 0.55), inset 0 0 120px rgba(255, 43, 214, 0.25);
 }
 
 @keyframes rr-shift {

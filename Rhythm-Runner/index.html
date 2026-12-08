@@ -47,7 +47,7 @@ layout: null
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=6">
+  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=7">
 
   <script type="importmap">
     {
@@ -108,6 +108,10 @@ layout: null
       <div id="hud-hint" class="hud-hint">
         <span class="only-keys"><span class="rr-keys"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span> turn · SPACE switch color · collect the gold notes</span>
         <span class="only-touch">Tap left / right to turn · tap the middle to switch color</span>
+      </div>
+      <div id="hud-prism" class="hud-prism" aria-live="off">
+        <div>PRISM ENDS IN <b id="hud-prism-left">8</b></div>
+        <div class="hud-prism-sub">then you're <span id="hud-prism-color">CYAN</span></div>
       </div>
       <div class="hud-beat" id="hud-beat" aria-hidden="true">
         <i class="beat-tick"></i><i class="beat-tick"></i><i class="beat-tick"></i>
@@ -199,11 +203,11 @@ layout: null
       <span class="only-keys"><kbd>P</kbd> <kbd>M</kbd></span><span class="only-keys">Pause · mute</span>
     </div>
     <ul class="rr-rules">
-      <li><b style="--c: #00d1b2">Gates</b> come in cyan and pink, and only let you through if you're the same color. Watch the next gate on your side of the tunnel and switch color before you reach it: a match lets you through and plays a chord, a mismatch costs a life. Switch right on the beat for a PERFECT.</li>
+      <li><b style="--c: #19e6ff">Gates</b> come in cyan and pink, and only let you through if you're the same color. Watch the next gate on your side of the tunnel and switch color before you reach it: a match lets you through and plays a chord, a mismatch costs a life. Switch right on the beat for a PERFECT.</li>
       <li><b style="--c: #ffe58a">Gold notes</b> are the song's melody. Collect one and it plays; miss it and the music has a gap. Higher notes sit further to the right.</li>
       <li><b style="--c: #ff4a1c">Blocks and holes</b> cost a life. Turn around them.</li>
       <li><b style="--c: #ffd60a">Groove</b> rises as you play well. Each level adds an instrument (bass, chords, chimes, overdrive) and raises your score multiplier. A hit takes one away.</li>
-      <li><b style="--c: #fff">Pickups</b>: the prism lets both colors through for a few beats; the heart gives back a life.</li>
+      <li><b style="--c: #fff">Pickups</b>: the prism lets both colors through for a few beats (your rings turn rainbow, and a countdown shows when it ends and which color you'll be); the heart gives back a life.</li>
     </ul>
     <ul class="rr-rules rr-zone-rules">
       <li><b style="--c: #a8e8ff">Crystal Caverns</b> blocks spin into place.</li>
@@ -224,7 +228,7 @@ layout: null
       startBtn.textContent = "UNAVAILABLE";
     };
     try {
-      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=7");
+      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=8");
       window.rrGame = new RhythmRunner();
       startBtn.disabled = false;
       startBtn.innerHTML = '<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z"/></svg> PLAY';
