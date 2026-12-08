@@ -368,10 +368,10 @@ layout: null
       EmailAuthProvider, GoogleAuthProvider, updateProfile, updateEmail, unlink, linkWithPopup
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, doc, deleteDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-    import { claimUsername, getProfile, setUseGooglePhoto, publishProfilePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=6";
+    import { claimUsername, getProfile, setUseGooglePhoto, setUploadedPhoto, publishProfilePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=7";
     import { syncLeaderboards } from "/auth/leaderboards.js?v=1";
     import { attachPasswordChecklist, PASSWORD_RULES_MESSAGE } from "/auth/password-rules.js?v=1";
-    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=11";
+    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=12";
 
     const app = initializeApp({ apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4", authDomain: "www.carzzyapps.com", projectId: "carzzy-apps" });
     const auth = getAuth(app);
@@ -382,6 +382,7 @@ layout: null
     let user = null;
     let username = "";
     let useGooglePhoto = false;   // Google users: is their Google photo their picture?
+    let uploadedPhoto = "";       // the picture they uploaded, kept while the Google photo is used
     let cropper = null;
 
     const hasPassword = () => user.providerData.some((p) => p.providerId === "password");
@@ -440,7 +441,7 @@ layout: null
         const provider = new GoogleAuthProvider();
         provider.setCustomParameters({ prompt: "select_account" });
         await reauthenticateWithPopup(user, provider);
-        await scrubGoogleProfile(user, username, useGooglePhoto);
+        await scrubGoogleProfile(user, username, useGooglePhoto, uploadedPhoto);
       }
     }
 
@@ -494,7 +495,7 @@ layout: null
           el.textContent = initial;
         }
       });
-      $("pic-remove").hidden = !user.photoURL;
+      $("pic-remove").hidden = !user.photoURL && !uploadedPhoto;
 
       // Google users choose whether their Google photo is their picture.
       const googlePhoto = hasGoogle() ? googlePhotoOf(user) : "";
@@ -559,6 +560,13 @@ layout: null
         const profile = await getProfile(app, u.uid);
         username = profile.username || "";
         useGooglePhoto = profile.useGooglePhoto;
+        uploadedPhoto = profile.uploadedPhotoURL;
+        // Pictures uploaded before uploadedPhotoURL existed: save the one on
+        // the profile now, so turning the Google photo on and off keeps it.
+        if (!uploadedPhoto && u.photoURL && u.photoURL !== googlePhotoOf(u) && !useGooglePhoto) {
+          uploadedPhoto = u.photoURL;
+          await setUploadedPhoto(app, u.uid, uploadedPhoto);
+        }
       } catch (err) {
         console.error("Could not load username.", err);
         username = u.displayName || "";
@@ -567,7 +575,7 @@ layout: null
       // Google can put its name and photo back on the profile; apply the
       // person's choices again.
       if (hasGoogle()) {
-        try { await scrubGoogleProfile(user, username, useGooglePhoto); }
+        try { await scrubGoogleProfile(user, username, useGooglePhoto, uploadedPhoto); }
         catch (err) { console.error("Could not update profile.", err); }
       }
 
@@ -653,6 +661,8 @@ layout: null
         if (!resp.ok) throw new Error("Upload failed: " + resp.status);
         const data = await resp.json();
         await updateProfile(user, { photoURL: data.secure_url });
+        uploadedPhoto = data.secure_url;
+        await setUploadedPhoto(app, user.uid, uploadedPhoto);
         await stopUsingGooglePhoto();
         await publishProfilePhoto(app, user, false);
         profileChanged();
@@ -682,7 +692,7 @@ layout: null
       try {
         await setUseGooglePhoto(app, user, username, next);
         useGooglePhoto = next;
-        await scrubGoogleProfile(user, username, next);   // puts the Google photo on, or takes it off
+        await scrubGoogleProfile(user, username, next, uploadedPhoto);   // puts the Google photo on, or takes it off
         renderAvatar();
         showMsg("picture-msg", next ? "Your Google photo is now your profile picture." : "Your Google photo is no longer used.", "success");
       } catch (err) {
@@ -711,8 +721,10 @@ layout: null
 
     $("pic-remove").addEventListener("click", async () => {
       try {
-        const oldPhoto = user.photoURL;
+        // Removes the uploaded picture too, even when the Google photo is showing.
+        const oldPhoto = uploadedPhoto || user.photoURL;
         await clearProfileFields(user, { photo: true });
+        if (uploadedPhoto) { uploadedPhoto = ""; await setUploadedPhoto(app, user.uid, ""); }
         await stopUsingGooglePhoto();
         await publishProfilePhoto(app, user, false);
         profileChanged();
@@ -846,7 +858,7 @@ layout: null
     // After a Google account is linked: apply the person's name and photo
     // choices to the new Google profile.
     async function afterGoogleLinked() {
-      try { await scrubGoogleProfile(user, username, useGooglePhoto); }
+      try { await scrubGoogleProfile(user, username, useGooglePhoto, uploadedPhoto); }
       catch (err) { console.error("Could not update profile.", err); }
     }
 
@@ -857,7 +869,11 @@ layout: null
       }
       rememberGooglePhotoChoice(user.uid, false);
       if (oldPhoto && user.photoURL === oldPhoto) {
-        try { await clearProfileFields(user, { photo: true }); } catch (err) { console.error(err); }
+        try {
+          if (uploadedPhoto) await updateProfile(user, { photoURL: uploadedPhoto });
+          else await clearProfileFields(user, { photo: true });
+          await publishProfilePhoto(app, user, false);
+        } catch (err) { console.error(err); }
       }
       profileChanged();
     }
@@ -898,7 +914,7 @@ layout: null
           const result = await reauthenticateWithPopup(user, newGoogleProvider());
           oldGoogleCred = GoogleAuthProvider.credentialFromResult(result);
           if (!oldGoogleCred) throw new Error("No Google credential");
-          await scrubGoogleProfile(user, username, useGooglePhoto);
+          await scrubGoogleProfile(user, username, useGooglePhoto, uploadedPhoto);
           setBusy(btn, false);
           $("g-switch-label").textContent = "Choose new Google account";
           $("g-switch-cancel").hidden = false;

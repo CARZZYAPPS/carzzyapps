@@ -16,7 +16,7 @@ import {
   updateProfile
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getProfile, publishProfilePhoto } from "/auth/username.js?v=6";
+import { getProfile, publishProfilePhoto } from "/auth/username.js?v=7";
 
 export const CHOOSE_USERNAME_URL = "/auth/choose-username/";
 
@@ -74,7 +74,9 @@ export function profileChanged() {
 // name, and the Google photo only if the person chose to use it
 // (useGooglePhoto, saved in their usernames doc). Safe to call on every
 // sign-in; Google can put its name and photo back when someone signs in.
-export async function scrubGoogleProfile(user, username, useGooglePhoto = false) {
+// uploadedPhoto is the picture they uploaded (usernames/{uid}.uploadedPhotoURL):
+// when they aren't using their Google photo, it's put back on the profile.
+export async function scrubGoogleProfile(user, username, useGooglePhoto = false, uploadedPhoto = "") {
   const google = user.providerData.find((p) => p.providerId === "google.com");
   const googlePhoto = googlePhotoOf(user);
   const updates = {};
@@ -86,6 +88,8 @@ export async function scrubGoogleProfile(user, username, useGooglePhoto = false)
   }
   if (useGooglePhoto && googlePhoto) {
     if (user.photoURL !== googlePhoto) updates.photoURL = googlePhoto;
+  } else if (uploadedPhoto) {
+    if (user.photoURL !== uploadedPhoto) updates.photoURL = uploadedPhoto;
   } else if (googlePhoto && user.photoURL === googlePhoto) {
     clear.photo = true;
   }
@@ -107,8 +111,8 @@ export async function signInWithGoogle(app, auth, staySignedIn) {
   provider.setCustomParameters({ prompt: "select_account" });
   const { user } = await signInWithPopup(auth, provider);
 
-  const { username, useGooglePhoto } = await getProfile(app, user.uid);
-  await scrubGoogleProfile(user, username, useGooglePhoto);
+  const { username, useGooglePhoto, uploadedPhotoURL } = await getProfile(app, user.uid);
+  await scrubGoogleProfile(user, username, useGooglePhoto, uploadedPhotoURL);
 
   if (staySignedIn) localStorage.setItem("signIn", "true");
   else localStorage.removeItem("signIn");

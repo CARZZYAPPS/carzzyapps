@@ -24,11 +24,16 @@ service cloud.firestore {
     match /usernames/{username} {
       // Optional photoURL: the profile picture the person chose, shown on
       // leaderboards ("" = none). Kept in step by /auth/username.js.
+      // Optional uploadedPhotoURL: the picture they uploaded, kept so it can
+      // be put back after they stop using their Google photo.
       function validPhotoURL(data) {
-        return !('photoURL' in data)
-          || (data.photoURL is string
-            && data.photoURL.size() <= 2048
-            && (data.photoURL == '' || data.photoURL.matches('^https://[^\\s"<>]+$')));
+        return validURLField(data, 'photoURL') && validURLField(data, 'uploadedPhotoURL');
+      }
+      function validURLField(data, field) {
+        return !(field in data)
+          || (data[field] is string
+            && data[field].size() <= 2048
+            && (data[field] == '' || data[field].matches('^https://[^\\s"<>]+$')));
       }
 
       // Legacy: doc id = lowercase username, fields uid/guest/username.

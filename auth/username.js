@@ -25,15 +25,21 @@ export async function findUsername(app, uid) {
   return (await getProfile(app, uid)).username;
 }
 
-// { username, useGooglePhoto } from the user's record. username is null if
-// they haven't chosen one; useGooglePhoto is false unless they turned it on.
+// { username, useGooglePhoto, uploadedPhotoURL } from the user's record.
+// username is null if they haven't chosen one; useGooglePhoto is false unless
+// they turned it on; uploadedPhotoURL is the picture they uploaded ("" for
+// none), kept so it comes back when they stop using their Google photo.
 export async function getProfile(app, uid) {
   const db = getFirestore(app);
   const snap = await getDoc(doc(db, "usernames", uid));
   if (snap.exists()) {
     const data = snap.data();
     if (typeof data.username === "string" && data.username.trim()) {
-      return { username: data.username, useGooglePhoto: data.useGooglePhoto === true };
+      return {
+        username: data.username,
+        useGooglePhoto: data.useGooglePhoto === true,
+        uploadedPhotoURL: typeof data.uploadedPhotoURL === "string" ? data.uploadedPhotoURL : ""
+      };
     }
   }
 
@@ -44,7 +50,18 @@ export async function getProfile(app, uid) {
     const n = d.data().username;
     if (typeof n === "string" && n.trim()) legacyName = n;
   });
-  return { username: legacyName, useGooglePhoto: false };
+  return { username: legacyName, useGooglePhoto: false, uploadedPhotoURL: "" };
+}
+
+// Saves the picture the person uploaded ("" for none) in usernames/{uid}, so
+// it can be put back after they stop using their Google photo. Older
+// accounts without a usernames/{uid} record can't save it: never throws.
+export async function setUploadedPhoto(app, uid, url) {
+  try {
+    await updateDoc(doc(getFirestore(app), "usernames", uid), { uploadedPhotoURL: url || "" });
+  } catch (e) {
+    console.warn("Could not save the uploaded picture.", e);
+  }
 }
 
 // Saves whether a Google user's Google photo is their profile picture.
