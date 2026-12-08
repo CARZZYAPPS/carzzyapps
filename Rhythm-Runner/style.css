@@ -1111,8 +1111,10 @@ body {
   to { text-shadow: 0 0 18px rgba(255, 214, 10, 0.9); }
 }
 
-/* Leaderboard link: always teal, visited or not. */
-a.rr-link,
-a.rr-link:visited {
-  color: #00d1b2;
+/* Leaderboard button on the menu: white text, visited or not. */
+a.rr-lb-btn,
+a.rr-lb-btn:visited {
+  width: 100%;
+  margin-top: 16px;
+  color: #fff;
 }
