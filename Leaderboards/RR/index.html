@@ -195,8 +195,8 @@ layout: null
       animation-delay: .25s;
     }
     .pod { justify-content: center; }
-    .pod.p2 { --c: var(--silver); animation-delay: .1s; margin-top: 30px; }
-    .pod.p3 { --c: var(--bronze); animation-delay: .4s; margin-top: 60px; }
+    .pod.p2 { --c: var(--silver); animation-delay: .1s; margin-top: 44px; }
+    .pod.p3 { --c: var(--bronze); animation-delay: .4s; margin-top: 88px; }
     .place {
       display: inline-flex;
       align-items: center;
@@ -359,9 +359,13 @@ layout: null
     .tag-moderator { --g1: #7cc4ff; --g2: #2463d6; --glow: rgba(80, 150, 255, .45); }
     .tag-tester { --g1: #ffb3e0; --g2: #d04b9a; --glow: rgba(240, 110, 180, .4); }
     /* On the podium the tag goes under the name, so long names keep room. */
-    .pod .name { flex-direction: column; gap: 4px; }
-    .pod .name .nm { max-width: 100%; }
-    .pod.me .name::after { margin-top: -2px; }
+    /* Line 1: name and "(you)" (which wraps under a long name);
+       line 2: the role tag. The ::before is the line break. */
+    .pod .name { flex-wrap: wrap; column-gap: 6px; row-gap: 4px; }
+    .pod .name .nm { max-width: 100%; order: 0; }
+    .pod .name::after { order: 1; }
+    .pod .name::before { content: ""; order: 2; flex-basis: 100%; height: 0; }
+    .pod .name .tag { order: 3; }
     .row .score {
       font-size: 18px;
       font-weight: 900;
