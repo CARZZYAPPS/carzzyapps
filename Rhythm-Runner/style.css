@@ -738,11 +738,6 @@ body {
   margin: 14px 0;
 }
 
-.rr-howto-link {
-  display: block;
-  margin: 14px auto 0;
-}
-
 /* How to play modal */
 .rr-modal {
   width: min(460px, calc(100vw - 28px));
