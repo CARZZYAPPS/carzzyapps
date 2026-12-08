@@ -26,8 +26,10 @@ service cloud.firestore {
       // leaderboards ("" = none). Kept in step by /auth/username.js.
       // Optional uploadedPhotoURL: the picture they uploaded, kept so it can
       // be put back after they stop using their Google photo.
+      // Optional originalPhotoURL: the full-size image it was cropped from.
       function validPhotoURL(data) {
-        return validURLField(data, 'photoURL') && validURLField(data, 'uploadedPhotoURL');
+        return validURLField(data, 'photoURL') && validURLField(data, 'uploadedPhotoURL')
+          && validURLField(data, 'originalPhotoURL');
       }
       function validURLField(data, field) {
         return !(field in data)

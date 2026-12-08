@@ -28,7 +28,9 @@ export async function findUsername(app, uid) {
 // { username, useGooglePhoto, uploadedPhotoURL } from the user's record.
 // username is null if they haven't chosen one; useGooglePhoto is false unless
 // they turned it on; uploadedPhotoURL is the picture they uploaded ("" for
-// none), kept so it comes back when they stop using their Google photo.
+// none), kept so it comes back when they stop using their Google photo;
+// originalPhotoURL is the full-size image it was cropped from ("" if none), so
+// they can crop it again without uploading it again.
 export async function getProfile(app, uid) {
   const db = getFirestore(app);
   const snap = await getDoc(doc(db, "usernames", uid));
@@ -38,7 +40,8 @@ export async function getProfile(app, uid) {
       return {
         username: data.username,
         useGooglePhoto: data.useGooglePhoto === true,
-        uploadedPhotoURL: typeof data.uploadedPhotoURL === "string" ? data.uploadedPhotoURL : ""
+        uploadedPhotoURL: typeof data.uploadedPhotoURL === "string" ? data.uploadedPhotoURL : "",
+        originalPhotoURL: typeof data.originalPhotoURL === "string" ? data.originalPhotoURL : ""
       };
     }
   }
@@ -50,15 +53,16 @@ export async function getProfile(app, uid) {
     const n = d.data().username;
     if (typeof n === "string" && n.trim()) legacyName = n;
   });
-  return { username: legacyName, useGooglePhoto: false, uploadedPhotoURL: "" };
+  return { username: legacyName, useGooglePhoto: false, uploadedPhotoURL: "", originalPhotoURL: "" };
 }
 
 // Saves the picture the person uploaded ("" for none) in usernames/{uid}, so
-// it can be put back after they stop using their Google photo. Older
-// accounts without a usernames/{uid} record can't save it: never throws.
-export async function setUploadedPhoto(app, uid, url) {
+// it can be put back after they stop using their Google photo, and the
+// full-size image it was cropped from. Older accounts without a
+// usernames/{uid} record can't save them: never throws.
+export async function setUploadedPhoto(app, uid, url, originalUrl) {
   try {
-    await updateDoc(doc(getFirestore(app), "usernames", uid), { uploadedPhotoURL: url || "" });
+    await updateDoc(doc(getFirestore(app), "usernames", uid), { uploadedPhotoURL: url || "", originalPhotoURL: originalUrl || "" });
   } catch (e) {
     console.warn("Could not save the uploaded picture.", e);
   }
