@@ -348,43 +348,6 @@ layout: null
       .skel .sk { animation: none; }
       .tag::after { animation: none; display: none; }
     }
-
-    #uc-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 100000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      background: rgba(10, 10, 10, 0.97);
-      color: #fff;
-      font-family: 'Segoe UI', sans-serif;
-      text-align: center;
-    }
-    #uc-overlay[hidden] { display: none; }
-    /* Keep the site navbar usable above the construction overlay. */
-    .cz-nav { z-index: 100001 !important; }
-    .cz-drawer-backdrop { z-index: 100002 !important; }
-    #uc-overlay .uc-box {
-      max-width: 420px;
-      padding: 28px 24px;
-      border: 1px solid #00d1b2;
-      border-radius: 12px;
-      background: #111;
-    }
-    #uc-overlay h2 { margin: 0 0 12px; color: #00d1b2; letter-spacing: 2px; font-size: 24px; }
-    #uc-overlay p { margin: 0 0 18px; line-height: 1.5; }
-    #uc-overlay a {
-      display: inline-block;
-      padding: 10px 20px;
-      border-radius: 6px;
-      background: #00d1b2;
-      color: #0a0a0a;
-      font-weight: bold;
-      text-decoration: none;
-    }
-    #uc-overlay .uc-warn { color: #ff6b6b; }
   </style>
 <script src="/shabbos-gate.js"></script>
 </head>
@@ -393,13 +356,6 @@ layout: null
   
   <script src="/nav-bar.js"></script>
 
-  <div id="uc-overlay" role="dialog" aria-modal="true" aria-labelledby="uc-title">
-    <div class="uc-box">
-      <h2 id="uc-title">UNDER CONSTRUCTION</h2>
-      <p id="uc-message">The Rhythm Runner leaderboard is being worked on. Sign in with a staff account to get access.</p>
-      <a id="uc-signin" href="/auth/sign-in/">SIGN IN</a>
-    </div>
-  </div>
 
   <main class="lb">
     <header class="lb-hero">
@@ -444,43 +400,10 @@ layout: null
     const db = getFirestore(app);
     const auth = getAuth(app);
 
-    // Under-construction gate: only accounts with a staff role (staffRoles/{uid}, from .github/staff.json) can view.
-    const ucOverlay = document.getElementById("uc-overlay");
-    const ucMessage = document.getElementById("uc-message");
-    const ucSignIn = document.getElementById("uc-signin");
-    ucSignIn.addEventListener("click", () => {
-      sessionStorage.setItem("prevPage", window.location.href);
-    });
-
-    async function isStaff(user) {
-      try {
-        const snap = await getDoc(doc(db, "staffRoles", user.uid));
-        return snap.exists() && typeof snap.data().role === "string" && snap.data().role !== "";
-      } catch (error) {
-        console.warn("Could not check staff role.", error);
-        return false;
-      }
-    }
-
     onAuthStateChanged(auth, async (user) => {
       currentUser = user && !user.isAnonymous ? user : null;
       leaderboardReady.then(() => showYou(), () => {});
       if (currentUser) leaderboardReady.finally(() => publishOwnPhoto(currentUser)).catch(() => {});
-      if (!user || user.isAnonymous) {
-        ucMessage.classList.remove("uc-warn");
-        ucMessage.textContent = "The Rhythm Runner leaderboard is being worked on. Sign in with a staff account to view it.";
-        ucSignIn.textContent = "SIGN IN";
-        ucOverlay.hidden = false;
-        return;
-      }
-      if (await isStaff(user)) {
-        ucOverlay.hidden = true;
-        return;
-      }
-      ucMessage.classList.add("uc-warn");
-      ucMessage.textContent = "You're signed in, but your account doesn't have a staff role. The Rhythm Runner leaderboard is only available to staff while it's under construction.";
-      ucSignIn.textContent = "SIGN IN WITH A DIFFERENT ACCOUNT";
-      ucOverlay.hidden = false;
     });
 
     // ---------- Leaderboard ----------

@@ -25,7 +25,7 @@ var PROJECTS = [
     {
         id: 'mastermind', img: '/images/mastermind.jpg?v=6',
         title: 'Mastermind', url: '/mastermind/',
-        cats: ['games'], kind: 'Puzzle', featured: true,
+        cats: ['games'], kind: 'Puzzle',
         desc: 'Play the classic game of Mastermind online and try to crack the code in 10 moves or less.',
         tags: ['Singleplayer', 'Multiplayer']
     },
@@ -51,9 +51,9 @@ var PROJECTS = [
         tags: ['Timing', 'Quick play']
     },
     {
-        id: 'rhythm-runner', img: '/images/rhythm-runner.jpg',
-        title: 'Rhythm Runner', url: '/Under-Construction/',
-        cats: ['games', 'music'], kind: 'Endless runner',
+        id: 'rhythm-runner', img: '/images/rhythm-runner.jpg?v=2',
+        title: 'Rhythm Runner', url: '/Rhythm-Runner/',
+        cats: ['games', 'music'], kind: 'Endless runner', featured: true, isNew: true,
         desc: 'Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates and collect the melody note by note.',
         tags: ['3D', 'Built-in music', 'Mobile friendly']
     },

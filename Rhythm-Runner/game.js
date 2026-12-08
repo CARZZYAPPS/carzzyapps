@@ -1075,14 +1075,14 @@ export class RhythmRunner {
 
     renderPowers(beat) {
         const on = this.prismUntil > beat;
-        // Countdown above the beat marker: beats left, and the color you'll be after.
+        // Countdown above the beat marker: seconds left, and the color you'll be after.
         const el = this.ui.prism;
         el.classList.toggle('is-on', on);
         if (on) {
-            const left = Math.ceil(this.prismUntil - beat);
-            this.setText('prismLeft', this.ui.prismLeft, String(left));
+            const secs = Math.max(0, this.music.timeAtBeat(this.prismUntil) - this.music.timeAtBeat(beat));
+            this.setText('prismLeft', this.ui.prismLeft, secs.toFixed(1) + 's');
             this.setText('prismColor', this.ui.prismColor, this.phase === 0 ? 'CYAN' : 'PINK');
-            el.classList.toggle('is-ending', left <= 2);
+            el.classList.toggle('is-ending', secs <= 1.5);
             el.classList.toggle('is-b', this.phase === 1);
         }
         if (this.shown.prism !== on) {
@@ -1145,8 +1145,7 @@ export class RhythmRunner {
     }
 
     dialogOpen() {
-        const uc = $('uc-overlay');
-        return !!(uc && !uc.hidden) || $('rr-howto').open;
+        return $('rr-howto').open;
     }
 
     toggleMute() {

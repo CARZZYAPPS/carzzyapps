@@ -227,6 +227,10 @@ body {
 }
 
 .hud-prism b {
+  display: inline-block;
+  min-width: 3.4em;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
   font-size: 18px;
   color: #ffd60a;
 }
@@ -1018,66 +1022,6 @@ body {
   color: #00e5c4;
 }
 
-/* ---------- Under-construction gate ---------- */
-
-#uc-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(10, 10, 10, 0.97);
-  color: #fff;
-  text-align: center;
-}
-
-#uc-overlay[hidden] {
-  display: none;
-}
-
-/* The site's feedback button would sit on top of the beat indicator mid-run. */
-html body.rr-in-run #feedback-launcher-wrap {
-  display: none !important;
-}
-
-/* Keep the site navbar usable above the construction overlay. */
-.cz-nav { z-index: 100001 !important; }
-.cz-drawer-backdrop { z-index: 100002 !important; }
-
-#uc-overlay .uc-box {
-  max-width: 420px;
-  padding: 28px 24px;
-  border: 1px solid #00d1b2;
-  border-radius: 12px;
-  background: #111;
-}
-
-#uc-overlay h2 {
-  margin: 0 0 12px;
-  color: #00d1b2;
-  letter-spacing: 2px;
-}
-
-#uc-overlay p {
-  margin: 0 0 18px;
-  line-height: 1.5;
-}
-
-#uc-overlay a {
-  display: inline-block;
-  padding: 10px 20px;
-  border-radius: 6px;
-  background: #00d1b2;
-  color: #0a0a0a;
-  font-weight: bold;
-  text-decoration: none;
-}
-
-#uc-overlay .uc-warn {
-  color: #ff6b6b;
-}
 
 /* ---------- Small screens ---------- */
 
