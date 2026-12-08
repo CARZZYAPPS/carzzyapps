@@ -616,6 +616,11 @@ layout: null
           const snap = await getDoc(doc(db, "carzzyPlayers", uid));
           if (snap.exists() && Number.isInteger(snap.data().RRBest)) me.score = snap.data().RRBest;
         } catch (e) { /* show without a score */ }
+        // Accounts hidden from leaderboards (.github/staff.json) are told so.
+        try {
+          const staff = await getDoc(doc(db, "staffRoles", uid));
+          me.hidden = staff.exists() && staff.data().hidden === true;
+        } catch (e) { /* treat as not hidden */ }
       }
       const youAv = $("you-av");
       youAv.innerHTML = "";
@@ -627,7 +632,9 @@ layout: null
         name.appendChild(el("span", "", `· ${fmt(me.score)}`));
         youText.appendChild(name);
       } else {
-        youText.textContent = me.score > 0 ? `Best ${fmt(me.score)} · not in the top 100 yet` : "No score yet — go play!";
+        youText.textContent = me.hidden
+          ? `Best ${fmt(me.score)} · this account is hidden from leaderboards`
+          : me.score > 0 ? `Best ${fmt(me.score)} · not in the top 100 yet` : "No score yet — go play!";
       }
       $("you-rank").textContent = index >= 0 ? `#${index + 1}` : "";
       box.hidden = false;
