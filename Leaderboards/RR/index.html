@@ -265,33 +265,44 @@ layout: null
     .name { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; }
     .name .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .name::after { flex: none; }
+    /* Shiny metallic tags: a gradient fill, a light top edge and a sweep of shine. */
     .tag {
-      --tc: #8a9399;
+      --g1: #8a9399; --g2: #5d666c; --ink: #fff; --glow: rgba(160, 170, 180, .35);
+      position: relative;
       flex: none;
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 2px 8px 2px 6px;
-      border: 1px solid color-mix(in srgb, var(--tc) 60%, transparent);
+      padding: 2px 9px 2px 7px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, .35);
       border-radius: 999px;
-      background: color-mix(in srgb, var(--tc) 18%, transparent);
-      color: var(--tc);
+      background: linear-gradient(135deg, var(--g1), var(--g2));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 0 12px var(--glow);
+      color: var(--ink);
       font-size: 10.5px;
       font-weight: 800;
       letter-spacing: .8px;
       line-height: 1.4;
+      text-shadow: 0 1px 1px rgba(0, 0, 0, .3);
       text-transform: uppercase;
     }
-    .tag svg { flex: none; font-size: 11px; }
-    .tag-owner {
-      --tc: #ffcf40;
-      background: linear-gradient(90deg, rgba(255, 207, 64, .28), rgba(255, 140, 50, .22));
-      box-shadow: 0 0 12px rgba(255, 207, 64, .35);
+    .tag::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .6) 48%, transparent 66%);
+      transform: translateX(-120%);
+      animation: shine 3.5s ease-in-out infinite;
+      pointer-events: none;
     }
-    .tag-admin { --tc: #ff5d6c; }
-    .tag-developer { --tc: #b77bff; }
-    .tag-moderator { --tc: #4fa8ff; }
-    .tag-tester { --tc: #3ddc84; }
+    @keyframes shine { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
+    .tag svg { flex: none; font-size: 11px; }
+    .tag-owner { --g1: #ffe680; --g2: #e0a21c; --ink: #3a2600; --glow: rgba(255, 207, 64, .5); text-shadow: 0 1px 0 rgba(255, 255, 255, .4); }
+    .tag-admin { --g1: #3df5da; --g2: #008f7a; --glow: rgba(0, 209, 178, .45); }
+    .tag-developer { --g1: #c99bff; --g2: #6a35d6; --glow: rgba(160, 110, 255, .45); }
+    .tag-moderator { --g1: #7cc4ff; --g2: #2463d6; --glow: rgba(80, 150, 255, .45); }
+    .tag-tester { --g1: #ffb3e0; --g2: #d04b9a; --glow: rgba(240, 110, 180, .4); }
     /* On the podium the tag goes under the name, so long names keep room. */
     .pod .name { flex-direction: column; gap: 4px; }
     .pod .name .nm { max-width: 100%; }
@@ -335,6 +346,7 @@ layout: null
     @media (prefers-reduced-motion: reduce) {
       .pod { animation: none; opacity: 1; }
       .skel .sk { animation: none; }
+      .tag::after { animation: none; display: none; }
     }
 
     #uc-overlay {

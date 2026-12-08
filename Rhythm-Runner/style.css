@@ -1103,3 +1103,9 @@ html body.rr-in-run #feedback-launcher-wrap {
   from { text-shadow: 0 0 6px rgba(255, 214, 10, 0.4); }
   to { text-shadow: 0 0 18px rgba(255, 214, 10, 0.9); }
 }
+
+/* Leaderboard link: always teal, visited or not. */
+a.rr-link,
+a.rr-link:visited {
+  color: #00d1b2;
+}
