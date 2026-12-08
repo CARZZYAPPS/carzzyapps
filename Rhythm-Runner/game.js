@@ -3,8 +3,8 @@
 //
 // - Turn left / right to move around the tunnel wall (the tunnel rolls so you
 //   stay at the bottom).
-// - Shift between two colours: a gate of your colour lets you through and
-//   plays a chord; a gate of the other colour, a block or a hole costs a life.
+// - Shift between two colors: a gate of your color lets you through and
+//   plays a chord; a gate of the other color, a block or a hole costs a life.
 // - Gold notes are the song's lead melody. Each one you collect is played as
 //   you hit it; miss it and that note stays silent. The notes trace the
 //   melody's shape around the tunnel: up the scale is one face to the right.
@@ -38,12 +38,12 @@ const LOOK_S = 0.07; // seconds before a note or gate at which its sound is sche
 const PTS = { note: 25, gate: 30, clear: 10, perfect: 100, good: 40 };
 
 const LAYER_NAMES = ['DRUMS', 'BASS', 'CHORDS', 'CHIMES', 'OVERDRIVE'];
-const PHASE_HEX = [0x19e6ff, 0xff2bd6];
+const PHASE_HEX = [0x00d1b2, 0xff2bd6];
 const PHASES = PHASE_HEX.map((c) => new THREE.Color(c));
 const BLOCK_HEX = 0xff4a1c;
 const NOTE_HEX = 0xffe58a;
 const PICKUPS = {
-    prism: { color: 0xffffff, label: 'PRISM', sub: 'Both colours pass' },
+    prism: { color: 0xffffff, label: 'PRISM', sub: 'Both colors pass' },
     life: { color: 0xff5c8a, label: 'EXTRA LIFE', sub: null },
 };
 
@@ -65,7 +65,7 @@ const COLOR_KEYS = ['sky', 'horizon', 'fog', 'line', 'line2', 'sunA', 'sunB', 'b
 // 'H' hole. make(rng, g, gAt) gets the face the safe route is on at the row
 // (g) and at a later offset (gAt(o)), and returns rows: { o: beat offset,
 // cells, kind, spin }. kind 'rotor' rows spin into place; 'pulse' rows swap
-// colours every beat until the last one.
+// colors every beat until the last one.
 const AB = (r) => (r() < 0.5 ? 'a' : 'b');
 const other = (c) => (c === 'a' ? 'b' : 'a');
 const mod8 = (n) => ((n % SIDES) + SIDES) % SIDES;
@@ -111,7 +111,7 @@ const PATTERNS = [
     // Crystal Caverns: spinning blocks
     { id: 'rotor', zone: 1, min: 0, w: 4, make: (r, g) => [{ o: 0, cells: scatter(r, g, 'X', 4), kind: 'rotor', spin: spinOf(r) }] },
     { id: 'rotorGates', zone: 1, min: 1, w: 3, make: (r, g) => [{ o: 0, cells: mixRow(r, g), kind: 'rotor', spin: spinOf(r) }] },
-    // Solar Dunes: gates that swap colour on every beat
+    // Solar Dunes: gates that swap color on every beat
     { id: 'pulse', zone: 2, min: 0, w: 4, make: (r) => [{ o: 0, cells: ring(AB(r)), kind: 'pulse' }] },
     { id: 'pulseHalf', zone: 2, min: 1, w: 3, make: (r) => [{ o: 0, cells: rotStr('aaaabbbb', Math.floor(r() * 8)), kind: 'pulse' }] },
     // Hyperspace: holes in the tunnel wall
@@ -158,12 +158,12 @@ void main() {
     float beatLine = ln(beatD, 0.05);
     float barLine = ln(barD, 0.13);
     float mine = 1.0 - step(0.5, abs(vFace - uFace));
-    float centre = exp(-pow((vU - 0.5) * 4.0, 2.0));
+    float center = exp(-pow((vU - 0.5) * 4.0, 2.0));
     float p = 1.0 + uPulse;
     vec3 col = uBase;
     col += uColor * (edge * 1.1 * p + beatLine * 0.2 * p);
     col += uColor2 * barLine * (0.7 + uBar) * p;
-    col += uPhase * mine * (0.05 + centre * 0.05 + beatLine * 0.35 + edge * 0.3);
+    col += uPhase * mine * (0.05 + center * 0.05 + beatLine * 0.35 + edge * 0.3);
     float f = smoothstep(uFogNear, uFogFar, vDepth);
     float a = mix(uOpacity, 1.0, max(edge, barLine));
     gl_FragColor = vec4(mix(col, uFog, f), a);
@@ -334,7 +334,7 @@ function iconTexture(kind) {
     g.lineWidth = 7;
     if (kind === 'prism') {
         const grd = g.createLinearGradient(20, 20, 108, 108);
-        grd.addColorStop(0, '#19e6ff');
+        grd.addColorStop(0, '#00d1b2');
         grd.addColorStop(1, '#ff2bd6');
         g.strokeStyle = grd;
         g.stroke();
@@ -726,7 +726,7 @@ export class RhythmRunner {
         this.pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.4).rotateX(-Math.PI / 2), this.poolMat);
         this.pool.position.y = -(R - RIDE) + 0.03;
         root.add(this.pool);
-        // Shockwaves: one for colour switches, one for collected notes.
+        // Shockwaves: one for color switches, one for collected notes.
         this.shocks = [0, 1].map(() => {
             const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
             const m = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 48), mat);
@@ -944,7 +944,7 @@ export class RhythmRunner {
         fill(16, 48); // bars 4-11: the main section, with the melody
         // Bars 12-13: the melody alone, with a pickup in the middle
         this.pickups.push({ b: base + 52, face: this.guideAt(base + 52), type: z % 2 === 0 ? 'prism' : 'life', taken: false, mesh: null });
-        // Bars 14-15: the build. Rings swap colour every beat (every two in zone 1).
+        // Bars 14-15: the build. Rings swap color every beat (every two in zone 1).
         let c = AB(r);
         const every = z === 0 ? 2 : 1;
         for (let lb = 56; lb <= 61; lb += every) {
@@ -1113,7 +1113,7 @@ export class RhythmRunner {
         });
 
         // Touch: the left and right thirds of the screen turn, the middle shifts
-        // colour. Acting on touch-down keeps it in time with the music.
+        // color. Acting on touch-down keeps it in time with the music.
         const stage = $('rr-stage');
         stage.addEventListener('pointerdown', (e) => {
             if (this.state !== 'playing') return;
@@ -1609,7 +1609,7 @@ export class RhythmRunner {
             ui.phase.className = 'is-' + ph;
         }
 
-        // Beat ticks slide into the centre on every beat.
+        // Beat ticks slide into the center on every beat.
         const fr = beat - Math.floor(beat);
         for (let i = 0; i < 3; i++) {
             const d = (i + 1 - fr);
@@ -1711,7 +1711,7 @@ export class RhythmRunner {
         this.sunMat.uniforms.uTime.value = this.time;
         this.sunMat.uniforms.uPulse.value = pulse;
 
-        // Player colour: cyan or pink, or cycling while a prism is active.
+        // Player color: cyan or pink, or cycling while a prism is active.
         const prism = this.state === 'playing' && this.prismUntil > beat;
         this.phaseMix += ((this.phase) - this.phaseMix) * (1 - Math.exp(-dt * 18));
         this.playerColor.copy(PHASES[0]).lerp(PHASES[1], this.phaseMix);

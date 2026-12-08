@@ -11,7 +11,7 @@ layout: null
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Rhythm Runner | Carzzy Apps</title>
 
-    <meta name="description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colours to pass gates, collect the melody's notes and build the track layer by layer.">
+    <meta name="description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates, collect the melody's notes and build the track layer by layer.">
     <meta name="keywords" content="Rhythm Runner, rhythm game, 3D tunnel game, music game, browser game">
     <meta name="author" content="Avis, DeBus">
     <meta name="robots" content="index, follow, max-image-preview:large">
@@ -22,13 +22,13 @@ layout: null
     <meta property="og:site_name" content="Carzzy Apps">
     <meta property="og:locale" content="en_US">
     <meta property="og:title" content="Rhythm Runner | Carzzy Apps">
-    <meta property="og:description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colours to pass gates, collect the melody's notes and build the track layer by layer.">
+    <meta property="og:description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates, collect the melody's notes and build the track layer by layer.">
     <meta property="og:url" content="https://www.carzzyapps.com/Rhythm-Runner/">
     <meta property="og:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
     <meta property="og:image:alt" content="Carzzy Apps logo">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="Rhythm Runner | Carzzy Apps">
-    <meta name="twitter:description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colours to pass gates, collect the melody's notes and build the track layer by layer.">
+    <meta name="twitter:description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates, collect the melody's notes and build the track layer by layer.">
     <meta name="twitter:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
     <meta name="twitter:image:alt" content="Carzzy Apps logo">
     <link rel="canonical" href="https://www.carzzyapps.com/Rhythm-Runner/">
@@ -47,7 +47,7 @@ layout: null
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=5">
+  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=6">
 
   <script type="importmap">
     {
@@ -106,8 +106,8 @@ layout: null
       </div>
       <div id="hud-banner" class="hud-banner" aria-live="polite"></div>
       <div id="hud-hint" class="hud-hint">
-        <span class="only-keys"><span class="rr-keys"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span> turn · SPACE switch colour · collect the gold notes</span>
-        <span class="only-touch">Tap left / right to turn · tap the middle to switch colour</span>
+        <span class="only-keys"><span class="rr-keys"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span> turn · SPACE switch color · collect the gold notes</span>
+        <span class="only-touch">Tap left / right to turn · tap the middle to switch color</span>
       </div>
       <div class="hud-beat" id="hud-beat" aria-hidden="true">
         <i class="beat-tick"></i><i class="beat-tick"></i><i class="beat-tick"></i>
@@ -195,19 +195,19 @@ layout: null
     <h2 id="rr-howto-title">HOW TO PLAY</h2>
     <div class="rr-howto">
       <span><span class="only-keys"><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg></kbd><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></kbd></span><span class="only-touch">Tap left / right</span></span><span>Turn around the tunnel wall</span>
-      <span><span class="only-keys"><kbd>Space</kbd></span><span class="only-touch">Tap the middle</span></span><span>Switch colour: cyan <span class="rr-swap"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3"/></svg></span> pink</span>
+      <span><span class="only-keys"><kbd>Space</kbd></span><span class="only-touch">Tap the middle</span></span><span>Switch color: cyan <span class="rr-swap"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3"/></svg></span> pink</span>
       <span class="only-keys"><kbd>P</kbd> <kbd>M</kbd></span><span class="only-keys">Pause · mute</span>
     </div>
     <ul class="rr-rules">
-      <li><b style="--c: #19e6ff">Gates</b> only let your own colour through, and play a chord as you pass. Switch right on the beat for a PERFECT.</li>
+      <li><b style="--c: #00d1b2">Gates</b> come in cyan and pink, and only let you through if you're the same color. Watch the next gate on your side of the tunnel and switch color before you reach it: a match lets you through and plays a chord, a mismatch costs a life. Switch right on the beat for a PERFECT.</li>
       <li><b style="--c: #ffe58a">Gold notes</b> are the song's melody. Collect one and it plays; miss it and the music has a gap. Higher notes sit further to the right.</li>
       <li><b style="--c: #ff4a1c">Blocks and holes</b> cost a life. Turn around them.</li>
       <li><b style="--c: #ffd60a">Groove</b> rises as you play well. Each level adds an instrument (bass, chords, chimes, overdrive) and raises your score multiplier. A hit takes one away.</li>
-      <li><b style="--c: #fff">Pickups</b>: the prism lets both colours through for a few beats; the heart gives back a life.</li>
+      <li><b style="--c: #fff">Pickups</b>: the prism lets both colors through for a few beats; the heart gives back a life.</li>
     </ul>
     <ul class="rr-rules rr-zone-rules">
       <li><b style="--c: #a8e8ff">Crystal Caverns</b> blocks spin into place.</li>
-      <li><b style="--c: #ffb627">Solar Dunes</b> gates swap colour every beat until the last one.</li>
+      <li><b style="--c: #ffb627">Solar Dunes</b> gates swap color every beat until the last one.</li>
       <li><b style="--c: #3ddc84">Hyperspace</b> has holes in the tunnel wall.</li>
     </ul>
     <button type="button" class="rr-btn rr-btn-play" data-close>GOT IT</button>
@@ -224,7 +224,7 @@ layout: null
       startBtn.textContent = "UNAVAILABLE";
     };
     try {
-      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=6");
+      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=7");
       window.rrGame = new RhythmRunner();
       startBtn.disabled = false;
       startBtn.innerHTML = '<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z"/></svg> PLAY';

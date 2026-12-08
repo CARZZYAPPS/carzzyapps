@@ -930,7 +930,7 @@ export class Music {
         return this.ctx ? this.ctx.currentTime : 0;
     }
 
-    // Phase shift: a quick zap that rises into one colour and falls into the other.
+    // Phase shift: a quick zap that rises into one color and falls into the other.
     shift(up) {
         if (!this.ctx) return;
         const t = this.t;
