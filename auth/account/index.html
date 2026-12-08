@@ -707,13 +707,15 @@ layout: null
 
     // Deletes an uploaded picture from Cloudinary (worker/cloudinary.js).
     // Never throws: the picture is already off the profile by then.
-    async function deleteFromCloudinary(url) {
+    // idToken can be passed in when the account is about to be deleted (a
+    // deleted user can't get a new one; the old one still works for an hour).
+    async function deleteFromCloudinary(url, idToken) {
       if (!url || !url.startsWith(`https://res.cloudinary.com/${cloudName}/`)) return;
       try {
         const res = await fetch("/api/profile/delete-photo", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idToken: await user.getIdToken(), url })
+          body: JSON.stringify({ idToken: idToken || await user.getIdToken(), url })
         });
         if (!res.ok) console.warn("Could not delete the picture from Cloudinary.", res.status);
       } catch (err) {
@@ -1042,13 +1044,21 @@ layout: null
       await syncLeaderboards(user);   // takes them off the leaderboards (their scores are gone)
       await deleteLegacyUsernames(user.uid).catch((e2) => console.warn("Could not delete old usernames.", e2));
       await deleteDoc(doc(db, "usernames", user.uid));
+      // The uploaded picture is deleted from Cloudinary only once the account
+      // is gone, with a token taken while it still exists.
+      const photo = uploadedPhoto || user.photoURL;
+      const idToken = await user.getIdToken();
       try {
         await deleteUser(user);
       } catch (err) {
-        // Account still exists: give the username back before reporting it.
-        if (username) await claimUsername(app, user, username).catch((e2) => console.error("Could not restore username.", e2));
+        // Account still exists: give the username (and picture) back before reporting it.
+        if (username) {
+          await claimUsername(app, user, username).catch((e2) => console.error("Could not restore username.", e2));
+          if (uploadedPhoto) await setUploadedPhoto(app, user.uid, uploadedPhoto);
+        }
         throw err;
       }
+      await deleteFromCloudinary(photo, idToken);
       localStorage.removeItem("signIn");
       try { localStorage.removeItem("czNavUser"); } catch (_) { /* ignore */ }
       window.location.href = "/";
