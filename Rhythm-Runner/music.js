@@ -993,7 +993,7 @@ export class Music {
     }
 
     // Prism pickup: a whoosh up into a sparkling major arpeggio over a shimmering
-    // chord, about 1.4 s long. Plays on its own context (see ensure()).
+    // chord and a riser, filling the 1.4 s pickup pause. Plays on its own context (see ensure()).
     prismSting() {
         const ctx = this.fxCtx;
         if (!ctx || this.muted) return;
@@ -1044,37 +1044,62 @@ export class Music {
         sw.connect(lp).connect(sg).connect(out);
         sw.start(t);
         sw.stop(t + 0.5);
-        // Sparkling arpeggio, two octaves up.
+        // Sparkling arpeggio, two octaves up...
         [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => {
             const st = t + 0.3 + i * 0.055;
             voice('triangle', mtof(m), st, 0.5, 0.08);
             voice('sine', mtof(m + 12), st, 0.3, 0.025);
         });
-        // Shimmering chord underneath, with a fast tremolo.
+        // ...then glitter tumbling back down through the rest of the pause.
+        [96, 91, 88, 84, 91, 88, 84, 79, 88, 84, 79, 76].forEach((m, i) => {
+            const st = t + 0.75 + i * 0.05;
+            voice('sine', mtof(m), st, 0.35, 0.035 * (1 - i / 16));
+        });
+        // Shimmering chord under all of it, held for the whole pause (the game
+        // waits 1.4 s) and fading out as the music comes back in.
         const trem = ctx.createOscillator();
         trem.frequency.value = 9;
         const tg = ctx.createGain();
-        tg.gain.value = 0.015;
+        tg.gain.value = 0.012;
         const pad = ctx.createGain();
         pad.gain.setValueAtTime(0, t + 0.3);
         pad.gain.linearRampToValueAtTime(0.035, t + 0.45);
-        pad.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
+        pad.gain.setValueAtTime(0.035, t + 1.3);
+        pad.gain.exponentialRampToValueAtTime(0.001, t + 2.1);
         trem.connect(tg).connect(pad.gain);
         pad.connect(out);
         pad.connect(dl);
         trem.start(t + 0.3);
-        trem.stop(t + 1.55);
-        [60, 64, 67, 72].forEach((m) => {
+        trem.stop(t + 2.15);
+        [48, 60, 64, 67, 72].forEach((m) => {
             [-6, 6].forEach((cents) => {
                 const o = ctx.createOscillator();
-                o.type = 'triangle';
+                o.type = m < 50 ? 'sine' : 'triangle';
                 o.frequency.value = mtof(m);
                 o.detune.value = cents;
                 o.connect(pad);
                 o.start(t + 0.3);
-                o.stop(t + 1.55);
+                o.stop(t + 2.15);
             });
         });
+        // Riser: filtered noise building up into the moment the music restarts.
+        const len = Math.floor(ctx.sampleRate * 0.7);
+        const nb = ctx.createBuffer(1, len, ctx.sampleRate);
+        const nd = nb.getChannelData(0);
+        for (let k = 0; k < len; k++) nd[k] = Math.random() * 2 - 1;
+        const ns = ctx.createBufferSource();
+        ns.buffer = nb;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 2;
+        bp.frequency.setValueAtTime(800, t + 0.75);
+        bp.frequency.exponentialRampToValueAtTime(7000, t + 1.42);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.001, t + 0.75);
+        ng.gain.exponentialRampToValueAtTime(0.09, t + 1.38);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + 1.45);
+        ns.connect(bp).connect(ng).connect(out);
+        ns.start(t + 0.75);
     }
 
     powerup() {

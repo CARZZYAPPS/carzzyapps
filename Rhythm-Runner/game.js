@@ -20,7 +20,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Music, ZONES, BEATS_PER_ZONE, mulberry32 } from './music.js?v=4';
+import { Music, ZONES, BEATS_PER_ZONE, mulberry32 } from './music.js?v=5';
 
 // ---------- Tuning ----------
 const U = 8; // world units per beat

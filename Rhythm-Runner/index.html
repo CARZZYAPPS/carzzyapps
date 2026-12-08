@@ -220,7 +220,7 @@ layout: null
       startBtn.textContent = "UNAVAILABLE";
     };
     try {
-      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=11");
+      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=12");
       window.rrGame = new RhythmRunner();
       startBtn.disabled = false;
       startBtn.innerHTML = '<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z"/></svg> PLAY';
