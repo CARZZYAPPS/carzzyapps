@@ -648,6 +648,7 @@ layout: null
         const formData = new FormData();
         formData.append("file", blob, "profile.jpg");
         formData.append("upload_preset", uploadPreset);
+        formData.append("context", "uid=" + user.uid);   // lets the Worker check who owns it before deleting
         const resp = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: "POST", body: formData });
         if (!resp.ok) throw new Error("Upload failed: " + resp.status);
         const data = await resp.json();
@@ -692,14 +693,32 @@ layout: null
       }
     });
 
+    // Deletes an uploaded picture from Cloudinary (worker/cloudinary.js).
+    // Never throws: the picture is already off the profile by then.
+    async function deleteFromCloudinary(url) {
+      if (!url || !url.startsWith(`https://res.cloudinary.com/${cloudName}/`)) return;
+      try {
+        const res = await fetch("/api/profile/delete-photo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken: await user.getIdToken(), url })
+        });
+        if (!res.ok) console.warn("Could not delete the picture from Cloudinary.", res.status);
+      } catch (err) {
+        console.warn("Could not delete the picture from Cloudinary.", err);
+      }
+    }
+
     $("pic-remove").addEventListener("click", async () => {
       try {
+        const oldPhoto = user.photoURL;
         await clearProfileFields(user, { photo: true });
         await stopUsingGooglePhoto();
         await publishProfilePhoto(app, user, false);
         profileChanged();
         renderAvatar();
         showMsg("picture-msg", "Profile picture removed.", "success");
+        await deleteFromCloudinary(oldPhoto);
       } catch (err) {
         console.error(err);
         showMsg("picture-msg", "Couldn't remove the picture. Please try again.", "error");
