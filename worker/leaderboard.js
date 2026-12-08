@@ -1,7 +1,11 @@
 // Keeps each game's top-100 leaderboard in ONE Firestore document, so the
 // leaderboard page loads it with a single read instead of one per player.
 //
-//   leaderboards/rhythmRunner  { entries: [{ uid, name, photo, score }], updatedAt }
+//   leaderboards/rhythmRunner  { entries: [{ uid, name, photo, role, score }], updatedAt }
+//
+// role is the player's staff role (staffRoles/{uid}, from .github/staff.json),
+// or "" for none; the page shows it as a tag. The staff-roles workflow also
+// updates it when the staff list changes.
 //
 // Players can't write that document (see firestore.rules); only this Worker
 // can, using the FIREBASE_SERVICE_ACCOUNT secret. Pages call
@@ -51,7 +55,7 @@ async function syncPlayer(token, board, claims) {
       continue;   // someone else built it at the same moment: update theirs
     }
     const entries = decode(current.fields && current.fields.entries) || [];
-    const [scoreDoc, profile] = await getDocs(token, [`${board.scores}/${uid}`, `usernames/${uid}`]);
+    const [scoreDoc, profile, staff] = await getDocs(token, [`${board.scores}/${uid}`, `usernames/${uid}`, `staffRoles/${uid}`]);
     const score = scoreDoc && intOf(scoreDoc.fields && scoreDoc.fields[board.field]);
     const old = entries.findIndex((e) => e && e.uid === uid);
     // Leaving a full board: #101 moves up, which only a rebuild can find.
@@ -61,7 +65,7 @@ async function syncPlayer(token, board, claims) {
     }
     const next = entries.filter((e) => e && e.uid !== uid);
     if (score > 0) {
-      const entry = { uid, ...profileOf(profile, claims), score };
+      const entry = { uid, ...profileOf(profile, claims), role: roleOf(staff), score };
       if (old >= 0 && entries[old].score === score) {
         next.splice(old, 0, entry);   // same score (new name or picture): same place
       } else {
@@ -91,10 +95,12 @@ async function rebuild(token, board, precondition = { exists: false }, known = [
     uid: r.document.name.split("/").pop(),
     score: intOf(r.document.fields && r.document.fields[board.field]),
   })).filter((p) => p.score > 0);
-  const profiles = players.length ? await getDocs(token, players.map((p) => `usernames/${p.uid}`)) : [];
+  const docs = players.length
+    ? await getDocs(token, players.flatMap((p) => [`usernames/${p.uid}`, `staffRoles/${p.uid}`]))
+    : [];
   const names = new Map(known.map((e) => [e.uid, e.name]));
   const entries = players.map((p, i) => ({
-    uid: p.uid, ...profileOf(profiles[i], { name: names.get(p.uid) }), score: p.score,
+    uid: p.uid, ...profileOf(docs[2 * i], { name: names.get(p.uid) }), role: roleOf(docs[2 * i + 1]), score: p.score,
   }));
   return commit(token, board.doc, entries, precondition);
 }
@@ -107,6 +113,11 @@ function profileOf(profileDoc, claims) {
     name: String(name).slice(0, 30),
     photo: /^https:\/\/[^\s"<>]+$/.test(photo) && photo.length <= 2048 ? photo : "",
   };
+}
+
+function roleOf(staffDoc) {
+  const role = staffDoc && staffDoc.fields && staffDoc.fields.role && staffDoc.fields.role.stringValue;
+  return typeof role === "string" && /^[a-z]{1,20}$/.test(role) ? role : "";
 }
 
 // Writes the entries; false if the precondition failed (the board changed).
@@ -169,6 +180,7 @@ function encode(entries) {
             uid: { stringValue: e.uid },
             name: { stringValue: e.name },
             photo: { stringValue: e.photo },
+            role: { stringValue: e.role || "" },
             score: { integerValue: String(e.score) },
           },
         },
@@ -185,6 +197,7 @@ function decode(value) {
       uid: f.uid && f.uid.stringValue,
       name: (f.name && f.name.stringValue) || "",
       photo: (f.photo && f.photo.stringValue) || "",
+      role: (f.role && f.role.stringValue) || "",
       score: intOf(f.score),
     };
   });

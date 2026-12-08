@@ -1,11 +1,11 @@
-// "Under construction" gate for pages that only site admins may use for now.
+// "Under construction" gate for pages that only staff may use for now.
 //
 // Usage: put this right after the navbar script, near the top of <body>:
 //   <script src="/under-construction.js" data-feature="Jeopardy"></script>
 //
-// Everyone sees an "Under construction" screen over the page. Accounts with
-// siteAdmins/{uid} { enabled: true } in Firestore (managed through
-// .github/site-admins.json) can use the page normally. The navbar stays usable.
+// Everyone sees an "Under construction" screen over the page. Accounts with a
+// staff role (staffRoles/{uid} { role } in Firestore, managed through
+// .github/staff.json) can use the page normally. The navbar stays usable.
 (function () {
     if (window.self !== window.top) return;
 
@@ -76,13 +76,13 @@
 
         function signedOut() {
             message.className = '';
-            message.textContent = feature + ' is being worked on. Sign in with an admin account to use it.';
+            message.textContent = feature + ' is being worked on. Sign in with a staff account to use it.';
             signIn.textContent = 'Sign in';
             signIn.hidden = false;
         }
         function notAdmin() {
             message.className = 'uc-warn';
-            message.textContent = "You're signed in, but your account is not an admin. " + feature + ' is only available to admins while it’s under construction.';
+            message.textContent = "You're signed in, but your account doesn't have a staff role. " + feature + ' is only available to staff while it’s under construction.';
             signIn.textContent = 'Sign in with a different account';
             signIn.hidden = false;
         }
@@ -95,10 +95,10 @@
                 authSdk.onAuthStateChanged(authSdk.getAuth(app), async user => {
                     if (!user || user.isAnonymous) { show(); return signedOut(); }
                     try {
-                        const snap = await fsSdk.getDoc(fsSdk.doc(db, 'siteAdmins', user.uid));
-                        if (snap.exists() && snap.data().enabled === true) return hide();
+                        const snap = await fsSdk.getDoc(fsSdk.doc(db, 'staffRoles', user.uid));
+                        if (snap.exists() && typeof snap.data().role === 'string' && snap.data().role) return hide();
                     } catch (error) {
-                        console.warn('Could not check admin status.', error);
+                        console.warn('Could not check staff role.', error);
                     }
                     show();
                     notAdmin();

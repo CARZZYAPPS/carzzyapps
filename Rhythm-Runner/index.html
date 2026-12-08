@@ -68,7 +68,7 @@ layout: null
   <div id="uc-overlay" role="dialog" aria-modal="true" aria-labelledby="uc-title">
     <div class="uc-box">
       <h2 id="uc-title">UNDER CONSTRUCTION</h2>
-      <p id="uc-message">Rhythm Runner is being worked on. Sign in with an admin account to get access.</p>
+      <p id="uc-message">Rhythm Runner is being worked on. Sign in with a staff account to get access.</p>
       <a id="uc-signin" href="/auth/sign-in/">SIGN IN</a>
     </div>
   </div>
@@ -332,7 +332,7 @@ layout: null
       }
     }
 
-    // Under-construction gate: only accounts with siteAdmins/{uid} { enabled: true } can play.
+    // Under-construction gate: only accounts with a staff role (staffRoles/{uid}, from .github/staff.json) can play.
     const ucOverlay = document.getElementById("uc-overlay");
     const ucMessage = document.getElementById("uc-message");
     const ucSignIn = document.getElementById("uc-signin");
@@ -344,12 +344,12 @@ layout: null
       if (!ucOverlay.hidden) e.stopImmediatePropagation();
     }, true);
 
-    async function isAdmin(user) {
+    async function isStaff(user) {
       try {
-        const snap = await getDoc(doc(db, "siteAdmins", user.uid));
-        return snap.exists() && snap.data().enabled === true;
+        const snap = await getDoc(doc(db, "staffRoles", user.uid));
+        return snap.exists() && typeof snap.data().role === "string" && snap.data().role !== "";
       } catch (error) {
-        console.warn("Could not check admin status.", error);
+        console.warn("Could not check staff role.", error);
         return false;
       }
     }
@@ -357,18 +357,18 @@ layout: null
     async function updateConstructionGate(user) {
       if (!user || user.isAnonymous) {
         ucMessage.classList.remove("uc-warn");
-        ucMessage.textContent = "Rhythm Runner is being worked on. Sign in with an admin account to play.";
+        ucMessage.textContent = "Rhythm Runner is being worked on. Sign in with a staff account to play.";
         ucSignIn.textContent = "SIGN IN";
         ucSignIn.hidden = false;
         ucOverlay.hidden = false;
         return;
       }
-      if (await isAdmin(user)) {
+      if (await isStaff(user)) {
         ucOverlay.hidden = true;
         return;
       }
       ucMessage.classList.add("uc-warn");
-      ucMessage.textContent = "You're signed in, but your account is not an admin. Rhythm Runner is only available to admins while it's under construction.";
+      ucMessage.textContent = "You're signed in, but your account doesn't have a staff role. Rhythm Runner is only available to staff while it's under construction.";
       ucSignIn.textContent = "SIGN IN WITH A DIFFERENT ACCOUNT";
       ucSignIn.hidden = false;
       ucOverlay.hidden = false;

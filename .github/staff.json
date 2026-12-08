@@ -1,0 +1,8 @@
+{
+  "_help": "Firebase Auth UID -> staff role. Any role gets into under-construction pages and shows a tag next to the name on leaderboards. Roles: owner, admin, developer, moderator, tester. Pushing a change to main syncs it to Firestore (staffRoles/{uid}).",
+  "staff": {
+    "kMDeiwbnfvaiqiJsjq0lp5XWmB23": "admin",
+    "JWmSSb9p2Hcs8Nl3NMaIaakCLXF3": "admin",
+    "iGfdu9doCGS6ywDE2skHw6aGeD33": "admin"
+  }
+}

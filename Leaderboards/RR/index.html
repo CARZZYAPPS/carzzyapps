@@ -168,11 +168,9 @@ layout: null
     .pod .name {
       max-width: 100%;
       margin-top: 10px;
-      overflow: hidden;
       font-weight: 700;
       font-size: 16px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      justify-content: center;
     }
     .pod .score {
       margin: 2px 0 10px;
@@ -258,11 +256,44 @@ layout: null
     .row .name {
       flex: 1;
       min-width: 0;
-      overflow: hidden;
       font-weight: 600;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
+
+    /* Name + staff role tag */
+    .name { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; }
+    .name .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .name::after { flex: none; }
+    .tag {
+      --tc: #8a9399;
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px 2px 6px;
+      border: 1px solid color-mix(in srgb, var(--tc) 60%, transparent);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--tc) 18%, transparent);
+      color: var(--tc);
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: .8px;
+      line-height: 1.4;
+      text-transform: uppercase;
+    }
+    .tag-icon { font-size: 10px; letter-spacing: 0; }
+    .tag-owner {
+      --tc: #ffcf40;
+      background: linear-gradient(90deg, rgba(255, 207, 64, .28), rgba(255, 140, 50, .22));
+      box-shadow: 0 0 12px rgba(255, 207, 64, .35);
+    }
+    .tag-admin { --tc: #ff5d6c; }
+    .tag-developer { --tc: #b77bff; }
+    .tag-moderator { --tc: #4fa8ff; }
+    .tag-tester { --tc: #3ddc84; }
+    /* On the podium the tag goes under the name, so long names keep room. */
+    .pod .name { flex-direction: column; gap: 4px; }
+    .pod .name .nm { max-width: 100%; }
+    .pod.me .name::after { margin-top: -2px; }
     .row .score {
       color: var(--teal);
       font-weight: 700;
@@ -351,7 +382,7 @@ layout: null
   <div id="uc-overlay" role="dialog" aria-modal="true" aria-labelledby="uc-title">
     <div class="uc-box">
       <h2 id="uc-title">UNDER CONSTRUCTION</h2>
-      <p id="uc-message">The Rhythm Runner leaderboard is being worked on. Sign in with an admin account to get access.</p>
+      <p id="uc-message">The Rhythm Runner leaderboard is being worked on. Sign in with a staff account to get access.</p>
       <a id="uc-signin" href="/auth/sign-in/">SIGN IN</a>
     </div>
   </div>
@@ -399,7 +430,7 @@ layout: null
     const db = getFirestore(app);
     const auth = getAuth(app);
 
-    // Under-construction gate: only accounts with siteAdmins/{uid} { enabled: true } can view.
+    // Under-construction gate: only accounts with a staff role (staffRoles/{uid}, from .github/staff.json) can view.
     const ucOverlay = document.getElementById("uc-overlay");
     const ucMessage = document.getElementById("uc-message");
     const ucSignIn = document.getElementById("uc-signin");
@@ -407,12 +438,12 @@ layout: null
       sessionStorage.setItem("prevPage", window.location.href);
     });
 
-    async function isAdmin(user) {
+    async function isStaff(user) {
       try {
-        const snap = await getDoc(doc(db, "siteAdmins", user.uid));
-        return snap.exists() && snap.data().enabled === true;
+        const snap = await getDoc(doc(db, "staffRoles", user.uid));
+        return snap.exists() && typeof snap.data().role === "string" && snap.data().role !== "";
       } catch (error) {
-        console.warn("Could not check admin status.", error);
+        console.warn("Could not check staff role.", error);
         return false;
       }
     }
@@ -423,17 +454,17 @@ layout: null
       if (currentUser) leaderboardReady.finally(() => publishOwnPhoto(currentUser)).catch(() => {});
       if (!user || user.isAnonymous) {
         ucMessage.classList.remove("uc-warn");
-        ucMessage.textContent = "The Rhythm Runner leaderboard is being worked on. Sign in with an admin account to view it.";
+        ucMessage.textContent = "The Rhythm Runner leaderboard is being worked on. Sign in with a staff account to view it.";
         ucSignIn.textContent = "SIGN IN";
         ucOverlay.hidden = false;
         return;
       }
-      if (await isAdmin(user)) {
+      if (await isStaff(user)) {
         ucOverlay.hidden = true;
         return;
       }
       ucMessage.classList.add("uc-warn");
-      ucMessage.textContent = "You're signed in, but your account is not an admin. The Rhythm Runner leaderboard is only available to admins while it's under construction.";
+      ucMessage.textContent = "You're signed in, but your account doesn't have a staff role. The Rhythm Runner leaderboard is only available to staff while it's under construction.";
       ucSignIn.textContent = "SIGN IN WITH A DIFFERENT ACCOUNT";
       ucOverlay.hidden = false;
     });
@@ -485,6 +516,34 @@ layout: null
       return e;
     }
 
+    // Staff roles (from .github/staff.json; keep the list in step with
+    // .github/scripts/sync-staff-roles.js). Unknown roles get a plain tag.
+    const ROLE_TAGS = {
+      owner: { label: "Owner", icon: "\u2605" },
+      admin: { label: "Admin", icon: "\u{1F6E1}\uFE0E" },
+      developer: { label: "Dev", icon: "</>" },
+      moderator: { label: "Mod", icon: "\u2691" },
+      tester: { label: "Tester", icon: "\u2714\uFE0E" },
+    };
+
+    function roleTag(role) {
+      if (!role || !/^[a-z]{1,20}$/.test(role)) return null;
+      const info = ROLE_TAGS[role] || { label: role, icon: "" };
+      const tag = el("span", `tag tag-${role}`);
+      tag.title = `Carzzy Apps ${info.label === "Dev" ? "Developer" : info.label === "Mod" ? "Moderator" : info.label}`;
+      if (info.icon) tag.appendChild(el("span", "tag-icon", info.icon));
+      tag.appendChild(document.createTextNode(info.label));
+      return tag;
+    }
+
+    function nameWithTag(tagName, player) {
+      const name = el(tagName, "name");
+      name.appendChild(el("span", "nm", player.name));
+      const tag = roleTag(player.role);
+      if (tag) name.appendChild(tag);
+      return name;
+    }
+
     function renderPodium() {
       const podium = $("podium");
       podium.innerHTML = "";
@@ -495,7 +554,7 @@ layout: null
         pod.appendChild(el("div", "crown", "\u{1F451}"));
         if (player) {
           pod.appendChild(avatar(player));
-          pod.appendChild(el("div", "name", player.name));
+          pod.appendChild(nameWithTag("div", player));
           pod.appendChild(el("div", "score", fmt(player.score)));
           pod.dataset.uid = player.uid;
         } else {
@@ -520,7 +579,7 @@ layout: null
         li.dataset.uid = player.uid;
         li.appendChild(el("span", "rank", String(i + 4)));
         li.appendChild(avatar(player));
-        li.appendChild(el("span", "name", player.name));
+        li.appendChild(nameWithTag("span", player));
         li.appendChild(el("span", "score", fmt(player.score)));
         list.appendChild(li);
       });
@@ -547,9 +606,15 @@ layout: null
       const youAv = $("you-av");
       youAv.innerHTML = "";
       youAv.appendChild(avatar(me));
-      $("you-text").textContent = index >= 0
-        ? `${me.name} · ${fmt(me.score)}`
-        : me.score > 0 ? `Best ${fmt(me.score)} · not in the top 100 yet` : "No score yet — go play!";
+      const youText = $("you-text");
+      youText.textContent = "";
+      if (index >= 0) {
+        const name = nameWithTag("span", me);
+        name.appendChild(el("span", "", `· ${fmt(me.score)}`));
+        youText.appendChild(name);
+      } else {
+        youText.textContent = me.score > 0 ? `Best ${fmt(me.score)} · not in the top 100 yet` : "No score yet — go play!";
+      }
       $("you-rank").textContent = index >= 0 ? `#${index + 1}` : "";
       box.hidden = false;
     }
@@ -591,7 +656,7 @@ layout: null
       const entries = Array.isArray(snap.data().entries) ? snap.data().entries : [];
       return entries
         .filter((e) => e && typeof e.uid === "string" && Number.isFinite(e.score))
-        .map((e) => ({ uid: e.uid, name: e.name || "Player", photo: e.photo || "", score: e.score }));
+        .map((e) => ({ uid: e.uid, name: e.name || "Player", photo: e.photo || "", role: e.role || "", score: e.score }));
     }
 
     function render() {

@@ -153,24 +153,31 @@ project's Firebase config in the admin app.
 
 The `api/score.js` endpoint remains an in-memory stub for other potential game
 integrations; Rhythm Runner uses its Firebase callable and Firestore collection.
-## Site admins
+## Staff roles
 
-Site-wide admins live in the `siteAdmins/{UID}` collection (`{ "enabled": true }`),
-separate from `adminUsers` (the leaderboard/Crema Rush allowlist). Each signed-in
-user can read only their own entry. `Rhythm-Runner/index.html` uses it: everyone
-except site admins sees an "Under construction" overlay.
+Staff live in the `staffRoles/{UID}` collection (`{ "role": "admin" }`),
+separate from `adminUsers` (the Crema Rush allowlist). Each signed-in user can
+read only their own entry. Any role gets past the "Under construction" screen
+(`/under-construction.js`, Rhythm Runner and its leaderboard), and leaderboards
+show the role as a tag next to the name.
 
-The list is managed in `.github/site-admins.json`. Pushing a change to that file
-on `main` runs the **Site admins** workflow, which deploys the Firestore rules and
-syncs the collection (adds listed UIDs, removes unlisted ones) using the
-`FIREBASE_SERVICE_ACCOUNT` secret. Find a UID in the Firebase console under
-**Authentication → Users**.
+Roles: `owner`, `admin`, `developer`, `moderator`, `tester` (the list is in
+`.github/scripts/sync-staff-roles.js`; the tag styles are in
+`Leaderboards/RR/index.html`).
 
-To check admin status on another page (after initializing Firebase Auth/Firestore):
+The list is managed in `.github/staff.json` (`"staff": { "UID": "role" }`).
+Pushing a change to that file on `main` runs the **Firestore rules & staff
+roles** workflow, which deploys the Firestore rules, syncs the collection (adds
+listed UIDs, removes unlisted ones) and updates the roles on the leaderboards,
+using the `FIREBASE_SERVICE_ACCOUNT` secret. Anything added to `staffRoles` by
+hand is removed the next time it runs, so always use the file. Find a UID in the
+Firebase console under **Authentication → Users**.
+
+To check for a staff role on another page (after initializing Firebase Auth/Firestore):
 
 ```js
-const snap = await getDoc(doc(db, "siteAdmins", user.uid));
-const isSiteAdmin = snap.exists() && snap.data().enabled === true;
+const snap = await getDoc(doc(db, "staffRoles", user.uid));
+const role = snap.exists() ? snap.data().role : null;   // e.g. "admin", or null
 ```
 
 ## Sign-in shared across subdomains

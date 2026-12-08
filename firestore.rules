@@ -13,8 +13,10 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
-    // Site-wide admins (Rhythm Runner gate, etc.). Managed by .github/site-admins.json.
-    match /siteAdmins/{userId} {
+    // Staff roles ({ role: "owner" | "admin" | ... }): any role gets into
+    // under-construction pages. Managed by .github/staff.json; leaderboards
+    // get a copy of the role for the tags, so nobody else needs to read these.
+    match /staffRoles/{userId} {
       allow get: if request.auth != null && request.auth.uid == userId;
       allow list, create, update, delete: if false;
     }

@@ -1,13 +1,13 @@
-name: Firestore rules & site admins
+name: Firestore rules & staff roles
 
-# Deploys firestore.rules to carzzy-apps and syncs .github/site-admins.json
-# into the siteAdmins Firestore collection.
+# Deploys firestore.rules to carzzy-apps and syncs .github/staff.json
+# into the staffRoles Firestore collection (and the roles on leaderboards).
 # Needs repository secret FIREBASE_SERVICE_ACCOUNT.
 
 on:
   push:
     branches: [main]
-    paths: ["firestore.rules", ".github/site-admins.json", ".github/scripts/sync-site-admins.js", ".github/workflows/site-admins.yml"]
+    paths: ["firestore.rules", ".github/staff.json", ".github/scripts/sync-staff-roles.js", ".github/workflows/staff-roles.yml"]
   workflow_dispatch:
 
 permissions:
@@ -29,9 +29,9 @@ jobs:
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           npx --yes firebase-tools@13 deploy --only firestore:rules --project carzzy-apps --non-interactive
           rm -f "$RUNNER_TEMP/sa.json"
-      - name: Sync site admins
+      - name: Sync staff roles
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           cd "$RUNNER_TEMP" && npm init -y >/dev/null && npm i firebase-admin@12 >/dev/null
-          NODE_PATH="$RUNNER_TEMP/node_modules" node "$GITHUB_WORKSPACE/.github/scripts/sync-site-admins.js" "$GITHUB_WORKSPACE/.github/site-admins.json"
+          NODE_PATH="$RUNNER_TEMP/node_modules" node "$GITHUB_WORKSPACE/.github/scripts/sync-staff-roles.js" "$GITHUB_WORKSPACE/.github/staff.json"
