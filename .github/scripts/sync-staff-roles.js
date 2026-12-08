@@ -1,5 +1,6 @@
-// Mirrors .github/staff.json ({ staff: { UID: role } }) into the staffRoles
-// Firestore collection (staffRoles/{uid} { role }). UIDs removed from the file
+// Mirrors .github/staff.json ({ staff: { UID: role }, hiddenFromLeaderboards: [UID] })
+// into the staffRoles Firestore collection (staffRoles/{uid} { role, hidden }).
+// A hidden UID that isn't staff gets { role: "", hidden: true } (no access). UIDs removed from the file
 // are deleted. Then puts each player's role on the leaderboards
 // (leaderboards/*, entries[].role) so tags change without waiting for the
 // player to play again.
@@ -23,13 +24,16 @@ const ROLES = ["owner", "admin", "developer", "moderator", "tester"];
     staff.set(id, r);
   }
 
+  const hidden = new Set((file.hiddenFromLeaderboards || []).map((u) => String(u).trim()).filter(Boolean));
+  for (const uid of hidden) if (!staff.has(uid)) staff.set(uid, "");
+
   const col = db.collection("staffRoles");
   for (const d of (await col.get()).docs) {
     if (!staff.has(d.id)) { await d.ref.delete(); console.log("removed", d.id); }
   }
   for (const [uid, role] of staff) {
     try { await admin.auth().getUser(uid); } catch (e) { console.log(`::warning::No Firebase Auth user with UID ${uid} (still added).`); }
-    await col.doc(uid).set({ role, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+    await col.doc(uid).set({ role, hidden: hidden.has(uid), updatedAt: admin.firestore.FieldValue.serverTimestamp() });
     console.log("set", uid, role);
   }
 
@@ -43,7 +47,9 @@ const ROLES = ["owner", "admin", "developer", "moderator", "tester"];
       const snap = await tx.get(board.ref);
       const entries = Array.isArray(snap.get("entries")) ? snap.get("entries") : [];
       let changed = false;
-      const next = entries.map((e) => {
+      const kept = entries.filter((e) => !(e && hidden.has(e.uid)));
+      if (kept.length !== entries.length) changed = true;
+      const next = kept.map((e) => {
         const role = staff.get(e && e.uid) || "";
         if ((e.role || "") === role) return e;
         changed = true;

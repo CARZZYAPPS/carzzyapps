@@ -56,7 +56,8 @@ async function syncPlayer(token, board, claims) {
     }
     const entries = decode(current.fields && current.fields.entries) || [];
     const [scoreDoc, profile, staff] = await getDocs(token, [`${board.scores}/${uid}`, `usernames/${uid}`, `staffRoles/${uid}`]);
-    const score = scoreDoc && intOf(scoreDoc.fields && scoreDoc.fields[board.field]);
+    // Accounts hidden from leaderboards (.github/staff.json) are left off.
+    const score = isHidden(staff) ? 0 : scoreDoc && intOf(scoreDoc.fields && scoreDoc.fields[board.field]);
     const old = entries.findIndex((e) => e && e.uid === uid);
     // Leaving a full board: #101 moves up, which only a rebuild can find.
     if (old >= 0 && !(score > 0) && entries.length >= SIZE) {
@@ -88,7 +89,7 @@ async function rebuild(token, board, precondition = { exists: false }, known = [
     structuredQuery: {
       from: [{ collectionId: board.scores }],
       orderBy: [{ field: { fieldPath: board.field }, direction: "DESCENDING" }],
-      limit: SIZE,
+      limit: SIZE + 10,   // room for hidden accounts
     },
   });
   const players = rows.filter((r) => r.document).map((r) => ({
@@ -99,9 +100,13 @@ async function rebuild(token, board, precondition = { exists: false }, known = [
     ? await getDocs(token, players.flatMap((p) => [`usernames/${p.uid}`, `staffRoles/${p.uid}`]))
     : [];
   const names = new Map(known.map((e) => [e.uid, e.name]));
-  const entries = players.map((p, i) => ({
-    uid: p.uid, ...profileOf(docs[2 * i], { name: names.get(p.uid) }), role: roleOf(docs[2 * i + 1]), score: p.score,
-  }));
+  const entries = players
+    .map((p, i) => ({ p, profile: docs[2 * i], staff: docs[2 * i + 1] }))
+    .filter(({ staff }) => !isHidden(staff))
+    .slice(0, SIZE)
+    .map(({ p, profile, staff }) => ({
+      uid: p.uid, ...profileOf(profile, { name: names.get(p.uid) }), role: roleOf(staff), score: p.score,
+    }));
   return commit(token, board.doc, entries, precondition);
 }
 
@@ -113,6 +118,10 @@ function profileOf(profileDoc, claims) {
     name: String(name).slice(0, 30),
     photo: /^https:\/\/[^\s"<>]+$/.test(photo) && photo.length <= 2048 ? photo : "",
   };
+}
+
+function isHidden(staffDoc) {
+  return !!(staffDoc && staffDoc.fields && staffDoc.fields.hidden && staffDoc.fields.hidden.booleanValue);
 }
 
 function roleOf(staffDoc) {

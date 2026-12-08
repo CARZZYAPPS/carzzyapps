@@ -116,6 +116,7 @@ layout: null
     /* ---------- Avatars ---------- */
     .av {
       --size: 40px;
+      position: relative;
       flex: none;
       width: var(--size);
       height: var(--size);
@@ -123,88 +124,130 @@ layout: null
       display: grid;
       place-items: center;
       overflow: hidden;
-      background: var(--av-bg, #2a2f33);
-      color: #fff;
-      font-weight: 700;
+      color: #7ff5e2;
+      font-weight: 800;
       font-size: calc(var(--size) * 0.42);
       text-transform: uppercase;
     }
+    /* No picture: the initial on the site's dark teal, the same for everyone. */
+    .av.no-photo {
+      background:
+        radial-gradient(circle at 30% 25%, rgba(127, 245, 226, .22), transparent 60%),
+        linear-gradient(145deg, #12423c, #0a201d);
+      box-shadow: inset 0 0 0 1px rgba(0, 209, 178, .35);
+      text-shadow: 0 0 12px rgba(0, 209, 178, .55);
+    }
     .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    /* ---------- Stats ---------- */
+    .stats {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin: 26px 0 0;
+      flex-wrap: wrap;
+    }
+    .stats[hidden] { display: none; }
+    .stat {
+      padding: 8px 16px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, .03);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .stat b { display: block; color: #fff; font-size: 18px; font-variant-numeric: tabular-nums; }
 
     /* ---------- Podium ---------- */
     .podium {
       display: grid;
-      grid-template-columns: 1fr 1.15fr 1fr;
+      grid-template-columns: 1fr 1.12fr 1fr;
       align-items: end;
-      gap: 10px;
-      margin: 48px 0 28px;
+      gap: 12px;
+      margin: 104px 0 22px;
     }
     .pod {
       --c: var(--silver);
+      position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
       min-width: 0;
+      padding: 0 12px 18px;
+      border-radius: 20px;
+      background:
+        radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%),
+        linear-gradient(180deg, #17191c, #101214);
+      border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .06);
       opacity: 0;
       animation: rise .6s cubic-bezier(.2, .8, .2, 1) forwards;
     }
-    .pod.p1 { --c: var(--gold); animation-delay: .25s; }
+    .pod.p1 { --c: var(--gold); animation-delay: .25s; padding-bottom: 30px; }
     .pod.p2 { --c: var(--silver); animation-delay: .1s; }
     .pod.p3 { --c: var(--bronze); animation-delay: .4s; }
     .pod .crown {
-      height: 30px;
-      margin-bottom: 0;
+      position: absolute;
+      top: calc(var(--avs) / -2 - 34px);
+      z-index: 2;
       color: var(--gold);
-      font-size: 24px;
-      line-height: 26px;
-      filter: drop-shadow(0 2px 6px rgba(255, 207, 64, 0.5));
+      filter: drop-shadow(0 2px 8px rgba(255, 207, 64, .6));
     }
-    .pod:not(.p1) .crown { visibility: hidden; }
-    .crown svg { width: 30px; height: 30px; }
+    .pod:not(.p1) .crown { display: none; }
+    .crown svg { width: 30px; height: 30px; display: block; }
+    .pod .pic { position: relative; margin-top: calc(var(--avs) / -2); }
+    .pod { --avs: clamp(64px, 17vw, 84px); }
+    .pod.p1 { --avs: clamp(78px, 21vw, 104px); }
     .pod .av {
-      --size: clamp(64px, 18vw, 84px);
+      --size: var(--avs);
       border: 3px solid var(--c);
-      box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.6), 0 0 26px color-mix(in srgb, var(--c) 55%, transparent);
+      box-shadow: 0 0 0 5px #0a0a0a, 0 0 28px color-mix(in srgb, var(--c) 50%, transparent);
     }
-    .pod.p1 .av { --size: clamp(80px, 23vw, 108px); }
+    .medal {
+      position: absolute;
+      left: 50%;
+      bottom: -10px;
+      transform: translateX(-50%);
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(145deg, color-mix(in srgb, var(--c) 100%, #fff 35%), color-mix(in srgb, var(--c) 75%, #000));
+      border: 2px solid #0a0a0a;
+      color: #1a1405;
+      font-size: 13px;
+      font-weight: 900;
+    }
     .pod .name {
       max-width: 100%;
-      margin-top: 10px;
+      margin-top: 18px;
       font-weight: 700;
       font-size: 16px;
       justify-content: center;
     }
     .pod .score {
-      margin: 2px 0 10px;
+      margin-top: 8px;
       color: var(--c);
-      font-weight: 700;
-      font-size: 15px;
-      font-variant-numeric: tabular-nums;
-    }
-    .pod .block {
-      width: 100%;
-      display: flex;
-      align-items: flex-start;
-      justify-content: center;
-      padding-top: 10px;
-      border-radius: 14px 14px 4px 4px;
-      background: linear-gradient(180deg, color-mix(in srgb, var(--c) 30%, #15181a), #111315 85%);
-      border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
-      border-bottom: none;
-      color: var(--c);
-      font-size: 34px;
       font-weight: 800;
-      box-sizing: border-box;
+      font-size: 22px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .5px;
     }
-    .pod.p1 .block { height: 150px; font-size: 44px; }
-    .pod.p2 .block { height: 108px; }
-    .pod.p3 .block { height: 80px; }
-    .pod.empty .name, .pod.empty .score { color: #555; }
+    .pod.p1 .score { font-size: 28px; }
+    .pod .pts { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; }
+    .pod.empty { opacity: .5; }
+    .pod.empty .name, .pod.empty .score { color: #666; }
     .pod.me .name::after { content: " (you)"; color: var(--teal); font-weight: 600; }
 
     @keyframes rise {
       from { opacity: 0; transform: translateY(30px); }
       to { opacity: 1; transform: none; }
+    }
+    .pod.empty { animation-name: rise-dim; }
+    @keyframes rise-dim {
+      from { opacity: 0; transform: translateY(30px); }
+      to { opacity: .5; transform: none; }
     }
 
     /* ---------- Your rank ---------- */
@@ -212,46 +255,46 @@ layout: null
       display: flex;
       align-items: center;
       gap: 14px;
-      margin: 0 0 18px;
+      margin: 0 0 16px;
       padding: 14px 18px;
-      border: 1px solid rgba(0, 209, 178, 0.5);
-      border-radius: 14px;
-      background: var(--teal-dim);
+      border: 1px solid rgba(0, 209, 178, .45);
+      border-radius: 16px;
+      background: linear-gradient(90deg, rgba(0, 209, 178, .16), rgba(0, 209, 178, .04));
       text-align: left;
     }
     .you[hidden] { display: none; }
-    .you .label { color: var(--muted); font-size: 13px; }
-    .you .val { font-size: 18px; font-weight: 700; }
+    .you .label { color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; }
+    .you .val { font-size: 17px; font-weight: 700; margin-top: 2px; }
     .you .grow { flex: 1; min-width: 0; }
-    .you .rank-big { color: var(--teal); font-size: 26px; font-weight: 800; }
+    .you .rank-big { color: var(--teal); font-size: 28px; font-weight: 800; }
 
     /* ---------- List ---------- */
     .list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
       margin: 0;
       padding: 0;
       list-style: none;
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      background: var(--card);
-      overflow: hidden;
     }
     .list:empty { display: none; }
     .row {
       display: flex;
       align-items: center;
       gap: 14px;
-      padding: 10px 18px;
-      border-top: 1px solid var(--line);
+      padding: 10px 18px 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--card);
       text-align: left;
-      transition: background .15s;
+      transition: background .15s, border-color .15s, transform .15s;
     }
-    .row:first-child { border-top: none; }
-    .row:hover { background: var(--card-hi); }
+    .row:hover { background: var(--card-hi); border-color: rgba(255, 255, 255, .14); transform: translateX(2px); }
     .row .rank {
       width: 34px;
       flex: none;
       color: var(--muted);
-      font-weight: 700;
+      font-weight: 800;
       font-variant-numeric: tabular-nums;
       text-align: center;
     }
@@ -312,7 +355,7 @@ layout: null
       font-weight: 700;
       font-variant-numeric: tabular-nums;
     }
-    .row.me { background: var(--teal-dim); box-shadow: inset 3px 0 0 var(--teal); }
+    .row.me { background: var(--teal-dim); border-color: rgba(0, 209, 178, .5); }
     .row.me .name::after { content: " (you)"; color: var(--teal); font-weight: 600; }
 
     .lb-status {
@@ -330,13 +373,16 @@ layout: null
       background-size: 200% 100%;
       animation: shimmer 1.2s linear infinite;
     }
-    .skel .sk-podium { height: 290px; margin: 48px 0 28px; }
+    .skel .sk-podium { height: 250px; margin: 104px 0 22px; }
     .skel .sk-row { height: 58px; margin-bottom: 6px; }
     @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
     @media (max-width: 480px) {
       .lb { padding-top: 84px; }
       .podium { gap: 6px; }
+      .pod { padding: 0 6px 14px; }
+      .pod .score { font-size: 17px; }
+      .pod.p1 .score { font-size: 21px; }
       .pod .name { font-size: 14px; }
       .pod .score { font-size: 13px; }
       .row { gap: 10px; padding: 10px 12px; }
@@ -362,6 +408,10 @@ layout: null
       <p class="lb-kicker">Global Leaderboard</p>
       <h1>Rhythm Runner Leaderboard</h1>
       <p>The top 100 runners of all time.</p>
+      <div id="stats" class="stats" hidden>
+        <div class="stat"><b id="stat-players"></b>players ranked</div>
+        <div class="stat"><b id="stat-top"></b>top score</div>
+      </div>
       <a class="lb-play" href="/Rhythm-Runner/"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M5 3l8 5-8 5z"/></svg> Play Rhythm Runner</a>
     </header>
 
@@ -412,13 +462,6 @@ layout: null
     let players = [];   // [{ uid, name, photo, score }] best first
     const $ = (id) => document.getElementById(id);
 
-    // A steady colour per name for people without a picture.
-    function colourFor(text) {
-      let h = 0;
-      for (const ch of text) h = (h * 31 + ch.codePointAt(0)) % 360;
-      return `linear-gradient(135deg, hsl(${h} 55% 42%), hsl(${(h + 40) % 360} 60% 30%))`;
-    }
-
     function isSafePhoto(url) {
       return typeof url === "string" && url.length <= 2048 && /^https:\/\/[^\s"<>]+$/.test(url);
     }
@@ -427,8 +470,8 @@ layout: null
       const box = document.createElement("div");
       box.className = "av";
       const initial = () => {
+        box.classList.add("no-photo");
         box.textContent = [...(player.name || "?")][0] || "?";
-        box.style.setProperty("--av-bg", colourFor(player.name || "?"));
       };
       if (isSafePhoto(player.photo)) {
         const img = document.createElement("img");
@@ -505,20 +548,22 @@ layout: null
         const crown = el("div", "crown");
         crown.appendChild(svgIcon("M2 5l3 3 3-5 3 5 3-3-1 8H3z", true));
         pod.appendChild(crown);
+        const pic = el("div", "pic");
+        pic.appendChild(avatar(player || { name: "?" }));
+        const medal = el("span", "medal", String(place));
+        medal.setAttribute("aria-label", `Place ${place}`);
+        pic.appendChild(medal);
+        pod.appendChild(pic);
         if (player) {
-          pod.appendChild(avatar(player));
           pod.appendChild(nameWithTag("div", player));
           pod.appendChild(el("div", "score", fmt(player.score)));
           pod.dataset.uid = player.uid;
         } else {
           pod.classList.add("empty");
-          pod.appendChild(avatar({ name: "?" }));
           pod.appendChild(el("div", "name", "Open spot"));
           pod.appendChild(el("div", "score", "—"));
         }
-        const block = el("div", "block", String(place));
-        block.setAttribute("aria-label", `Place ${place}`);
-        pod.appendChild(block);
+        pod.appendChild(el("div", "pts", "points"));
         podium.appendChild(pod);
       }
       podium.hidden = false;
@@ -620,6 +665,11 @@ layout: null
       }
       renderPodium();
       renderList();
+      if (players.length) {
+        $("stat-players").textContent = fmt(players.length);
+        $("stat-top").textContent = fmt(players[0].score);
+        $("stats").hidden = false;
+      }
     }
 
     async function refresh() {

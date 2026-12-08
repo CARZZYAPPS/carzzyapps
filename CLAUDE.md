@@ -21,7 +21,7 @@
 - If the icon is the only content of a button or link, give the button an `aria-label`.
 
 ## Staff roles
-- Staff are listed in `.github/staff.json` (UID → role: owner, admin, developer, moderator, tester), synced to `staffRoles/{uid}` by `.github/workflows/staff-roles.yml`. Any role passes the under-construction gates and shows a tag on leaderboards. The sync deletes `staffRoles` docs not in the file, so never add staff any other way. That workflow also runs on every `firestore.rules` change.
+- Staff are listed in `.github/staff.json` (UID → role: owner, admin, developer, moderator, tester), synced to `staffRoles/{uid}` by `.github/workflows/staff-roles.yml`. Any role passes the under-construction gates and shows a tag on leaderboards. UIDs in its `hiddenFromLeaderboards` list never appear on any leaderboard (enforced in `worker/leaderboard.js` and the sync). The sync deletes `staffRoles` docs not in the file, so never add staff any other way. That workflow also runs on every `firestore.rules` change.
 
 ## Site footer
 - The footer lives in `/_includes/site-footer.html` (styles in `/site-footer.css`). Pages add it with `{% include site-footer.html %}` just before `</body>`; edit the include, not individual pages.
