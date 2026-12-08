@@ -356,6 +356,16 @@ body {
   animation: rr-count 0.9s ease-out forwards;
 }
 
+.hud-banner.is-prism.is-on {
+  animation: rr-banner 2.2s ease-out forwards;
+}
+
+.hud-banner.is-prism .hud-banner-title {
+  background: linear-gradient(90deg, #19e6ff, #7cff6b, #ffd60a, #ff2bd6);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
 .hud-banner.is-small.is-on {
   animation: rr-banner 1.6s ease-out forwards;
 }

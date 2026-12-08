@@ -1081,7 +1081,7 @@ export class RhythmRunner {
         if (on) {
             const secs = Math.max(0, this.music.timeAtBeat(this.prismUntil) - this.music.timeAtBeat(beat));
             this.setText('prismLeft', this.ui.prismLeft, secs.toFixed(1) + 's');
-            this.setText('prismColor', this.ui.prismColor, this.phase === 0 ? 'CYAN' : 'PINK');
+            this.setText('prismColor', this.ui.prismColor, this.phase === 0 ? 'BLUE' : 'PINK');
             el.classList.toggle('is-ending', secs <= 1.5);
             el.classList.toggle('is-b', this.phase === 1);
         }
@@ -1261,6 +1261,28 @@ export class RhythmRunner {
         this.generate(VIEW_BEATS + 12);
     }
 
+    // Picking up a prism stops the game (and music) for a moment and says
+    // you're invincible, with how long it lasts and the color you'll be after.
+    prismFreeze(beat) {
+        this.state = 'frozen';
+        this.music.pause();
+        this.renderPowers(beat);
+        const secs = this.music.timeAtBeat(this.prismUntil) - this.music.timeAtBeat(beat);
+        this.banner("YOU'RE INVINCIBLE", `EVERY GATE LETS YOU THROUGH FOR ${secs.toFixed(1)}s`, 'is-prism');
+        clearTimeout(this.resumeTimer);
+        this.resumeTimer = setTimeout(() => {
+            if (this.state !== 'frozen') return;
+            this.music.resume().then(() => {
+                if (this.state !== 'frozen') return;
+                this.clockInit = false;
+                this.state = 'playing';
+                this.lastFrame = performance.now();
+                this.music.powerup();
+                if (document.hidden) this.pause();
+            });
+        }, 1400);
+    }
+
     pause() {
         if (this.state !== 'playing') return;
         this.state = 'paused';
@@ -1294,7 +1316,7 @@ export class RhythmRunner {
 
     toMenu() {
         clearTimeout(this.resumeTimer);
-        if (this.state === 'paused' || this.state === 'resuming') {
+        if (this.state === 'paused' || this.state === 'resuming' || this.state === 'frozen') {
             this.music.resume();
             this.music.stop(false);
         }
@@ -1540,7 +1562,7 @@ export class RhythmRunner {
                     this.burst(0, -RIDE + 0.4, -0.3, PHASES[cell === 'a' ? 0 : 1], 18, 5, 0.5, false);
                     this.gateFlash = 1;
                 } else {
-                    this.takeHit(cell === 'a' ? 'NEEDED CYAN' : 'NEEDED PINK');
+                    this.takeHit(cell === 'a' ? 'NEEDED BLUE' : 'NEEDED PINK');
                 }
             } else {
                 this.score += PTS.clear * this.mult();
@@ -1557,14 +1579,17 @@ export class RhythmRunner {
             if (p.taken || beat > p.b + grace) continue;
             if (p.face !== this.face) continue;
             p.taken = true;
-            this.music.powerup();
             if (p.type === 'prism') {
                 this.prismUntil = Math.ceil(beat + PRISM_BEATS);
-            } else if (this.lives < MAX_LIVES) {
-                this.lives++;
-                this.renderLives();
+                this.prismFreeze(beat);
             } else {
-                this.score += 250 * this.mult();
+                this.music.powerup();
+                if (this.lives < MAX_LIVES) {
+                    this.lives++;
+                    this.renderLives();
+                } else {
+                    this.score += 250 * this.mult();
+                }
             }
             this.popup(PICKUPS[p.type].label, 'is-power');
             this.flash('is-power');
@@ -1695,7 +1720,7 @@ export class RhythmRunner {
 
     render(dt) {
         const beat = this.beat;
-        const playing = this.state === 'playing' || this.state === 'paused' || this.state === 'resuming';
+        const playing = this.state === 'playing' || this.state === 'paused' || this.state === 'resuming' || this.state === 'frozen';
         const frozen = this.state === 'paused' || this.state === 'resuming';
         const z = this.zoneAt(beat);
         const bpm = this.state === 'menu' ? 100 : this.music.bpmOf(z);
@@ -1721,10 +1746,10 @@ export class RhythmRunner {
         this.sunMat.uniforms.uTime.value = this.time;
         this.sunMat.uniforms.uPulse.value = pulse;
 
-        // Player color is always your real color (cyan or pink), even with a
+        // Player color is always your real color (blue or pink), even with a
         // prism, so you know what you'll be when it runs out. The prism shows
         // as rainbow rings, which blink during its last two beats.
-        const prismLeft = this.state === 'playing' ? this.prismUntil - beat : 0;
+        const prismLeft = this.state === 'playing' || this.state === 'frozen' ? this.prismUntil - beat : 0;
         this.phaseMix += ((this.phase) - this.phaseMix) * (1 - Math.exp(-dt * 18));
         this.playerColor.copy(PHASES[0]).lerp(PHASES[1], this.phaseMix);
         tu.uPhase.value.copy(this.playerColor);
