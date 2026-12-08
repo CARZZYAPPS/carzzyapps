@@ -47,7 +47,7 @@ layout: null
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=4">
+  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=5">
 
   <script type="importmap">
     {
@@ -106,7 +106,7 @@ layout: null
       </div>
       <div id="hud-banner" class="hud-banner" aria-live="polite"></div>
       <div id="hud-hint" class="hud-hint">
-        <span class="only-keys">← → turn · SPACE switch colour · collect the gold notes</span>
+        <span class="only-keys"><span class="rr-keys"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span> turn · SPACE switch colour · collect the gold notes</span>
         <span class="only-touch">Tap left / right to turn · tap the middle to switch colour</span>
       </div>
       <div class="hud-beat" id="hud-beat" aria-hidden="true">
@@ -128,18 +128,7 @@ layout: null
         </div>
         <p id="rr-account" class="rr-account" hidden></p>
 
-        <div class="rr-howto">
-          <span><span class="only-keys"><kbd>←</kbd><kbd>→</kbd></span><span class="only-touch">Tap left / right</span></span><span>Turn around the tunnel wall</span>
-          <span><span class="only-keys"><kbd>Space</kbd></span><span class="only-touch">Tap the middle</span></span><span>Switch colour: cyan ⇄ pink</span>
-          <span class="tip">Gates only let your own colour through. Gold notes are the melody: collect them to play it. Hit the beat to build the track, one instrument at a time.</span>
-        </div>
-
-        <ul class="rr-legend">
-          <li style="--c: #19e6ff">Cyan gate</li>
-          <li style="--c: #ff2bd6">Pink gate</li>
-          <li style="--c: #ff4a1c">Block / hole: go around</li>
-          <li style="--c: #ffe58a">Note: collect</li>
-        </ul>
+        <button type="button" class="rr-btn rr-btn-ghost rr-howto-btn" data-howto>HOW TO PLAY</button>
 
         <ul class="rr-zones" aria-label="Zones">
           <li style="--c: #9d8bff">NEON DRIVE</li>
@@ -173,6 +162,7 @@ layout: null
           </label>
           <label>Volume <input type="range" class="rr-volume" min="0" max="100" value="80" aria-label="Volume"></label>
         </div>
+        <button type="button" class="rr-link rr-howto-link" data-howto>How to play</button>
       </div>
     </section>
 
@@ -199,6 +189,30 @@ layout: null
     </section>
   </main>
 
+  <!-- How to play -->
+  <dialog id="rr-howto" class="rr-modal" aria-labelledby="rr-howto-title">
+    <button type="button" class="rr-modal-close" data-close aria-label="Close"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    <h2 id="rr-howto-title">HOW TO PLAY</h2>
+    <div class="rr-howto">
+      <span><span class="only-keys"><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg></kbd><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></kbd></span><span class="only-touch">Tap left / right</span></span><span>Turn around the tunnel wall</span>
+      <span><span class="only-keys"><kbd>Space</kbd></span><span class="only-touch">Tap the middle</span></span><span>Switch colour: cyan <span class="rr-swap"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3"/></svg></span> pink</span>
+      <span class="only-keys"><kbd>P</kbd> <kbd>M</kbd></span><span class="only-keys">Pause · mute</span>
+    </div>
+    <ul class="rr-rules">
+      <li><b style="--c: #19e6ff">Gates</b> only let your own colour through, and play a chord as you pass. Switch right on the beat for a PERFECT.</li>
+      <li><b style="--c: #ffe58a">Gold notes</b> are the song's melody. Collect one and it plays; miss it and the music has a gap. Higher notes sit further to the right.</li>
+      <li><b style="--c: #ff4a1c">Blocks and holes</b> cost a life. Turn around them.</li>
+      <li><b style="--c: #ffd60a">Groove</b> rises as you play well. Each level adds an instrument (bass, chords, chimes, overdrive) and raises your score multiplier. A hit takes one away.</li>
+      <li><b style="--c: #fff">Pickups</b>: the prism lets both colours through for a few beats; the heart gives back a life.</li>
+    </ul>
+    <ul class="rr-rules rr-zone-rules">
+      <li><b style="--c: #a8e8ff">Crystal Caverns</b> blocks spin into place.</li>
+      <li><b style="--c: #ffb627">Solar Dunes</b> gates swap colour every beat until the last one.</li>
+      <li><b style="--c: #3ddc84">Hyperspace</b> has holes in the tunnel wall.</li>
+    </ul>
+    <button type="button" class="rr-btn rr-btn-play" data-close>GOT IT</button>
+  </dialog>
+
 
   <!-- The game: 3D scene (three.js) and a soundtrack synthesized in the browser. -->
   <script type="module">
@@ -210,10 +224,10 @@ layout: null
       startBtn.textContent = "UNAVAILABLE";
     };
     try {
-      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=5");
+      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=6");
       window.rrGame = new RhythmRunner();
       startBtn.disabled = false;
-      startBtn.textContent = "▶ PLAY";
+      startBtn.innerHTML = '<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z"/></svg> PLAY';
     } catch (error) {
       console.error("Rhythm Runner could not start.", error);
       const noWebGL = /WebGL/i.test(String(error && error.message));

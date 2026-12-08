@@ -12,6 +12,11 @@
 ## Leaderboards
 - Each game's top 100 is one Firestore document (`leaderboards/rhythmRunner`), so a leaderboard page loads with one read. Only the Worker writes it (`worker/leaderboard.js`, `POST /api/leaderboard/sync`). Pages call `syncLeaderboards(user)` from `/auth/leaderboards.js` after a new best score, a username or picture change, or deleting player data; don't read player docs one by one on leaderboard pages.
 
+## Icons in the UI
+- Never use Unicode arrows or symbol characters as icons in page text, buttons or instructions (← → ↑ ↓ ⇄ ▶ ◀ ✕ and the like), including text set from JavaScript. Use an inline SVG instead.
+- Match the site's existing icon style: `<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="…"/></svg>`. Paths: right `M3 8h10M9 4l4 4-4 4`, left `M13 8H3M7 4L3 8l4 4`, down `M8 3v10M4 9l4 4 4-4`, up `M8 13V3M4 7l4-4 4 4`, close `M4 4l8 8M12 4l-8 8`. For a filled shape (like a play triangle) use `fill="currentColor"` and no stroke.
+- If the icon is the only content of a button or link, give the button an `aria-label`.
+
 ## Site footer
 - The footer lives in `/_includes/site-footer.html` (styles in `/site-footer.css`). Pages add it with `{% include site-footer.html %}` just before `</body>`; edit the include, not individual pages.
 - It goes on every page except the games and tools themselves (hub pages like `/mastermind/` and `/jeopardy/` keep it).

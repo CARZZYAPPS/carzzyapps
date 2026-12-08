@@ -990,6 +990,11 @@ export class RhythmRunner {
         $('restartBtn').addEventListener('click', () => this.requestStart());
         $('quitBtn').addEventListener('click', () => this.toMenu());
         $('hud-pause').addEventListener('click', () => this.pause());
+        // How to play modal (a native <dialog>: Esc closes it)
+        const howto = $('rr-howto');
+        document.querySelectorAll('[data-howto]').forEach((b) => b.addEventListener('click', () => howto.showModal()));
+        howto.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => howto.close()));
+        howto.addEventListener('click', (e) => { if (e.target === howto) howto.close(); });
         document.querySelectorAll('[data-quality]').forEach((b) => {
             b.classList.toggle('is-on', b.dataset.quality === this.quality);
             b.addEventListener('click', () => this.setQuality(b.dataset.quality));
@@ -1130,7 +1135,7 @@ export class RhythmRunner {
 
     dialogOpen() {
         const uc = $('uc-overlay');
-        return !!(uc && !uc.hidden);
+        return !!(uc && !uc.hidden) || $('rr-howto').open;
     }
 
     toggleMute() {

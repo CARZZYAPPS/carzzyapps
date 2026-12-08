@@ -656,6 +656,106 @@ body {
   font-weight: 600;
 }
 
+.rr-howto kbd svg {
+  display: block;
+  margin: 1px auto;
+}
+
+.rr-keys svg + svg,
+.rr-swap svg {
+  margin-left: 2px;
+}
+
+.rr-howto-btn {
+  width: 100%;
+  margin: 14px 0;
+}
+
+.rr-howto-link {
+  display: block;
+  margin: 14px auto 0;
+}
+
+/* How to play modal */
+.rr-modal {
+  width: min(460px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  box-sizing: border-box;
+  padding: 24px 22px 20px;
+  border: 1px solid rgba(0, 229, 196, 0.45);
+  border-radius: 18px;
+  background: #0b0918;
+  color: #fff;
+  box-shadow: 0 0 50px rgba(0, 229, 196, 0.18);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  text-align: center;
+}
+
+.rr-modal::backdrop {
+  background: rgba(3, 0, 10, 0.7);
+  backdrop-filter: blur(3px);
+}
+
+.rr-modal h2 {
+  margin: 0 0 4px;
+  font-family: 'Orbitron', 'Segoe UI', sans-serif;
+  font-size: 20px;
+  letter-spacing: 4px;
+  color: #00e5c4;
+}
+
+.rr-modal .rr-howto {
+  margin: 14px 0 12px;
+}
+
+.rr-modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.rr-modal-close:focus-visible {
+  outline: 2px solid #ffd60a;
+  outline-offset: 2px;
+}
+
+.rr-rules {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #d9d4f2;
+}
+
+.rr-rules li {
+  margin-bottom: 7px;
+}
+
+.rr-rules b {
+  color: var(--c);
+}
+
+.rr-zone-rules {
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.rr-modal .rr-btn-play {
+  margin-top: 4px;
+}
+
 .only-touch { display: none; }
 
 @media (pointer: coarse) {
