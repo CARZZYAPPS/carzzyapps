@@ -389,9 +389,8 @@ layout: null
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-    import {
-      collection, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, updateDoc
-    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import { doc, getDoc, getFirestore, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import { syncLeaderboards } from "/auth/leaderboards.js?v=1";
 
     if (!window.CARZZY_FIREBASE_CONFIG) {
       throw new Error("Rhythm Runner Firebase configuration is unavailable.");
@@ -560,6 +559,9 @@ layout: null
     // photo only counts if they chose it. Accounts set up before pictures
     // were published get theirs the first time they visit.
     async function publishOwnPhoto(user) {
+      // Checked already on this device for this picture: skip the read.
+      const checkedKey = "czPhotoChecked:" + user.uid;
+      try { if (localStorage.getItem(checkedKey) === (user.photoURL || "")) return; } catch (e) { /* ignore */ }
       try {
         const ref = doc(db, "usernames", user.uid);
         const snap = await getDoc(ref);
@@ -569,43 +571,58 @@ layout: null
         let photo = user.photoURL || "";
         if (google && photo === google.photoURL && data.useGooglePhoto !== true) photo = "";
         if (!isSafePhoto(photo)) photo = "";
-        if ((data.photoURL || "") === photo) return;
-        await updateDoc(ref, { photoURL: photo });
-        const me = players.find((p) => p.uid === user.uid);
-        if (me) { me.photo = photo; renderPodium(); renderList(); showYou(); }
+        if ((data.photoURL || "") !== photo) {
+          await updateDoc(ref, { photoURL: photo });
+          if (await syncLeaderboards(user)) await refresh();
+        }
+        try { localStorage.setItem(checkedKey, user.photoURL || ""); } catch (e) { /* ignore */ }
       } catch (e) {
         console.warn("Could not publish your profile picture.", e);
       }
     }
 
+    // The whole top 100 is one document (kept up to date by the server, see
+    // worker/leaderboard.js), so loading it costs a single read.
+    const BOARD = doc(db, "leaderboards", "rhythmRunner");
+
+    async function readBoard() {
+      const snap = await getDoc(BOARD);
+      if (!snap.exists()) return null;
+      const entries = Array.isArray(snap.data().entries) ? snap.data().entries : [];
+      return entries
+        .filter((e) => e && typeof e.uid === "string" && Number.isFinite(e.score))
+        .map((e) => ({ uid: e.uid, name: e.name || "Player", photo: e.photo || "", score: e.score }));
+    }
+
+    function render() {
+      $("status").hidden = true;
+      if (!players.length) {
+        $("status").textContent = "No scores yet. Be the first on the board!";
+        $("status").hidden = false;
+      }
+      renderPodium();
+      renderList();
+    }
+
+    async function refresh() {
+      const board = await readBoard();
+      if (!board) return;
+      players = board;
+      render();
+      showYou();
+    }
+
     async function loadLeaderboard() {
       try {
-        const snapshot = await getDocs(query(
-          collection(db, "carzzyPlayers"),
-          orderBy("RRBest", "desc"),
-          limit(100)
-        ));
-
-        // Each player's username and picture come from usernames/{uid}.
-        players = await Promise.all(snapshot.docs.map(async (playerDoc) => {
-          const player = { uid: playerDoc.id, name: "Player", photo: "", score: playerDoc.data().RRBest };
-          try {
-            const u = await getDoc(doc(db, "usernames", playerDoc.id));
-            if (u.exists()) {
-              player.name = u.data().username || "Player";
-              player.photo = u.data().photoURL || "";
-            }
-          } catch (e) { /* keep "Player" */ }
-          return player;
-        }));
-
-        $("skeleton").remove();
-        if (!players.length) {
-          $("status").textContent = "No scores yet. Be the first on the board!";
-          $("status").hidden = false;
+        let board = await readBoard();
+        // Not built yet: the server builds it the first time anyone asks.
+        if (!board) {
+          await auth.authStateReady();
+          if (await syncLeaderboards(auth.currentUser)) board = await readBoard();
         }
-        renderPodium();
-        renderList();
+        players = board || [];
+        $("skeleton").remove();
+        render();
       } catch (err) {
         console.error("Failed to load the Rhythm Runner leaderboard.", err);
         $("skeleton").remove();

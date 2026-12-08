@@ -16,7 +16,7 @@ import {
   updateProfile
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getProfile, publishProfilePhoto } from "/auth/username.js?v=5";
+import { getProfile, publishProfilePhoto } from "/auth/username.js?v=6";
 
 export const CHOOSE_USERNAME_URL = "/auth/choose-username/";
 

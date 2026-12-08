@@ -194,7 +194,7 @@ async function googleKeys() {
 }
 
 // Checks a Firebase ID token the way the Admin SDK does; returns its claims.
-async function verifyIdToken(idToken) {
+export async function verifyIdToken(idToken) {
   const parts = idToken.split(".");
   if (parts.length !== 3) throw new Error("Malformed token");
   const header = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[0])));
@@ -225,7 +225,7 @@ async function verifyIdToken(idToken) {
 
 let signingKey = null;
 
-async function serviceAccount(env) {
+export async function serviceAccount(env) {
   if (!env.FIREBASE_SERVICE_ACCOUNT) throw new Error("FIREBASE_SERVICE_ACCOUNT is not set");
   const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
   if (!signingKey) {
@@ -259,7 +259,7 @@ async function mintCustomToken(env, uid) {
 
 // ---------- base64url ----------
 
-function b64urlEncode(data) {
+export function b64urlEncode(data) {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);

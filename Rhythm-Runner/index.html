@@ -229,6 +229,7 @@ layout: null
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
     import { getFirestore, doc, getDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import { syncLeaderboards } from "/auth/leaderboards.js?v=1";
 
     if (!window.CARZZY_FIREBASE_CONFIG) {
       throw new Error("Rhythm Runner Firebase configuration is unavailable.");
@@ -297,6 +298,7 @@ layout: null
         if (!response.ok) return;
         const rows = await response.json();
         const normalizedCurrent = normalizeLegacyUsername(username);
+        let imported = false;
 
         for (const row of Array.isArray(rows) ? rows : []) {
           const legacyName = String(row && row.username || "").trim();
@@ -305,8 +307,10 @@ layout: null
 
           const score = Number(row.score);
           if (!Number.isFinite(score) || score <= 0) continue;
-          await submitScore(username, score);
+          const result = await submitScore(username, score);
+          if (result && result.record) imported = true;
         }
+        if (imported) syncLeaderboards(auth.currentUser);
 
         sessionStorage.setItem(RR_LEGACY_IMPORT_KEY, "1");
       } catch (error) {
@@ -414,6 +418,7 @@ layout: null
         try {
           const result = await submitScore(username, score);
           if (result && Number.isInteger(result.best)) setBest(result.best);
+          if (result && result.record) syncLeaderboards(auth.currentUser);
           return result && result.record ? "record" : "saved";
         } catch (error) {
           console.error("Could not save the Rhythm Runner score.", error);

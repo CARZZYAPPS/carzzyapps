@@ -296,6 +296,13 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
+    // Top-100 leaderboards, one document per game, so a page loads one with
+    // a single read. Only the Worker writes them (worker/leaderboard.js).
+    match /leaderboards/{board} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     match /rhythmRunnerScores/{playerId} {
       function validRhythmRunnerScore(data) {
         return data.keys().hasAll(['username', 'score', 'updatedAt'])

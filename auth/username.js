@@ -8,6 +8,7 @@
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, limit, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { syncLeaderboards } from "/auth/leaderboards.js?v=1";
 
 export const USERNAME_MAX = 20;
 
@@ -75,6 +76,7 @@ export async function publishProfilePhoto(app, user, useGooglePhoto = false) {
     const snap = await getDoc(ref);
     if (!snap.exists() || (snap.data().photoURL || "") === photo) return;
     await updateDoc(ref, { photoURL: photo });
+    await syncLeaderboards(user);
   } catch (e) {
     console.warn("Could not publish the profile picture.", e);
   }
@@ -105,4 +107,5 @@ export async function claimUsername(app, user, username) {
       usernameLower: lowercaseUsername
     }, { merge: true });
   });
+  await syncLeaderboards(user);   // show the new name there too
 }

@@ -368,9 +368,10 @@ layout: null
       EmailAuthProvider, GoogleAuthProvider, updateProfile, updateEmail, unlink, linkWithPopup
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, doc, deleteDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-    import { claimUsername, getProfile, setUseGooglePhoto, publishProfilePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=5";
+    import { claimUsername, getProfile, setUseGooglePhoto, publishProfilePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=6";
+    import { syncLeaderboards } from "/auth/leaderboards.js?v=1";
     import { attachPasswordChecklist, PASSWORD_RULES_MESSAGE } from "/auth/password-rules.js?v=1";
-    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=10";
+    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=11";
 
     const app = initializeApp({ apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4", authDomain: "www.carzzyapps.com", projectId: "carzzy-apps" });
     const auth = getAuth(app);
@@ -1001,6 +1002,7 @@ layout: null
       // Firestore rules need the player signed in to delete their data, so
       // this all happens before the account itself is deleted.
       await deletePlayerData(user.uid);
+      await syncLeaderboards(user);   // takes them off the leaderboards (their scores are gone)
       await deleteLegacyUsernames(user.uid).catch((e2) => console.warn("Could not delete old usernames.", e2));
       await deleteDoc(doc(db, "usernames", user.uid));
       try {

@@ -1,0 +1,231 @@
+// Keeps each game's top-100 leaderboard in ONE Firestore document, so the
+// leaderboard page loads it with a single read instead of one per player.
+//
+//   leaderboards/rhythmRunner  { entries: [{ uid, name, photo, score }], updatedAt }
+//
+// Players can't write that document (see firestore.rules); only this Worker
+// can, using the FIREBASE_SERVICE_ACCOUNT secret. Pages call
+//   POST /api/leaderboard/sync   body: { idToken }
+// (via /auth/leaderboards.js) after anything that changes the player's entry:
+// a new best score, a new username or picture, or deleting their data. It
+// rereads that one player's score (carzzyPlayers/{uid}.RRBest), username and
+// picture (usernames/{uid}) and puts them in, moves them or takes them out.
+// If the document doesn't exist yet it's built from carzzyPlayers.
+
+import { verifyIdToken, serviceAccount, b64urlEncode } from "./shared-session.js";
+
+const PROJECT_ID = "carzzy-apps";
+const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+const SIZE = 100;
+const BOARDS = [
+  { doc: "leaderboards/rhythmRunner", scores: "carzzyPlayers", field: "RRBest" },
+];
+
+export const leaderboardRoutes = {
+  "POST /api/leaderboard/sync": async (request, env) => {
+    const body = await request.json().catch(() => ({}));
+    if (typeof body.idToken !== "string") return reply({ error: "Missing idToken" }, 400);
+    let claims;
+    try {
+      claims = await verifyIdToken(body.idToken);
+    } catch (err) {
+      return reply({ error: "Invalid idToken" }, 401);
+    }
+    if (claims.firebase && claims.firebase.sign_in_provider === "anonymous") {
+      return reply({ error: "Guests aren't on leaderboards" }, 400);
+    }
+    const token = await accessToken(env);
+    for (const board of BOARDS) await syncPlayer(token, board, claims);
+    return reply({ ok: true });
+  },
+};
+
+// ---------- Updating a board ----------
+
+async function syncPlayer(token, board, claims) {
+  const uid = claims.sub;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await getDoc(token, board.doc);
+    if (!current) {
+      if (await rebuild(token, board)) return;
+      continue;   // someone else built it at the same moment: update theirs
+    }
+    const entries = decode(current.fields && current.fields.entries) || [];
+    const [scoreDoc, profile] = await getDocs(token, [`${board.scores}/${uid}`, `usernames/${uid}`]);
+    const score = scoreDoc && intOf(scoreDoc.fields && scoreDoc.fields[board.field]);
+    const old = entries.findIndex((e) => e && e.uid === uid);
+    // Leaving a full board: #101 moves up, which only a rebuild can find.
+    if (old >= 0 && !(score > 0) && entries.length >= SIZE) {
+      if (await rebuild(token, board, { updateTime: current.updateTime }, entries)) return;
+      continue;
+    }
+    const next = entries.filter((e) => e && e.uid !== uid);
+    if (score > 0) {
+      const entry = { uid, ...profileOf(profile, claims), score };
+      if (old >= 0 && entries[old].score === score) {
+        next.splice(old, 0, entry);   // same score (new name or picture): same place
+      } else {
+        next.push(entry);
+        // Stable sort: whoever reached a score first stays above a later tie.
+        next.sort((a, b) => b.score - a.score);
+      }
+    }
+    const top = next.slice(0, SIZE);
+    if (JSON.stringify(top) === JSON.stringify(entries)) return;
+    if (await commit(token, board.doc, top, { updateTime: current.updateTime })) return;
+  }
+  throw new Error("Leaderboard kept changing; gave up");
+}
+
+// `known` (the old entries) keeps names of older accounts without a
+// usernames/{uid} record, which only their own sign-in token can supply.
+async function rebuild(token, board, precondition = { exists: false }, known = []) {
+  const rows = await firestore(token, `${DOCS}:runQuery`, {
+    structuredQuery: {
+      from: [{ collectionId: board.scores }],
+      orderBy: [{ field: { fieldPath: board.field }, direction: "DESCENDING" }],
+      limit: SIZE,
+    },
+  });
+  const players = rows.filter((r) => r.document).map((r) => ({
+    uid: r.document.name.split("/").pop(),
+    score: intOf(r.document.fields && r.document.fields[board.field]),
+  })).filter((p) => p.score > 0);
+  const profiles = players.length ? await getDocs(token, players.map((p) => `usernames/${p.uid}`)) : [];
+  const names = new Map(known.map((e) => [e.uid, e.name]));
+  const entries = players.map((p, i) => ({
+    uid: p.uid, ...profileOf(profiles[i], { name: names.get(p.uid) }), score: p.score,
+  }));
+  return commit(token, board.doc, entries, precondition);
+}
+
+function profileOf(profileDoc, claims) {
+  const f = (profileDoc && profileDoc.fields) || {};
+  const name = (f.username && f.username.stringValue) || claims.name || "Player";
+  const photo = (f.photoURL && f.photoURL.stringValue) || "";
+  return {
+    name: String(name).slice(0, 30),
+    photo: /^https:\/\/[^\s"<>]+$/.test(photo) && photo.length <= 2048 ? photo : "",
+  };
+}
+
+// Writes the entries; false if the precondition failed (the board changed).
+async function commit(token, path, entries, precondition) {
+  const res = await fetch(`${DOCS}:commit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      writes: [{
+        update: {
+          name: `projects/${PROJECT_ID}/databases/(default)/documents/${path}`,
+          fields: { entries: encode(entries) },
+        },
+        updateTransforms: [{ fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" }],
+        currentDocument: precondition,
+      }],
+    }),
+  });
+  if (res.ok) return true;
+  const text = await res.text();
+  if (res.status === 409 || /FAILED_PRECONDITION|ALREADY_EXISTS|NOT_FOUND/.test(text)) return false;
+  throw new Error(`Firestore commit failed (${res.status}): ${text}`);
+}
+
+// ---------- Firestore REST ----------
+
+async function getDoc(token, path) {
+  const res = await fetch(`${DOCS}/${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Firestore get failed (${res.status}): ${await res.text()}`);
+  return res.json();
+}
+
+// Several documents in one request, in the order asked; null where missing.
+async function getDocs(token, paths) {
+  const base = `projects/${PROJECT_ID}/databases/(default)/documents/`;
+  const rows = await firestore(token, `${DOCS}:batchGet`, { documents: paths.map((p) => base + p) });
+  const found = new Map(rows.filter((r) => r.found).map((r) => [r.found.name, r.found]));
+  return paths.map((p) => found.get(base + p) || null);
+}
+
+async function firestore(token, url, body) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Firestore request failed (${res.status}): ${await res.text()}`);
+  return res.json();
+}
+
+const intOf = (v) => (v && (v.integerValue !== undefined ? Number(v.integerValue) : v.doubleValue)) || 0;
+
+function encode(entries) {
+  return {
+    arrayValue: {
+      values: entries.map((e) => ({
+        mapValue: {
+          fields: {
+            uid: { stringValue: e.uid },
+            name: { stringValue: e.name },
+            photo: { stringValue: e.photo },
+            score: { integerValue: String(e.score) },
+          },
+        },
+      })),
+    },
+  };
+}
+
+function decode(value) {
+  if (!value || !value.arrayValue) return null;
+  return (value.arrayValue.values || []).map((v) => {
+    const f = (v.mapValue && v.mapValue.fields) || {};
+    return {
+      uid: f.uid && f.uid.stringValue,
+      name: (f.name && f.name.stringValue) || "",
+      photo: (f.photo && f.photo.stringValue) || "",
+      score: intOf(f.score),
+    };
+  });
+}
+
+// ---------- Service account access token ----------
+
+let cachedToken = { value: null, expires: 0 };
+
+// An OAuth token for Firestore, from the service account (the same exchange
+// the Admin SDK does). Firestore requests with it skip the security rules.
+async function accessToken(env) {
+  if (cachedToken.value && Date.now() < cachedToken.expires) return cachedToken.value;
+  const { email, key } = await serviceAccount(env);
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64urlEncode(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const payload = b64urlEncode(JSON.stringify({
+    iss: email,
+    scope: "https://www.googleapis.com/auth/datastore",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600,
+  }));
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(header + "." + payload));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${header}.${payload}.${b64urlEncode(sig)}`,
+    }),
+  });
+  if (!res.ok) throw new Error(`Could not get a Firestore access token (${res.status}): ${await res.text()}`);
+  const data = await res.json();
+  cachedToken = { value: data.access_token, expires: Date.now() + (data.expires_in - 300) * 1000 };
+  return cachedToken.value;
+}
+
+function reply(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
