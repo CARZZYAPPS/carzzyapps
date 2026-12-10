@@ -104,13 +104,7 @@
             el.hidden = false;
             el.style.setProperty('--cz-xp-color', color);
             const text = el.querySelector('[data-cz-xp-text]');
-            if (text) {
-                text.textContent = compact(status.xp);
-                const unit = document.createElement('span');
-                unit.className = 'cz-xp-unit';
-                unit.textContent = ' XP';
-                text.appendChild(unit);
-            }
+            if (text) text.textContent = compact(status.xp);   // the badge icon says XP
             el.title = status.tier.name + ': ' + full + ' XP';
             el.setAttribute('aria-label', status.tier.name + ', ' + full + ' XP');
             if (bump) {
