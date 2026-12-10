@@ -664,8 +664,8 @@
 
 .cz-nav .cz-xp-icon {
     flex: none;
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
 }
 
 .cz-xp[hidden],
@@ -787,6 +787,11 @@
     .cz-xp {
         padding: 0 9px 0 7px;
         gap: 4px;
+    }
+
+    /* Just the icon and number on phones. */
+    .cz-xp-unit {
+        display: none;
     }
 
     .cz-logo img {
