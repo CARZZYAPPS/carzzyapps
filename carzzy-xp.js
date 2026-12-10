@@ -103,8 +103,16 @@
         pills.forEach(el => {
             el.hidden = false;
             el.style.setProperty('--cz-xp-color', color);
-            el.textContent = compact(status.xp) + ' XP';
+            const text = el.querySelector('[data-cz-xp-text]');
+            if (text) {
+                text.textContent = compact(status.xp);
+                const unit = document.createElement('span');
+                unit.className = 'cz-xp-unit';
+                unit.textContent = ' XP';
+                text.appendChild(unit);
+            }
             el.title = status.tier.name + ': ' + full + ' XP';
+            el.setAttribute('aria-label', status.tier.name + ', ' + full + ' XP');
             if (bump) {
                 el.classList.remove('cz-xp-bump');
                 void el.offsetWidth;
@@ -289,6 +297,15 @@
             update(r, r.counted ? r.gained : 0, r.counted && r.newBest ? 'New personal best' : '');
         }).catch(() => {});
     });
+
+    // The XP bubble opens the account menu (the drawer on small screens),
+    // where the full XP card is.
+    document.querySelectorAll('[data-cz-xp]').forEach(el => el.addEventListener('click', e => {
+        e.stopPropagation();
+        const small = window.matchMedia('(max-width: 1080px)').matches;
+        const target = document.querySelector(small ? '.cz-menu-button' : '.cz-account-button');
+        if (target) target.click();
+    }));
 
     // ---------- Sign-in changes ----------
 

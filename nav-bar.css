@@ -638,15 +638,36 @@
 .cz-xp {
     display: inline-flex;
     align-items: center;
-    padding: 2px 8px;
-    border: 1px solid var(--cz-xp-color, var(--cz-accent));
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 14px 0 11px;
+    border: 1px solid var(--cz-line);
     border-radius: 999px;
-    color: var(--cz-xp-color, var(--cz-accent));
-    font-size: 12px;
+    background: #1c1c1c;
+    color: var(--cz-text);
+    font-size: 14px;
     font-weight: 700;
-    line-height: 1.4;
+    line-height: 1;
     white-space: nowrap;
+    margin: 0;
+    font-family: inherit;
     font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+
+.cz-xp:hover {
+    border-color: var(--cz-xp-color, var(--cz-accent));
+    background: rgba(255, 255, 255, 0.04);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--cz-xp-color, var(--cz-accent)) 35%, transparent);
+}
+
+.cz-nav .cz-xp-icon {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    color: var(--cz-xp-color, var(--cz-accent));
+    fill: currentColor;
 }
 
 .cz-xp[hidden],
@@ -749,16 +770,30 @@
         padding: 4px;
     }
 
-    /* With XP showing, the pill sits beside the avatar. */
-    .cz-account-button:has(.cz-xp:not([hidden])) {
-        gap: 6px;
-        padding-right: 8px;
+    .cz-xp {
+        min-height: 36px;
+        padding: 0 11px 0 9px;
+        font-size: 13px;
     }
 }
 
 @media (max-width: 480px) {
     .cz-nav {
         padding: 0 14px 0 10px;
+    }
+
+    .cz-actions {
+        gap: 6px;
+    }
+
+    .cz-xp {
+        padding: 0 9px 0 7px;
+        gap: 4px;
+    }
+
+    /* Just the icon and number on phones. */
+    .cz-xp-unit {
+        display: none;
     }
 
     .cz-logo img {
