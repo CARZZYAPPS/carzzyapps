@@ -23,6 +23,13 @@ var CATEGORIES = [
 
 var PROJECTS = [
     {
+        id: 'rhythm-runner', img: '/images/rhythm-runner.jpg?v=2',
+        title: 'Rhythm Runner', url: '/Rhythm-Runner/',
+        cats: ['games', 'music'], kind: 'Endless runner', featured: true, isNew: true,
+        desc: 'Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates and collect the melody note by note.',
+        tags: ['3D', 'Built-in music', 'Mobile friendly']
+    },
+    {
         id: 'mastermind', img: '/images/mastermind.jpg?v=6',
         title: 'Mastermind', url: '/mastermind/',
         cats: ['games'], kind: 'Puzzle',
@@ -49,13 +56,6 @@ var PROJECTS = [
         cats: ['games'], kind: 'Reflex challenge',
         desc: 'A stopwatch where you try to stop it exactly on the second.',
         tags: ['Timing', 'Quick play']
-    },
-    {
-        id: 'rhythm-runner', img: '/images/rhythm-runner.jpg?v=2',
-        title: 'Rhythm Runner', url: '/Rhythm-Runner/',
-        cats: ['games', 'music'], kind: 'Endless runner', featured: true, isNew: true,
-        desc: 'Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates and collect the melody note by note.',
-        tags: ['3D', 'Built-in music', 'Mobile friendly']
     },
     {
         id: 'hockey-shootout', img: '/images/hockey-shootout.jpg',
