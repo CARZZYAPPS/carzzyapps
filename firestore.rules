@@ -312,13 +312,24 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Carzzy XP (worker/xp.js). Only the Worker writes it, so players can't
+    // Carzzy XP (worker/xp.js). Only the Worker awards it, so players can't
     // give themselves XP; they can read their own and delete it along with
-    // the rest of their data.
+    // the rest of their data. Allowlisted admins (adminUsers, the
+    // admin.carzzyapps.com Carzzy XP page) can list every player and set the
+    // xp total, and nothing else.
     match /xpPlayers/{uid} {
+      function validAdminXp(data) {
+        return data.xp is int && data.xp >= 0 && data.xp <= 1000000000;
+      }
       allow get: if request.auth != null && request.auth.uid == uid;
+      allow read: if isCremaRushAdmin();
       allow delete: if request.auth != null && request.auth.uid == uid;
-      allow list, create, update: if false;
+      allow create: if isCremaRushAdmin()
+        && request.resource.data.keys().hasOnly(['xp'])
+        && validAdminXp(request.resource.data);
+      allow update: if isCremaRushAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['xp'])
+        && validAdminXp(request.resource.data);
     }
 
     match /rhythmRunnerScores/{playerId} {
