@@ -664,10 +664,9 @@
 
 .cz-nav .cz-xp-icon {
     flex: none;
-    width: 17px;
-    height: 17px;
-    color: var(--cz-xp-color, var(--cz-accent));
-    fill: currentColor;
+    width: 20px;
+    height: 20px;
+    filter: drop-shadow(0 0 3px rgba(167, 139, 250, 0.45));
 }
 
 .cz-xp[hidden],
