@@ -606,7 +606,7 @@ if (CZ_ON_MAIN_SITE) {
         const style = document.createElement('style');
         style.textContent = `
             .cz-mirror-backdrop { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,0.6); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-            .cz-mirror-modal { position: relative; max-width: 420px; width: 100%; background: #1e1e2e; color: #f1f1f1; border-radius: 14px; padding: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); text-align: center; }
+            .cz-mirror-modal { position: relative; max-width: 420px; width: 100%; background: #2a2a2a; color: #f1f1f1; border-radius: 14px; padding: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); text-align: center; }
             .cz-mirror-modal h2 { margin: 0 0 12px; font-size: 1.35rem; }
             .cz-mirror-modal p { margin: 0 0 20px; line-height: 1.5; color: #cfcfdf; }
             .cz-mirror-actions { display: flex; flex-direction: column; gap: 10px; }
