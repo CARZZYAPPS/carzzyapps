@@ -451,7 +451,7 @@ if (CZ_ON_MAIN_SITE) {
         if (user && CZ_ON_MAIN_SITE && !xpScriptAdded) {
             xpScriptAdded = true;
             const script = document.createElement('script');
-            script.src = '/carzzy-xp.js?v=2';
+            script.src = '/carzzy-xp.js?v=3';
             document.head.appendChild(script);
         }
     }

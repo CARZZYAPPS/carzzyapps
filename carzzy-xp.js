@@ -6,8 +6,8 @@
 // nav-bar.js loads this once someone is signed in on the main site.
 //
 // Games report rounds with events (nothing happens unless XP is on):
-//   window.dispatchEvent(new CustomEvent('cz-xp-round-start', { detail: { game: 'hockeyShootout' } }));
-//   window.dispatchEvent(new CustomEvent('cz-xp-round-end', { detail: { game: 'hockeyShootout', score: 7 } }));
+//   window.dispatchEvent(new CustomEvent('cz-xp-round-start', { detail: { game: 'mastermind' } }));
+//   window.dispatchEvent(new CustomEvent('cz-xp-round-end', { detail: { game: 'mastermind', score: 7 } }));
 // Game ids and their scoring are in GAMES in worker/xp.js.
 (function () {
     if (window.czXpLoaded || window.self !== window.top) return;
@@ -169,8 +169,9 @@
     }
 
     // ---------- Input sampling ----------
-    // Each sample: { t, k, x, y, key }. The server judges whether a person
-    // made them (see judgeActivity in worker/xp.js).
+    // Each sample: { t, k, x, y, key }, plus mouse-stroke summaries
+    // { k: 'p', len, disp, cv } and cursor jumps { k: 'j' }. The server
+    // judges whether a person made them (see judgeActivity in worker/xp.js).
 
     let windowStart = performance.now();
     let windowEvents = [];
@@ -212,13 +213,69 @@
         }
     }
 
-    function onPointerDown(e) { record(e, e.pointerType === 'mouse' ? 'c' : 't'); }
+    function onPointerDown(e) {
+        if (stroke) endStroke();
+        record(e, e.pointerType === 'mouse' ? 'c' : 't');
+    }
     function onKeyDown(e) { if (!e.repeat) record(e, 'k', { key: keyCode(e.code || e.key || '') }); }
     function onPointerMove(e) {
+        if (!tracking) return;
+        if (e.pointerType === 'mouse') trackStroke(e);
         const now = performance.now();
-        if (now - lastMove < 250) return;
+        if (now - lastMove < 250) {
+            if (!e.isTrusted) countSynthetic();
+            return;
+        }
         lastMove = now;
         record(e, 'm');
+    }
+
+    function countSynthetic() {
+        windowUntrusted++;
+        if (round) round.untrusted++;
+    }
+
+    // Mouse strokes: a run of moves with no pause over 120 ms. A hand's
+    // strokes curve and change speed; software tends to move in dead-straight
+    // lines in even steps, or to jump the cursor straight to a spot.
+    let stroke = null;   // { x, y, sx, sy, at, len, steps }
+    let lastPos = null;  // where the cursor last was, across strokes
+
+    function trackStroke(e) {
+        const now = performance.now();
+        // A big jump in one move with no path in between: the cursor was
+        // placed by software. (Leaving the window forgets the position, so
+        // coming back in elsewhere doesn't count.)
+        if (lastPos && Math.hypot(e.clientX - lastPos.x, e.clientY - lastPos.y) > 300) {
+            if (stroke) endStroke();
+            record(e, 'j');
+        }
+        lastPos = { x: e.clientX, y: e.clientY };
+        if (stroke && now - stroke.at > 120) endStroke();
+        if (!stroke) {
+            stroke = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, at: now, len: 0, steps: [] };
+            return;
+        }
+        const step = Math.hypot(e.clientX - stroke.x, e.clientY - stroke.y);
+        stroke.len += step;
+        if (step > 0) stroke.steps.push(step);
+        stroke.x = e.clientX;
+        stroke.y = e.clientY;
+        stroke.at = now;
+    }
+
+    function endStroke() {
+        const s = stroke;
+        stroke = null;
+        if (!s || s.len < 80 || s.steps.length < 5) return;
+        // How much the step sizes vary: a hand speeds up and slows down.
+        const mean = s.steps.reduce((a, b) => a + b, 0) / s.steps.length;
+        const sd = Math.sqrt(s.steps.reduce((a, v) => a + (v - mean) ** 2, 0) / s.steps.length);
+        record({ isTrusted: true, clientX: s.x, clientY: s.y }, 'p', {
+            len: Math.round(s.len),
+            disp: Math.round(Math.hypot(s.x - s.sx, s.y - s.sy)),
+            cv: mean > 0 ? Math.round(sd / mean * 1000) / 1000 : 0
+        });
     }
     function onWheel(e) {
         const now = performance.now();
@@ -238,7 +295,8 @@
     }
 
     function isGamePage() {
-        return /^\/(basketball|hockey-shootout|hockey|rhythm-runner|mastermind|decrossybus|crema-rush|card-games|radical-clicker|trivia|right-on-time|carzzy-chords|jeopardy)\//i
+        // Rhythm Runner and Mastermind singleplayer earn XP by rounds instead.
+        return /^\/(basketball|hockey-shootout|hockey|mastermind\/multiplayer|decrossybus|crema-rush|card-games|radical-clicker|trivia|right-on-time|carzzy-chords|jeopardy)\//i
             .test(location.pathname);
     }
 
@@ -250,6 +308,8 @@
         window.addEventListener('keydown', onKeyDown, opts);
         window.addEventListener('pointermove', onPointerMove, opts);
         window.addEventListener('wheel', onWheel, opts);
+        document.documentElement.addEventListener('pointerleave', () => { lastPos = null; });
+        window.addEventListener('blur', () => { lastPos = null; });
         document.addEventListener('visibilitychange', onVisibility);
         windowStart = performance.now();
         if (isGamePage()) setInterval(sendMinute, MINUTE);

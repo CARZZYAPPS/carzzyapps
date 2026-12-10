@@ -20,8 +20,9 @@
 // Autoclickers: the page (/carzzy-xp.js) sends a sample of the input it saw
 // (what kind, when, roughly where); judgeActivity() below decides here, on
 // the server, whether a person made it. Presses at a machine-steady rhythm,
-// clicks that never move, synthetic (script-made) events, or input bunched
-// into a few seconds of the minute don't count.
+// clicks that never move, mouse movement made by software (dead-straight
+// strokes in even steps, or the cursor jumping), synthetic (script-made)
+// events, or input bunched into a few seconds of the minute don't count.
 // The server also allows at most one active minute per real minute, and a
 // round must last at least its game's minSeconds (timed by the server).
 
@@ -38,29 +39,26 @@ export const BEST_BONUS_XP = 500;
 
 export const TIERS = [
   { name: "Rookie", min: 0 },
-  { name: "Rising Star", min: 10000 },
+  { name: "Challenger", min: 10000 },
   { name: "Pro", min: 50000 },
   { name: "Elite", min: 150000 },
   { name: "Master", min: 400000 },
   { name: "Legend", min: 1000000 },
 ];
 
-// Games that report rounds. par: the score that earns the full 2,500 XP
+// Games that report rounds (their pages don't earn active-minute XP). par: the score that earns the full 2,500 XP
 // (less scores earn proportionally less, never under 100). max: the highest
 // score the game can really produce; anything above it is refused.
 // minSeconds: the shortest a real round can be.
 export const GAMES = {
   rhythmRunner: { par: 50000, max: 100000000, minSeconds: 10 },
-  "hoops-dunkKing": { par: 90, max: 5000, minSeconds: 50 },
-  "hoops-timeAttack": { par: 60, max: 5000, minSeconds: 40 },
-  "hoops-overdrive": { par: 60, max: 5000, minSeconds: 40 },
-  hockeyShootout: { par: 8, max: 10, minSeconds: 15 },
   mastermind: { par: 8, max: 10, minSeconds: 15 },
 };
 
 // Pages where time counts as play (path prefixes, matched case-insensitively).
+// Rhythm Runner and Mastermind singleplayer earn XP by rounds instead.
 const GAME_PAGES = [
-  "/basketball/", "/hockey-shootout/", "/hockey/", "/rhythm-runner/", "/mastermind/",
+  "/basketball/", "/hockey-shootout/", "/hockey/", "/mastermind/multiplayer/",
   "/decrossybus/", "/crema-rush/", "/card-games/", "/radical-clicker/", "/trivia/",
   "/right-on-time/", "/carzzy-chords/", "/jeopardy/",
 ];
@@ -97,7 +95,7 @@ export function judgeActivity({ events, untrusted, windowMs, needSpread }) {
   if (!Array.isArray(events)) return { ok: false, reason: "no-input" };
   if (untrusted > 0) return { ok: false, reason: "synthetic-input" };
   const ev = events
-    .filter((e) => e && typeof e.t === "number" && e.t >= 0 && e.t <= windowMs + 5000 && "ctkms".includes(e.k))
+    .filter((e) => e && typeof e.t === "number" && e.t >= 0 && e.t <= windowMs + 5000 && "ctkmspj".includes(e.k))
     .sort((a, b) => a.t - b.t);
   const presses = ev.filter((e) => e.k === "c" || e.k === "t" || e.k === "k");
   if (presses.length < 3) return { ok: false, reason: "too-little-input" };
@@ -125,6 +123,17 @@ export function judgeActivity({ events, untrusted, windowMs, needSpread }) {
     const moves = ev.filter((e) => e.k === "m").length;
     if (top / clicks.length > 0.9 && moves < 3) return { ok: false, reason: "clicks-never-move" };
   }
+  // Automated mouse movement. The page summarizes each mouse stroke as
+  // { k: "p", len: path length, disp: start-to-end distance, cv: how much the
+  // step sizes vary } and marks a jump of the cursor with no path between
+  // (moved by software, not a hand) as { k: "j" }.
+  const strokes = ev.filter((e) => e.k === "p" && e.len > 0);
+  if (strokes.length >= 3) {
+    const robotic = strokes.filter((s) => s.disp / s.len > 0.995 && s.cv < 0.1).length;
+    if (robotic / strokes.length >= 0.6) return { ok: false, reason: "automated-mouse" };
+  }
+  const jumps = ev.filter((e) => e.k === "j").length;
+  if (jumps >= 3 && clicks.length >= 3 && jumps >= clicks.length * 0.5) return { ok: false, reason: "cursor-jumps" };
   return { ok: true };
 }
 
