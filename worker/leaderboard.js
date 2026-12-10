@@ -251,3 +251,76 @@ function reply(data, status = 200) {
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
 }
+
+// ---------- Admin edits (admin.carzzyapps.com) ----------
+//
+//   POST /api/admin/rhythm-runner   body: { idToken, uid, score }
+// score: a whole number to set carzzyPlayers/{uid}.RRBest to (lower too),
+// or null to delete the player's score. Only accounts allowlisted in
+// adminUsers/{uid} ({ enabled: true }) may call it. The board document is
+// updated straight after, like a player's own sync.
+
+const ADMIN_ORIGIN = "https://admin.carzzyapps.com";
+
+export function adminPreflight() {
+  return new Response(null, { status: 204, headers: adminCors() });
+}
+
+function adminCors() {
+  return {
+    "Access-Control-Allow-Origin": ADMIN_ORIGIN,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}
+
+function adminReply(data, status = 200) {
+  const res = reply(data, status);
+  for (const [k, v] of Object.entries(adminCors())) res.headers.set(k, v);
+  return res;
+}
+
+export const adminLeaderboardRoutes = {
+  "POST /api/admin/rhythm-runner": async (request, env) => {
+    const body = await request.json().catch(() => ({}));
+    if (typeof body.idToken !== "string") return adminReply({ error: "Missing idToken" }, 400);
+    let claims;
+    try {
+      claims = await verifyIdToken(body.idToken);
+    } catch (err) {
+      return adminReply({ error: "Invalid idToken" }, 401);
+    }
+    const token = await accessToken(env);
+    const admin = await getDoc(token, `adminUsers/${claims.sub}`);
+    const enabled = admin && admin.fields && admin.fields.enabled && admin.fields.enabled.booleanValue === true;
+    if (!enabled) return adminReply({ error: "Not an admin" }, 403);
+
+    const uid = body.uid;
+    if (typeof uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) return adminReply({ error: "Bad uid" }, 400);
+    const score = body.score;
+    if (score !== null && !(Number.isInteger(score) && score >= 0 && score <= 2147483647)) {
+      return adminReply({ error: "Bad score" }, 400);
+    }
+
+    const url = `${DOCS}/carzzyPlayers/${uid}`;
+    const res = score === null
+      ? await fetch(url, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })
+      : await fetch(`${url}?updateMask.fieldPaths=RRBest`, {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ fields: { RRBest: { integerValue: String(score) } } }),
+        });
+    if (!res.ok && res.status !== 404) throw new Error(`Firestore write failed (${res.status}): ${await res.text()}`);
+
+    // Keep the name already on the board for accounts with no usernames record.
+    for (const board of BOARDS) {
+      const current = await getDoc(token, board.doc);
+      const entries = (current && decode(current.fields && current.fields.entries)) || [];
+      const known = entries.find((e) => e && e.uid === uid);
+      await syncPlayer(token, board, { sub: uid, name: known && known.name });
+    }
+    return adminReply({ ok: true });
+  },
+};

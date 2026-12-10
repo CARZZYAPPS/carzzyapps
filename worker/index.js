@@ -8,7 +8,7 @@
 // and are read here as env.STRIPE_SECRET_KEY.
 
 import { authRoutes, authPreflight } from "./shared-session.js";
-import { leaderboardRoutes } from "./leaderboard.js";
+import { leaderboardRoutes, adminLeaderboardRoutes, adminPreflight } from "./leaderboard.js";
 import { cloudinaryRoutes } from "./cloudinary.js";
 import { xpRoutes } from "./xp.js";
 
@@ -16,6 +16,7 @@ const routes = {
   "GET /api/hello": () => json({ message: "Hello from Cloudflare Workers" }),
   ...authRoutes,
   ...leaderboardRoutes,
+  ...adminLeaderboardRoutes,
   ...cloudinaryRoutes,
   ...xpRoutes,
 };
@@ -27,6 +28,9 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       if (request.method === "OPTIONS" && url.pathname.startsWith("/api/auth/")) {
         return authPreflight(request);
+      }
+      if (request.method === "OPTIONS" && url.pathname.startsWith("/api/admin/")) {
+        return adminPreflight();
       }
       const handler = routes[`${request.method} ${url.pathname}`];
       if (!handler) return json({ error: "Not found" }, 404);
