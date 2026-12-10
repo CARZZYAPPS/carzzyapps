@@ -205,6 +205,17 @@ layout: null
     document.activeElement?.blur();
     secret = newSecret();
     activateRow();
+    startXpRound();
+  }
+
+  // Carzzy XP (/carzzy-xp.js): each code is a round. Score: 11 minus the
+  // guesses used for a win (1 guess = 10), 0 for running out.
+  function startXpRound() {
+    window.dispatchEvent(new CustomEvent('cz-xp-round-start', { detail: { game: 'mastermind' } }));
+  }
+
+  function endXpRound(score) {
+    window.dispatchEvent(new CustomEvent('cz-xp-round-end', { detail: { game: 'mastermind', score } }));
   }
 
   function showRules() {
@@ -307,10 +318,12 @@ layout: null
     if (black === 4) {
       const n = turn + 1;
       setStatus(`🏆 Cracked it in ${n} ${n === 1 ? "guess" : "guesses"}!`, "win");
+      endXpRound(11 - n);
       showEndModal("🏆 You cracked it!", `You found the code in ${n} ${n === 1 ? "guess" : "guesses"}.`, secret);
       endGame();
     } else if (++turn >= 10) {
       setStatus("Out of guesses!", "loss");
+      endXpRound(0);
       showEndModal("Out of guesses", "The secret code was:", secret);
       endGame();
     } else {
@@ -356,6 +369,7 @@ layout: null
     secret = newSecret();
     revealCode(false);
     activateRow();
+    startXpRound();
   }
 
   function endGame() {

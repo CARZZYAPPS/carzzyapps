@@ -556,7 +556,11 @@ layout: null
                 else if (mode === 'overdrive') { defender.active = true; defender.underRimMode = false; hudCenterBox.style.display = 'block'; hudCenterBox.innerHTML = 'TIME: <span id="time">45</span>s'; hudRightBox.style.display = 'block'; timeLeft = 45; startTimer(); }
             }
             gameState = 'court';
+            // Carzzy XP (/carzzy-xp.js): the timed modes are rounds.
+            if (TIMED_MODES.includes(mode)) window.dispatchEvent(new CustomEvent('cz-xp-round-start', { detail: { game: 'hoops-' + mode } }));
         }
+
+        const TIMED_MODES = ['dunkKing', 'timeAttack', 'overdrive'];
 
         function startTimer() { if (timerInterval) clearInterval(timerInterval); timerInterval = setInterval(() => { if (gameState !== 'gameover' && gameState !== 'menu') { timeLeft--; const timeDisplay = document.getElementById('time'); if (timeDisplay) timeDisplay.innerText = timeLeft; if (timeLeft <= 0) { playSound('buzzer'); endGame(false); } } }, 1000); }
 
@@ -714,7 +718,7 @@ layout: null
 
         function handleMiss() { streak = 0; streakEl.innerText = streak; player.speed = player.baseSpeed; }
 
-        function endGame(victory = false) { gameState = 'gameover'; clearInterval(timerInterval); if (currentMode === 'oneOnOne' && victory) showTxt("VICTORY! 👑\nCOURT DEMOLISHED", "#00ffcc"); else showTxt("GAME OVER\nFINAL SCORE: " + score, "#ff0055"); promptEl.innerText = "TAP SPACEBAR TO RETURN TO MAIN MENU"; }
+        function endGame(victory = false) { gameState = 'gameover'; if (TIMED_MODES.includes(currentMode)) window.dispatchEvent(new CustomEvent('cz-xp-round-end', { detail: { game: 'hoops-' + currentMode, score } })); clearInterval(timerInterval); if (currentMode === 'oneOnOne' && victory) showTxt("VICTORY! 👑\nCOURT DEMOLISHED", "#00ffcc"); else showTxt("GAME OVER\nFINAL SCORE: " + score, "#ff0055"); promptEl.innerText = "TAP SPACEBAR TO RETURN TO MAIN MENU"; }
 
         function returnToMenu() { clearInterval(timerInterval); gameState = 'menu'; score = 0; streak = 0; scoreEl.innerText = 0; streakEl.innerText = 0; player.x = 0; player.z = 320; player.speed = player.baseSpeed; player.spinAngle = 0; player.y = 160; player.isJumping = false; defender.x = 40; defender.z = 280; defender.active = false; defender.underRimMode = false; ball.attached = true; uiLayer.style.display = 'none'; promptEl.style.display = 'none'; menuLayer.style.display = 'flex'; if (touchEnabled) touchControls.style.display = 'none'; }
 

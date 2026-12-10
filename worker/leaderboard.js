@@ -153,7 +153,7 @@ async function commit(token, path, entries, precondition) {
 
 // ---------- Firestore REST ----------
 
-async function getDoc(token, path) {
+export async function getDoc(token, path) {
   const res = await fetch(`${DOCS}/${path}`, { headers: { Authorization: `Bearer ${token}` } });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Firestore get failed (${res.status}): ${await res.text()}`);
@@ -161,7 +161,7 @@ async function getDoc(token, path) {
 }
 
 // Several documents in one request, in the order asked; null where missing.
-async function getDocs(token, paths) {
+export async function getDocs(token, paths) {
   const base = `projects/${PROJECT_ID}/databases/(default)/documents/`;
   const rows = await firestore(token, `${DOCS}:batchGet`, { documents: paths.map((p) => base + p) });
   const found = new Map(rows.filter((r) => r.found).map((r) => [r.found.name, r.found]));
@@ -218,7 +218,7 @@ let cachedToken = { value: null, expires: 0 };
 
 // An OAuth token for Firestore, from the service account (the same exchange
 // the Admin SDK does). Firestore requests with it skip the security rules.
-async function accessToken(env) {
+export async function accessToken(env) {
   if (cachedToken.value && Date.now() < cachedToken.expires) return cachedToken.value;
   const { email, key } = await serviceAccount(env);
   const now = Math.floor(Date.now() / 1000);

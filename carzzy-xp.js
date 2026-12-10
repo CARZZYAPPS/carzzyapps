@@ -1,0 +1,302 @@
+// Carzzy XP on the page: shows the player's XP in the navbar, and reports
+// play to the server (worker/xp.js), which decides what earns XP.
+// Testing: only staff accounts get XP; for anyone else the server answers
+// 403 and this script stays out of the way.
+//
+// nav-bar.js loads this once someone is signed in on the main site.
+//
+// Games report rounds with events (nothing happens unless XP is on):
+//   window.dispatchEvent(new CustomEvent('cz-xp-round-start', { detail: { game: 'hockeyShootout' } }));
+//   window.dispatchEvent(new CustomEvent('cz-xp-round-end', { detail: { game: 'hockeyShootout', score: 7 } }));
+// Game ids and their scoring are in GAMES in worker/xp.js.
+(function () {
+    if (window.czXpLoaded || window.self !== window.top) return;
+    window.czXpLoaded = true;
+
+    const TIER_COLORS = ['#a6a6a6', '#4ade80', '#38bdf8', '#a78bfa', '#f59e0b', '#00d1b2'];
+    const MINUTE = 60000;
+    const SLICE = 10000;
+    const MAX_PER_SLICE = 60;
+    const MAX_ROUND_EVENTS = 600;
+
+    let user = window.czNavFirebaseUser || null;
+    let staff = null;          // null: not known yet
+    let ready = null;          // promise of the first status check
+    let tracking = false;
+
+    // ---------- Server ----------
+
+    async function call(path, data) {
+        if (!user) throw new Error('Signed out');
+        const idToken = await user.getIdToken();
+        const res = await fetch('/api/xp/' + path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken, tz: new Date().getTimezoneOffset(), ...data })
+        });
+        if (res.status === 403) {
+            staff = false;
+            remember(user.uid, null);
+            show(null);
+            throw new Error('XP is staff-only for now');
+        }
+        if (!res.ok) throw new Error('XP request failed (' + res.status + ')');
+        return res.json();
+    }
+
+    function cacheKey(uid) { return 'czXp:' + uid; }
+
+    function remember(uid, status) {
+        try {
+            if (status) localStorage.setItem(cacheKey(uid), JSON.stringify(status));
+            else localStorage.removeItem(cacheKey(uid));
+            sessionStorage.setItem('czXpStaff:' + uid, status ? '1' : '0');
+        } catch (e) { /* ignore */ }
+    }
+
+    function start(u) {
+        user = u;
+        staff = null;
+        show(null);
+        if (!user) return;
+        let known = null;
+        try {
+            if (sessionStorage.getItem('czXpStaff:' + user.uid) === '0') { staff = false; return; }
+            known = JSON.parse(localStorage.getItem(cacheKey(user.uid)));
+        } catch (e) { /* ignore */ }
+        if (known) show(known);   // last known numbers straight away
+        const uid = user.uid;
+        ready = call('status', {}).then(status => {
+            if (!user || user.uid !== uid) return;
+            staff = true;
+            remember(uid, status);
+            show(status);
+            startTracking();
+        }).catch(() => {});
+    }
+
+    function update(status, gained, note) {
+        if (!user) return;
+        remember(user.uid, status);
+        show(status, gained > 0);
+        if (gained > 0) toast('+' + gained.toLocaleString('en-US') + ' XP' + (note ? ' \u00b7 ' + note : ''));
+    }
+
+    // ---------- Navbar ----------
+
+    function compact(xp) {
+        if (xp >= 1e6) return (Math.floor(xp / 1e4) / 100).toFixed(2).replace(/\.?0+$/, '') + 'M';
+        if (xp >= 1e4) return (Math.floor(xp / 100) / 10).toFixed(1).replace(/\.0$/, '') + 'K';
+        return xp.toLocaleString('en-US');
+    }
+
+    function show(status, bump) {
+        const pills = document.querySelectorAll('[data-cz-xp]');
+        const cards = document.querySelectorAll('[data-cz-xp-card]');
+        if (!status) {
+            pills.forEach(el => { el.hidden = true; });
+            cards.forEach(el => { el.hidden = true; });
+            return;
+        }
+        const color = TIER_COLORS[status.tier.index] || TIER_COLORS[0];
+        const full = status.xp.toLocaleString('en-US');
+        pills.forEach(el => {
+            el.hidden = false;
+            el.style.setProperty('--cz-xp-color', color);
+            el.textContent = compact(status.xp) + ' XP';
+            el.title = status.tier.name + ': ' + full + ' XP';
+            if (bump) {
+                el.classList.remove('cz-xp-bump');
+                void el.offsetWidth;
+                el.classList.add('cz-xp-bump');
+            }
+        });
+        const next = status.tier.next;
+        const progress = next ? (status.xp - status.tier.min) / (next.min - status.tier.min) : 1;
+        const sub = next
+            ? (next.min - status.xp).toLocaleString('en-US') + ' XP to ' + next.name
+            : 'Top rank reached';
+        const streak = status.streak > 0
+            ? status.streak + '-day streak \u00b7 ' + status.multiplier.toFixed(2).replace(/0$/, '') + 'x XP'
+            : 'Play today to start a streak';
+        cards.forEach(el => {
+            el.hidden = false;
+            el.style.setProperty('--cz-xp-color', color);
+            el.innerHTML = '';
+            const top = document.createElement('div');
+            top.className = 'cz-xp-card-top';
+            const tier = document.createElement('span');
+            tier.className = 'cz-xp-card-tier';
+            tier.textContent = status.tier.name;
+            const amount = document.createElement('span');
+            amount.textContent = full + ' XP';
+            top.append(tier, amount);
+            const bar = document.createElement('div');
+            bar.className = 'cz-xp-bar';
+            bar.setAttribute('role', 'progressbar');
+            bar.setAttribute('aria-label', 'Progress to ' + (next ? next.name : 'the top rank'));
+            bar.setAttribute('aria-valuemin', '0');
+            bar.setAttribute('aria-valuemax', '100');
+            bar.setAttribute('aria-valuenow', String(Math.round(progress * 100)));
+            const fill = document.createElement('span');
+            fill.style.width = (progress * 100).toFixed(1) + '%';
+            bar.appendChild(fill);
+            const line1 = document.createElement('div');
+            line1.className = 'cz-xp-card-sub';
+            line1.textContent = sub;
+            const line2 = document.createElement('div');
+            line2.className = 'cz-xp-card-sub';
+            line2.textContent = streak;
+            el.append(top, bar, line1, line2);
+        });
+    }
+
+    function toast(text) {
+        const el = document.createElement('div');
+        el.className = 'cz-xp-toast';
+        el.setAttribute('role', 'status');
+        el.textContent = text;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 2700);
+    }
+
+    // ---------- Input sampling ----------
+    // Each sample: { t, k, x, y, key }. The server judges whether a person
+    // made them (see judgeActivity in worker/xp.js).
+
+    let windowStart = performance.now();
+    let windowEvents = [];
+    let windowUntrusted = 0;
+    let visibleMs = 0;
+    let visibleSince = document.visibilityState === 'visible' ? performance.now() : null;
+
+    let round = null;   // { game, startedAt, events, untrusted }
+    let lastMove = 0;
+
+    function keyCode(code) {
+        let h = 0;
+        for (let i = 0; i < code.length; i++) h = (h * 31 + code.charCodeAt(i)) | 0;
+        return h;
+    }
+
+    function record(e, kind, extra) {
+        if (!tracking) return;
+        const now = performance.now();
+        const sample = {
+            k: kind,
+            x: e.clientX !== undefined ? Math.round(e.clientX / Math.max(1, innerWidth) * 1000) / 1000 : 0,
+            y: e.clientY !== undefined ? Math.round(e.clientY / Math.max(1, innerHeight) * 1000) / 1000 : 0,
+            ...extra
+        };
+        const synthetic = !e.isTrusted;
+
+        const t = Math.round(now - windowStart);
+        if (synthetic) windowUntrusted++;
+        const slice = Math.floor(t / SLICE);
+        if (windowEvents.filter(s => Math.floor(s.t / SLICE) === slice).length < MAX_PER_SLICE) {
+            windowEvents.push({ t, ...sample });
+        }
+
+        if (round) {
+            if (synthetic) round.untrusted++;
+            round.events.push({ t: Math.round(now - round.startedAt), ...sample });
+            if (round.events.length > MAX_ROUND_EVENTS) round.events.shift();
+        }
+    }
+
+    function onPointerDown(e) { record(e, e.pointerType === 'mouse' ? 'c' : 't'); }
+    function onKeyDown(e) { if (!e.repeat) record(e, 'k', { key: keyCode(e.code || e.key || '') }); }
+    function onPointerMove(e) {
+        const now = performance.now();
+        if (now - lastMove < 250) return;
+        lastMove = now;
+        record(e, 'm');
+    }
+    function onWheel(e) {
+        const now = performance.now();
+        if (now - lastMove < 250) return;
+        lastMove = now;
+        record(e, 's');
+    }
+
+    function onVisibility() {
+        const now = performance.now();
+        if (document.visibilityState === 'visible') {
+            if (visibleSince === null) visibleSince = now;
+        } else if (visibleSince !== null) {
+            visibleMs += now - visibleSince;
+            visibleSince = null;
+        }
+    }
+
+    function isGamePage() {
+        return /^\/(basketball|hockey-shootout|hockey|rhythm-runner|mastermind|decrossybus|crema-rush|card-games|radical-clicker|trivia|right-on-time|carzzy-chords|jeopardy)\//i
+            .test(location.pathname);
+    }
+
+    function startTracking() {
+        if (tracking) return;
+        tracking = true;
+        const opts = { capture: true, passive: true };
+        window.addEventListener('pointerdown', onPointerDown, opts);
+        window.addEventListener('keydown', onKeyDown, opts);
+        window.addEventListener('pointermove', onPointerMove, opts);
+        window.addEventListener('wheel', onWheel, opts);
+        document.addEventListener('visibilitychange', onVisibility);
+        windowStart = performance.now();
+        if (isGamePage()) setInterval(sendMinute, MINUTE);
+    }
+
+    function sendMinute() {
+        const now = performance.now();
+        if (visibleSince !== null) { visibleMs += now - visibleSince; visibleSince = now; }
+        const payload = {
+            path: location.pathname,
+            visibleMs: Math.round(visibleMs),
+            untrusted: windowUntrusted,
+            events: windowEvents
+        };
+        windowStart = now;
+        windowEvents = [];
+        windowUntrusted = 0;
+        visibleMs = 0;
+        if (!staff || document.visibilityState !== 'visible') return;
+        call('minute', payload)
+            .then(r => update(r, r.counted ? r.gained : 0))
+            .catch(() => {});
+    }
+
+    // ---------- Rounds ----------
+
+    window.addEventListener('cz-xp-round-start', e => {
+        const game = e.detail && e.detail.game;
+        if (!game || !ready) return;
+        round = { game, startedAt: performance.now(), events: [], untrusted: 0 };
+        ready.then(() => { if (staff) call('round-start', { game }).catch(() => {}); });
+    });
+
+    window.addEventListener('cz-xp-round-end', e => {
+        const d = e.detail || {};
+        if (!round || round.game !== d.game || !staff) return;
+        const finished = round;
+        round = null;
+        call('round-end', {
+            game: d.game,
+            score: Math.max(0, Math.floor(Number(d.score) || 0)),
+            untrusted: finished.untrusted,
+            events: finished.events
+        }).then(r => {
+            update(r, r.counted ? r.gained : 0, r.counted && r.newBest ? 'New personal best' : '');
+        }).catch(() => {});
+    });
+
+    // ---------- Sign-in changes ----------
+
+    window.addEventListener('cz-nav-user', e => {
+        const u = e.detail || null;
+        if ((u && u.uid) === (user && user.uid) && staff !== null) return;
+        start(u);
+    });
+
+    start(user);
+})();

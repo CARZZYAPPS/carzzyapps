@@ -312,6 +312,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Carzzy XP (worker/xp.js). Only the Worker writes it, so players can't
+    // give themselves XP; they can read their own and delete it along with
+    // the rest of their data.
+    match /xpPlayers/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow list, create, update: if false;
+    }
+
     match /rhythmRunnerScores/{playerId} {
       function validRhythmRunnerScore(data) {
         return data.keys().hasAll(['username', 'score', 'updatedAt'])

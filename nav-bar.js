@@ -437,6 +437,23 @@ if (CZ_ON_MAIN_SITE) {
         const user = userFromFirebase(u);
         writeCache(user);
         showUser(user);
+        shareSignedInUser(u);
+    }
+
+    // Carzzy XP (/carzzy-xp.js, staff-only testing for now) needs the
+    // signed-in Firebase user for its requests. Main site only: the XP API
+    // takes same-origin requests.
+    let xpScriptAdded = false;
+    function shareSignedInUser(u) {
+        const user = u && !u.isAnonymous ? u : null;
+        window.czNavFirebaseUser = user;
+        window.dispatchEvent(new CustomEvent('cz-nav-user', { detail: user }));
+        if (user && CZ_ON_MAIN_SITE && !xpScriptAdded) {
+            xpScriptAdded = true;
+            const script = document.createElement('script');
+            script.src = '/carzzy-xp.js?v=1';
+            document.head.appendChild(script);
+        }
     }
 
     function signOut() {

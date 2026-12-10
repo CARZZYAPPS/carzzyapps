@@ -634,6 +634,98 @@
    "reduce motion" (often switched on without people knowing, e.g. Windows'
    "Animation effects" off), so the menus behave the same everywhere. */
 
+/* Carzzy XP (staff-only testing; filled in by /carzzy-xp.js) */
+.cz-xp {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border: 1px solid var(--cz-xp-color, var(--cz-accent));
+    border-radius: 999px;
+    color: var(--cz-xp-color, var(--cz-accent));
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.cz-xp[hidden],
+.cz-xp-card[hidden] {
+    display: none;
+}
+
+.cz-xp.cz-xp-bump {
+    animation: cz-xp-bump 0.6s ease-out;
+}
+
+@keyframes cz-xp-bump {
+    30% { transform: scale(1.18); box-shadow: 0 0 14px var(--cz-xp-color, var(--cz-accent)); }
+}
+
+.cz-xp-card {
+    margin: 0 0 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--cz-line);
+    border-radius: 12px;
+    background: #1c1c1c;
+    color: var(--cz-text);
+    font-size: 13px;
+}
+
+.cz-xp-card-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-weight: 700;
+}
+
+.cz-xp-card-tier {
+    color: var(--cz-xp-color, var(--cz-accent));
+}
+
+.cz-xp-bar {
+    height: 6px;
+    margin: 8px 0 6px;
+    border-radius: 999px;
+    background: var(--cz-line);
+    overflow: hidden;
+}
+
+.cz-xp-bar span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--cz-xp-color, var(--cz-accent));
+}
+
+.cz-xp-card-sub {
+    color: var(--cz-muted);
+}
+
+.cz-xp-toast {
+    position: fixed;
+    top: 76px;
+    right: 16px;
+    z-index: 2147482000;
+    padding: 8px 14px;
+    border: 1px solid #00d1b2;
+    border-radius: 999px;
+    background: #161616;
+    color: #00d1b2;
+    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+    animation: cz-xp-toast 2.6s ease-in-out forwards;
+}
+
+@keyframes cz-xp-toast {
+    0% { opacity: 0; transform: translateY(-8px); }
+    12%, 80% { opacity: 1; transform: none; }
+    100% { opacity: 0; transform: translateY(-8px); }
+}
+
 /* ---------- Breakpoints ---------- */
 
 @media (max-width: 1080px) {
@@ -655,6 +747,12 @@
 
     .cz-account-button {
         padding: 4px;
+    }
+
+    /* With XP showing, the pill sits beside the avatar. */
+    .cz-account-button:has(.cz-xp:not([hidden])) {
+        gap: 6px;
+        padding-right: 8px;
     }
 }
 

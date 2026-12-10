@@ -1227,6 +1227,8 @@ export class RhythmRunner {
         }
         this.resetRun();
         this.state = 'playing';
+        // Carzzy XP (/carzzy-xp.js)
+        window.dispatchEvent(new CustomEvent('cz-xp-round-start', { detail: { game: 'rhythmRunner' } }));
         this.setScreen('play');
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
         this.score = 0;
@@ -1396,6 +1398,7 @@ export class RhythmRunner {
         this.state = 'over';
         this.overAt = performance.now();
         const score = Math.floor(this.score);
+        window.dispatchEvent(new CustomEvent('cz-xp-round-end', { detail: { game: 'rhythmRunner', score } }));
         // Only a signed-in player has a best score (it's kept in the database).
         const newBest = this.best !== null && score > this.best;
         if (newBest) this.setBest(score);

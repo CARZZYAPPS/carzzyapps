@@ -1,0 +1,326 @@
+// Carzzy XP (testing: staff only for now).
+//
+// Players earn XP for:
+//   - each active minute on a game page ............ 50 XP
+//   - each finished round, by how well it went ...... 100 to 2,500 XP
+//   - beating their personal best in a game ......... 500 XP
+// and everything earned is multiplied by the daily streak: 1x on the first
+// day, rising evenly to 1.5x on the 7th day in a row and staying there.
+// XP has no cap; the tiers (TIERS below) end at Legend, 1,000,000 XP.
+//
+// One Firestore document per player, written only by this Worker:
+//   xpPlayers/{uid} { xp, tz, streak, lastDay, lastMinuteAt, round, bests }
+//
+// Routes (body: { idToken, ... }), all refused (403) for non-staff:
+//   POST /api/xp/status        -> the player's XP, tier and streak
+//   POST /api/xp/minute        { path, visibleMs, untrusted, events }
+//   POST /api/xp/round-start   { game }
+//   POST /api/xp/round-end     { game, score, untrusted, events }
+//
+// Autoclickers: the page (/carzzy-xp.js) sends a sample of the input it saw
+// (what kind, when, roughly where); judgeActivity() below decides here, on
+// the server, whether a person made it. Presses at a machine-steady rhythm,
+// clicks that never move, synthetic (script-made) events, or input bunched
+// into a few seconds of the minute don't count.
+// The server also allows at most one active minute per real minute, and a
+// round must last at least its game's minSeconds (timed by the server).
+
+import { verifyIdToken } from "./shared-session.js";
+import { accessToken, getDoc, getDocs } from "./leaderboard.js";
+
+const PROJECT_ID = "carzzy-apps";
+const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+
+export const XP_PER_MINUTE = 50;
+export const ROUND_MIN_XP = 100;
+export const ROUND_MAX_XP = 2500;
+export const BEST_BONUS_XP = 500;
+
+export const TIERS = [
+  { name: "Rookie", min: 0 },
+  { name: "Rising Star", min: 10000 },
+  { name: "Pro", min: 50000 },
+  { name: "Elite", min: 150000 },
+  { name: "Master", min: 400000 },
+  { name: "Legend", min: 1000000 },
+];
+
+// Games that report rounds. par: the score that earns the full 2,500 XP
+// (less scores earn proportionally less, never under 100). max: the highest
+// score the game can really produce; anything above it is refused.
+// minSeconds: the shortest a real round can be.
+export const GAMES = {
+  rhythmRunner: { par: 50000, max: 100000000, minSeconds: 10 },
+  "hoops-dunkKing": { par: 90, max: 5000, minSeconds: 50 },
+  "hoops-timeAttack": { par: 60, max: 5000, minSeconds: 40 },
+  "hoops-overdrive": { par: 60, max: 5000, minSeconds: 40 },
+  hockeyShootout: { par: 8, max: 10, minSeconds: 15 },
+  mastermind: { par: 8, max: 10, minSeconds: 15 },
+};
+
+// Pages where time counts as play (path prefixes, matched case-insensitively).
+const GAME_PAGES = [
+  "/basketball/", "/hockey-shootout/", "/hockey/", "/rhythm-runner/", "/mastermind/",
+  "/decrossybus/", "/crema-rush/", "/card-games/", "/radical-clicker/", "/trivia/",
+  "/right-on-time/", "/carzzy-chords/", "/jeopardy/",
+];
+
+export function isGamePage(path) {
+  const p = String(path || "").toLowerCase();
+  return GAME_PAGES.some((g) => p.startsWith(g));
+}
+
+export function tierOf(xp) {
+  let i = 0;
+  while (i + 1 < TIERS.length && xp >= TIERS[i + 1].min) i++;
+  const next = TIERS[i + 1] || null;
+  return { name: TIERS[i].name, index: i, min: TIERS[i].min, next: next && { name: next.name, min: next.min } };
+}
+
+export function streakMultiplier(streak) {
+  const days = Math.max(1, Math.min(7, streak || 1));
+  return 1 + 0.5 * (days - 1) / 6;
+}
+
+export function roundXp(game, score) {
+  const g = GAMES[game];
+  const ratio = Math.max(0, Math.min(1, score / g.par));
+  return Math.round(ROUND_MIN_XP + (ROUND_MAX_XP - ROUND_MIN_XP) * ratio);
+}
+
+// ---------- Was this input made by a person? ----------
+
+// events: [{ t: ms since the window began, k: "c" click | "t" tap | "k" key |
+// "m" pointer move | "s" scroll, x, y: 0..1 across the window, key: number }]
+// Returns { ok, reason }.
+export function judgeActivity({ events, untrusted, windowMs, needSpread }) {
+  if (!Array.isArray(events)) return { ok: false, reason: "no-input" };
+  if (untrusted > 0) return { ok: false, reason: "synthetic-input" };
+  const ev = events
+    .filter((e) => e && typeof e.t === "number" && e.t >= 0 && e.t <= windowMs + 5000 && "ctkms".includes(e.k))
+    .sort((a, b) => a.t - b.t);
+  const presses = ev.filter((e) => e.k === "c" || e.k === "t" || e.k === "k");
+  if (presses.length < 3) return { ok: false, reason: "too-little-input" };
+
+  // Spread over the minute: input in at least 4 of its six 10-second slices.
+  if (needSpread) {
+    const slices = new Set(ev.map((e) => Math.floor(e.t / 10000)));
+    if (slices.size < 4) return { ok: false, reason: "not-spread-out" };
+  }
+
+  // A machine's rhythm: the gaps between presses vary by under 3%.
+  // (People keeping a steady beat, as in Rhythm Runner, still vary more
+  // than that; autoclickers, even "randomized" ones, usually don't.)
+  if (presses.length >= 6 && variation(gaps(presses)) < 0.03) return { ok: false, reason: "fixed-rhythm" };
+
+  // Clicks that never move: almost all on one spot with the pointer still.
+  const clicks = ev.filter((e) => e.k === "c");
+  if (clicks.length >= 6) {
+    const spots = new Map();
+    for (const c of clicks) {
+      const key = `${Math.round(c.x * 100)},${Math.round(c.y * 100)}`;
+      spots.set(key, (spots.get(key) || 0) + 1);
+    }
+    const top = Math.max(...spots.values());
+    const moves = ev.filter((e) => e.k === "m").length;
+    if (top / clicks.length > 0.9 && moves < 3) return { ok: false, reason: "clicks-never-move" };
+  }
+  return { ok: true };
+}
+
+function gaps(list) {
+  const out = [];
+  for (let i = 1; i < list.length; i++) out.push(list[i].t - list[i - 1].t);
+  return out;
+}
+
+// Coefficient of variation (spread relative to the average).
+function variation(values) {
+  if (!values.length) return 1;
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  if (mean <= 0) return 0;
+  const sd = Math.sqrt(values.reduce((a, v) => a + (v - mean) ** 2, 0) / values.length);
+  return sd / mean;
+}
+
+// ---------- Days and streaks ----------
+
+// tz is the page's Date.getTimezoneOffset() (minutes behind UTC).
+export function localDay(nowMs, tz) {
+  return new Date(nowMs - tz * 60000).toISOString().slice(0, 10);
+}
+
+function daysBetween(a, b) {
+  return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
+}
+
+// The streak counting today, once the player has earned XP today.
+export function nextStreak(state, today) {
+  if (!state.lastDay) return 1;
+  const gap = daysBetween(state.lastDay, today);
+  if (gap <= 0) return state.streak || 1;
+  if (gap === 1) return (state.streak || 0) + 1;
+  return 1;
+}
+
+// The streak to show: it's broken once a whole day passes without play.
+function currentStreak(state, today) {
+  if (!state.lastDay) return 0;
+  return daysBetween(state.lastDay, today) <= 1 ? state.streak || 0 : 0;
+}
+
+// Adds base XP (before the streak multiplier) to the state; returns the XP gained.
+export function award(state, base, nowMs) {
+  const today = localDay(nowMs, state.tz);
+  state.streak = nextStreak(state, today);
+  state.lastDay = today;
+  const gained = Math.round(base * streakMultiplier(state.streak));
+  state.xp = (state.xp || 0) + gained;
+  return gained;
+}
+
+function summary(state, nowMs) {
+  const xp = state.xp || 0;
+  const streak = state.lastDay ? currentStreak(state, localDay(nowMs, state.tz)) : 0;
+  return { xp, tier: tierOf(xp), streak, multiplier: streakMultiplier(streak) };
+}
+
+// ---------- Routes ----------
+
+export const xpRoutes = {
+  "POST /api/xp/status": (request, env) => handle(request, env, () => ({})),
+
+  "POST /api/xp/minute": (request, env) => handle(request, env, (state, body, now) => {
+    if (!isGamePage(body.path)) return { result: { counted: false, reason: "not-a-game" } };
+    if (state.lastMinuteAt && now - state.lastMinuteAt < 55000) {
+      return { result: { counted: false, reason: "too-soon" } };
+    }
+    if (!(Number(body.visibleMs) >= 45000)) return { result: { counted: false, reason: "not-visible" } };
+    const verdict = judgeActivity({ events: body.events, untrusted: Number(body.untrusted) || 0, windowMs: 60000, needSpread: true });
+    if (!verdict.ok) return { result: { counted: false, reason: verdict.reason } };
+    state.lastMinuteAt = now;
+    const gained = award(state, XP_PER_MINUTE, now);
+    return { save: true, result: { counted: true, gained } };
+  }),
+
+  "POST /api/xp/round-start": (request, env) => handle(request, env, (state, body, now) => {
+    if (!GAMES[body.game]) return { error: "Unknown game", status: 400 };
+    state.round = { game: body.game, startedAt: now };
+    return { save: true, result: { started: true } };
+  }),
+
+  "POST /api/xp/round-end": (request, env) => handle(request, env, (state, body, now) => {
+    const game = GAMES[body.game];
+    if (!game) return { error: "Unknown game", status: 400 };
+    const round = state.round;
+    if (!round || round.game !== body.game) return { result: { counted: false, reason: "no-round" } };
+    const score = Number(body.score);
+    if (!Number.isInteger(score) || score < 0 || score > game.max) return { result: { counted: false, reason: "bad-score" } };
+    const elapsed = now - round.startedAt;
+    state.round = null;
+    if (elapsed < game.minSeconds * 1000) return { save: true, result: { counted: false, reason: "too-short" } };
+    const verdict = judgeActivity({ events: body.events, untrusted: Number(body.untrusted) || 0, windowMs: elapsed, needSpread: false });
+    if (!verdict.ok) return { save: true, result: { counted: false, reason: verdict.reason } };
+
+    // A personal best only counts once there is one to beat (the first round sets it).
+    state.bests = state.bests || {};
+    const previous = state.bests[body.game];
+    const newBest = previous !== undefined && score > previous;
+    if (previous === undefined || score > previous) state.bests[body.game] = score;
+    const roundBase = roundXp(body.game, score);
+    const gained = award(state, roundBase + (newBest ? BEST_BONUS_XP : 0), now);
+    return { save: true, result: { counted: true, gained, round: roundBase, newBest } };
+  }),
+};
+
+// Checks the token and staff role, loads the player's state, runs `change`
+// on it, and saves it if asked (retrying if another tab saved meanwhile).
+async function handle(request, env, change) {
+  const body = await request.json().catch(() => ({}));
+  if (typeof body.idToken !== "string") return reply({ error: "Missing idToken" }, 400);
+  let claims;
+  try {
+    claims = await verifyIdToken(body.idToken);
+  } catch (err) {
+    return reply({ error: "Invalid idToken" }, 401);
+  }
+  if (claims.firebase && claims.firebase.sign_in_provider === "anonymous") return reply({ error: "Sign in to earn XP" }, 403);
+  const uid = claims.sub;
+  const token = await accessToken(env);
+  const [staff] = await getDocs(token, [`staffRoles/${uid}`]);
+  const role = staff && staff.fields && staff.fields.role && staff.fields.role.stringValue;
+  if (!role) return reply({ error: "XP is in testing" }, 403);
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const doc = await getDoc(token, `xpPlayers/${uid}`);
+    const state = doc ? fromFields(doc.fields || {}) : {};
+    if (typeof state.tz !== "number") {
+      const tz = Math.round(Number(body.tz));
+      state.tz = Number.isFinite(tz) ? Math.max(-840, Math.min(840, tz)) : 0;
+    }
+    const now = Date.now();
+    const out = change(state, body, now) || {};
+    if (out.error) return reply({ error: out.error }, out.status || 400);
+    if (out.save || !doc) {
+      const saved = await commit(token, `xpPlayers/${uid}`, state, doc ? { updateTime: doc.updateTime } : { exists: false });
+      if (!saved) continue;
+    }
+    return reply({ ...(out.result || {}), ...summary(state, now) });
+  }
+  return reply({ error: "Busy, try again" }, 409);
+}
+
+async function commit(token, path, state, precondition) {
+  const res = await fetch(`${DOCS}:commit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      writes: [{
+        update: { name: `projects/${PROJECT_ID}/databases/(default)/documents/${path}`, fields: toFields(state) },
+        currentDocument: precondition,
+      }],
+    }),
+  });
+  if (res.ok) return true;
+  const text = await res.text();
+  if (res.status === 409 || /FAILED_PRECONDITION|ALREADY_EXISTS|NOT_FOUND/.test(text)) return false;
+  throw new Error(`Firestore commit failed (${res.status}): ${text}`);
+}
+
+// ---------- Firestore values <-> plain objects ----------
+
+function toValue(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === "string") return { stringValue: v };
+  if (typeof v === "boolean") return { booleanValue: v };
+  return { mapValue: { fields: toFields(v) } };
+}
+
+function toFields(obj) {
+  const fields = {};
+  for (const [k, v] of Object.entries(obj)) if (v !== undefined) fields[k] = toValue(v);
+  return fields;
+}
+
+function fromValue(v) {
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("stringValue" in v) return v.stringValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("mapValue" in v) return fromFields(v.mapValue.fields || {});
+  return null;
+}
+
+function fromFields(fields) {
+  const out = {};
+  for (const [k, v] of Object.entries(fields)) out[k] = fromValue(v);
+  return out;
+}
+
+function reply(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}

@@ -161,6 +161,8 @@ layout: null
             isCharging = false;
             isShooting = true;
             shotsTaken++;
+            // Carzzy XP (/carzzy-xp.js): the round starts with the first shot.
+            if (shotsTaken === 1) window.dispatchEvent(new CustomEvent('cz-xp-round-start', { detail: { game: 'hockeyShootout' } }));
 
             const rect = document.getElementById('rink').getBoundingClientRect();
             let tx = e.clientX - rect.left;
@@ -227,6 +229,7 @@ layout: null
         }
 
         function endGame() {
+            window.dispatchEvent(new CustomEvent('cz-xp-round-end', { detail: { game: 'hockeyShootout', score } }));
             if (score > record) localStorage.setItem('hockey_easy_v1', score);
             
             // Requirement: Only play music if 10 shots taken and at least 1 goal
