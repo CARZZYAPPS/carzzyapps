@@ -591,3 +591,53 @@ if (CZ_ON_MAIN_SITE) {
     if (document.body) ensureNavbar();
     else document.addEventListener('DOMContentLoaded', ensureNavbar);
 })();
+
+// On the workers.dev mirror, tell visitors the main site is carzzyapps.com.
+// The mirror is only for people who can't reach the .com; choosing to stay
+// is remembered so the notice doesn't show again.
+(function () {
+    const MIRROR_HOST = 'carzzyapps.carzzyapps.workers.dev';
+    const DISMISS_KEY = 'czMirrorNoticeDismissed';
+    if (location.hostname !== MIRROR_HOST || window.self !== window.top) return;
+    try { if (localStorage.getItem(DISMISS_KEY) === 'true') return; } catch (e) { /* ignore */ }
+
+    function show() {
+        const mainUrl = 'https://www.carzzyapps.com' + location.pathname + location.search + location.hash;
+        const style = document.createElement('style');
+        style.textContent = `
+            .cz-mirror-backdrop { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,0.6); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+            .cz-mirror-modal { position: relative; max-width: 420px; width: 100%; background: #1e1e2e; color: #f1f1f1; border-radius: 14px; padding: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); text-align: center; }
+            .cz-mirror-modal h2 { margin: 0 0 12px; font-size: 1.35rem; }
+            .cz-mirror-modal p { margin: 0 0 20px; line-height: 1.5; color: #cfcfdf; }
+            .cz-mirror-actions { display: flex; flex-direction: column; gap: 10px; }
+            .cz-mirror-actions a, .cz-mirror-actions button { display: block; padding: 11px 16px; border-radius: 8px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; border: 0; }
+            .cz-mirror-go { background: #4f8cff; color: #fff; }
+            .cz-mirror-go:hover { background: #3b78eb; }
+            .cz-mirror-stay { background: transparent; color: #cfcfdf; border: 1px solid #555 !important; }
+            .cz-mirror-stay:hover { background: rgba(255,255,255,0.08); }
+        `;
+        document.head.appendChild(style);
+
+        const backdrop = document.createElement('div');
+        backdrop.className = 'cz-mirror-backdrop';
+        backdrop.innerHTML = `
+            <div class="cz-mirror-modal" role="dialog" aria-modal="true" aria-labelledby="cz-mirror-title">
+                <h2 id="cz-mirror-title">You're on a backup site</h2>
+                <p>The main site is <strong>carzzyapps.com</strong>. This address is only for people who can't open carzzyapps.com for some reason.</p>
+                <div class="cz-mirror-actions">
+                    <a class="cz-mirror-go" href="${mainUrl}">Go to carzzyapps.com <svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+                    <button type="button" class="cz-mirror-stay">Stay here</button>
+                </div>
+            </div>`;
+        backdrop.querySelector('.cz-mirror-stay').addEventListener('click', () => {
+            try { localStorage.setItem(DISMISS_KEY, 'true'); } catch (e) { /* ignore */ }
+            backdrop.remove();
+            style.remove();
+        });
+        document.body.appendChild(backdrop);
+        backdrop.querySelector('.cz-mirror-go').focus();
+    }
+
+    if (document.body) show();
+    else document.addEventListener('DOMContentLoaded', show);
+})();
