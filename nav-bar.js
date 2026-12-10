@@ -611,8 +611,8 @@ if (CZ_ON_MAIN_SITE) {
             .cz-mirror-modal p { margin: 0 0 20px; line-height: 1.5; color: #cfcfdf; }
             .cz-mirror-actions { display: flex; flex-direction: column; gap: 10px; }
             .cz-mirror-actions a, .cz-mirror-actions button { display: block; padding: 11px 16px; border-radius: 8px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; border: 0; }
-            .cz-mirror-go { background: #4f8cff; color: #fff; }
-            .cz-mirror-go:hover { background: #3b78eb; }
+            .cz-mirror-go { background: #00d1b2; color: #fff; }
+            .cz-mirror-go:hover { background: #00b89c; }
             .cz-mirror-stay { background: transparent; color: #cfcfdf; border: 1px solid #555 !important; }
             .cz-mirror-stay:hover { background: rgba(255,255,255,0.08); }
         `;
