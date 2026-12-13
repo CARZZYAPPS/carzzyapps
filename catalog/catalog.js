@@ -37,6 +37,13 @@ var PROJECTS = [
         tags: ['Singleplayer', 'Multiplayer']
     },
     {
+        id: 'football', img: '/images/football.jpg?v=2',
+        title: 'Football', url: '/football/',
+        cats: ['games'], kind: 'Sports', soon: true,
+        desc: 'A 3D football game. Call plays, then lead your team through a season of the CFL, the Carzzy Football League.',
+        tags: ['3D', 'Sports']
+    },
+    {
         id: 'decrossybus', img: '/images/decrossybus.jpg',
         title: 'DeCrossyBus', url: '/DeCrossyBus/',
         cats: ['games'], kind: 'Arcade',
@@ -84,13 +91,6 @@ var PROJECTS = [
         cats: ['games', 'math'], kind: 'Clicker',
         desc: 'A clicker game that counts in radicals.',
         tags: ['Math', 'Idle']
-    },
-    {
-        id: 'football', img: '/images/football.jpg',
-        title: 'Football', url: '/football/',
-        cats: ['games'], kind: 'Sports', soon: true,
-        desc: 'A 3D football game. Call plays, then lead your team through a season of the CFL, the Carzzy Football League.',
-        tags: ['3D', 'Sports']
     },
     {
         id: 'jeopardy', img: '/images/jeopardy.jpg',
