@@ -1,20 +1,17 @@
 // Uploaded team logos for custom teams in a season.
 //
 // A player crops their picture to a square (ui/crop.js), which becomes a
-// 512 x 512 PNG (transparent parts stay transparent). It's checked on this device by an image-safety model (nsfwjs, loaded only when
-// someone uploads), then uploaded to Cloudinary with the unsigned
-// "Carzzy-Apps-Football-Logos" preset. The uploader's UID goes in the image's
-// context, so /api/profile/delete-photo (worker/cloudinary.js) can delete it
-// when it's replaced or the season is deleted.
+// 512 x 512 PNG (transparent parts stay transparent). It's sent to
+// the Worker (worker/logo-check.js), which checks it for adult, hateful or rude
+// content and words, then uploads it to Cloudinary with the uploader's UID, so
+// /api/profile/delete-photo (worker/cloudinary.js) can delete it when it's
+// replaced or the season is deleted.
 //
 // Football saves are private (footballSaves/{uid}), so an uploaded logo is
 // only ever shown to the player who uploaded it.
 import { signedInUser } from "./cloud.js";
 import { isUploadedLogoUrl } from "./render/logos.js";
 
-const CLOUD_NAME = "u5bvfdsm";
-const UPLOAD_PRESET = "Carzzy-Apps-Football-Logos";
-const UPLOAD_TAG = "football-logo";
 const MAX_BYTES = 10 * 1024 * 1024;
 const SIZE = 512;
 const TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"];
@@ -40,36 +37,17 @@ async function fitToSquare(file) {
   return c;
 }
 
-// ---- image safety check
-let modelPromise = null;
-function loadModel() {
-  if (!modelPromise) {
-    modelPromise = (async () => {
-      await import("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/+esm");
-      const nsfwjs = await import("https://cdn.jsdelivr.net/npm/nsfwjs@4.2.1/+esm");
-      return nsfwjs.load("MobileNetV2");
-    })();
-    modelPromise.catch(() => { modelPromise = null; });
-  }
-  return modelPromise;
-}
-
-// Throws if the picture looks like adult content. The check runs on the
-// picture over white and over black, so transparent areas can't hide anything.
-async function checkSafe(canvas) {
-  let model;
-  try { model = await loadModel(); } catch { throw new Error("The picture check couldn't load. Check your connection and try again."); }
-  for (const back of ["#ffffff", "#000000"]) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 224;
-    const g = c.getContext("2d");
-    g.fillStyle = back; g.fillRect(0, 0, 224, 224);
-    g.drawImage(canvas, 0, 0, 224, 224);
-    const p = Object.fromEntries((await model.classify(c)).map((x) => [x.className, x.probability]));
-    if ((p.Porn || 0) > 0.3 || (p.Hentai || 0) > 0.35 || (p.Sexy || 0) > 0.5 || (p.Porn || 0) + (p.Hentai || 0) + (p.Sexy || 0) > 0.6) {
-      throw new Error("That picture isn't allowed. Please upload a logo that's fine for everyone.");
-    }
-  }
+// The picture over white and over black, side by side, for the server's check
+// (so transparent areas can't hide anything).
+function checkImage(canvas) {
+  const c = document.createElement("canvas");
+  c.width = 1024; c.height = 512;
+  const g = c.getContext("2d");
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = "#000000"; g.fillRect(512, 0, 512, 512);
+  g.drawImage(canvas, 0, 0, 512, 512);
+  g.drawImage(canvas, 512, 0, 512, 512);
+  return new Promise((res) => c.toBlob(res, "image/jpeg", 0.9));
 }
 
 // Throws if the file can't be used as a logo picture.
@@ -78,9 +56,6 @@ export function checkLogoFile(file) {
   if (!file || !TYPES.includes(file.type)) throw new Error(`Please choose a picture file. ${LOGO_UPLOAD_HELP}`);
   if (file.size > MAX_BYTES) throw new Error("That picture is over 10 MB.");
 }
-
-// Starts loading the picture check early (while the player crops).
-export function warmUpLogoCheck() { loadModel().catch(() => {}); }
 
 // Checks and uploads a logo: a File (fitted into a square) or an already
 // cropped square canvas. Resolves to its Cloudinary URL. onStatus(text) reports progress.
@@ -99,19 +74,21 @@ export async function uploadLogo(source, onStatus = () => {}) {
     canvas = c;
   }
   onStatus("Checking picture…");
-  await checkSafe(canvas);
-  onStatus("Uploading…");
-  const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
-  if (!blob) throw new Error("That picture couldn't be prepared.");
+  const [blob, check] = await Promise.all([new Promise((res) => canvas.toBlob(res, "image/png")), checkImage(canvas)]);
+  if (!blob || !check) throw new Error("That picture couldn't be prepared.");
+  let idToken;
+  try { idToken = await user.getIdToken(); } catch { throw new Error("Sign in again to upload a logo."); }
   const form = new FormData();
-  form.append("file", blob, "logo.png");
-  form.append("upload_preset", UPLOAD_PRESET);
-  form.append("tags", UPLOAD_TAG);
-  form.append("context", "uid=" + user.uid);
+  form.append("idToken", idToken);
+  form.append("logo", blob, "logo.png");
+  form.append("check", check, "check.jpg");
   let resp;
-  try { resp = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, { method: "POST", body: form }); } catch { throw new Error("Upload failed. Check your connection and try again."); }
+  try { resp = await fetch("/api/football/logo", { method: "POST", body: form }); } catch { throw new Error("Upload failed. Check your connection and try again."); }
+  const data = await resp.json().catch(() => ({}));
+  if (data.error === "not-allowed") throw new Error("That picture isn't allowed. Please upload a logo that's fine for everyone, with no rude words or hateful symbols.");
+  if (data.error === "check-failed") throw new Error("The picture check isn't working right now. Please try again in a moment.");
   if (!resp.ok) throw new Error("Upload failed. Please try again.");
-  const url = (await resp.json()).secure_url;
+  const url = data.url;
   if (!isUploadedLogoUrl(url)) throw new Error("Upload failed. Please try again.");
   return url;
 }

@@ -21,6 +21,9 @@
   // Allow carzzyapps.carzzyapps.workers.dev to work for those who can't access the .com version
   "workers_dev": true,
 
+  // Workers AI, used to check uploaded Carzzy Football logos (worker/logo-check.js).
+  "ai": { "binding": "AI" },
+
   // Serves the site at www.carzzyapps.com. carzzyapps.com (no www) is
   // redirected to www by a Redirect Rule in the Cloudflare dashboard.
   "routes": [

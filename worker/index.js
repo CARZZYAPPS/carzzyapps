@@ -11,6 +11,7 @@ import { authRoutes, authPreflight } from "./shared-session.js";
 import { leaderboardRoutes, adminLeaderboardRoutes, adminPreflight } from "./leaderboard.js";
 import { cloudinaryRoutes } from "./cloudinary.js";
 import { xpRoutes } from "./xp.js";
+import { logoCheckRoutes } from "./logo-check.js";
 
 const routes = {
   "GET /api/hello": () => json({ message: "Hello from Cloudflare Workers" }),
@@ -19,6 +20,7 @@ const routes = {
   ...adminLeaderboardRoutes,
   ...cloudinaryRoutes,
   ...xpRoutes,
+  ...logoCheckRoutes,
 };
 
 export default {

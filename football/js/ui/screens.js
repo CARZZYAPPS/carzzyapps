@@ -3,7 +3,7 @@ import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal } from ".
 import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS } from "../engine/data.js";
 import { makeLogoDataURL } from "../render/textures.js";
 import { SHAPES, EMBLEMS, logoOf, logoImageReady, loadLogoImage } from "../render/logos.js";
-import { uploadLogo, deleteLogos, canUploadLogos, uploadedLogoOf, checkLogoFile, warmUpLogoCheck, LOGO_UPLOAD_HELP } from "../logo-upload.js";
+import { uploadLogo, deleteLogos, canUploadLogos, uploadedLogoOf, checkLogoFile, LOGO_UPLOAD_HELP } from "../logo-upload.js";
 import { cropLogo } from "./crop.js";
 import { validateTeamIdentity, tidyName, LIMITS } from "../engine/names.js";
 import {
@@ -322,7 +322,6 @@ export class Screens {
       busy = true; upBtn.disabled = true; err.textContent = "";
       try {
         checkLogoFile(file);
-        warmUpLogoCheck();
         upStatus.textContent = "Opening cropper…";
         const cropped = await cropLogo(file);
         if (!cropped) { upStatus.textContent = ""; return; }
@@ -406,12 +405,12 @@ export class Screens {
             swatches("primary", "Main color"), swatches("secondary", "Logo color"), swatches("accent", "Trim color")),
           h("div", { class: "panel" }, h("h3", null, "Badge"),
             h("div", { class: "opt" }, h("label", null, "Shape"), seg(SHAPES, cur.logo.shape, (v) => { cur.logo.shape = v; renderPreview(); }, { audio: this.audio })),
-            h("div", { class: "small muted", style: { margin: "6px 0" } }, "Emblem"), emblemGrid),
-          h("div", { class: "panel" }, h("h3", null, "Your own logo"),
+            h("div", { class: "small muted", style: { margin: "6px 0" } }, "Emblem"),
             h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } }, upBtn, fileIn, upStatus),
-            h("div", { class: "small muted", style: { marginTop: "6px" } }, canUploadLogos()
-              ? `${LOGO_UPLOAD_HELP} Pictures are checked before they upload, and anything that isn't fine for everyone is turned away. Only you see your uploaded logo.`
-              : "Sign in to upload your own logo."))),
+            h("div", { class: "small muted", style: { margin: "6px 0" } }, canUploadLogos()
+              ? `${LOGO_UPLOAD_HELP} Pictures are checked before they upload, and anything adult, hateful or rude (including words) is turned away. Only you see your uploaded logo.`
+              : "Sign in to upload your own logo."),
+            emblemGrid)),
         h("div", { class: "col" },
           h("div", { class: "panel center", style: { position: "sticky", top: "0" } },
             h("h3", null, "Preview"), preview, previewName,
