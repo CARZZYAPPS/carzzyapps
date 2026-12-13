@@ -275,6 +275,9 @@ export class Match {
       case "pat":
         if (!this.isUser(this.patTeam) && this.phaseT > 0.6) this.choosePAT(this.cpuPATChoice(this.patTeam));
         break;
+      case "final":
+        this.stepFinal(dt);
+        break;
       case "halftime":
         if (this.userTeam < 0 && this.phaseT > 0.5) this.continueHalftime();
         break;
@@ -1746,6 +1749,45 @@ export class Match {
     this.banner("FINAL", `${this.teams[0].abbr} ${s0} — ${this.teams[1].abbr} ${s1}`, "info", 4);
     this.logPlay(`Final: ${this.teams[0].abbr} ${s0}, ${this.teams[1].abbr} ${s1}.`);
     this.setPhase("final");
+  }
+
+  // After the final whistle the winners run together and celebrate, and the losers walk off
+  // to their sideline. A tie: both teams walk to midfield to shake hands. Visual only: it
+  // uses its own random numbers so saved-game replays stay exact.
+  stepFinal(dt) {
+    const B = this.ball;
+    if (!this.finalPlan) {
+      const gx = clamp(B.x * 0.3, -8, 8), gz = clamp(B.z, -25, 25);
+      this.finalGather = { x: gx, z: gz };
+      let seed = 97;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      this.finalPlan = this.bodies.map((b) => {
+        const win = this.winner === b.team, tie = this.winner < 0;
+        if (win || tie) {
+          const a = rnd() * Math.PI * 2, r = (tie ? 4 : 1.5) + rnd() * (tie ? 3 : 4);
+          return { x: gx + Math.cos(a) * r, z: gz + Math.sin(a) * r, sp: tie ? 2.2 : 5.5 + rnd() * 2, wait: rnd() * 0.6, win: win };
+        }
+        const side = b.x >= 0 ? 1 : -1;
+        return { x: side * (FIELD.halfW + 4), z: clamp(b.z + (rnd() - 0.5) * 10, -45, 45), sp: 1.6 + rnd() * 0.6, wait: 0.4 + rnd() * 1.2, win: false, sad: true };
+      });
+      B.st = "dead"; B.holder = null;
+      for (const b of this.bodies) { if (b.eng) this.breakEng(b.eng); b.hasBall = false; }
+    }
+    for (let i = 0; i < this.bodies.length; i++) {
+      const b = this.bodies[i], p = this.finalPlan[i];
+      if (b.state === "down") { b.stT -= dt; if (b.stT <= 0) b.state = "ok"; b.vx = b.vz = 0; continue; }
+      const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz);
+      let tvx = 0, tvz = 0;
+      if (this.phaseT > p.wait && d > 0.5) { const sp = Math.min(p.sp, d * 2); tvx = dx / d * sp; tvz = dz / d * sp; }
+      const k = Math.min(1, dt * 5);
+      b.vx += (tvx - b.vx) * k; b.vz += (tvz - b.vz) * k;
+      b.x += b.vx * dt; b.z += b.vz * dt;
+      const moving = Math.hypot(b.vx, b.vz) > 0.6;
+      if (moving) b.face = Math.atan2(b.vx, b.vz);
+      else if (p.win) b.face = Math.atan2(this.finalGather.x - b.x, this.finalGather.z - b.z);
+      b.anim = "";
+      b.state = p.sad ? "dejected" : p.win && !moving && this.phaseT > p.wait ? "celebrate" : "ok";
+    }
   }
 
   // ---------------- save and resume (season games can be continued another time)

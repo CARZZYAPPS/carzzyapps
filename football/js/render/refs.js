@@ -146,6 +146,9 @@ export class RefCrew {
           tx = THREE.MathUtils.clamp(B.x + (c.lat > 0 ? 6 : -6), -HALF_W, HALF_W);
         }
         tz = THREE.MathUtils.clamp(tz, -END - 3, END + 3);
+      } else if (m.phase === "final") {
+        // game over: off to the nearest sideline
+        tx = (b.x >= 0 ? 1 : -1) * (SIDE_X + 5); tz = b.z;
       } else if (m.phase === "whistle") {
         tx = b.x; tz = b.z;
       }

@@ -638,13 +638,14 @@ class App {
       }
     } else if (m) {
       // attract mode / postgame backdrop
-      if (this.mode === "menu") {
+      if (this.mode === "menu" || (this.mode === "post" && m.phase === "final")) {
+        // the postgame screen keeps the celebration going behind it
         this.acc += dt;
         let steps = 0;
         while (this.acc >= STEP && steps < 6) { m.update(STEP, EMPTY_INPUT); this.acc -= STEP; steps++; }
         if (steps >= 6) this.acc = 0;
         this.handleEvents(m.drainEvents());
-        if (m.final && m.phaseT > 4) this.startAttract();
+        if (this.mode === "menu" && m.final && m.phaseT > 4) this.startAttract();
       }
     }
     const view = {
