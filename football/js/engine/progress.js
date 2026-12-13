@@ -1,5 +1,5 @@
 // Coach profile: XP and levels, unlocks, achievements, career records, settings and saves.
-// Storage is injected so this also runs headless (tests use an in-memory store).
+// Storage is injected: the game saves to Firestore (cloud.js); tests use an in-memory store.
 
 const PROFILE_KEY = "carzzyFootball.profile.v1";
 const SEASON_KEY = "carzzyFootball.season.v1";
@@ -7,9 +7,8 @@ const SEASON_KEY = "carzzyFootball.season.v1";
 let store = null;
 function getStore() {
   if (store) return store;
-  try {
-    if (typeof localStorage !== "undefined") { localStorage.setItem("__gp", "1"); localStorage.removeItem("__gp"); store = localStorage; return store; }
-  } catch { /* private mode etc. */ }
+  // In the browser main.js sets the Firestore-backed store (cloud.js); this
+  // in-memory one is for tests and for when that isn't set.
   const mem = new Map();
   store = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
   return store;

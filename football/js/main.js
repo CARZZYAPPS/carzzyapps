@@ -7,7 +7,8 @@ import { TEAMS, makeTeam, setPlayerSerial } from "./engine/data.js";
 import { fmtClock } from "./engine/util.js";
 import { ROUTE_LABELS } from "./engine/playbook.js";
 import * as S from "./engine/season.js";
-import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason } from "./engine/progress.js";
+import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, setStorage } from "./engine/progress.js";
+import { loadCloudSave, cloudStore, setCloudErrorHandler, isSignedIn } from "./cloud.js";
 import { Hud } from "./ui/hud.js";
 import { Screens } from "./ui/screens.js";
 import { h, toast } from "./ui/dom.js";
@@ -121,7 +122,7 @@ class App {
     this.screens.show("hub");
   }
 
-  saveLeague() { if (this.league && !saveSeason(this.league)) toast("Couldn't save your season (storage full or blocked).", "bad"); }
+  saveLeague() { if (this.league && !saveSeason(this.league)) toast("Couldn't save your season.", "bad"); }
 
   playSeasonGame() {
     const L = this.league;
@@ -572,8 +573,15 @@ function fatal(msg) {
   }
 }
 
+setCloudErrorHandler((why) => toast(
+  why === "load-failed" ? "Couldn't load your saved progress, so this session won't be saved. Reload to try again."
+    : why === "too-big" ? "Your season is too big to save." : "Couldn't save your progress. Check your connection.", "bad"));
+await loadCloudSave();
+setStorage(cloudStore);
+
 try {
   window.carzzyFootball = new App();
+  if (!isSignedIn()) toast("Sign in to save your progress and seasons.", "info");
 } catch (err) {
   console.error("Football could not start.", err);
   fatal(/WebGL/i.test(String(err && err.message)) ? "Football needs WebGL, which this browser or device doesn't support." : "Football couldn't start. Reload the page to try again.");
