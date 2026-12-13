@@ -1224,7 +1224,7 @@ export class Match {
 
     if (P.isTwoPt) {
       const good = res.kind === "td" && res.team === off;
-      if (good) this.score(off, 2, "two");
+      if (good) { this.score(off, 2, "two"); P.tdScored = true; }
       this.banner(good ? "2-POINT GOOD" : "2-POINT FAILED", "", good ? "score" : "info", 2);
       this.logPlay(`Two-point attempt ${good ? "is GOOD" : "fails"}.`);
       this.patPending = false;
@@ -1248,7 +1248,7 @@ export class Match {
       this.score(scorer, 6, "td");
       if (scorer === off) this.momentum = clamp(this.momentum + (off === 0 ? 1 : -1) * 0.3, -1, 1);
       this.banner("TOUCHDOWN!", `${this.teams[scorer].def.city} ${this.teams[scorer].def.name}`, "td", 3);
-      this.emit({ t: "td", team: scorer });
+      this.emit({ t: "td", team: scorer }); this.play.tdScored = true;
       this.recordYardage(res, startY);
       if (this.drive && scorer === this.drive.team && this.drive.rz) this.teams[scorer].stats.redZoneTD++;
       this.finishDrive("TD");
@@ -1365,7 +1365,7 @@ export class Match {
     if (res.kind === "td") {
       this.score(res.team, 6, "td");
       this.banner(res.team === recv ? "KICK RETURN TD!" : "TOUCHDOWN!", "", "td", 3);
-      this.emit({ t: "td", team: res.team });
+      this.emit({ t: "td", team: res.team }); this.play.tdScored = true;
       this.poss = res.team;
       next = { type: "pat", team: res.team };
       this.result = { text: res.text || "Kickoff return for a touchdown!" };
@@ -1421,7 +1421,7 @@ export class Match {
     if (res.kind === "td") {
       this.score(res.team, 6, "td");
       this.banner(res.team === recv ? "PUNT RETURN TD!" : "TOUCHDOWN!", "", "td", 3);
-      this.emit({ t: "td", team: res.team });
+      this.emit({ t: "td", team: res.team }); this.play.tdScored = true;
       this.poss = res.team;
       next = { type: "pat", team: res.team };
       this.result = { text: "Punt returned for a touchdown!" };

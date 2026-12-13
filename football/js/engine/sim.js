@@ -1365,8 +1365,9 @@ export const SIM = {
     }
     // touchdown: ball breaks the plane
     if (this.yfog(c.team, c.z + f * 0.35) >= 100 && Math.abs(c.x) <= HALF_W) {
-      c.state = "celebrate"; c.stT = 3;
       this.endPlay({ kind: "td", team: c.team, z: c.z, x: c.x, text: this.describe("td", c) });
+      // no celebrating a touchdown a flag took away
+      if (this.play.tdScored) { c.state = "celebrate"; c.stT = 3; }
       return;
     }
     // out of bounds
