@@ -59,6 +59,7 @@ export function validateTeamIdentity({ city, name, abbr, primary, secondary, acc
   if (!/^[A-Z]+$/.test(abbr) || abbr.length < LIMITS.abbrMin || abbr.length > LIMITS.abbrMax) return `The abbreviation must be ${LIMITS.abbrMin} to ${LIMITS.abbrMax} letters.`;
   for (const c of [primary, secondary, accent]) if (!/^#[0-9a-f]{6}$/i.test(c || "")) return "Pick a color for each slot.";
   if (!logo || typeof logo.shape !== "string" || typeof logo.emblem !== "string") return "Pick a badge shape and an emblem.";
+  if (logo.emblem === "upload" && !/^https:\/\/res\.cloudinary\.com\/u5bvfdsm\/image\/upload\/[^\s"'<>\\]+$/.test(logo.url || "")) return "Upload your logo again, or pick an emblem.";
   if (isInappropriate(city) || isInappropriate(name) || isInappropriate(abbr) || isInappropriate(city, name)) return "That name isn't allowed. Please pick something else.";
   for (const t of others) {
     if (t.abbr === abbr || t.id === abbr) return `${abbr} is already used by the ${t.city} ${t.name}.`;

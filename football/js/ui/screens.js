@@ -2,7 +2,8 @@
 import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal } from "./dom.js";
 import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS } from "../engine/data.js";
 import { makeLogoDataURL } from "../render/textures.js";
-import { SHAPES, EMBLEMS, logoOf } from "../render/logos.js";
+import { SHAPES, EMBLEMS, logoOf, logoImageReady, loadLogoImage } from "../render/logos.js";
+import { uploadLogo, deleteLogos, canUploadLogos, uploadedLogoOf, LOGO_UPLOAD_HELP } from "../logo-upload.js";
 import { validateTeamIdentity, tidyName, LIMITS } from "../engine/names.js";
 import {
   ACHIEVEMENTS, UNLOCKS, FIELD_STYLES, isUnlocked, levelProgress, xpForLevel, resetProfile, saveProfile, DEFAULT_SETTINGS, loadSeason, deleteSeason,
@@ -14,7 +15,8 @@ import { icon } from "./icons.js";
 const logoCache = new Map();
 export function logo(team, size = 96) {
   const t = team.abbr ? team : { ...team, abbr: team.id };
-  const k = JSON.stringify([t.id, t.abbr, t.city, t.name, t.primary, t.secondary, t.accent, logoOf(t), size]);
+  const L0 = logoOf(t);
+  const k = JSON.stringify([t.id, t.abbr, t.city, t.name, t.primary, t.secondary, t.accent, L0, L0.url ? logoImageReady(L0.url) : 0, size]);
   if (!logoCache.has(k)) logoCache.set(k, makeLogoDataURL(t, size));
   return h("img", { src: logoCache.get(k), width: size, height: size, alt: t.abbr });
 }
@@ -229,8 +231,10 @@ export class Screens {
     renderCustom();
     const diffOpts = DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, disabled: d.id === 3 && !isUnlocked(this.profile, "legend") }));
     const saved = loadSeason();
+    // leaving without starting: an uploaded logo for the unstarted season isn't needed
+    const leave = () => { deleteLogos(uploadedLogoOf(cfg.identity)); this.seasonCfg = null; this.show("main"); };
     const el = h("div", { class: "screen full" },
-      h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "New Season")),
+      h("div", { class: "topbar" }, h("button", { class: "back", on: { click: () => { this.audio.ui("back"); leave(); } } }, icon("left"), " Main Menu"), h("h1", null, "New Season")),
       h("h3", null, "Choose your franchise"), grid, custom,
       h("div", { class: "panel", style: { marginTop: "16px", maxWidth: "760px" } },
         h("div", { class: "opt" }, h("label", null, "Difficulty"), seg(diffOpts, cfg.difficulty, (v) => { cfg.difficulty = v; }, { audio: this.audio })),
@@ -241,12 +245,14 @@ export class Screens {
         h("button", { class: "btn primary", style: { fontSize: "18px", padding: "14px 34px" }, on: { click: async () => {
           if (saved && !(await confirmModal("Start a new season?", "Starting a new season replaces your current save.", { ok: "Start season", danger: true }))) return;
           this.audio.ui("confirm");
+          const oldLogo = saved ? uploadedLogoOf(S.teamById(saved, saved.userTeam)) : null;
+          if (oldLogo && oldLogo !== uploadedLogoOf(cfg.identity)) deleteLogos(oldLogo);
           const L = S.createLeague({ userTeam: cfg.team, difficulty: cfg.difficulty, qtrMin: cfg.qtr, length: cfg.length, identity: cfg.identity });
           this.seasonCfg = null;
           this.app.openSeason(L, true);
         } } }, "START SEASON ", icon("play"))));
     this.root.appendChild(el);
-    this.keyHandler = (code) => { if (code === "Escape") { this.seasonCfg = null; this.show("main"); return true; } return false; };
+    this.keyHandler = (code) => { if (code === "Escape") { leave(); return true; } return false; };
   }
 
   async confirmDeleteSeason(back) {
@@ -273,12 +279,48 @@ export class Screens {
     const previewName = h("div", { style: { fontWeight: 800, fontSize: "20px", marginTop: "6px" } });
     const err = h("div", { class: "small red", role: "alert", style: { minHeight: "1.2em" } });
     const emblemGrid = h("div", { class: "emblems" });
+    // Logos uploaded while this editor is open; the ones not kept are deleted when it closes.
+    const oldUpload = uploadedLogoOf(t);
+    const uploads = [];
+    const close = (kept) => { deleteLogos(...uploads.filter((u) => u !== kept)); opts.back(); };
+    const upStatus = h("div", { class: "small", role: "status", style: { minHeight: "1.2em" } });
+    const fileIn = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif,image/avif", style: { display: "none" } });
+    let busy = false;
+    const upBtn = h("button", { class: "btn", disabled: !canUploadLogos(), on: { click: () => fileIn.click() } }, icon("up"), " Upload a logo");
+    fileIn.addEventListener("change", async () => {
+      const file = fileIn.files[0];
+      fileIn.value = "";
+      if (!file || busy) return;
+      busy = true; upBtn.disabled = true; err.textContent = "";
+      try {
+        const url = await uploadLogo(file, (m) => { upStatus.textContent = m; });
+        uploads.push(url);
+        upStatus.textContent = "Loading…";
+        await loadLogoImage(url);
+        cur.logo = { shape: cur.logo.emblem === "upload" ? cur.logo.shape : "none", emblem: "upload", url };
+        upStatus.textContent = "Uploaded! Save to use it.";
+        this.audio.ui("confirm");
+        renderPreview();
+      } catch (e) {
+        upStatus.textContent = "";
+        err.textContent = e.message || "Upload failed. Please try again.";
+        this.audio.ui("back");
+      } finally {
+        busy = false; upBtn.disabled = !canUploadLogos();
+      }
+    });
     const renderPreview = () => {
       mount(preview, logo(look(), 150));
       previewName.textContent = `${tidyName(cur.city) || "City"} ${tidyName(cur.name) || "Team"}`;
       clear(emblemGrid);
+      const lastUpload = cur.logo.url || uploads[uploads.length - 1] || oldUpload;
+      if (lastUpload) {
+        const on = cur.logo.emblem === "upload";
+        emblemGrid.appendChild(h("button", { class: `emb${on ? " on" : ""}`, title: "Your logo", "aria-label": "Your uploaded logo", "aria-pressed": on ? "true" : "false", on: { click: () => { cur.logo = { shape: cur.logo.shape, emblem: "upload", url: lastUpload }; this.audio.ui("click"); renderPreview(); } } },
+          logo({ ...look(), logo: { shape: cur.logo.shape, emblem: "upload", url: lastUpload } }, 54), h("span", { class: "small" }, "Your logo")));
+      }
       for (const e of EMBLEMS) {
-        const b = h("button", { class: `emb${cur.logo.emblem === e.id ? " on" : ""}`, title: e.name, "aria-label": e.name, "aria-pressed": cur.logo.emblem === e.id ? "true" : "false", on: { click: () => { cur.logo.emblem = e.id; this.audio.ui("click"); renderPreview(); } } },
+        const b = h("button", { class: `emb${cur.logo.emblem === e.id ? " on" : ""}`, title: e.name, "aria-label": e.name, "aria-pressed": cur.logo.emblem === e.id ? "true" : "false", on: { click: () => { cur.logo = { shape: cur.logo.shape, emblem: e.id }; this.audio.ui("click"); renderPreview(); } } },
           logo({ ...look(), logo: { shape: cur.logo.shape, emblem: e.id } }, 54), h("span", { class: "small" }, e.name));
         emblemGrid.appendChild(b);
       }
@@ -309,14 +351,17 @@ export class Screens {
       const ident = { ...cur, city: tidyName(cur.city), name: tidyName(cur.name), abbr: (cur.abbr || "").toUpperCase(), logo: { ...cur.logo } };
       const msg = validateTeamIdentity(ident, opts.others || []);
       if (msg) { err.textContent = msg; this.audio.ui("back"); return; }
+      if (busy) { err.textContent = "Wait for the upload to finish."; return; }
       opts.save(ident);
+      const kept = uploadedLogoOf(ident);
+      if (oldUpload && oldUpload !== kept) deleteLogos(oldUpload);
       this.audio.ui("confirm");
       toast(`Say hello to the ${ident.city} ${ident.name}!`, "good");
-      opts.back();
+      close(kept);
     };
     renderPreview();
     const el = h("div", { class: "screen full" },
-      h("div", { class: "topbar" }, h("button", { class: "back", on: { click: () => { this.audio.ui("back"); opts.back(); } } }, icon("left"), " Back"), h("h1", null, opts.title || "Customize team")),
+      h("div", { class: "topbar" }, h("button", { class: "back", on: { click: () => { this.audio.ui("back"); close(oldUpload); } } }, icon("left"), " Back"), h("h1", null, opts.title || "Customize team")),
       h("div", { class: "grid2" },
         h("div", { class: "col" },
           h("div", { class: "panel" }, h("h3", null, "Name"),
@@ -328,7 +373,12 @@ export class Screens {
             swatches("primary", "Main color"), swatches("secondary", "Logo color"), swatches("accent", "Trim color")),
           h("div", { class: "panel" }, h("h3", null, "Badge"),
             h("div", { class: "opt" }, h("label", null, "Shape"), seg(SHAPES, cur.logo.shape, (v) => { cur.logo.shape = v; renderPreview(); }, { audio: this.audio })),
-            h("div", { class: "small muted", style: { margin: "6px 0" } }, "Emblem"), emblemGrid)),
+            h("div", { class: "small muted", style: { margin: "6px 0" } }, "Emblem"), emblemGrid),
+          h("div", { class: "panel" }, h("h3", null, "Your own logo"),
+            h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } }, upBtn, fileIn, upStatus),
+            h("div", { class: "small muted", style: { marginTop: "6px" } }, canUploadLogos()
+              ? `${LOGO_UPLOAD_HELP} Pictures are checked before they upload, and anything that isn't fine for everyone is turned away. Only you see your uploaded logo.`
+              : "Sign in to upload your own logo."))),
         h("div", { class: "col" },
           h("div", { class: "panel center", style: { position: "sticky", top: "0" } },
             h("h3", null, "Preview"), preview, previewName,
@@ -336,9 +386,9 @@ export class Screens {
             err,
             h("div", { class: "row", style: { justifyContent: "center", marginTop: "10px", flexWrap: "wrap" } },
               h("button", { class: "btn primary", on: { click: save } }, icon("check"), " Save"),
-              opts.original ? h("button", { class: "btn", on: { click: () => { opts.reset(); this.audio.ui("click"); toast(`Back to the ${opts.original.city} ${opts.original.name}.`); opts.back(); } } }, `Use the ${opts.original.name}`) : null)))));
+              opts.original ? h("button", { class: "btn", on: { click: () => { if (busy) return; opts.reset(); deleteLogos(oldUpload); this.audio.ui("click"); toast(`Back to the ${opts.original.city} ${opts.original.name}.`); close(null); } } }, `Use the ${opts.original.name}`) : null)))));
     this.root.appendChild(el);
-    this.keyHandler = (code) => { if (code === "Escape") { opts.back(); return true; } return false; };
+    this.keyHandler = (code) => { if (code === "Escape" && !busy) { close(oldUpload); return true; } return false; };
   }
 
   // ---------------------------------------------------------------- season hub
@@ -786,6 +836,8 @@ export class Screens {
       h("div", { class: "row", style: { marginTop: "16px" } },
         h("button", { class: "btn danger", on: { click: async () => {
           if (!(await confirmModal("Reset everything?", "Reset your coach profile AND delete your season save? This cannot be undone.", { ok: "Reset", danger: true }))) return;
+          const old = loadSeason();
+          if (old) deleteLogos(uploadedLogoOf(S.teamById(old, old.userTeam)));
           this.app.profile = resetProfile();
           deleteSeason();
           this.app.league = null;

@@ -366,9 +366,37 @@ export const DEFAULT_LOGOS = {
   PHX: { shape: "none", emblem: "scorpion" },
 };
 
+// ------------------------------------------------------------------ uploaded logos
+// Custom teams can use a picture uploaded to Cloudinary (see logo-upload.js).
+const UPLOAD_PREFIX = "https://res.cloudinary.com/u5bvfdsm/image/upload/";
+export function isUploadedLogoUrl(url) {
+  return typeof url === "string" && url.length < 400 && url.startsWith(UPLOAD_PREFIX) && !/[\s"'<>\\]/.test(url);
+}
+const images = new Map(); // url -> { img, ready, promise }
+// Starts loading an uploaded logo; resolves (true if it loaded) when done.
+export function loadLogoImage(url) {
+  if (!isUploadedLogoUrl(url)) return Promise.resolve(false);
+  let e = images.get(url);
+  if (!e) {
+    const img = new Image();
+    img.crossOrigin = "anonymous"; // so canvases that draw it can still be used as textures
+    e = { img, ready: false };
+    e.promise = new Promise((res) => {
+      img.onload = () => { e.ready = true; res(true); };
+      img.onerror = () => { images.delete(url); res(false); };
+    });
+    img.src = url;
+    images.set(url, e);
+  }
+  return e.promise;
+}
+export const logoImageReady = (url) => !!images.get(url)?.ready;
+
 export function logoOf(team) {
   const l = team.logo || DEFAULT_LOGOS[team.id] || {};
-  return { shape: SHAPES.some((s) => s.id === l.shape) ? l.shape : "circle", emblem: EMBLEM_BY_ID[l.emblem] ? l.emblem : "letters" };
+  const shape = SHAPES.some((s) => s.id === l.shape) ? l.shape : "circle";
+  if (l.emblem === "upload" && isUploadedLogoUrl(l.url)) return { shape, emblem: "upload", url: l.url };
+  return { shape, emblem: EMBLEM_BY_ID[l.emblem] ? l.emblem : "letters" };
 }
 
 // ------------------------------------------------------------------ colors
@@ -525,7 +553,7 @@ function drawEmblem(g, E, C, unit, outlines) {
 // ------------------------------------------------------------------ main entry
 // Draws the team's logo centered at (x, y) with radius r.
 export function drawLogo(g, x, y, r, team, neon = false) {
-  const { shape, emblem } = logoOf(team);
+  const { shape, emblem, url } = logoOf(team);
   const onBadge = shape !== "none";
   const bg = neon ? "#0b0d10" : team.primary;
   const fg = away(neon ? team.primary : team.secondary, bg, 1.8);
@@ -534,7 +562,18 @@ export function drawLogo(g, x, y, r, team, neon = false) {
   g.translate(x, y);
   if (onBadge) drawBadge(g, shape, r, team, bg, fg, trim);
   const E = EMBLEM_BY_ID[emblem];
-  if (E && E.draw) {
+  const pic = url ? images.get(url) : null;
+  if (pic && pic.ready) {
+    const img = pic.img;
+    const box = onBadge ? r * ({ seal: 0.98, diamond: 0.92, shield: 1.06, hex: 1.12, circle: 1.14 }[shape]) : r * 1.96;
+    const k = Math.min(box / img.naturalWidth, box / img.naturalHeight);
+    const w = img.naturalWidth * k, hh = img.naturalHeight * k;
+    g.save();
+    if (shape === "shield") g.translate(0, -r * 0.04);
+    if (!onBadge) { g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowBlur = r * 0.06; g.shadowOffsetY = r * 0.03; }
+    g.drawImage(img, -w / 2, -hh / 2, w, hh);
+    g.restore();
+  } else if (E && E.draw) {
     const C = palette(neon ? { ...team, secondary: team.primary, primary: "#0b0d10" } : team, onBadge);
     const scale = { none: 0.84, seal: 0.47, diamond: 0.52, shield: 0.56, hex: 0.58, circle: 0.6 }[shape];
     const unit = (r * scale) / 50;

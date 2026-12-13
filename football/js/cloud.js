@@ -18,6 +18,7 @@ const WRITE_DELAY = 1500;
 const mem = new Map();
 let db = null;
 let uid = null;
+let authUser = null;
 let pending = new Set();
 let timer = null;
 let onError = () => {};
@@ -53,6 +54,8 @@ export const cloudStore = {
 
 export function setCloudErrorHandler(fn) { onError = fn; }
 export function isSignedIn() { return !!uid; }
+// The signed-in Firebase user (for uploads), or null.
+export function signedInUser() { return uid ? authUser : null; }
 
 // Resolves once the player's save (if any) is loaded.
 export function loadCloudSave() {
@@ -66,6 +69,7 @@ export function loadCloudSave() {
       db = getFirestore(app);
       onAuthStateChanged(auth, async (user) => {
         const id = user && !user.isAnonymous ? user.uid : null;
+        if (id) authUser = user;
         if (!first) {
           // Signed in or out while playing: start again with that player's save.
           if (id !== user0) { flush(); location.reload(); }

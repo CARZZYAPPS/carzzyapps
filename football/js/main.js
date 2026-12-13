@@ -7,9 +7,11 @@ import { TEAMS, makeTeam, setPlayerSerial } from "./engine/data.js";
 import { fmtClock } from "./engine/util.js";
 import { ROUTE_LABELS } from "./engine/playbook.js";
 import * as S from "./engine/season.js";
-import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, deleteSeason, setStorage, loadLiveGame, saveLiveGame, clearLiveGame } from "./engine/progress.js";
+import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, loadSeason, deleteSeason, setStorage, loadLiveGame, saveLiveGame, clearLiveGame } from "./engine/progress.js";
 import { loadCloudSave, cloudStore, setCloudErrorHandler, isSignedIn } from "./cloud.js";
 import { Hud } from "./ui/hud.js";
+import { deleteLogos, uploadedLogoOf } from "./logo-upload.js";
+import { loadLogoImage } from "./render/logos.js";
 import { Screens } from "./ui/screens.js";
 import { h, toast } from "./ui/dom.js";
 import { svg } from "./ui/icons.js";
@@ -122,6 +124,11 @@ class App {
   openSeason(L, isNew = false) {
     this.league = L;
     S.refreshLeagueTeams(L);
+    // uploaded team logos: redraw the hub once they've loaded
+    for (const T of L.teams) {
+      const url = uploadedLogoOf(T);
+      if (url) loadLogoImage(url).then((ok) => { if (ok && this.league === L && this.screens.cur === "hub") this.screens.show("hub"); });
+    }
     let n = 0;
     for (const t of L.teams) n += t.roster.length;
     setPlayerSerial(100000 + n * 7 + L.year * 1000);
@@ -133,6 +140,8 @@ class App {
 
   // Deletes the saved season (and any season game in progress) for good.
   deleteLeague() {
+    const L = this.league || loadSeason();
+    if (L) deleteLogos(uploadedLogoOf(S.teamById(L, L.userTeam)));
     deleteSeason();
     this.league = null;
     this.lastResults = null;
