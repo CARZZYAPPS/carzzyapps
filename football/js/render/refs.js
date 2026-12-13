@@ -11,8 +11,8 @@ const SKIN = ["#f1c9a5", "#e0ac83", "#c68e63", "#a46b45", "#7a4b2e", "#5a3a26"];
 // lat: across the field (in the offense's frame, + is the offense's left), depth: downfield from the ball.
 // side: stays on a sideline (x is fixed). kick: depth on kickoffs and punts.
 const CREW = [
-  { id: "R", lat: -9, depth: -10, kick: -10, cap: "#ffffff" },
-  { id: "U", lat: 9, depth: -9, kick: -9 },
+  { id: "R", lat: -12, depth: -11, kick: -10, cap: "#ffffff" },
+  { id: "U", lat: 12, depth: -10, kick: -9 },
   { id: "DJ", side: 1, depth: 0, kick: 0 },
   { id: "LJ", side: -1, depth: 0, kick: 0 },
   { id: "SJ", side: 1, depth: 18, kick: 32 },
@@ -20,30 +20,38 @@ const CREW = [
   { id: "BJ", lat: 0, depth: 25, kick: 44 },
 ];
 
-let stripeTexture = null;
-function stripes() {
-  if (stripeTexture) return stripeTexture;
+// One black and one white stripe, about 2 inches each. Each part of the shirt gets its own
+// repeat so the stripes are the same width all over: its UVs wrap once around a different size.
+const STRIPES_PER_YD = 9;
+const stripeTextures = new Map();
+function stripes(around) {
+  const n = Math.max(1, Math.round(around * STRIPES_PER_YD));
+  if (stripeTextures.has(n)) return stripeTextures.get(n);
   const c = document.createElement("canvas");
-  c.width = 64; c.height = 8;
+  c.width = 64; c.height = 4;
   const g = c.getContext("2d");
-  g.fillStyle = "#f4f4f4"; g.fillRect(0, 0, 64, 8);
-  g.fillStyle = "#141414";
-  for (let x = 0; x < 64; x += 16) g.fillRect(x, 0, 8, 8);
-  stripeTexture = new THREE.CanvasTexture(c);
-  stripeTexture.wrapS = stripeTexture.wrapT = THREE.RepeatWrapping;
-  stripeTexture.repeat.set(5, 1);
-  stripeTexture.colorSpace = THREE.SRGBColorSpace;
-  stripeTexture.userData.keep = true; // shared by every game: disposeRoot leaves it
-  return stripeTexture;
+  g.fillStyle = "#f6f6f6"; g.fillRect(0, 0, 64, 4);
+  g.fillStyle = "#111111"; g.fillRect(0, 0, 32, 4);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(n, 1);
+  t.anisotropy = 8;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.userData.keep = true; // shared by every game: disposeRoot leaves it
+  stripeTextures.set(n, t);
+  return t;
 }
+const shirtMat = (around) => new THREE.MeshStandardMaterial({ map: stripes(around), roughness: 0.85 });
 
 // Stands in for a TeamLook so PlayerModel can build an official.
 function refLook() {
   const std = (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
-  const shirt = new THREE.MeshStandardMaterial({ map: stripes(), roughness: 0.85 });
+  // distances around each part, in yards (from the geometry in players.js)
+  const shirt = shirtMat(1.45);
   const hidden = std("#000");
   return {
-    mJersey: shirt, mPants: std("#f2f2f2", 0.75), mPantStripe: std("#f2f2f2"), mHelmet: std(SKIN[2]),
+    shirt, panel: shirtMat(0.4), sleeve: shirtMat(0.5), yoke: shirtMat(2.6),
+    mJersey: shirt, mPants: std("#161616", 0.8), mPantStripe: std("#f2f2f2", 0.7), mHelmet: std(SKIN[2]),
     mStripe: hidden, mMask: hidden, mSock: std("#111", 0.9), mShoe: std("#0c0c0c", 0.6), mGlove: std(SKIN[2]),
     mSkins: SKIN.map((s) => std(s)), mLogo: hidden, numberMat: () => shirt,
   };
@@ -74,7 +82,11 @@ export class RefCrew {
       const brim = new THREE.Mesh(brimGeo, capMat);
       brim.position.set(0, 0.025, 0.1);
       md.head.add(brim);
-      md.pads.scale.set(0.78, 0.7, 0.8);
+      // stripes the same width everywhere: the number panels, sleeves and shoulders wrap differently
+      md.numFront.material = md.numBack.material = look.panel;
+      for (const a of md.arms) a.sh.children[0].material = look.sleeve;
+      md.pads.material = look.yoke;
+      md.pads.scale.set(0.74, 0.62, 0.78);
       md.root.scale.setScalar(0.97);
       root.add(md.root);
       const blob = new THREE.Mesh(blobGeo, blobMat);
@@ -138,12 +150,11 @@ export class RefCrew {
           // wing officials run their sideline level with the ball
           if (c.depth === 0 || Math.abs(B.z - s.z) < 18 || (B.z - s.z) * aheadDir > 0) tz = B.z;
         } else if (c.id === "BJ") {
-          tx = B.x * 0.5;
-          if ((s.z - B.z) * aheadDir < 10) tz = B.z + aheadDir * 10;
-        } else if (ballDepth > 4 || (carrier && carrier.team !== P.off)) {
-          // referee and umpire trail the play once it gets going
-          tz = B.z - aheadDir * 12;
-          tx = THREE.MathUtils.clamp(B.x + (c.lat > 0 ? 6 : -6), -HALF_W, HALF_W);
+          // the back judge stays deep and only backs up to keep the play in front of him
+          if ((s.z - B.z) * aheadDir < 12) tz = B.z + aheadDir * 12;
+        } else if (ballDepth > 15 || (carrier && carrier.team !== P.off)) {
+          // referee and umpire hold their side of the backfield, and only trail a long gain
+          tz = B.z - aheadDir * 15;
         }
         tz = THREE.MathUtils.clamp(tz, -END - 3, END + 3);
       } else if (m.phase === "final") {
