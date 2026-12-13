@@ -1,21 +1,32 @@
 // Low-poly animated football players built from primitives. Local +z is the facing direction.
 import * as THREE from "three";
-import { numberTexture, contrastText } from "./textures.js";
+import { numberTexture, contrastText, makeLogoTexture } from "./textures.js";
 
 const SKIN = ["#f1c9a5", "#e0ac83", "#c68e63", "#a46b45", "#7a4b2e", "#5a3a26"];
 
+// Rounded parts: capsules for limbs, a tapered torso, shoulder pads and a
+// helmet with a stripe, a barred facemask and the team logo on both sides.
+const cap = (r, len, seg = 8) => new THREE.CapsuleGeometry(r, len, 3, seg);
 const geo = {
-  torso: new THREE.BoxGeometry(0.5, 0.58, 0.3),
-  pads: new THREE.BoxGeometry(0.76, 0.2, 0.42),
-  helmet: new THREE.SphereGeometry(0.175, 14, 10),
-  mask: new THREE.BoxGeometry(0.22, 0.12, 0.05),
-  upperArm: new THREE.BoxGeometry(0.14, 0.34, 0.15),
-  foreArm: new THREE.BoxGeometry(0.12, 0.32, 0.12),
-  hand: new THREE.BoxGeometry(0.1, 0.1, 0.1),
-  thigh: new THREE.BoxGeometry(0.2, 0.46, 0.23),
-  shin: new THREE.BoxGeometry(0.16, 0.44, 0.17),
-  shoe: new THREE.BoxGeometry(0.15, 0.08, 0.28),
-  hips: new THREE.BoxGeometry(0.44, 0.2, 0.28),
+  torso: new THREE.CylinderGeometry(0.27, 0.215, 0.58, 16).scale(1, 1, 0.62),
+  // number panels: the front and back of the torso, a hair bigger so they sit on top
+  numFront: new THREE.CylinderGeometry(0.2745, 0.2185, 0.58, 10, 1, true, -0.85, 1.7).scale(1, 1, 0.62),
+  numBack: new THREE.CylinderGeometry(0.2745, 0.2185, 0.58, 10, 1, true, Math.PI - 0.85, 1.7).scale(1, 1, 0.62),
+  pads: new THREE.SphereGeometry(0.5, 18, 10).scale(0.82, 0.32, 0.52),
+  collar: new THREE.TorusGeometry(0.09, 0.025, 6, 14).rotateX(Math.PI / 2),
+  helmet: new THREE.SphereGeometry(0.18, 20, 14),
+  stripe: new THREE.TorusGeometry(0.183, 0.024, 4, 18, Math.PI).rotateY(Math.PI / 2).rotateX(-Math.PI * 0.15), // back of the helmet, over the top, to the forehead
+  maskBar: new THREE.TorusGeometry(0.205, 0.012, 4, 14, 1.9).rotateX(Math.PI / 2).rotateY(0.95 - Math.PI / 2), // curved bar across the front
+  maskPost: new THREE.CylinderGeometry(0.011, 0.011, 0.12, 5),
+  logo: new THREE.CircleGeometry(0.075, 18),
+  upperArm: cap(0.08, 0.2),
+  foreArm: cap(0.062, 0.2),
+  hand: new THREE.SphereGeometry(0.068, 10, 8).scale(1, 1.15, 0.85),
+  thigh: cap(0.115, 0.25, 10),
+  pantStripe: new THREE.BoxGeometry(0.025, 0.36, 0.06),
+  shin: cap(0.082, 0.28),
+  shoe: new THREE.CapsuleGeometry(0.075, 0.16, 3, 8).rotateX(Math.PI / 2).scale(1, 0.62, 1),
+  hips: cap(0.14, 0.2, 10).rotateZ(Math.PI / 2).scale(1, 1, 0.95),
   neck: new THREE.CylinderGeometry(0.07, 0.08, 0.12, 8),
 };
 for (const k of ["upperArm", "foreArm", "thigh", "shin"]) {
@@ -38,12 +49,16 @@ export class TeamLook {
     const std = (c, r = 0.75, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
     this.mJersey = std(jersey, 0.85);
     this.mPants = std(home ? team.secondary : "#e9e9e9", 0.7);
-    this.mHelmet = std(team.primary, 0.28, 0.35);
-    this.mMask = std("#9aa1a8", 0.4, 0.6);
+    this.mPantStripe = std(home ? team.primary : team.primary, 0.7);
+    this.mHelmet = std(team.primary, 0.22, 0.4);
+    const stripe = team.secondary && team.secondary.toLowerCase() !== team.primary.toLowerCase() ? team.secondary : "#ffffff";
+    this.mStripe = std(stripe, 0.3, 0.2);
+    this.mMask = std("#c9ced4", 0.35, 0.7);
     this.mSock = std(home ? team.primary : team.primary, 0.9);
     this.mShoe = std("#111", 0.6);
     this.mGlove = std(home ? team.secondary : team.primary, 0.7);
     this.mSkins = SKIN.map((s) => std(s, 0.8));
+    this.mLogo = new THREE.MeshStandardMaterial({ map: makeLogoTexture(team, 128), roughness: 0.3, transparent: true, alphaTest: 0.2 });
     this.numMats = new Map();
   }
   numberMat(num) {
@@ -77,29 +92,39 @@ export class PlayerModel {
     chest.position.y = 0.1;
     body.add(chest);
     this.chest = chest;
-    this.torsoMats = [L.mJersey, L.mJersey, L.mJersey, L.mJersey, L.mJersey, L.mJersey];
-    this.torso = mk(geo.torso, this.torsoMats, chest, 0, 0.3, 0);
-    this.pads = mk(geo.pads, L.mJersey, chest, 0, 0.62, 0);
-    mk(geo.neck, L.mSkins[2], chest, 0, 0.75, 0);
+    this.torso = mk(geo.torso, L.mJersey, chest, 0, 0.3, 0);
+    this.numFront = mk(geo.numFront, L.mJersey, chest, 0, 0.3, 0);
+    this.numBack = mk(geo.numBack, L.mJersey, chest, 0, 0.3, 0);
+    this.numFront.castShadow = this.numBack.castShadow = false;
+    this.pads = mk(geo.pads, L.mJersey, chest, 0, 0.6, 0);
+    this.neck = mk(geo.neck, L.mSkins[2], chest, 0, 0.75, 0);
+    mk(geo.collar, L.mJersey, chest, 0, 0.7, 0);
     const head = new THREE.Group();
     head.position.y = 0.92;
     chest.add(head);
     this.head = head;
     this.helmet = mk(geo.helmet, L.mHelmet, head, 0, 0, 0);
     this.helmet.scale.set(1, 1.02, 1.12);
-    mk(geo.mask, L.mMask, head, 0, -0.05, 0.17);
+    mk(geo.stripe, L.mStripe, head, 0, 0, 0).scale.set(1, 1.02, 1.12);
+    for (const y of [-0.02, -0.085]) mk(geo.maskBar, L.mMask, head, 0, y, 0.0);
+    mk(geo.maskPost, L.mMask, head, 0, -0.055, 0.205);
+    for (const side of [1, -1]) {
+      const lg = mk(geo.logo, L.mLogo, head, side * 0.181, 0.005, -0.01);
+      lg.rotation.y = side * Math.PI / 2;
+      lg.castShadow = false;
+    }
     // arms (pivot at shoulder). index 0 = left (+x), 1 = right (-x)
     this.arms = [];
     for (const side of [1, -1]) {
       const sh = new THREE.Group();
-      sh.position.set(side * 0.36, 0.6, 0);
+      sh.position.set(side * 0.35, 0.58, 0);
       chest.add(sh);
       mk(geo.upperArm, L.mJersey, sh);
       const el = new THREE.Group();
       el.position.y = -0.33;
       sh.add(el);
       const fore = mk(geo.foreArm, L.mSkins[2], el);
-      const hand = mk(geo.hand, L.mGlove, el, 0, -0.34, 0);
+      const hand = mk(geo.hand, L.mGlove, el, 0, -0.33, 0);
       this.arms.push({ sh, el, fore, hand });
     }
     // legs (pivot at hip)
@@ -109,6 +134,7 @@ export class PlayerModel {
       hp.position.set(side * 0.12, -0.04, 0);
       body.add(hp);
       mk(geo.thigh, L.mPants, hp);
+      mk(geo.pantStripe, L.mPantStripe, hp, side * 0.112, -0.22, 0);
       const kn = new THREE.Group();
       kn.position.y = -0.45;
       hp.add(kn);
@@ -129,12 +155,14 @@ export class PlayerModel {
     if (rp.num !== this.num) {
       this.num = rp.num;
       const m = this.look.numberMat(rp.num);
-      this.torso.material = [this.look.mJersey, this.look.mJersey, this.look.mJersey, this.look.mJersey, m, m];
+      this.numFront.material = m;
+      this.numBack.material = m;
     }
     const sk = hashSkin(rp.id);
     if (sk !== this.skin) {
       this.skin = sk;
       for (const a of this.arms) a.fore.material = this.look.mSkins[sk];
+      this.neck.material = this.look.mSkins[sk];
     }
     // linemen are bigger
     const big = rp.pos === "OL" || rp.pos === "DL" ? 1.12 : rp.pos === "TE" || rp.pos === "LB" ? 1.05 : rp.pos === "K" || rp.pos === "P" ? 0.94 : 1;

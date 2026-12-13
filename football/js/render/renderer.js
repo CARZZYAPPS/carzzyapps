@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { makeFieldTexture, makeCrowdTexture, badgeTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
 import { TeamLook, PlayerModel } from "./players.js";
+import { buildCrowd, makeSeatTexture } from "./crowd.js";
 import { ROUTES, OFF_PLAY_BY_ID } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
 
@@ -37,6 +38,7 @@ export class GameRenderer {
 
   setQuality({ shadows = true, quality = "high" } = {}) {
     this.shadows = shadows;
+    this.quality = quality;
     this.renderer.shadowMap.enabled = shadows;
     const pr = Math.min(window.devicePixelRatio || 1, quality === "low" ? 1 : quality === "medium" ? 1.5 : 2);
     this.renderer.setPixelRatio(pr);
@@ -144,8 +146,10 @@ export class GameRenderer {
   }
 
   buildStadium(root, home, away, night, fieldStyle) {
-    const crowdTex = makeCrowdTexture(home, away, night);
-    this.crowdTex = crowdTex;
+    // seats under the crowd; on Low quality the old painted crowd stands in for the fans
+    const low = this.quality === "low";
+    const crowdTex = low ? makeCrowdTexture(home, away, night) : makeSeatTexture(home, night);
+    this.crowdTex = low ? crowdTex : null;
     const crowdMat = new THREE.MeshStandardMaterial({ map: crowdTex, roughness: 1, side: THREE.DoubleSide, emissive: night ? 0x111111 : 0x000000 });
     const quad = (p0, p1, p2, p3, ur, vr, mat) => {
       const g = new THREE.BufferGeometry();
@@ -159,16 +163,25 @@ export class GameRenderer {
       return m;
     };
     const sx0 = HALF_W + 11, sx1 = HALF_W + 52, ez0 = END + 9, ez1 = END + 44, zl = 74, xl = 40;
+    const sections = [];
+    const section = (p0, p1, p2, p3, ur, vr) => {
+      // seat rows: about one texture row per 1.35 yards of slope
+      const depth = Math.hypot(p3[0] - p0[0], p3[1] - p0[1], p3[2] - p0[2]);
+      quad(p0, p1, p2, p3, low ? ur : Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) / 16, low ? vr : depth / (1.35 * 8), crowdMat);
+      sections.push({ p0, p1, p2, p3 });
+    };
     for (const s of [-1, 1]) {
-      // sideline stands
-      quad([s * sx0, 2.2, -zl], [s * sx0, 2.2, zl], [s * sx1, 34, zl], [s * sx1, 34, -zl], 7, 2.2, crowdMat);
+      // sideline stands (front edge first, listed so the fans face the field)
+      if (s > 0) section([sx0, 2.2, zl], [sx0, 2.2, -zl], [sx1, 34, -zl], [sx1, 34, zl], 7, 2.2);
+      else section([-sx0, 2.2, -zl], [-sx0, 2.2, zl], [-sx1, 34, zl], [-sx1, 34, -zl], 7, 2.2);
       // end zone stands
-      quad([-xl, 2.2, s * ez0], [xl, 2.2, s * ez0], [xl, 28, s * ez1], [-xl, 28, s * ez1], 3.2, 2, crowdMat);
+      section([-xl, 2.2, s * ez0], [xl, 2.2, s * ez0], [xl, 28, s * ez1], [-xl, 28, s * ez1], 3.2, 2);
     }
     // corners
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      quad([sx * sx0, 2.2, sz * zl], [sx * xl, 2.2, sz * ez0], [sx * xl, 28, sz * ez1], [sx * sx1, 34, sz * (zl + 30)], 1.6, 2, crowdMat);
+      section([sx * sx0, 2.2, sz * zl], [sx * xl, 2.2, sz * ez0], [sx * xl, 28, sz * ez1], [sx * sx1, 34, sz * (zl + 30)], 1.6, 2);
     }
+    this.crowd = low ? null : buildCrowd(root, { home, away, night, sections, density: this.quality === "medium" ? 0.55 : 1 });
     // front walls with banner
     const bc = document.createElement("canvas");
     bc.width = 1024; bc.height = 64;
@@ -412,10 +425,9 @@ export class GameRenderer {
       for (const f of this.windFlags) { f.rotation.y = Math.atan2(w.x, w.z) + Math.sin(this.time * 6) * 0.15 * (w.speed || 1); }
     }
     // crowd shimmer
-    if (this.crowdTex) {
-      this.excite = Math.max(0, this.excite - dt * 0.35);
-      this.crowdTex.offset.y = Math.sin(this.time * 18) * 0.004 * this.excite;
-    }
+    this.excite = Math.max(0, this.excite - dt * 0.35);
+    if (this.crowdTex) this.crowdTex.offset.y = Math.sin(this.time * 18) * 0.004 * this.excite;
+    if (this.crowd) this.crowd.update(this.time, Math.min(1, this.excite));
     this.updateCamera(dt, m, view, B);
     this.renderer.render(this.scene, this.camera);
   }
