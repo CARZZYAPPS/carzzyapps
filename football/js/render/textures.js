@@ -16,6 +16,13 @@ export function contrastText(hex) {
   return l > 0.55 ? "#111111" : "#ffffff";
 }
 
+// WCAG contrast ratio between two colors (1 = identical, 21 = black on white).
+function contrastRatio(a, b) {
+  const lum = (hex) => { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
+  const la = lum(a), lb = lum(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
 function shade(hex, amt) {
   const c = new THREE.Color(hex);
   const hsl = {};
@@ -50,20 +57,23 @@ export function makeFieldTexture({ home, away, style = "classic", snow = false, 
   }
   // end zones in team colors
   const ez = (z0, team) => {
-    g.fillStyle = style === "neon" ? "#05080b" : shade(team.primary, -0.05);
+    const bg = style === "neon" ? "#05080b" : shade(team.primary, -0.05);
+    g.fillStyle = bg;
     g.fillRect(X(-26.667), Z(z0), 53.333 * PX_PER_YD, 10 * PX_PER_YD);
+    // a custom team can pick a logo color that matches its main color: keep the name readable
+    const ink = contrastRatio(team.secondary, bg) >= 1.6 ? team.secondary : contrastText(bg);
     g.save();
     g.translate(X(0), Z(z0 + 5));
     g.rotate(z0 > 0 ? Math.PI : 0);
     g.font = `900 ${Math.round(6.2 * PX_PER_YD)}px "Arial Black", Impact, sans-serif`;
     g.textAlign = "center"; g.textBaseline = "middle";
     g.lineWidth = 0.5 * PX_PER_YD;
-    g.strokeStyle = style === "neon" ? team.primary : shade(team.secondary, -0.1);
+    g.strokeStyle = style === "neon" ? team.primary : shade(ink, -0.1);
     const word = team.name.toUpperCase();
     const sx = Math.min(1, (44 * PX_PER_YD) / g.measureText(word).width);
     g.scale(sx, 1);
     g.strokeText(word, 0, 0);
-    g.fillStyle = style === "neon" ? "#ffffff" : team.secondary;
+    g.fillStyle = style === "neon" ? "#ffffff" : ink;
     g.fillText(word, 0, 0);
     g.restore();
   };
