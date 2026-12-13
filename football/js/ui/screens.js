@@ -317,9 +317,7 @@ export class Screens {
     const fileIn = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", style: { display: "none" } });
     let busy = false;
     const upBtn = h("button", { class: "btn", disabled: !canUploadLogos(), on: { click: () => fileIn.click() } }, icon("up"), " Upload a logo");
-    fileIn.addEventListener("change", async () => {
-      const file = fileIn.files[0];
-      fileIn.value = "";
+    const useFile = async (file) => {
       if (!file || busy) return;
       busy = true; upBtn.disabled = true; err.textContent = "";
       try {
@@ -342,7 +340,16 @@ export class Screens {
       } finally {
         busy = false; upBtn.disabled = !canUploadLogos();
       }
-    });
+    };
+    fileIn.addEventListener("change", () => { const file = fileIn.files[0]; fileIn.value = ""; useFile(file); });
+    // Pictures can also be dragged onto the Badge box.
+    const dropZone = (el) => {
+      if (!canUploadLogos()) return el;
+      el.addEventListener("dragover", (e) => { if (!busy && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); el.style.outline = "2px dashed #ffd23f"; } });
+      el.addEventListener("dragleave", (e) => { if (!el.contains(e.relatedTarget)) el.style.outline = ""; });
+      el.addEventListener("drop", (e) => { e.preventDefault(); el.style.outline = ""; useFile(e.dataTransfer.files[0]); });
+      return el;
+    };
     const renderPreview = () => {
       mount(preview, logo(look(), 150));
       previewName.textContent = `${tidyName(cur.city) || "City"} ${tidyName(cur.name) || "Team"}`;
@@ -405,14 +412,14 @@ export class Screens {
             h("div", { class: "small muted" }, `Letters only for the ${LIMITS.abbrMin} to ${LIMITS.abbrMax} letter abbreviation. Keep it friendly: rude, hateful or adult names are blocked.`)),
           h("div", { class: "panel" }, h("h3", null, "Colors"),
             swatches("primary", "Main color"), swatches("secondary", "Logo color"), swatches("accent", "Trim color")),
-          h("div", { class: "panel" }, h("h3", null, "Badge"),
+          dropZone(h("div", { class: "panel" }, h("h3", null, "Badge"),
             h("div", { class: "opt" }, h("label", null, "Shape"), seg(SHAPES, cur.logo.shape, (v) => { cur.logo.shape = v; renderPreview(); }, { audio: this.audio })),
             h("div", { class: "small muted", style: { margin: "6px 0" } }, "Emblem"),
             h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } }, upBtn, fileIn, upStatus),
             h("div", { class: "small muted", style: { margin: "6px 0" } }, canUploadLogos()
-              ? `${LOGO_UPLOAD_HELP} Pictures are checked before they upload, and anything adult, hateful or rude (including words) is turned away. Only you see your uploaded logo.`
+              ? `${LOGO_UPLOAD_HELP} Pictures are checked before they upload, and anything adult, hateful or rude (including words) is turned away. You can also drag a picture here. Only you see your uploaded logo.`
               : "Sign in to upload your own logo."),
-            emblemGrid)),
+            emblemGrid))),
         h("div", { class: "col" },
           h("div", { class: "panel center", style: { position: "sticky", top: "0" } },
             h("h3", null, "Preview"), preview, previewName,

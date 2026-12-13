@@ -20,7 +20,8 @@
 import { verifyIdToken } from "./shared-session.js";
 
 const CLOUD_NAME = "u5bvfdsm";
-const MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
+// Tried in order: if one fails or gives an unreadable answer, the next is used.
+const MODELS = ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"];
 const MAX_BYTES = 3 * 1024 * 1024;
 
 const PROMPT = `You review pictures that players upload as a sports team logo on a website for all ages, including children.
@@ -51,17 +52,20 @@ export const logoCheckRoutes = {
 
     if (!env.AI) throw new Error("The AI binding is not set");
     const dataUrl = "data:image/jpeg;base64," + base64(await check.arrayBuffer());
-    let verdict;
-    try {
-      const out = await env.AI.run(MODEL, {
-        messages: [{ role: "user", content: [{ type: "text", text: PROMPT }, { type: "image_url", image_url: { url: dataUrl } }] }],
-        max_tokens: 200,
-        temperature: 0,
-      });
-      verdict = parseVerdict(out && out.response);
-    } catch (err) {
-      console.error("Logo check failed", err);
-      return reply({ error: "check-failed" }, 503);
+    let verdict = null;
+    for (const model of MODELS) {
+      try {
+        const out = await env.AI.run(model, {
+          messages: [{ role: "user", content: [{ type: "text", text: PROMPT }, { type: "image_url", image_url: { url: dataUrl } }] }],
+          max_tokens: 300,
+          temperature: 0,
+        });
+        verdict = parseVerdict(out && out.response !== undefined ? out.response : out);
+        if (verdict) break;
+        console.error("Logo check: unreadable answer from", model, JSON.stringify(out).slice(0, 500));
+      } catch (err) {
+        console.error("Logo check failed with", model, err && err.message);
+      }
     }
     if (!verdict) return reply({ error: "check-failed" }, 503);
     if (verdict.sexual || verdict.hate || verdict.profanity || verdict.violence || verdict.drugs) {
@@ -84,12 +88,23 @@ export const logoCheckRoutes = {
 
 // The model's JSON reply, or null if it can't be read.
 function parseVerdict(text) {
+  if (text && typeof text === "object") return text;
   if (typeof text !== "string") return null;
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) return null;
   try {
     const v = JSON.parse(m[0]);
     return v && typeof v === "object" ? v : null;
+  } catch {}
+  // Not valid JSON: read the true/false flags directly.
+  try {
+    const v = {};
+    for (const k of ["sexual", "hate", "profanity", "violence", "drugs"]) {
+      const f = m[0].match(new RegExp(`"?${k}"?\\s*:\\s*(true|false)`, "i"));
+      if (!f) return null;
+      v[k] = f[1].toLowerCase() === "true";
+    }
+    return v;
   } catch { return null; }
 }
 
