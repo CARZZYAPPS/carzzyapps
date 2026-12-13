@@ -830,8 +830,9 @@ export const AI = {
         const tLeft = L.t - (P.t - P.kickT);
         if (tLeft < 1.4) {
           r.decided = true;
+          // fair catch only when a cover man can reach the spot before the ball comes down
           for (const k of this.teamBodies(this.other(b.team))) {
-            if (dist(k.x, k.z, L.x, L.z) - k.maxSpd * tLeft < 4.5) { r.fair = true; break; }
+            if (dist(k.x, k.z, L.x, L.z) - k.maxSpd * tLeft < 0) { r.fair = true; break; }
           }
         }
       }
