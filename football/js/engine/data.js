@@ -2,18 +2,18 @@
 import { clamp, gauss, mulberry32, pick, randInt, hashString } from "./util.js";
 
 export const TEAMS = [
-  { id: "BOS", city: "Boston", name: "Shamrocks", primary: "#165a36", secondary: "#f3f1e8", accent: "#c9a227", div: "East", style: { pass: 0.56, aggr: 0.45, blitz: 0.28 }, quality: 3 },
+  { id: "BOS", city: "Boston", name: "Admirals", primary: "#0d2a4f", secondary: "#ece4cc", accent: "#c9a227", div: "East", style: { pass: 0.56, aggr: 0.45, blitz: 0.28 }, quality: 3 },
   { id: "CHI", city: "Chicago", name: "Hounds", primary: "#1b2a4a", secondary: "#e6e9ef", accent: "#c8102e", div: "East", style: { pass: 0.48, aggr: 0.55, blitz: 0.38 }, quality: 1 },
-  { id: "DET", city: "Detroit", name: "Motormen", primary: "#33383f", secondary: "#f28c28", accent: "#e9e9e9", div: "East", style: { pass: 0.5, aggr: 0.6, blitz: 0.3 }, quality: -2 },
-  { id: "NSH", city: "Nashville", name: "Outlaws", primary: "#1c1c1c", secondary: "#d6a756", accent: "#9b2c22", div: "East", style: { pass: 0.62, aggr: 0.5, blitz: 0.25 }, quality: 0 },
+  { id: "DET", city: "Detroit", name: "Wolves", primary: "#3a4048", secondary: "#e9ecef", accent: "#f28c28", div: "East", style: { pass: 0.5, aggr: 0.6, blitz: 0.3 }, quality: -2 },
+  { id: "NSH", city: "Nashville", name: "Stallions", primary: "#1c1c1c", secondary: "#d6a756", accent: "#9b2c22", div: "East", style: { pass: 0.62, aggr: 0.5, blitz: 0.25 }, quality: 0 },
   { id: "MIA", city: "Miami", name: "Barracudas", primary: "#00838f", secondary: "#ff7b5c", accent: "#ffffff", div: "East", style: { pass: 0.64, aggr: 0.62, blitz: 0.34 }, quality: 2 },
   { id: "HOU", city: "Houston", name: "Drillers", primary: "#a3141c", secondary: "#f2f2f2", accent: "#1a1a1a", div: "East", style: { pass: 0.44, aggr: 0.48, blitz: 0.42 }, quality: -1 },
-  { id: "DEN", city: "Denver", name: "Bison", primary: "#4e3220", secondary: "#e9c46a", accent: "#1f2a44", div: "West", style: { pass: 0.52, aggr: 0.5, blitz: 0.33 }, quality: 1 },
+  { id: "DEN", city: "Denver", name: "Bighorns", primary: "#4e3220", secondary: "#e9c46a", accent: "#1f2a44", div: "West", style: { pass: 0.52, aggr: 0.5, blitz: 0.33 }, quality: 1 },
   { id: "LV", city: "Las Vegas", name: "Comets", primary: "#141414", secondary: "#d4af37", accent: "#7a4fd6", div: "West", style: { pass: 0.66, aggr: 0.7, blitz: 0.45 }, quality: 4 },
-  { id: "POR", city: "Portland", name: "Loggers", primary: "#1f5f3a", secondary: "#f4ecd8", accent: "#a9743c", div: "West", style: { pass: 0.4, aggr: 0.42, blitz: 0.22 }, quality: -3 },
+  { id: "POR", city: "Portland", name: "Grizzlies", primary: "#1f5f3a", secondary: "#f4ecd8", accent: "#a9743c", div: "West", style: { pass: 0.4, aggr: 0.42, blitz: 0.22 }, quality: -3 },
   { id: "SA", city: "San Antonio", name: "Rattlers", primary: "#7a1f2b", secondary: "#d9b77e", accent: "#1c1c1c", div: "West", style: { pass: 0.5, aggr: 0.52, blitz: 0.36 }, quality: 0 },
   { id: "SEA", city: "Seattle", name: "Orcas", primary: "#0f2230", secondary: "#e8f1f5", accent: "#2fb7c9", div: "West", style: { pass: 0.58, aggr: 0.46, blitz: 0.3 }, quality: 2 },
-  { id: "PHX", city: "Phoenix", name: "Firebirds", primary: "#c8402a", secondary: "#fbd14b", accent: "#2b1a12", div: "West", style: { pass: 0.6, aggr: 0.58, blitz: 0.4 }, quality: -1 },
+  { id: "PHX", city: "Phoenix", name: "Scorpions", primary: "#c8402a", secondary: "#fbd14b", accent: "#2b1a12", div: "West", style: { pass: 0.6, aggr: 0.58, blitz: 0.4 }, quality: -1 },
 ];
 
 export const FIRST_NAMES = [

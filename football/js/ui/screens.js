@@ -14,7 +14,7 @@ import { icon } from "./icons.js";
 const logoCache = new Map();
 export function logo(team, size = 96) {
   const t = team.abbr ? team : { ...team, abbr: team.id };
-  const k = JSON.stringify([t.id, t.abbr, t.primary, t.secondary, t.accent, logoOf(t), size]);
+  const k = JSON.stringify([t.id, t.abbr, t.city, t.name, t.primary, t.secondary, t.accent, logoOf(t), size]);
   if (!logoCache.has(k)) logoCache.set(k, makeLogoDataURL(t, size));
   return h("img", { src: logoCache.get(k), width: size, height: size, alt: t.abbr });
 }
