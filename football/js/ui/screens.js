@@ -510,7 +510,7 @@ export class Screens {
     } else if (g) {
       const home = S.teamById(L, g.home), away = S.teamById(L, g.away);
       const rh = teamRatings(home), ra = teamRatings(away);
-      const tag = L.phase === "playoffs" ? (g.final ? "CFL CHAMPIONSHIP GAME" : "CFL SEMIFINAL") : S.weekLabel(L).toUpperCase();
+      const tag = L.phase === "playoffs" ? (g.final ? "CARZZY CUP" : "CFL SEMIFINAL") : S.weekLabel(L).toUpperCase();
       left.appendChild(h("div", { class: "panel" },
         h("h3", null, `Next game · ${tag}`),
         h("div", { class: "matchup" },

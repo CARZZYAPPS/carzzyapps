@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { makeFieldTexture, makeCrowdTexture, badgeTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
 import { TeamLook, PlayerModel } from "./players.js";
 import { RefCrew } from "./refs.js";
+import { Coaches } from "./coaches.js";
 import { buildCrowd, makeSeatTexture } from "./crowd.js";
 import { ROUTES, OFF_PLAY_BY_ID } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
@@ -133,6 +134,7 @@ export class GameRenderer {
       this.models.push(m);
     }
     this.refs = new RefCrew(root, { shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
+    this.coaches = new Coaches(root, { home, away, shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
     this.buildBall(root, ballFx);
     this.setQuality({ shadows, quality: this.quality || "high" });
   }
@@ -418,6 +420,7 @@ export class GameRenderer {
       md.blob.position.set(b.x, 0.015, b.z);
     }
     if (this.refs) this.refs.update(dt, m, view, bodies, B, this.camera, this.shadows);
+    if (this.coaches) this.coaches.update(dt, m, view, B, this.shadows);
     this.updateBall(dt, B, m);
     this.updateMarkers(dt, m, view, bodies, B);
     this.updateWeather(dt);
@@ -712,6 +715,8 @@ export class GameRenderer {
   focusPoint(m, B, view) {
     const P = m.play;
     const p = V(B.x, 0, B.z);
+    // the Gatorade shower: look at the winning coach
+    if (m.phase === "final" && m.gatorade && !view.replay) return V(m.gatorade.x - m.gatorade.side * 4, 0, m.gatorade.z);
     if (!P || view.replay) return p;
     if (m.phase === "presnap" || m.phase === "playcall") {
       const f = this.cam.fwd;

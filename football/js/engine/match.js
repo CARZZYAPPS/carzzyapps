@@ -90,6 +90,7 @@ export class Match {
     this.diff = DIFFICULTIES[opts.difficulty ?? 1];
     this.qtrLen = Math.round((opts.qtrMin ?? 4) * 60);
     this.playoff = !!opts.playoff;
+    this.postseason = !!opts.postseason;
     this.coachLevel = opts.coachLevel ?? 99;
     this.weather = opts.weather || "clear";
     this.night = !!opts.night;
@@ -1751,6 +1752,13 @@ export class Match {
     this.setPhase("final");
   }
 
+  // Where a team's head coach stands: on his own sideline (home on -x), level with the ball
+  // but never far from midfield. The renderer draws the coaches here too.
+  coachSpot(team, ballZ = 0) {
+    const side = team === 0 ? -1 : 1;
+    return { x: side * (FIELD.halfW + 4.5), z: clamp(ballZ, -20, 20), side };
+  }
+
   // After the final whistle the winners run together and celebrate, and the losers walk off
   // to their sideline. A tie: both teams walk to midfield to shake hands. Visual only: it
   // uses its own random numbers so saved-game replays stay exact.
@@ -1772,6 +1780,22 @@ export class Match {
       });
       B.st = "dead"; B.holder = null;
       for (const b of this.bodies) { if (b.eng) this.breakEng(b.eng); b.hasBall = false; }
+      // playoffs and the championship: two players carry the cooler over and dump it on the winning coach
+      if (this.postseason && this.winner >= 0) {
+        const c = this.coachSpot(this.winner, B.z);
+        const near = this.teamBodies(this.winner).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)).slice(0, 2);
+        near.forEach((b, j) => {
+          this.finalPlan[b.idx] = { x: c.x + c.side * 1.35, z: c.z + (j ? 0.72 : -0.72), sp: 6.8, wait: 0.3, win: true, dump: true };
+        });
+        this.gatorade = { team: this.winner, x: c.x, z: c.z, side: c.side, t: -1, dumpers: near.map((b) => b.idx) };
+      }
+    }
+    const GT = this.gatorade;
+    if (GT) {
+      if (GT.t < 0) {
+        const there = GT.dumpers.every((i) => { const b = this.bodies[i], p = this.finalPlan[i]; return Math.hypot(b.x - p.x, b.z - p.z) < 0.7; });
+        if ((there && this.phaseT > 1.2) || this.phaseT > 12) GT.t = 0;
+      } else GT.t += dt;
     }
     for (let i = 0; i < this.bodies.length; i++) {
       const b = this.bodies[i], p = this.finalPlan[i];
@@ -1784,8 +1808,10 @@ export class Match {
       b.x += b.vx * dt; b.z += b.vz * dt;
       const moving = Math.hypot(b.vx, b.vz) > 0.6;
       if (moving) b.face = Math.atan2(b.vx, b.vz);
+      else if (p.dump) b.face = Math.atan2(-GT.side, 0); // facing the coach's back, toward the field
       else if (p.win) b.face = Math.atan2(this.finalGather.x - b.x, this.finalGather.z - b.z);
       b.anim = "";
+      if (p.dump) { b.state = GT.t >= 0 && GT.t < 2.4 ? "dump" : GT.t >= 2.4 ? "celebrate" : "ok"; continue; }
       b.state = p.sad ? "dejected" : p.win && !moving && this.phaseT > p.wait ? "celebrate" : "ok";
     }
   }

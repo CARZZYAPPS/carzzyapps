@@ -115,7 +115,7 @@ export function userGame(L) {
 
 export function weekLabel(L) {
   if (L.phase === "regular") return `Week ${L.week + 1} of ${L.schedule.length}`;
-  if (L.phase === "playoffs") return L.playoffs.round === 0 ? "CFL Semifinals" : "CFL Championship";
+  if (L.phase === "playoffs") return L.playoffs.round === 0 ? "CFL Semifinals" : "Carzzy Cup";
   if (L.phase === "offseason") return "Offseason";
   if (L.phase === "draft") return "Draft";
   return "";
@@ -477,7 +477,7 @@ export function advanceWeek(L) {
       for (const g of P.rounds[0]) {
         const w = g.hs >= g.as ? g.home : g.away;
         if (g.home === L.userTeam || g.away === L.userTeam) {
-          if (w === L.userTeam) { L.points += 3; addNews(L, `${teamName(L, L.userTeam)} advance to the CFL Championship!`, "win"); }
+          if (w === L.userTeam) { L.points += 3; addNews(L, `${teamName(L, L.userTeam)} advance to the Carzzy Cup!`, "win"); }
           else addNews(L, `${teamName(L, L.userTeam)} are eliminated in the semifinals.`, "loss");
         }
       }

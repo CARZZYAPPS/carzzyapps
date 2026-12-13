@@ -89,6 +89,8 @@ class App {
     this.match = new Match({
       home: cfg.home, away: cfg.away, user: cfg.user, difficulty: cfg.difficulty, qtrMin: cfg.qtrMin,
       weather: cfg.weather, night: cfg.time === "night", playoff: !!cfg.playoff, coachLevel: this.profile.level,
+      // season playoff games and the championship (quick games also play playoff overtime rules)
+      postseason: cfg.mode === "season" && !!cfg.playoff,
     });
     this.renderer.build({ home: cfg.home, away: cfg.away, weather: cfg.weather, time: cfg.time, fieldStyle: st.fieldStyle, ballFx: st.ballFx, shadows: st.shadows });
     this.renderer.setCameraMode(st.camera);
@@ -289,7 +291,7 @@ class App {
       S.recordUserGame(L, g, m);
       const u = m.userTeam;
       const won = m.winner === u;
-      if (L.phase === "playoffs") subtitle = won ? (g.final ? "CHAMPIONS!" : "On to the CFL Championship!") : "Your playoff run is over.";
+      if (L.phase === "playoffs") subtitle = won ? (g.final ? "CHAMPIONS!" : "On to the Carzzy Cup!") : "Your playoff run is over.";
       const extra = this.completeWeek();
       rewards.items.push(...extra.items);
       rewards.levelUps.push(...extra.levelUps);
@@ -633,7 +635,11 @@ class App {
           if (this.endAt == null) {
             this.endAt = now + 3800;
             if (m.winner >= 0) { this.renderer.celebrate(m.winner, 0); this.audio.cheer(1); }
-          } else if (now >= this.endAt) this.finishGame();
+          } else if (now >= this.endAt) {
+            // a playoff win: let the Gatorade shower finish first (but not forever)
+            const g = m.gatorade;
+            if (!g || g.t >= 3 || now >= this.endAt + 9000) this.finishGame();
+          }
         }
       }
     } else if (m) {

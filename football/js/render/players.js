@@ -242,6 +242,12 @@ export class PlayerModel {
       pitch = 0.6 + Math.sin(this.stateT * 12) * 0.1 * Math.min(1, (this.moveSp ?? 0) / 1.5); lSh = -1.8; rSh = 0.8; bodyY = 0.85;
     } else if (st === "celebrate") {
       rootY = Math.abs(Math.sin(this.stateT * 6)) * 0.35; lSh = rSh = -2.9 + Math.sin(this.stateT * 12) * 0.2; lEl = rEl = -0.2; pitch = -0.1;
+    } else if (st === "dump") {
+      // holding the cooler up over the coach's head
+      lSh = rSh = -2.85; lEl = rEl = -0.3; lShZ = 0.18; rShZ = -0.18; pitch = -0.12;
+    } else if (st === "soaked") {
+      // just got the Gatorade: hunched, arms up over the head
+      pitch = 0.55; bodyY = 0.9; lSh = rSh = -2.5; lEl = rEl = -1.7; lShZ = 0.3; rShZ = -0.3;
     } else if (st === "dejected") {
       // lost the game: head down, arms hanging, a slow walk off
       pitch = 0.45; lSh = rSh = 0.05; lEl = rEl = -0.15; lShZ = 0.05; rShZ = -0.05;
