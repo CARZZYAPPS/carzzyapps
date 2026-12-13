@@ -240,3 +240,19 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
   .banner .bt { font-size: 40px; }
   .hint, #minimap { display: none; }
 }
+
+/* team editor */
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatches .sw { width: 26px; height: 26px; border-radius: 6px; border: 2px solid rgba(255,255,255,.18); cursor: pointer; padding: 0; }
+.swatches .sw:hover { transform: scale(1.08); }
+.swatches .sw.on { border-color: #ffd23f; box-shadow: 0 0 0 2px rgba(255,210,63,.35); }
+.emblems { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+.emblems .emb { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; background: rgba(255,255,255,.04); border: 2px solid rgba(255,255,255,.1); border-radius: 10px; color: inherit; cursor: pointer; }
+.emblems .emb:hover { background: rgba(255,255,255,.09); }
+.emblems .emb.on { border-color: #ffd23f; }
+.opt .swatches { flex: 1; }
+
+/* logo crop dialog */
+.cropdlg .cropbox { height: min(360px, 55vh); background: #0b0d10; border-radius: 8px; overflow: hidden; }
+.cropdlg .cropper-line, .cropdlg .cropper-point, .cropdlg .cropper-point.point-se::before { background-color: #ffd23f; }
+.cropdlg .cropper-view-box { outline: 2px solid #ffd23f; outline-color: #ffd23f; }

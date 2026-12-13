@@ -2,18 +2,18 @@
 import { clamp, gauss, mulberry32, pick, randInt, hashString } from "./util.js";
 
 export const TEAMS = [
-  { id: "BOS", city: "Boston", name: "Ironclads", primary: "#1b2a4a", secondary: "#c0c7d1", accent: "#b22234", div: "East", style: { pass: 0.56, aggr: 0.45, blitz: 0.28 }, quality: 3 },
-  { id: "CHI", city: "Chicago", name: "Blizzard", primary: "#1d6fb8", secondary: "#e9f3fb", accent: "#0b1f3a", div: "East", style: { pass: 0.48, aggr: 0.55, blitz: 0.38 }, quality: 1 },
-  { id: "DET", city: "Detroit", name: "Mechanics", primary: "#e8641e", secondary: "#3d4249", accent: "#f2f2f2", div: "East", style: { pass: 0.5, aggr: 0.6, blitz: 0.3 }, quality: -2 },
-  { id: "NSH", city: "Nashville", name: "Thunder", primary: "#0a3161", secondary: "#e8a33d", accent: "#ffffff", div: "East", style: { pass: 0.62, aggr: 0.5, blitz: 0.25 }, quality: 0 },
-  { id: "MIA", city: "Miami", name: "Riptide", primary: "#00a3a6", secondary: "#ff6f61", accent: "#ffffff", div: "East", style: { pass: 0.64, aggr: 0.62, blitz: 0.34 }, quality: 2 },
-  { id: "HOU", city: "Houston", name: "Wildcatters", primary: "#b5121b", secondary: "#1a1a1a", accent: "#e6e6e6", div: "East", style: { pass: 0.44, aggr: 0.48, blitz: 0.42 }, quality: -1 },
-  { id: "DEN", city: "Denver", name: "Summit", primary: "#4b2a7b", secondary: "#f2b705", accent: "#ffffff", div: "West", style: { pass: 0.52, aggr: 0.5, blitz: 0.33 }, quality: 1 },
-  { id: "LV", city: "Las Vegas", name: "High Rollers", primary: "#151515", secondary: "#d4af37", accent: "#9a1c1f", div: "West", style: { pass: 0.66, aggr: 0.7, blitz: 0.45 }, quality: 4 },
-  { id: "POR", city: "Portland", name: "Lumberjacks", primary: "#1f5f3a", secondary: "#a9743c", accent: "#f4ecd8", div: "West", style: { pass: 0.4, aggr: 0.42, blitz: 0.22 }, quality: -3 },
-  { id: "SA", city: "San Antonio", name: "Sidewinders", primary: "#7a1f2b", secondary: "#d9b77e", accent: "#1c1c1c", div: "West", style: { pass: 0.5, aggr: 0.52, blitz: 0.36 }, quality: 0 },
-  { id: "SEA", city: "Seattle", name: "Tempest", primary: "#26343b", secondary: "#9be22f", accent: "#ffffff", div: "West", style: { pass: 0.58, aggr: 0.46, blitz: 0.3 }, quality: 2 },
-  { id: "PHX", city: "Phoenix", name: "Scorchers", primary: "#d1462f", secondary: "#fbd14b", accent: "#2b1a12", div: "West", style: { pass: 0.6, aggr: 0.58, blitz: 0.4 }, quality: -1 },
+  { id: "BOS", city: "Boston", name: "Admirals", primary: "#0d2a4f", secondary: "#ece4cc", accent: "#c9a227", div: "East", style: { pass: 0.56, aggr: 0.45, blitz: 0.28 }, quality: 3 },
+  { id: "CHI", city: "Chicago", name: "Hounds", primary: "#1b2a4a", secondary: "#e6e9ef", accent: "#c8102e", div: "East", style: { pass: 0.48, aggr: 0.55, blitz: 0.38 }, quality: 1 },
+  { id: "DET", city: "Detroit", name: "Wolves", primary: "#3a4048", secondary: "#e9ecef", accent: "#f28c28", div: "East", style: { pass: 0.5, aggr: 0.6, blitz: 0.3 }, quality: -2 },
+  { id: "NSH", city: "Nashville", name: "Stallions", primary: "#1c1c1c", secondary: "#d6a756", accent: "#9b2c22", div: "East", style: { pass: 0.62, aggr: 0.5, blitz: 0.25 }, quality: 0 },
+  { id: "MIA", city: "Miami", name: "Barracudas", primary: "#00838f", secondary: "#ff7b5c", accent: "#ffffff", div: "East", style: { pass: 0.64, aggr: 0.62, blitz: 0.34 }, quality: 2 },
+  { id: "HOU", city: "Houston", name: "Drillers", primary: "#a3141c", secondary: "#f2f2f2", accent: "#1a1a1a", div: "East", style: { pass: 0.44, aggr: 0.48, blitz: 0.42 }, quality: -1 },
+  { id: "DEN", city: "Denver", name: "Summits", primary: "#3d2c6e", secondary: "#eef2f7", accent: "#f2b705", div: "West", style: { pass: 0.52, aggr: 0.5, blitz: 0.33 }, quality: 1 },
+  { id: "LV", city: "Las Vegas", name: "Comets", primary: "#141414", secondary: "#d4af37", accent: "#7a4fd6", div: "West", style: { pass: 0.66, aggr: 0.7, blitz: 0.45 }, quality: 4 },
+  { id: "POR", city: "Portland", name: "Grizzlies", primary: "#1f5f3a", secondary: "#f4ecd8", accent: "#a9743c", div: "West", style: { pass: 0.4, aggr: 0.42, blitz: 0.22 }, quality: -3 },
+  { id: "SA", city: "San Antonio", name: "Rattlers", primary: "#7a1f2b", secondary: "#d9b77e", accent: "#1c1c1c", div: "West", style: { pass: 0.5, aggr: 0.52, blitz: 0.36 }, quality: 0 },
+  { id: "SEA", city: "Seattle", name: "Orcas", primary: "#0f2230", secondary: "#e8f1f5", accent: "#2fb7c9", div: "West", style: { pass: 0.58, aggr: 0.46, blitz: 0.3 }, quality: 2 },
+  { id: "PHX", city: "Phoenix", name: "Scorpions", primary: "#c8402a", secondary: "#fbd14b", accent: "#2b1a12", div: "West", style: { pass: 0.6, aggr: 0.58, blitz: 0.4 }, quality: -1 },
 ];
 
 export const FIRST_NAMES = [
@@ -161,6 +161,18 @@ export function makeTeam(def, seedExtra = 0) {
     div: def.div, style: { ...def.style },
     roster: generateRoster(def.id, seedExtra, def.quality),
   };
+}
+
+// Team look fields a player can customize in a season (see names.js and the team editor).
+export const IDENTITY_KEYS = ["city", "name", "abbr", "primary", "secondary", "accent", "logo"];
+
+// Older saves keep the old club names; bring teams the player hasn't customized up to date.
+export function refreshTeamIdentity(team) {
+  if (team.custom) return;
+  const def = TEAMS.find((d) => d.id === team.id);
+  if (!def) return;
+  Object.assign(team, { city: def.city, name: def.name, abbr: def.id, primary: def.primary, secondary: def.secondary, accent: def.accent });
+  delete team.logo;
 }
 
 // Depth chart: healthy players at each position, best first.

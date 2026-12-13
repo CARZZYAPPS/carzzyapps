@@ -11,6 +11,8 @@ import { authRoutes, authPreflight } from "./shared-session.js";
 import { leaderboardRoutes, adminLeaderboardRoutes, adminPreflight } from "./leaderboard.js";
 import { cloudinaryRoutes } from "./cloudinary.js";
 import { xpRoutes } from "./xp.js";
+import { logoCheckRoutes } from "./logo-check.js";
+import { contactRoutes } from "./contact.js";
 
 const routes = {
   "GET /api/hello": () => json({ message: "Hello from Cloudflare Workers" }),
@@ -19,6 +21,8 @@ const routes = {
   ...adminLeaderboardRoutes,
   ...cloudinaryRoutes,
   ...xpRoutes,
+  ...logoCheckRoutes,
+  ...contactRoutes,
 };
 
 export default {
@@ -38,7 +42,7 @@ export default {
         return await handler(request, env, ctx);
       } catch (err) {
         console.error(err);
-        return json({ error: "Server error" }, 500);
+        return json({ error: "Server error", detail: String((err && err.message) || err).slice(0, 300) }, 500);
       }
     }
 
