@@ -77,6 +77,10 @@ const NEW_TSTATS = () => ({
   thirdAtt: 0, thirdConv: 0, fourthAtt: 0, fourthConv: 0, sacks: 0, top: 0, redZone: 0, redZoneTD: 0, bigPlays: 0,
 });
 
+const RECORDED_CALLS = ["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime"];
+const CK_KEYS = ["quarter", "clock", "poss", "down", "los", "fdYfog", "ballX", "dir", "ot", "momentum", "twoMinDone", "openingReceiver",
+  "userDefSlot", "tempo", "patPending", "wind", "records", "maxDeficit", "drive", "drives", "highlights"];
+
 export class Match {
   constructor(opts) {
     this.opts = opts;
@@ -128,6 +132,16 @@ export class Match {
     this.ot = false;
     this.highlights = [];
     this.result = null;
+    // Commands from the player (outside update) are recorded so a saved game
+    // can be replayed to the exact moment it was left.
+    this.inUpdate = false;
+    for (const name of RECORDED_CALLS) {
+      const fn = this[name];
+      this[name] = (...args) => {
+        if (!this.inUpdate && this.rec) this.rec.calls.push([this.rec.n, name, args]);
+        return fn.apply(this, args);
+      };
+    }
     this.momentum = 0;
     this.tempo = "normal";
     this.cpuSnapAt = 0;
@@ -212,7 +226,7 @@ export class Match {
     b.hasBall = false; b.secureT = 0; b.key = 0; b.look = null; b.ctrl = false; b.burst = 1; b.distRun = 0; b.role = { type: "idle" };
     b.leftField = false; b.anim = ""; b.desX = 0; b.desZ = 0; b.sprinting = false;
     b.userDriven = false; b.autoRun = false; b.inputThisFrame = false; b.hitStick = false; b.tackleLog = []; b.shed = 0;
-    b.blockTarget = null; b.jukeSide = 0; b.downOn = null;
+    b.blockTarget = null; b.jukeSide = 0; b.downOn = null; b.stuckT = 0;
   }
 
   place(b, lat, depth) {
@@ -227,6 +241,12 @@ export class Match {
   // ---------------- main update
   update(dt, input) {
     this.input = input || EMPTY_INPUT;
+    if (this.rec) this.recordInput(this.input);
+    this.inUpdate = true;
+    try { this.stepPhase(dt); } finally { this.inUpdate = false; }
+  }
+
+  stepPhase(dt) {
     this.time += dt;
     this.phaseT += dt;
     switch (this.phase) {
@@ -286,6 +306,7 @@ export class Match {
 
   // ---------------- kickoffs
   setupKickoff(kickTeam, opts = {}) {
+    this.checkpoint({ type: "kickoff", team: kickTeam, free: !!opts.free });
     const recv = this.other(kickTeam);
     this.poss = kickTeam;
     const kickY = opts.free ? 20 : 35;
@@ -923,6 +944,7 @@ export class Match {
     this.clockRunning = false;
     this.pendingNext = { type: "playcall" };
     this.result = { text: pen.text };
+    this.whistleDur = 2.0;
     this.setPhase("whistle");
   }
 
@@ -1097,7 +1119,15 @@ export class Match {
 
   stepIdle(dt) {
     for (const b of this.bodies) {
+      b.anim = "";
       if (b.state === "down") { b.stT -= dt; if (b.stT <= 0 && this.phase !== "live") { b.state = "ok"; } }
+      // moves cut off by the whistle (stumble, juke, spin, jump...) finish so
+      // nobody is left frozen mid-move or running in place
+      else if (b.state === "dive") { b.state = "down"; b.stT = 1.0; }
+      else if (b.state !== "ok" && b.state !== "celebrate" && b.state !== "kneel") {
+        b.stT -= dt;
+        if (b.stT <= 0) { b.state = "ok"; b.y = 0; }
+      }
       b.vx *= Math.max(0, 1 - dt * 4); b.vz *= Math.max(0, 1 - dt * 4);
       if (b.state !== "down") { b.x += b.vx * dt; b.z += b.vz * dt; }
     }
@@ -1551,6 +1581,7 @@ export class Match {
   }
 
   toPlaycall() {
+    this.checkpoint({ type: "playcall" });
     this.calls = { off: null, def: null };
     if (this.patPending && !this.play?.isTwoPt) { /* two-point play call */ }
     // Two-minute warning at the whistle
@@ -1613,6 +1644,7 @@ export class Match {
   }
 
   startPAT(team) {
+    this.checkpoint({ type: "pat", team });
     this.poss = team;
     this.patTeam = team;
     this.patPending = true;
@@ -1717,45 +1749,90 @@ export class Match {
   }
 
   // ---------------- save and resume (season games can be continued another time)
-  // A snapshot is only taken between plays: at a play call, a kickoff or an extra point.
-  resumePoint() {
-    if (this.phase === "playcall") return { type: "playcall" };
-    if (this.phase === "pat") return { type: "pat", team: this.patTeam };
-    if (this.phase === "presnap" && this.play?.kind === "kickoff" && !this.play.snapped) return { type: "kickoff", team: this.play.off, free: !!this.play.free };
-    return null;
+  // A checkpoint is kept at the start of every play call, kickoff and extra
+  // point: the game state plus the random number generator. Everything the
+  // player does after it (every step's input and every command) is recorded,
+  // so a saved game is replayed to the exact moment it was left, mid-play
+  // included. Leaving during a bad play doesn't undo it.
+  checkpoint(at) {
+    const S = { v: 2, at, rng: this.rng.get(), time: this.time, clockRunning: !!this.clockRunning, playClock: this.playClock ?? 25, lastCall: this.lastCall };
+    for (const k of CK_KEYS) S[k] = this[k];
+    S.teams = this.teams.map((t) => ({ score: t.score, timeouts: t.timeouts, stats: t.stats, qScores: t.qScores }));
+    S.pstats = Object.fromEntries(this.pstats);
+    S.injured = [...this.injured];
+    S.energy = Object.fromEntries(this.energy);
+    S.achievementFlags = [...this.achievementFlags];
+    S.log = this.log.slice(-150);
+    // copied now: these objects keep changing during the game
+    this.ck = JSON.parse(JSON.stringify(S));
+    this.rec = { n: 0, ins: [], calls: [], last: null };
   }
 
+  recordInput(inp) {
+    const pr = inp.pressed?.size ? [...inp.pressed].sort() : 0;
+    const held = inp.held?.size ? [...inp.held].sort() : 0;
+    const sr = pr && inp.screenRight ? [inp.screenRight.x, inp.screenRight.z] : 0;
+    const ms = inp.mouse && (inp.mouse.held || inp.mouse.clicked) ? [inp.mouse.x ?? null, inp.mouse.z ?? null, inp.mouse.held ? 1 : 0, inp.mouse.clicked ? 1 : 0, inp.mouse.pick ?? -1] : 0;
+    const key = JSON.stringify([inp.mx || 0, inp.mz || 0, inp.sprint ? 1 : 0, pr, held, sr, ms, this.autoSwitch ? 1 : 0]);
+    const R = this.rec;
+    if (R.last === key) R.ins[R.ins.length - 1][1]++;
+    else { R.ins.push([key, 1]); R.last = key; }
+    R.n++;
+  }
+
+  // What to save: the last checkpoint and everything recorded since.
   snapshot() {
-    const at = this.resumePoint();
-    if (!at) return null;
-    return {
-      v: 1, at,
-      quarter: this.quarter, clock: this.clock, poss: this.poss, down: this.down, los: this.los, fdYfog: this.fdYfog, ballX: this.ballX,
-      dir: this.dir, ot: this.ot, momentum: this.momentum, twoMinDone: this.twoMinDone, openingReceiver: this.openingReceiver,
-      userDefSlot: this.userDefSlot, tempo: this.tempo, patPending: !!this.patPending, wind: this.wind,
-      teams: this.teams.map((t) => ({ score: t.score, timeouts: t.timeouts, stats: t.stats, qScores: t.qScores })),
-      pstats: Object.fromEntries(this.pstats), injured: [...this.injured], energy: Object.fromEntries(this.energy),
-      records: this.records, achievementFlags: [...this.achievementFlags], maxDeficit: this.maxDeficit,
-      drive: this.drive, drives: this.drives, highlights: this.highlights, log: this.log.slice(-150),
-    };
+    if (!this.ck || this.final) return null;
+    return { ...this.ck, rec: { n: this.rec.n, ins: this.rec.ins, calls: this.rec.calls } };
   }
 
   restore(S) {
-    const keys = ["quarter", "clock", "poss", "down", "los", "fdYfog", "ballX", "dir", "ot", "momentum", "twoMinDone", "openingReceiver",
-      "userDefSlot", "tempo", "patPending", "wind", "records", "maxDeficit", "drive", "drives", "highlights", "log"];
+    const keys = [...CK_KEYS, "time", "lastCall", "playClock"];
     for (const k of keys) if (S[k] !== undefined) this[k] = S[k];
     S.teams.forEach((t, i) => Object.assign(this.teams[i], t));
     this.pstats = new Map(Object.entries(S.pstats || {}));
     this.injured = new Set(S.injured || []);
     for (const [id, en] of Object.entries(S.energy || {})) this.energy.set(id, en);
     this.achievementFlags = new Set(S.achievementFlags || []);
+    this.log = S.log || [];
     for (const i of [0, 1]) this.rebuildDepth(i);
-    this.clockRunning = false;
+    this.clockRunning = !!S.clockRunning;
+    this.throwKey = null; this.mouseThrow = null; this.hotRouteSel = null; this.pendingAutoSwitch = false;
     this.events = [];
+    if (S.rng != null) this.rng.set(S.rng);
     const at = S.at;
     if (at.type === "kickoff") this.setupKickoff(at.team, { free: at.free });
     else if (at.type === "pat") this.startPAT(at.team);
     else this.toPlaycall();
+    if (S.rec) this.replay(S.rec);
+    this.events = [];
+  }
+
+  replay(rec) {
+    const calls = rec.calls || [];
+    let ci = 0, n = 0;
+    const runCalls = () => {
+      while (ci < calls.length && calls[ci][0] <= n) {
+        const [, name, args] = calls[ci++];
+        if (RECORDED_CALLS.includes(name)) this[name](...args);
+      }
+    };
+    for (const [key, count] of rec.ins) {
+      const [mx, mz, sprint, pr, held, sr, ms, auto] = JSON.parse(key);
+      const inp = {
+        mx, mz, sprint: !!sprint, pressed: new Set(pr || []), held: new Set(held || []),
+        screenRight: sr ? { x: sr[0], z: sr[1] } : null,
+        mouse: ms ? { x: ms[0], z: ms[1], held: !!ms[2], clicked: !!ms[3], pick: ms[4] } : null,
+      };
+      this.autoSwitch = !!auto;
+      for (let i = 0; i < count; i++) {
+        runCalls();
+        this.update(STEP, inp);
+        this.events = [];
+        n++;
+      }
+    }
+    runCalls();
   }
 
   yardLineText(team, y) {
@@ -1903,10 +1980,13 @@ export class Match {
   }
 
   // Coach's suggestion for the user's offense
-  suggestPlay() {
-    const team = this.poss;
-    const c = this.cpuCallOffense(team);
-    return c.id;
+  // Suggestions for the play-call screen. They don't use up random numbers,
+  // so looking at the menu never changes how the game plays out.
+  suggestPlay() { return this.withRng(() => this.cpuCallOffense(this.poss).id); }
+  suggestDefense(team) { return this.withRng(() => this.cpuCallDefense(team).id); }
+  withRng(fn) {
+    const a = this.rng.get();
+    try { return fn(); } finally { this.rng.set(a); }
   }
 }
 
