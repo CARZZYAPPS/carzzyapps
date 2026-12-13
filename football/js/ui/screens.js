@@ -383,6 +383,18 @@ export class Screens {
           wrap.appendChild(h("button", { class: `sw${cur[key] === c ? " on" : ""}`, role: "radio", "aria-checked": cur[key] === c ? "true" : "false", "aria-label": `${label} ${c}`, title: c, style: { background: c },
             on: { click: () => { cur[key] = c; this.audio.ui("click"); render(); renderPreview(); } } }));
         }
+        // any color: the browser's color picker, shown as one more swatch
+        const own = !pal.includes(cur[key]);
+        const face = h("span", { class: `sw pick${own ? " on" : ""}`, "aria-hidden": "true", style: own ? { background: cur[key] } : {} }, own ? null : icon("plus"));
+        const input = h("input", { type: "color", value: cur[key], title: "Pick any color", "aria-label": `${label}: pick any color` });
+        input.addEventListener("input", () => {
+          cur[key] = input.value.toLowerCase();
+          for (const b of wrap.querySelectorAll("button.sw")) { b.classList.remove("on"); b.setAttribute("aria-checked", "false"); }
+          face.classList.add("on"); face.style.background = cur[key]; clear(face);
+          renderPreview();
+        });
+        input.addEventListener("change", () => { this.audio.ui("click"); render(); });
+        wrap.appendChild(h("label", { class: "swpick" }, face, input));
       };
       render();
       return h("div", { class: "opt" }, h("label", null, label), wrap);
@@ -462,7 +474,7 @@ export class Screens {
             save: (v) => { S.setTeamIdentity(L, T.id, v); this.app.saveLeague(); },
             reset: () => { S.resetTeamIdentity(L, T.id); this.app.saveLeague(); },
             back: () => this.show("hub"),
-          }) } }, icon("gear"), " Name & logo"),
+          }) } }, icon("gear"), " Customize team"),
           h("button", { class: "btn small danger", on: { click: () => this.confirmDeleteSeason("main") } }, icon("trash"), " Delete season")),
         h("div", { class: "panel", style: { padding: "8px 14px", textAlign: "center" } }, h("div", { class: "small muted" }, "COACH POINTS"), h("div", { style: { fontFamily: "var(--head)", fontSize: "24px", color: "#ffd23f" } }, L.points))),
       tabBar, body);

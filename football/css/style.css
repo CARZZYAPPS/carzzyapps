@@ -246,6 +246,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .swatches .sw { width: 26px; height: 26px; border-radius: 6px; border: 2px solid rgba(255,255,255,.18); cursor: pointer; padding: 0; }
 .swatches .sw:hover { transform: scale(1.08); }
 .swatches .sw.on { border-color: #ffd23f; box-shadow: 0 0 0 2px rgba(255,210,63,.35); }
+/* "any color" swatch: an invisible color input over a rainbow face */
+.opt .swatches .swpick { position: relative; display: inline-block; width: 26px; height: 26px; }
+.swatches .sw.pick { display: flex; align-items: center; justify-content: center; box-sizing: border-box; color: #fff; font-size: 14px;
+  background: conic-gradient(#ff4d4d, #ffd23f, #4dd26b, #3fb7ff, #8a5cff, #ff4dc4, #ff4d4d); }
+.swatches .sw.pick svg { filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); }
+.swatches .swpick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.swatches .swpick:hover .sw { transform: scale(1.08); }
+.swatches .swpick:focus-within .sw { outline: 2px solid #ffd23f; outline-offset: 2px; }
 .emblems { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
 .emblems .emb { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; background: rgba(255,255,255,.04); border: 2px solid rgba(255,255,255,.1); border-radius: 10px; color: inherit; cursor: pointer; }
 .emblems .emb:hover { background: rgba(255,255,255,.09); }
