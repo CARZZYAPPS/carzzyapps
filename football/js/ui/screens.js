@@ -1,5 +1,5 @@
 // Menu screens: main menu, quick game setup, season (setup, hub, draft), postgame, profile, settings, help.
-import { h, mount, clear, toast, ovrBadge, ovrColor, seg } from "./dom.js";
+import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal } from "./dom.js";
 import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS } from "../engine/data.js";
 import { makeLogoDataURL } from "../render/textures.js";
 import { SHAPES, EMBLEMS, logoOf } from "../render/logos.js";
@@ -238,8 +238,8 @@ export class Screens {
         h("div", { class: "opt" }, h("label", null, "Season length"), seg([{ id: "short", name: `Short · ${S.SEASON_LENGTHS.short} games` }, { id: "full", name: `Full · ${S.SEASON_LENGTHS.full} games` }], cfg.length, (v) => { cfg.length = v; }, { audio: this.audio })),
         h("div", { class: "small muted" }, "Top 2 division winners + 2 wildcards make the playoffs. Win games to earn coach points, train your roster, then rebuild through the draft.")),
       h("div", { class: "row", style: { marginTop: "16px" } },
-        h("button", { class: "btn primary", style: { fontSize: "18px", padding: "14px 34px" }, on: { click: () => {
-          if (saved && !confirm("Starting a new season replaces your current save. Continue?")) return;
+        h("button", { class: "btn primary", style: { fontSize: "18px", padding: "14px 34px" }, on: { click: async () => {
+          if (saved && !(await confirmModal("Start a new season?", "Starting a new season replaces your current save.", { ok: "Start season", danger: true }))) return;
           this.audio.ui("confirm");
           const L = S.createLeague({ userTeam: cfg.team, difficulty: cfg.difficulty, qtrMin: cfg.qtr, length: cfg.length, identity: cfg.identity });
           this.seasonCfg = null;
@@ -249,11 +249,11 @@ export class Screens {
     this.keyHandler = (code) => { if (code === "Escape") { this.seasonCfg = null; this.show("main"); return true; } return false; };
   }
 
-  confirmDeleteSeason(back) {
+  async confirmDeleteSeason(back) {
     const saved = this.app.league || loadSeason();
     if (!saved) return;
     const what = `${S.teamName(saved, saved.userTeam)} · Year ${saved.year} (${S.recordOf(saved, saved.userTeam)})`;
-    if (!confirm(`Delete your season?\n\n${what}\n\nYour franchise, rosters, stats and history will be erased. This can't be undone. Your coach level and achievements are kept.`)) { this.audio.ui("back"); return; }
+    if (!(await confirmModal("Delete your season?", [what, "Your franchise, rosters, stats and history will be erased. This can't be undone. Your coach level and achievements are kept."], { ok: "Delete season", danger: true }))) { this.audio.ui("back"); return; }
     this.app.deleteLeague();
     this.audio.ui("back");
     toast("Season deleted.", "info");
@@ -417,7 +417,7 @@ export class Screens {
           h("div", { class: "t" }, logo(home, 96), h("div", { style: { fontWeight: 800 } }, `${home.city} ${home.name}`), h("div", { class: "small muted" }, `${S.recordOf(L, home.id)} · OVR ${rh.ovr}`))),
         h("div", { class: "row", style: { justifyContent: "center" } },
           h("button", { class: "btn primary", style: { fontSize: "16px", padding: "12px 28px" }, on: { click: () => this.app.playSeasonGame() } }, resumeLabel(this.app.savedSeasonGame()), icon("play")),
-          h("button", { class: "btn", on: { click: () => { if (confirm(this.app.savedSeasonGame() ? "Simulate this game? Your saved game in progress will be replaced by the simulated result, and you won't earn coach XP for it." : "Simulate this game? You won't earn coach XP for simulated games.")) this.app.simSeasonGame(); } } }, "Sim game")),
+          h("button", { class: "btn", on: { click: async () => { if (await confirmModal("Simulate this game?", this.app.savedSeasonGame() ? "Your saved game in progress will be replaced by the simulated result, and you won't earn coach XP for it." : "You won't earn coach XP for simulated games.", { ok: "Sim game" })) this.app.simSeasonGame(); } } }, "Sim game")),
         h("div", { class: "small muted center", style: { marginTop: "8px" } }, `${L.qtrMin}-minute quarters · ${DIFFICULTIES[L.difficulty].name}`)));
     } else if (L.phase === "playoffs") {
       left.appendChild(h("div", { class: "panel center" },
@@ -784,8 +784,8 @@ export class Screens {
       h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "Settings")),
       this.settingsPanel(),
       h("div", { class: "row", style: { marginTop: "16px" } },
-        h("button", { class: "btn danger", on: { click: () => {
-          if (!confirm("Reset your coach profile AND delete your season save? This cannot be undone.")) return;
+        h("button", { class: "btn danger", on: { click: async () => {
+          if (!(await confirmModal("Reset everything?", "Reset your coach profile AND delete your season save? This cannot be undone.", { ok: "Reset", danger: true }))) return;
           this.app.profile = resetProfile();
           deleteSeason();
           this.app.league = null;

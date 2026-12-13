@@ -56,3 +56,32 @@ export function seg(options, value, onChange, opts = {}) {
   }
   return wrap;
 }
+
+// A confirm dialog in the game's modal style, in place of window.confirm. Resolves true or false.
+export function confirmModal(title, body, { ok = "OK", cancel = "Cancel", danger = false } = {}) {
+  return new Promise((resolve) => {
+    const prevFocus = document.activeElement;
+    const done = (v) => {
+      window.removeEventListener("keydown", onKey, true);
+      bg.remove();
+      prevFocus?.focus?.();
+      resolve(v);
+    };
+    const cancelBtn = h("button", { class: "btn", on: { click: () => done(false) } }, cancel);
+    const okBtn = h("button", { class: "btn " + (danger ? "danger" : "primary"), on: { click: () => done(true) } }, ok);
+    const paras = (Array.isArray(body) ? body : [body]).filter(Boolean).map((t) => h("p", { class: "center muted" }, t));
+    const bg = h("div", { class: "modal-bg", style: { position: "fixed", zIndex: "1000" }, role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("div", { class: "modal", style: { maxWidth: "480px" } }, h("h2", null, title), ...paras, h("div", { class: "choices" }, cancelBtn, okBtn)));
+    bg.addEventListener("click", (e) => { if (e.target === bg) done(false); });
+    // Capture keys so the menus underneath don't react while the dialog is open.
+    const onKey = (e) => {
+      e.stopImmediatePropagation();
+      if (e.code === "Escape") { e.preventDefault(); done(false); }
+      else if (e.code === "Tab") { e.preventDefault(); (document.activeElement === okBtn ? cancelBtn : okBtn).focus(); }
+      else if (["ArrowLeft", "ArrowRight", "KeyA", "KeyD"].includes(e.code)) { e.preventDefault(); (document.activeElement === okBtn ? cancelBtn : okBtn).focus(); }
+    };
+    window.addEventListener("keydown", onKey, true);
+    document.body.appendChild(bg);
+    cancelBtn.focus();
+  });
+}
