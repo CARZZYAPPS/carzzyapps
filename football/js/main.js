@@ -101,6 +101,10 @@ class App {
     this.input.clear();
     this.audio.ensure();
     this.audio.cheer(0.7);
+    this.liveKey = null;
+    if (cfg.resume) {
+      try { this.match.restore(cfg.resume); } catch (err) { console.error("Couldn't resume the saved game.", err); }
+    }
     if (cfg.mode === "season") this.saveLive();
     const T = this.match.teams;
     this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
@@ -121,59 +125,34 @@ class App {
     for (const t of L.teams) n += t.roster.length;
     setPlayerSerial(100000 + n * 7 + L.year * 1000);
     if (isNew) { this.lastResults = null; this.screens.hubTab = "overview"; }
-    if (!isNew) this.simLeftGame();
+    if (isNew) clearLiveGame();
     this.saveLeague();
     this.screens.show("hub");
   }
 
   saveLeague() { if (this.league && !saveSeason(this.league)) toast("Couldn't save your season.", "bad"); }
 
-  // ---- season games you leave partway through get simulated, so reloading
-  // or closing the tab can't undo a bad game.
-  inSeasonGame() {
-    return this.mode === "game" && this.gameCfg?.mode === "season" && this.match && this.match.phase !== "final";
-  }
-
-  // Remember the score and stats so far (called at kickoff and after every play).
+  // ---- season games can be left and continued another time. Between plays
+  // (play call, kickoff, extra point) the game is saved with the season.
   saveLive() {
     const m = this.match, g = this.gameCfg?.game, L = this.league;
-    if (!m || !g || !L) return;
-    const homeIdx = m.teams[0].def.id === g.home ? 0 : 1;
-    const total = 4 * m.qtrLen;
-    const used = m.quarter > 4 ? total : (m.quarter - 1) * m.qtrLen + (m.qtrLen - m.clock);
-    saveLiveGame({
-      year: L.year, week: L.week, home: g.home, away: g.away,
-      hs: m.teams[homeIdx].score, as: m.teams[1 - homeIdx].score,
-      left: m.quarter > 4 ? 0.04 : Math.max(0, 1 - used / total),
-      box: Object.fromEntries(m.pstats), inj: [...m.injured],
-    });
+    if (!m || !g || !L || m.final) return;
+    const snap = m.snapshot();
+    if (!snap) return;
+    const key = `${m.quarter}|${m.clock}|${m.teams[0].score}|${m.teams[1].score}|${snap.at.type}|${m.down}|${m.los}`;
+    if (key === this.liveKey) return;
+    this.liveKey = key;
+    const c = this.gameCfg;
+    saveLiveGame({ year: L.year, week: L.week, home: g.home, away: g.away, weather: c.weather, time: c.time, snap });
   }
 
-  // On opening the season: finish a game that was left partway through.
-  simLeftGame() {
-    const L = this.league;
-    const live = loadLiveGame();
-    if (!live) return;
-    clearLiveGame();
+  // The saved, unfinished season game for this week, if there is one.
+  savedSeasonGame() {
+    const L = this.league, live = loadLiveGame();
+    if (!L || !live) return null;
     const g = S.userGame(L);
-    if (!g || g.played || live.year !== L.year || live.week !== L.week || g.home !== live.home || g.away !== live.away) return;
-    S.simRestOfGame(L, g, live);
-    const us = g.home === L.userTeam ? g.hs : g.as, them = g.home === L.userTeam ? g.as : g.hs;
-    const res = us > them ? "Win" : us < them ? "Loss" : "Tie";
-    const rewards = this.completeWeek();
-    this.showRewardToasts(rewards);
-    toast(`You left your last game early, so the rest was simulated. Final: ${res} ${us}-${them}`, us > them ? "good" : us < them ? "bad" : "info", 7000);
-  }
-
-  // Quit from the pause menu: same rule, the rest of the game is simulated.
-  quitSeasonGame() {
-    this.saveLive();
-    this.hud.hide();
-    this.paused = false;
-    this.startAttract();
-    this.simLeftGame();
-    this.saveLeague();
-    this.screens.show("hub");
+    if (!g || g.played || live.year !== L.year || live.week !== L.week || g.home !== live.home || g.away !== live.away) return null;
+    return live;
   }
 
   playSeasonGame() {
@@ -181,6 +160,14 @@ class App {
     const g = S.userGame(L);
     if (!g) return;
     const home = S.teamById(L, g.home), away = S.teamById(L, g.away);
+    const live = this.savedSeasonGame();
+    if (live) {
+      this.startMatch({
+        mode: "season", home, away, user: g.home === L.userTeam ? 0 : 1, difficulty: L.difficulty, qtrMin: L.qtrMin,
+        weather: live.weather, time: live.time, playoff: L.phase === "playoffs", game: g, resume: live.snap,
+      });
+      return;
+    }
     const r = Math.random();
     const late = L.phase === "playoffs" || L.week >= (L.schedule.length * 0.6);
     const weather = r < 0.5 ? "clear" : r < 0.68 ? "cloudy" : r < 0.83 ? "rain" : r < (late ? 0.95 : 0.88) ? "snow" : "wind";
@@ -192,6 +179,7 @@ class App {
   }
 
   simSeasonGame() {
+    clearLiveGame();
     const L = this.league;
     const g = S.userGame(L);
     S.simWeek(L, true);
@@ -367,19 +355,10 @@ class App {
       { label: "Resume", fn: () => this.resume() },
       { label: "Controls", fn: () => this.showHelpModal() },
       { label: "Settings", fn: () => this.showSettingsModal() },
-      { label: cfg.mode === "season" ? "Quit game" : "Quit to menu", sub: cfg.mode === "season" ? "The rest of the game will be simulated" : "", fn: () => (cfg.mode === "season" ? this.confirmQuitSeason() : this.quitGame()) },
+      { label: cfg.mode === "season" ? "Save and quit" : "Quit to menu", sub: cfg.mode === "season" ? "Continue this game another time" : "", fn: () => this.quitGame() },
     ], { kind: "pause" });
-    if (cfg.mode === "season") body.appendChild(h("div", { class: "small", style: { marginTop: "8px" } }, "Leaving or reloading the page during a season game simulates the rest of it."));
     this.hud.modal.onEsc = () => this.resume();
     this.prompt = "pause";
-  }
-
-  confirmQuitSeason() {
-    this.hud.showModal("QUIT THIS GAME?", "The rest of the game will be simulated from the current score. You can't replay it.", [
-      { label: "Keep playing", fn: () => this.showPauseMenu() },
-      { label: "Quit and simulate", fn: () => this.quitSeasonGame() },
-    ], { kind: "pause" });
-    this.hud.modal.onEsc = () => this.showPauseMenu();
   }
 
   showHelpModal() {
@@ -502,7 +481,8 @@ class App {
         case "catch": A.catch(); R.catchFlash(e.b, e.b && e.b.team === user); if (loud && user >= 0 && m.play && m.play.def === user && this.settings.autoSwitch) this.pendingSwitch = true; break;
         case "hit": A.hit(e.power); if (e.power >= 0.85) R.shake(0.5 * e.power); break;
         case "kick": A.kick(); break;
-        case "whistle": A.whistle(); if (this.gameCfg?.mode === "season") this.saveLive(); break;
+        case "whistle": A.whistle(); break;
+        case "phase": if (this.gameCfg?.mode === "season") this.saveLive(); break;
         case "timeout": A.whistle(); break;
         case "flag": A.flag(); break;
         case "doink": A.doink(); break;
@@ -667,15 +647,6 @@ function fatal(msg) {
     if (sub) sub.textContent = msg;
   }
 }
-
-// Warn before leaving a season game: the rest of it gets simulated.
-addEventListener("beforeunload", (e) => {
-  const app = window.carzzyFootball;
-  if (!app || !app.inSeasonGame()) return;
-  app.saveLive();
-  e.preventDefault();
-  e.returnValue = "Leaving now simulates the rest of this game.";
-});
 
 setCloudErrorHandler((why) => toast(
   why === "load-failed" ? "Couldn't load your saved progress, so this session won't be saved. Reload to try again."

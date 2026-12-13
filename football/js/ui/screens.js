@@ -278,8 +278,8 @@ export class Screens {
           h("div", { class: "vs" }, "@"),
           h("div", { class: "t" }, logo(home, 96), h("div", { style: { fontWeight: 800 } }, `${home.city} ${home.name}`), h("div", { class: "small muted" }, `${S.recordOf(L, home.id)} · OVR ${rh.ovr}`))),
         h("div", { class: "row", style: { justifyContent: "center" } },
-          h("button", { class: "btn primary", style: { fontSize: "16px", padding: "12px 28px" }, on: { click: () => this.app.playSeasonGame() } }, "PLAY GAME ", icon("play")),
-          h("button", { class: "btn", on: { click: () => { if (confirm("Simulate this game? You won't earn coach XP for simulated games.")) this.app.simSeasonGame(); } } }, "Sim game")),
+          h("button", { class: "btn primary", style: { fontSize: "16px", padding: "12px 28px" }, on: { click: () => this.app.playSeasonGame() } }, resumeLabel(this.app.savedSeasonGame()), icon("play")),
+          h("button", { class: "btn", on: { click: () => { if (confirm(this.app.savedSeasonGame() ? "Simulate this game? Your saved game in progress will be replaced by the simulated result, and you won't earn coach XP for it." : "Simulate this game? You won't earn coach XP for simulated games.")) this.app.simSeasonGame(); } } }, "Sim game")),
         h("div", { class: "small muted center", style: { marginTop: "8px" } }, `${L.qtrMin}-minute quarters · ${DIFFICULTIES[L.difficulty].name}`)));
     } else if (L.phase === "playoffs") {
       left.appendChild(h("div", { class: "panel center" },
@@ -759,4 +759,13 @@ function touchOnly() {
 
 function trophies(n) {
   return h("span", { class: "gold" }, Array.from({ length: n }, () => icon("trophy")));
+}
+
+// "PLAY GAME", or "RESUME GAME · Q3 5:12 · 3-28" when a game was saved partway through
+function resumeLabel(live) {
+  if (!live?.snap) return "PLAY GAME ";
+  const sn = live.snap;
+  const q = sn.quarter > 4 ? "OT" : `Q${sn.quarter}`;
+  const clock = `${Math.floor(sn.clock / 60)}:${String(Math.floor(sn.clock % 60)).padStart(2, "0")}`;
+  return `RESUME GAME · ${q} ${clock} · ${live.home} ${sn.teams[0].score}, ${live.away} ${sn.teams[1].score} `;
 }

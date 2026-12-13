@@ -1716,6 +1716,48 @@ export class Match {
     this.setPhase("final");
   }
 
+  // ---------------- save and resume (season games can be continued another time)
+  // A snapshot is only taken between plays: at a play call, a kickoff or an extra point.
+  resumePoint() {
+    if (this.phase === "playcall") return { type: "playcall" };
+    if (this.phase === "pat") return { type: "pat", team: this.patTeam };
+    if (this.phase === "presnap" && this.play?.kind === "kickoff" && !this.play.snapped) return { type: "kickoff", team: this.play.off, free: !!this.play.free };
+    return null;
+  }
+
+  snapshot() {
+    const at = this.resumePoint();
+    if (!at) return null;
+    return {
+      v: 1, at,
+      quarter: this.quarter, clock: this.clock, poss: this.poss, down: this.down, los: this.los, fdYfog: this.fdYfog, ballX: this.ballX,
+      dir: this.dir, ot: this.ot, momentum: this.momentum, twoMinDone: this.twoMinDone, openingReceiver: this.openingReceiver,
+      userDefSlot: this.userDefSlot, tempo: this.tempo, patPending: !!this.patPending, wind: this.wind,
+      teams: this.teams.map((t) => ({ score: t.score, timeouts: t.timeouts, stats: t.stats, qScores: t.qScores })),
+      pstats: Object.fromEntries(this.pstats), injured: [...this.injured], energy: Object.fromEntries(this.energy),
+      records: this.records, achievementFlags: [...this.achievementFlags], maxDeficit: this.maxDeficit,
+      drive: this.drive, drives: this.drives, highlights: this.highlights, log: this.log.slice(-150),
+    };
+  }
+
+  restore(S) {
+    const keys = ["quarter", "clock", "poss", "down", "los", "fdYfog", "ballX", "dir", "ot", "momentum", "twoMinDone", "openingReceiver",
+      "userDefSlot", "tempo", "patPending", "wind", "records", "maxDeficit", "drive", "drives", "highlights", "log"];
+    for (const k of keys) if (S[k] !== undefined) this[k] = S[k];
+    S.teams.forEach((t, i) => Object.assign(this.teams[i], t));
+    this.pstats = new Map(Object.entries(S.pstats || {}));
+    this.injured = new Set(S.injured || []);
+    for (const [id, en] of Object.entries(S.energy || {})) this.energy.set(id, en);
+    this.achievementFlags = new Set(S.achievementFlags || []);
+    for (const i of [0, 1]) this.rebuildDepth(i);
+    this.clockRunning = false;
+    this.events = [];
+    const at = S.at;
+    if (at.type === "kickoff") this.setupKickoff(at.team, { free: at.free });
+    else if (at.type === "pat") this.startPAT(at.team);
+    else this.toPlaycall();
+  }
+
   yardLineText(team, y) {
     y = Math.round(y);
     if (y === 50) return "50";

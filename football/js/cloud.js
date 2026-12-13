@@ -1,6 +1,6 @@
 // Saves the coach profile and the CFL season in Firestore under the signed-in
 // player's uid (footballSaves/{uid}), not in the browser, along with the
-// score of a season game in progress. Signed-out players
+// season game in progress (saved between plays so it can be continued). Signed-out players
 // can still play, but nothing is kept once they leave the page.
 //
 // progress.js reads and writes through a synchronous store, so this loads the
