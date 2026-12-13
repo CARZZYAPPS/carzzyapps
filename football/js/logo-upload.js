@@ -87,7 +87,7 @@ export async function uploadLogo(source, onStatus = () => {}) {
   const data = await resp.json().catch(() => ({}));
   if (data.error === "not-allowed") throw new Error("That picture isn't allowed. Please upload a logo that's fine for everyone, with no rude words or hateful symbols.");
   if (data.error === "check-failed") throw new Error("The picture check isn't working right now. Please try again in a moment.");
-  if (!resp.ok) throw new Error("Upload failed. Please try again.");
+  if (!resp.ok) { console.warn("Logo upload failed", resp.status, data); throw new Error("Upload failed. Please try again."); }
   const url = data.url;
   if (!isUploadedLogoUrl(url)) throw new Error("Upload failed. Please try again.");
   return url;

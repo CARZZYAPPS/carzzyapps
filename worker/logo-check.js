@@ -15,11 +15,14 @@
 // uploader's UID goes in the image's context, so /api/profile/delete-photo
 // (cloudinary.js) can delete it later.
 //
-// Needs the CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET secrets.
+// Uses the CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET secrets; without them
+// (or if the signed upload fails) it falls back to the unsigned preset.
 
 import { verifyIdToken } from "./shared-session.js";
 
 const CLOUD_NAME = "u5bvfdsm";
+const UPLOAD_URL = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`;
+const UPLOAD_PRESET = "Carzzy-Apps-Football-Logos";
 // Tried in order: if one fails or gives an unreadable answer, the next is used.
 const MODELS = ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"];
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -50,7 +53,7 @@ export const logoCheckRoutes = {
     let claims;
     try { claims = await verifyIdToken(idToken); } catch { return reply({ error: "Invalid idToken" }, 401); }
 
-    if (!env.AI) throw new Error("The AI binding is not set");
+    if (!env.AI) { console.error("Logo check: the AI binding is not set"); return reply({ error: "check-failed", step: "ai-binding" }, 503); }
     const dataUrl = "data:image/jpeg;base64," + base64(await check.arrayBuffer());
     let verdict = null;
     for (const model of MODELS) {
@@ -72,16 +75,33 @@ export const logoCheckRoutes = {
       return reply({ error: "not-allowed" }, 422);
     }
 
-    if (!env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) throw new Error("Cloudinary secrets are not set");
+    // Signed upload; if that fails (for example the API secrets aren't set),
+    // the picture has passed the check, so the unsigned preset is used instead.
     const params = { context: "uid=" + claims.sub, tags: "football-logo", timestamp: String(Math.floor(Date.now() / 1000)) };
-    const toSign = Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join("&") + env.CLOUDINARY_API_SECRET;
-    const up = new FormData();
-    up.append("file", logo, "logo.png");
-    for (const [k, v] of Object.entries(params)) up.append(k, v);
-    up.append("api_key", env.CLOUDINARY_API_KEY);
-    up.append("signature", await sha1Hex(toSign));
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, { method: "POST", body: up });
-    if (!res.ok) throw new Error(`Cloudinary upload failed (${res.status}): ${await res.text()}`);
+    let res = null;
+    if (env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET) {
+      const toSign = Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join("&") + env.CLOUDINARY_API_SECRET;
+      const up = new FormData();
+      up.append("file", logo, "logo.png");
+      for (const [k, v] of Object.entries(params)) up.append(k, v);
+      up.append("api_key", env.CLOUDINARY_API_KEY);
+      up.append("signature", await sha1Hex(toSign));
+      res = await fetch(UPLOAD_URL, { method: "POST", body: up });
+      if (!res.ok) console.error(`Logo check: signed upload failed (${res.status}): ${await res.text()}`);
+    } else console.error("Logo check: Cloudinary secrets are not set");
+    if (!res || !res.ok) {
+      const up = new FormData();
+      up.append("file", logo, "logo.png");
+      up.append("upload_preset", UPLOAD_PRESET);
+      up.append("tags", params.tags);
+      up.append("context", params.context);
+      res = await fetch(UPLOAD_URL, { method: "POST", body: up });
+      if (!res.ok) {
+        const detail = (await res.text()).slice(0, 300);
+        console.error(`Logo check: preset upload failed (${res.status}): ${detail}`);
+        return reply({ error: "upload-failed", step: "cloudinary", status: res.status, detail }, 502);
+      }
+    }
     return reply({ url: (await res.json()).secure_url });
   },
 };

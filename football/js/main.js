@@ -116,7 +116,7 @@ class App {
     const c = this.gameCfg;
     if (!c) return;
     // fresh copies of the teams so energy and injuries reset
-    const fresh = (t) => makeTeam(TEAMS.find((d) => d.id === t.id));
+    const fresh = (t) => { const d = TEAMS.find((x) => x.id === t.id); return d ? makeTeam(d) : t; };
     this.startMatch({ ...c, home: fresh(c.home), away: fresh(c.away) });
   }
 

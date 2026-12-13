@@ -196,11 +196,11 @@ export class Screens {
   // ---------------------------------------------------------------- season setup
   scr_seasonNew() {
     const st = this.profile.settings;
-    const cfg = this.seasonCfg || (this.seasonCfg = { team: "NSH", difficulty: st.difficulty ?? 1, qtr: st.quarterMin ?? 4, length: "short", identity: null, customBase: null, useCustom: false });
+    const cfg = this.seasonCfg || (this.seasonCfg = { team: "NSH", difficulty: st.difficulty ?? 1, qtr: st.quarterMin ?? 4, length: "short", identity: null, customDiv: "East", useCustom: false });
     const grid = h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "10px" } });
     const prev = new Map();
-    // A custom team is its own card in the list. It's built on a franchise (cfg.customBase), which it replaces in the league.
-    // Creating or editing the custom team has its own box, first in the list.
+    // A custom team is an extra team in the league (S.createLeague's `custom`).
+    // Creating or editing it has its own box, first in the list.
     const custom = h("div", { class: "card", style: { display: "flex", flexDirection: "column", gap: "6px", justifyContent: "center", borderStyle: "dashed" } });
     let customCard = null;
     const pick = (id, useCustom) => {
@@ -210,42 +210,41 @@ export class Screens {
       cards.forEach((x) => { x.style.borderColor = !cfg.useCustom && x.dataset.id === cfg.team ? "#ffd23f" : ""; });
       if (customCard) customCard.style.borderColor = cfg.useCustom ? "#ffd23f" : "";
     };
+    const newLook = { id: S.CUSTOM_TEAM_ID, city: "", name: "", abbr: "", primary: "#1d3557", secondary: "#f1faee", accent: "#e63946", logo: { shape: "shield", emblem: "letters" } };
     const renderCustom = () => {
       const ident = cfg.identity;
       if (!ident) cfg.useCustom = false;
-      // the custom team's card, first in the list
       if (customCard) { customCard.remove(); customCard = null; }
       if (ident) {
-        const base = TEAMS.find((t) => t.id === cfg.customBase);
-        const T = { ...prev.get(base.id), ...ident, abbr: ident.abbr || base.id };
+        const T = { ...makeTeam(S.customTeamDef(ident, cfg.customDiv)), ...ident };
         const R = teamRatings(T);
-        customCard = h("div", { class: "card clickable", style: { cursor: "pointer", display: "flex", gap: "10px", alignItems: "center" }, on: { click: () => pick(base.id, true) } },
+        customCard = h("div", { class: "card clickable", style: { cursor: "pointer", display: "flex", gap: "10px", alignItems: "center" }, on: { click: () => pick(cfg.team, true) } },
           logo(T, 52), h("div", null,
             h("div", { style: { fontWeight: 800 } }, `${ident.city} ${ident.name}`),
-            h("div", { class: "small muted" }, "Custom · ", `${base.div} · OVR `, h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr), ` · OFF ${R.off} · DEF ${R.def}`),
-            h("div", { class: "small muted" }, `Replaces the ${base.city} ${base.name}`)));
+            h("div", { class: "small muted" }, "Custom · ", `${cfg.customDiv} · OVR `, h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr), ` · OFF ${R.off} · DEF ${R.def}`),
+            h("div", { class: "small muted" }, "New team: train and draft to build it up")));
         grid.prepend(customCard);
       }
       grid.prepend(custom);
       highlight();
-      const editing = cfg.useCustom && ident;
-      const d = TEAMS.find((t) => t.id === (editing ? cfg.customBase : cfg.team));
+      const edit = () => this.openTeamEditor({
+        title: ident ? "Edit your custom team" : "Create a custom team",
+        team: ident ? { ...newLook, ...ident } : newLook,
+        others: leagueDefaults(null),
+        original: null,
+        save: (v) => {
+          const old = uploadedLogoOf(cfg.identity);
+          if (old && old !== uploadedLogoOf(v)) deleteLogos(old);
+          cfg.identity = v; cfg.useCustom = true;
+        },
+        reset: () => {},
+        back: () => this.show("seasonNew"),
+      });
       mount(custom,
-        h("button", { class: "btn", style: { alignSelf: "flex-start" }, on: { click: () => this.openTeamEditor({
-          title: editing ? "Edit your custom team" : "Create a custom team",
-          team: { ...d, abbr: d.id, ...(editing ? ident : {}) },
-          others: leagueDefaults(d.id),
-          original: d,
-          save: (v) => {
-            const old = uploadedLogoOf(cfg.identity);
-            if (old && old !== uploadedLogoOf(v)) deleteLogos(old);
-            cfg.identity = v; cfg.customBase = d.id; cfg.team = d.id; cfg.useCustom = true;
-          },
-          reset: () => { if (editing) { cfg.identity = null; cfg.useCustom = false; } },
-          back: () => this.show("seasonNew"),
-        }) } }, icon("gear"), editing ? " Edit custom team" : " Create custom team"),
-        editing ? h("span", { class: "small" }, "Playing as the ", h("b", { class: "gold" }, `${ident.city} ${ident.name}`), ` (replaces the ${d.city} ${d.name})`)
-          : h("span", { class: "small muted" }, `Optional: make your own team, based on the ${d.city} ${d.name}.${ident ? " This replaces your current custom team." : ""}`));
+        h("button", { class: "btn", style: { alignSelf: "flex-start" }, on: { click: edit } }, icon("gear"), ident ? " Edit custom team" : " Create custom team"),
+        ident ? h("div", { class: "opt" }, h("label", null, "Division"), seg([{ id: "East", name: "East" }, { id: "West", name: "West" }], cfg.customDiv, (v) => { cfg.customDiv = v; renderCustom(); }, { audio: this.audio })) : null,
+        ident ? h("button", { class: "btn", style: { alignSelf: "flex-start" }, on: { click: () => { deleteLogos(uploadedLogoOf(cfg.identity)); cfg.identity = null; this.audio.ui("back"); renderCustom(); } } }, "Remove custom team")
+          : h("span", { class: "small muted" }, "Optional: add your own team to the league. It starts as an average-to-weak team, and you build it up with training and the draft."));
     };
     const cards = TEAMS.map((d) => {
       const T = makeTeam(d);
@@ -276,7 +275,7 @@ export class Screens {
           this.audio.ui("confirm");
           const oldLogo = saved ? uploadedLogoOf(S.teamById(saved, saved.userTeam)) : null;
           if (oldLogo && oldLogo !== uploadedLogoOf(cfg.identity)) deleteLogos(oldLogo);
-          const L = S.createLeague({ userTeam: cfg.team, difficulty: cfg.difficulty, qtrMin: cfg.qtr, length: cfg.length, identity: cfg.useCustom ? cfg.identity : null });
+          const L = S.createLeague({ userTeam: cfg.team, difficulty: cfg.difficulty, qtrMin: cfg.qtr, length: cfg.length, custom: cfg.useCustom && cfg.identity ? { identity: cfg.identity, div: cfg.customDiv } : null });
           if (!cfg.useCustom) deleteLogos(uploadedLogoOf(cfg.identity));
           this.seasonCfg = null;
           this.app.openSeason(L, true);
@@ -510,6 +509,11 @@ export class Screens {
           h("button", { class: "btn primary", style: { fontSize: "16px", padding: "12px 28px" }, on: { click: () => this.app.playSeasonGame() } }, resumeLabel(this.app.savedSeasonGame()), icon("play")),
           h("button", { class: "btn", on: { click: async () => { if (await confirmModal("Simulate this game?", this.app.savedSeasonGame() ? "Your saved game in progress will be replaced by the simulated result, and you won't earn coach XP for it." : "You won't earn coach XP for simulated games.", { ok: "Sim game" })) this.app.simSeasonGame(); } } }, "Sim game")),
         h("div", { class: "small muted center", style: { marginTop: "8px" } }, `${L.qtrMin}-minute quarters · ${DIFFICULTIES[L.difficulty].name}`)));
+    } else if (L.phase === "regular") {
+      left.appendChild(h("div", { class: "panel center" },
+        h("h3", null, S.weekLabel(L)),
+        h("div", { class: "muted" }, "Bye week: your team rests while the rest of the league plays."),
+        h("button", { class: "btn primary", style: { marginTop: "12px" }, on: { click: () => this.app.simSeasonGame() } }, "Sim the week ", icon("play"))));
     } else if (L.phase === "playoffs") {
       left.appendChild(h("div", { class: "panel center" },
         h("h3", null, S.weekLabel(L)),

@@ -19,12 +19,26 @@ export const TRAINING_FOCUS = [
 const XP_PER_LEVEL = 100;
 
 // ------------------------------------------------------------------ creation
-export function createLeague({ userTeam, difficulty = 1, qtrMin = 5, length = "short", seed, identity = null } = {}) {
+// A custom team is an extra (13th) team the player builds. It joins a
+// division with an average-to-weak roster and gets better through training
+// and the draft like any other team.
+export const CUSTOM_TEAM_ID = "CUS";
+export const CUSTOM_TEAM_QUALITY = -1;
+export function customTeamDef(identity, div) {
+  return { id: CUSTOM_TEAM_ID, city: identity.city, name: identity.name, primary: identity.primary, secondary: identity.secondary, accent: identity.accent,
+    div: div === "West" ? "West" : "East", style: { pass: 0.55, aggr: 0.5, blitz: 0.32 }, quality: CUSTOM_TEAM_QUALITY };
+}
+
+// custom: { identity, div } to play as an extra custom team (userTeam is then ignored).
+export function createLeague({ userTeam, difficulty = 1, qtrMin = 5, length = "short", seed, identity = null, custom = null } = {}) {
   seed = seed ?? Math.floor(Math.random() * 1e9);
-  const teams = TEAMS.map((def) => {
+  const defs = custom ? [...TEAMS, customTeamDef(custom.identity, custom.div)] : TEAMS;
+  if (custom) userTeam = CUSTOM_TEAM_ID;
+  const teams = defs.map((def) => {
     const t = makeTeam(def, seed % 9973);
     t.trophies = 0;
-    if (identity && def.id === userTeam) applyIdentity(t, identity);
+    if (custom && def.id === CUSTOM_TEAM_ID) applyIdentity(t, custom.identity);
+    else if (identity && def.id === userTeam) applyIdentity(t, identity);
     return t;
   });
   const L = {
@@ -57,10 +71,13 @@ export function resetTeamIdentity(L, id) { const T = teamById(L, id); if (T) { T
 export function refreshLeagueTeams(L) { for (const T of L.teams) refreshTeamIdentity(T); }
 export function teamName(L, id) { const t = teamById(L, id); return t ? `${t.city} ${t.name}` : id; }
 
+const BYE = "_bye";
 // Circle-method round robin. Each round every team plays once. Division rivals meet first.
 function makeSchedule(L, weeks) {
   const rng = rngFor(L, 1);
   const ids = L.teams.map((t) => t.id);
+  // With an odd number of teams, one team has a bye each week.
+  if (ids.length % 2) ids.push(BYE);
   const n = ids.length;
   const rounds = [];
   const arr = shuffle(rng, ids.slice());
@@ -69,7 +86,7 @@ function makeSchedule(L, weeks) {
     for (let i = 0; i < n / 2; i++) {
       const a = arr[i], b = arr[n - 1 - i];
       const home = (r + i) % 2 === 0 ? a : b;
-      games.push({ home, away: home === a ? b : a });
+      if (a !== BYE && b !== BYE) games.push({ home, away: home === a ? b : a });
     }
     rounds.push(games);
     arr.splice(1, 0, arr.pop());

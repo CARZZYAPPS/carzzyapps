@@ -42,7 +42,7 @@ export default {
         return await handler(request, env, ctx);
       } catch (err) {
         console.error(err);
-        return json({ error: "Server error" }, 500);
+        return json({ error: "Server error", detail: String((err && err.message) || err).slice(0, 300) }, 500);
       }
     }
 
