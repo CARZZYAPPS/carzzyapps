@@ -126,7 +126,7 @@ export class Hud {
         lines.push(`${K("SPACE")} snap ball${P.offPlay?.type === "pass" ? ` · ${K("1")}-${K("5")} then ${K("W")}${K("S")}${K("A")}${K("D")}/${K("B")} hot route` : ""}`);
         lines.push(`${K("T")} timeout · ${K("V")} camera · ${K("ESC")} pause`);
       } else if (P.def === u && P.kind === "scrimmage") {
-        lines.push(`${K("TAB")}/${K("C")} switch defender · ${K("WASD")} reposition`);
+        lines.push(`${K("TAB")} or click a player to switch · ${K("WASD")} or hold the mouse to move him`);
         lines.push(`Don't cross the line before the snap!`);
       } else if (P.def === u) lines.push("Get ready to return the kick…");
     } else if (m.phase === "live") {
@@ -146,7 +146,8 @@ export class Hud {
         } else if ((P.kind === "punt" || P.kind === "kickoff") && B.st === "air" && P.def === u) {
           lines.push(`Your returner moves under the ball on his own${P.kind === "punt" ? ` · ${K("X")} fair catch` : ""}`);
         } else if (B.holder && B.holder.team !== u) {
-          lines.push(`${K("SHIFT")} sprint · ${K("SPACE")} dive tackle · ${K("F")} hit stick · ${K("TAB")} switch`);
+          lines.push(`Your defender plays on his own until you move him · ${K("SPACE")} tackle (switches player if you're far away)`);
+          lines.push(`${K("WASD")} or hold the mouse to run at the pointer · click a player to switch · ${K("SHIFT")} sprint`);
         } else {
           lines.push(`${K("SHIFT")} sprint · ${K("TAB")} switch player`);
         }
@@ -397,6 +398,7 @@ export { ROUTE_LABELS };
 const PAD_KEYS = { SPACE: "A", X: "X", SHIFT: "RT", TAB: "RB", C: "LB", R: "B", F: "Y", T: "Back", ESC: "Start", WASD: "L-stick" };
 function padLabels(line) {
   return line
+    .replace(/ or click a player to switch/g, " to switch").replace(/ or hold the mouse to (move him|run at the pointer)/g, " to $1").replace(/ · click a player to switch/g, "")
     // on a gamepad the face buttons pick receivers, so there's no "throw to the open man" button
     .replace(/<kbd>SPACE<\/kbd> throw to the open man \(pulsing number\) · /g, "")
     .replace(/<kbd>1<\/kbd>-<kbd>5<\/kbd> (throw|pick a receiver)/g, "<kbd>A</kbd><kbd>B</kbd><kbd>X</kbd><kbd>Y</kbd><kbd>RB</kbd> $1")

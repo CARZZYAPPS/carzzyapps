@@ -793,10 +793,21 @@ export class Match {
       const c = this.controlled;
       if (inp.pressed.has("switch") || inp.pressed.has("cycle")) this.cycleDefender(1);
       if (inp.pressed.has("cycleBack")) this.cycleDefender(-1);
+      // mouse: click a defender to pick him, hold to walk him toward the pointer
+      const ms = inp.mouse;
+      if (ms?.clicked) {
+        const pick = this.playerNear(ms.x, ms.z, this.userTeam, 2.2);
+        if (pick && pick !== this.controlled) { this.setControl(pick); this.userDefSlot = pick.slot; this.emit({ t: "switch" }); }
+      }
       const c2 = this.controlled;
       const sp = 3.2;
-      c2.x = clamp(c2.x + inp.mx * sp * dt, -FIELD.halfW + 1, FIELD.halfW - 1);
-      c2.z += inp.mz * sp * dt;
+      let mx = inp.mx, mz = inp.mz;
+      if (Math.hypot(mx, mz) <= 0.12 && ms?.held && !ms.clicked) {
+        const dx = ms.x - c2.x, dz = ms.z - c2.z, d = Math.hypot(dx, dz);
+        if (d > 0.4) { mx = dx / d; mz = dz / d; }
+      }
+      c2.x = clamp(c2.x + mx * sp * dt, -FIELD.halfW + 1, FIELD.halfW - 1);
+      c2.z += mz * sp * dt;
       // stay on the defense's side (or encroach!)
       const depth = this.depthOf(c2.z);
       if (depth < -0.2) c2.z = this.origin.z - this.origin.f * 0.2;

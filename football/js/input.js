@@ -40,7 +40,24 @@ export class Input {
       this.usingPad = false;
     };
     this.onKeyUp = (e) => { this.down.delete(e.code); };
-    this.onBlur = () => { this.down.clear(); };
+    this.onBlur = () => { this.down.clear(); if (this.mouse) this.mouse.down = false; };
+    // mouse on the field: left button runs toward the pointer (click a player
+    // to take him over), right button is the same as SPACE
+    this.mouse = { sx: 0, sy: 0, down: false, clicked: false, inside: false };
+    const gl = document.getElementById("gl");
+    if (gl) {
+      gl.addEventListener("pointerdown", (e) => {
+        if (!this.enabled) return;
+        this.mouse.sx = e.clientX; this.mouse.sy = e.clientY; this.mouse.inside = true;
+        if (e.button === 0) { this.mouse.down = true; this.mouse.clicked = true; }
+        else if (e.button === 2) this.pressedQ.add("action");
+        this.usingPad = false;
+      });
+      gl.addEventListener("pointermove", (e) => { this.mouse.sx = e.clientX; this.mouse.sy = e.clientY; this.mouse.inside = true; });
+      gl.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
+    this.onMouseUp = (e) => { if (e.button === 0) this.mouse.down = false; };
+    window.addEventListener("pointerup", this.onMouseUp);
     window.addEventListener("keydown", this.onKey);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
@@ -95,8 +112,12 @@ export class Input {
     const B = ctx?.basis || { fwd: { x: 0, z: 1 }, right: { x: -1, z: 0 } };
     const mx = B.right.x * ix + B.fwd.x * iy;
     const mz = B.right.z * ix + B.fwd.z * iy;
-    return { mx, mz, sprint, pressed, held, screenRight: B.right, raw: { x: ix, y: iy } };
+    // mouse: screen position; main.js turns it into a spot on the field
+    const M = this.mouse;
+    const mouse = M && (M.down || M.clicked) ? { sx: M.sx, sy: M.sy, held: M.down, clicked: M.clicked } : null;
+    if (M) M.clicked = false;
+    return { mx, mz, sprint, pressed, held, screenRight: B.right, raw: { x: ix, y: iy }, mouse };
   }
 
-  clear() { this.down.clear(); this.pressedQ.clear(); }
+  clear() { this.down.clear(); this.pressedQ.clear(); if (this.mouse) { this.mouse.down = false; this.mouse.clicked = false; } }
 }

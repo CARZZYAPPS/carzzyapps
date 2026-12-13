@@ -781,6 +781,19 @@ export class GameRenderer {
   shake(a = 0.6) { this.cam.shake = Math.max(this.cam.shake, a); }
   cheer(level = 1) { this.excite = Math.max(this.excite, level); }
 
+  // screen -> spot on the field (y = 0), or null if the pointer is above the horizon
+  groundPoint(clientX, clientY) {
+    const r = this.canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const o = ray.ray.origin, d = ray.ray.direction;
+    if (d.y >= -1e-4) return null;
+    const t = -o.y / d.y;
+    return { x: o.x + d.x * t, z: o.z + d.z * t };
+  }
+
   // world -> screen (for DOM overlays)
   project(x, y, z) {
     const v = V(x, y, z).project(this.camera);

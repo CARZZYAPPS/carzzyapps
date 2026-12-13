@@ -491,6 +491,10 @@ class App {
     const P = m?.play;
     const passMode = this.mode === "game" && P && m.phase === "live" && P.passer && P.passer.team === m.userTeam && P.passer.hasBall && !P.thrown && !P.crossedLOS;
     const inp = this.input.poll({ basis, passMode });
+    if (inp.mouse) {
+      const g = this.renderer.groundPoint(inp.mouse.sx, inp.mouse.sy);
+      inp.mouse = g ? { x: g.x, z: g.z, held: inp.mouse.held, clicked: inp.mouse.clicked } : null;
+    }
     // gamepad: navigate menus and overlays
     if (this.input.usingPad && inp.pressed.size) {
       const overlayOpen = this.mode !== "game" || this.paused || this.hud.pc || this.hud.modal;
@@ -515,10 +519,15 @@ class App {
         if (this.pendingSwitch && m.phase === "live") { this.heldPresses.add("switch"); this.pendingSwitch = false; }
         this.acc += dt;
         let steps = 0;
-        const quiet = { ...live, pressed: new Set() };
+        m.autoSwitch = !!this.settings.autoSwitch;
+        if (live.mouse?.clicked) this.heldClick = true;
+        const quiet = { ...live, pressed: new Set(), mouse: live.mouse ? { ...live.mouse, clicked: false } : null };
         while (this.acc >= STEP && steps < 8) {
           let stepInput = quiet;
-          if (steps === 0) { stepInput = { ...live, pressed: new Set(this.heldPresses) }; this.heldPresses.clear(); }
+          if (steps === 0) {
+            stepInput = { ...live, pressed: new Set(this.heldPresses), mouse: live.mouse ? { ...live.mouse, clicked: !!this.heldClick } : null };
+            this.heldPresses.clear(); this.heldClick = false;
+          }
           m.update(STEP, stepInput);
           this.acc -= STEP;
           steps++;
