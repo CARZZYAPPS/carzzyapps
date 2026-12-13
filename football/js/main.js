@@ -291,7 +291,7 @@ class App {
       S.recordUserGame(L, g, m);
       const u = m.userTeam;
       const won = m.winner === u;
-      if (L.phase === "playoffs") subtitle = won ? (g.final ? "CHAMPIONS!" : "On to the CFL Championship!") : "Your playoff run is over.";
+      if (L.phase === "playoffs") subtitle = won ? (g.final ? "CHAMPIONS!" : "On to the Carzzy Cup!") : "Your playoff run is over.";
       const extra = this.completeWeek();
       rewards.items.push(...extra.items);
       rewards.levelUps.push(...extra.levelUps);
