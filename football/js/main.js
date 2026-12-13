@@ -7,7 +7,7 @@ import { TEAMS, makeTeam, setPlayerSerial } from "./engine/data.js";
 import { fmtClock } from "./engine/util.js";
 import { ROUTE_LABELS } from "./engine/playbook.js";
 import * as S from "./engine/season.js";
-import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, setStorage, loadLiveGame, saveLiveGame, clearLiveGame } from "./engine/progress.js";
+import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, deleteSeason, setStorage, loadLiveGame, saveLiveGame, clearLiveGame } from "./engine/progress.js";
 import { loadCloudSave, cloudStore, setCloudErrorHandler, isSignedIn } from "./cloud.js";
 import { Hud } from "./ui/hud.js";
 import { Screens } from "./ui/screens.js";
@@ -121,6 +121,7 @@ class App {
   // ---------------------------------------------------------------- season flow
   openSeason(L, isNew = false) {
     this.league = L;
+    S.refreshLeagueTeams(L);
     let n = 0;
     for (const t of L.teams) n += t.roster.length;
     setPlayerSerial(100000 + n * 7 + L.year * 1000);
@@ -128,6 +129,15 @@ class App {
     if (isNew) clearLiveGame();
     this.saveLeague();
     this.screens.show("hub");
+  }
+
+  // Deletes the saved season (and any season game in progress) for good.
+  deleteLeague() {
+    deleteSeason();
+    this.league = null;
+    this.lastResults = null;
+    this.gameCfg = null;
+    this.screens.hubTab = "overview";
   }
 
   saveLeague() { if (this.league && !saveSeason(this.league)) toast("Couldn't save your season.", "bad"); }

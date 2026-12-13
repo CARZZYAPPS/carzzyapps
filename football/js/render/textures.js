@@ -1,5 +1,6 @@
 // Procedural canvas textures: field, end zones, crowd, jersey numbers, logos, scoreboard.
 import * as THREE from "three";
+import { drawLogo } from "./logos.js";
 
 const PX_PER_YD = 24;
 
@@ -145,22 +146,7 @@ export function makeFieldTexture({ home, away, style = "classic", snow = false, 
   return { tex, W, L };
 }
 
-export function drawLogo(g, x, y, r, team, neon = false) {
-  g.save();
-  g.translate(x, y);
-  g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2);
-  g.fillStyle = neon ? "rgba(0,0,0,0.6)" : team.primary; g.fill();
-  g.lineWidth = r * 0.12; g.strokeStyle = team.secondary; g.stroke();
-  g.beginPath(); g.arc(0, 0, r * 0.8, 0, Math.PI * 2);
-  g.lineWidth = r * 0.04; g.strokeStyle = team.accent || "#ffffff"; g.stroke();
-  g.fillStyle = team.secondary;
-  g.font = `900 ${Math.round(r * (team.abbr.length > 2 ? 0.78 : 0.95))}px "Arial Black", Impact, sans-serif`;
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.lineWidth = r * 0.06; g.strokeStyle = team.accent || "#000";
-  g.strokeText(team.abbr, 0, r * 0.05);
-  g.fillText(team.abbr, 0, r * 0.05);
-  g.restore();
-}
+export { drawLogo };
 
 export function makeLogoTexture(team, size = 256) {
   const c = canvas(size, size);
