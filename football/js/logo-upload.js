@@ -1,7 +1,7 @@
 // Uploaded team logos for custom teams in a season.
 //
-// A player's picture is fitted into a 512 x 512 PNG (transparent around it),
-// checked on this device by an image-safety model (nsfwjs, loaded only when
+// A player crops their picture to a square (ui/crop.js), which becomes a
+// 512 x 512 PNG (transparent parts stay transparent). It's checked on this device by an image-safety model (nsfwjs, loaded only when
 // someone uploads), then uploaded to Cloudinary with the unsigned
 // "Carzzy-Apps-Football-Logos" preset. The uploader's UID goes in the image's
 // context, so /api/profile/delete-photo (worker/cloudinary.js) can delete it
@@ -72,15 +72,32 @@ async function checkSafe(canvas) {
   }
 }
 
-// Checks and uploads a logo picture; resolves to its Cloudinary URL.
-// onStatus(text) reports progress.
-export async function uploadLogo(file, onStatus = () => {}) {
-  const user = signedInUser();
-  if (!user) throw new Error("Sign in to upload a logo.");
+// Throws if the file can't be used as a logo picture.
+export function checkLogoFile(file) {
+  if (!signedInUser()) throw new Error("Sign in to upload a logo.");
   if (!file || !TYPES.includes(file.type)) throw new Error(`Please choose a picture file. ${LOGO_UPLOAD_HELP}`);
   if (file.size > MAX_BYTES) throw new Error("That picture is over 10 MB.");
-  onStatus("Preparing picture…");
-  const canvas = await fitToSquare(file);
+}
+
+// Starts loading the picture check early (while the player crops).
+export function warmUpLogoCheck() { loadModel().catch(() => {}); }
+
+// Checks and uploads a logo: a File (fitted into a square) or an already
+// cropped square canvas. Resolves to its Cloudinary URL. onStatus(text) reports progress.
+export async function uploadLogo(source, onStatus = () => {}) {
+  const user = signedInUser();
+  if (!user) throw new Error("Sign in to upload a logo.");
+  let canvas = source;
+  if (!(source instanceof HTMLCanvasElement)) {
+    checkLogoFile(source);
+    onStatus("Preparing picture…");
+    canvas = await fitToSquare(source);
+  } else if (source.width !== SIZE || source.height !== SIZE) {
+    const c = document.createElement("canvas");
+    c.width = c.height = SIZE;
+    c.getContext("2d").drawImage(source, 0, 0, SIZE, SIZE);
+    canvas = c;
+  }
   onStatus("Checking picture…");
   await checkSafe(canvas);
   onStatus("Uploading…");

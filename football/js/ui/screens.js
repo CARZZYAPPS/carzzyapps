@@ -3,7 +3,8 @@ import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal } from ".
 import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS } from "../engine/data.js";
 import { makeLogoDataURL } from "../render/textures.js";
 import { SHAPES, EMBLEMS, logoOf, logoImageReady, loadLogoImage } from "../render/logos.js";
-import { uploadLogo, deleteLogos, canUploadLogos, uploadedLogoOf, LOGO_UPLOAD_HELP } from "../logo-upload.js";
+import { uploadLogo, deleteLogos, canUploadLogos, uploadedLogoOf, checkLogoFile, warmUpLogoCheck, LOGO_UPLOAD_HELP } from "../logo-upload.js";
+import { cropLogo } from "./crop.js";
 import { validateTeamIdentity, tidyName, LIMITS } from "../engine/names.js";
 import {
   ACHIEVEMENTS, UNLOCKS, FIELD_STYLES, isUnlocked, levelProgress, xpForLevel, resetProfile, saveProfile, DEFAULT_SETTINGS, loadSeason, deleteSeason,
@@ -320,7 +321,12 @@ export class Screens {
       if (!file || busy) return;
       busy = true; upBtn.disabled = true; err.textContent = "";
       try {
-        const url = await uploadLogo(file, (m) => { upStatus.textContent = m; });
+        checkLogoFile(file);
+        warmUpLogoCheck();
+        upStatus.textContent = "Opening cropper…";
+        const cropped = await cropLogo(file);
+        if (!cropped) { upStatus.textContent = ""; return; }
+        const url = await uploadLogo(cropped, (m) => { upStatus.textContent = m; });
         uploads.push(url);
         upStatus.textContent = "Loading…";
         await loadLogoImage(url);

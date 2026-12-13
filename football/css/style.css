@@ -251,3 +251,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .emblems .emb:hover { background: rgba(255,255,255,.09); }
 .emblems .emb.on { border-color: #ffd23f; }
 .opt .swatches { flex: 1; }
+
+/* logo crop dialog */
+.cropdlg .cropbox { height: min(360px, 55vh); background: #0b0d10; border-radius: 8px; overflow: hidden; }
+.cropdlg .cropper-line, .cropdlg .cropper-point, .cropdlg .cropper-point.point-se::before { background-color: #ffd23f; }
+.cropdlg .cropper-view-box { outline: 2px solid #ffd23f; outline-color: #ffd23f; }
