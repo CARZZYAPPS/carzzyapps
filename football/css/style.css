@@ -158,6 +158,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .banner.score .bt { color: #6ee7a0; }
 .banner.turnover .bt { color: var(--red); }
 .banner.flag .bt { color: #ffd23f; }
+.banner.catch .bt { color: #6ee7a0; font-size: 52px; }
+.banner.catchOpp .bt { color: #ff8a70; font-size: 44px; }
+.banner.drop .bt { color: #cfd6df; font-size: 40px; }
 .banner.flag .bs { background: rgba(0,0,0,0.6); padding: 6px 12px; border-radius: 4px; }
 @keyframes bannerIn { from { transform: translateX(-50%) scale(1.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
 .result { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); background: rgba(8,12,18,0.85); padding: 8px 16px; border-radius: 4px; font-size: 15px; font-weight: 600; border-left: 3px solid var(--gold); white-space: nowrap; }
@@ -168,11 +171,10 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .wind { position: absolute; right: 18px; top: 74px; background: rgba(8,12,18,0.7); padding: 6px 10px; border-radius: 4px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
 .wind .arr { display: inline-block; font-size: 16px; }
 #minimap { position: absolute; right: 18px; bottom: 64px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.15); background: rgba(10,40,18,0.65); }
-.meter { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); width: 420px; background: rgba(8,12,18,0.85); padding: 10px 14px; border-radius: 6px; }
+.meter { position: absolute; left: 50%; top: 100px; transform: translateX(-50%); width: 420px; background: rgba(8,12,18,0.85); padding: 10px 14px; border-radius: 6px; }
 .meter .lbl { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: 1px; display: flex; justify-content: space-between; }
 .meter .bar { position: relative; height: 18px; margin-top: 6px; background: linear-gradient(90deg, #2a3a2a, #3f6b2f 60%, #c9a21f 85%, #d23c2a); border-radius: 3px; overflow: hidden; }
 .meter .fill { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,255,255,0.75); }
-.meter .acc { position: relative; height: 14px; margin-top: 8px; background: linear-gradient(90deg, #d23c2a, #c9a21f 30%, #4cd685 45%, #4cd685 55%, #c9a21f 70%, #d23c2a); border-radius: 3px; }
 .meter .needle { position: absolute; top: -3px; bottom: -3px; width: 3px; background: #fff; box-shadow: 0 0 6px #fff; }
 .toast { background: rgba(10,14,20,0.92); border-left: 3px solid var(--gold); padding: 10px 14px; margin-top: 8px; border-radius: 4px; font-size: 14px; animation: toastIn .3s ease-out; max-width: 360px; }
 #toasts { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; z-index: 20; }

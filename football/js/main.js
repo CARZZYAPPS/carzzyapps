@@ -35,6 +35,7 @@ class App {
     this.replayBuf = [];
     this.replay = null;
     this.pendingSwitch = false;
+    this.heldPresses = new Set();
     this.lastResults = null;
     this.applySettings();
     this.input.onKeyDown((code, e) => this.onKey(code, e));
@@ -419,7 +420,7 @@ class App {
         case "setup": R.lockCamera(m, user); if (e.kind !== "kickoff") this.replayBuf = []; break;
         case "snap": A.snap(); break;
         case "throw": A.noiseBurst({ freq: 1500, q: 0.7, peak: 0.12, dec: 0.18 }); break;
-        case "catch": A.catch(); if (loud && user >= 0 && m.play && m.play.def === user && this.settings.autoSwitch) this.pendingSwitch = true; break;
+        case "catch": A.catch(); R.catchFlash(e.b, e.b && e.b.team === user); if (loud && user >= 0 && m.play && m.play.def === user && this.settings.autoSwitch) this.pendingSwitch = true; break;
         case "hit": A.hit(e.power); if (e.power >= 0.85) R.shake(0.5 * e.power); break;
         case "kick": A.kick(); break;
         case "whistle": A.whistle(); break;
@@ -507,12 +508,18 @@ class App {
         // overlays own the keyboard while open
         const blocked = this.hud.pc || this.hud.modal;
         const live = blocked ? { ...EMPTY_INPUT, screenRight: basis.right } : inp;
-        if (this.pendingSwitch && m.phase === "live") { live.pressed = new Set(live.pressed); live.pressed.add("switch"); this.pendingSwitch = false; }
+        // Key presses wait for the next sim step. On screens faster than 60 Hz
+        // some frames run no step, and a press made then used to be lost.
+        if (blocked) this.heldPresses.clear();
+        else for (const a of live.pressed) this.heldPresses.add(a);
+        if (this.pendingSwitch && m.phase === "live") { this.heldPresses.add("switch"); this.pendingSwitch = false; }
         this.acc += dt;
         let steps = 0;
         const quiet = { ...live, pressed: new Set() };
         while (this.acc >= STEP && steps < 8) {
-          m.update(STEP, steps === 0 ? live : quiet);
+          let stepInput = quiet;
+          if (steps === 0) { stepInput = { ...live, pressed: new Set(this.heldPresses) }; this.heldPresses.clear(); }
+          m.update(STEP, stepInput);
           this.acc -= STEP;
           steps++;
           // one replay frame per sim step so playback speed doesn't depend on frame rate

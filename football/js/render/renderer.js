@@ -299,6 +299,11 @@ export class GameRenderer {
     this.ctrlArrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.42, 4), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
     this.ctrlArrow.rotation.x = Math.PI;
     root.add(this.ctrlRing, this.ctrlArrow);
+    // catch flash: a ring that bursts out from the player who caught the ball
+    this.catchRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 40), new THREE.MeshBasicMaterial({ color: 0x4cd685, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    this.catchRing.rotation.x = -Math.PI / 2; this.catchRing.position.y = 0.05; this.catchRing.visible = false;
+    root.add(this.catchRing);
+    this.catchFx = null;
     // pass target / landing marker
     this.target = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.95, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
     this.target.rotation.x = -Math.PI / 2; this.target.position.y = 0.04;
@@ -475,6 +480,19 @@ export class GameRenderer {
       this.fdLine.visible = fdy < 100 && P.kind === "scrimmage";
       this.fdLine.position.set(0, 0.026, m.zOf(m.poss, fdy));
     } else { this.losLine.visible = false; this.fdLine.visible = false; }
+    // catch flash follows the catcher for a moment
+    if (this.catchFx) {
+      const fx = this.catchFx;
+      fx.t += dt;
+      const k = fx.t / 0.7;
+      if (k >= 1 || view.replay) { this.catchFx = null; this.catchRing.visible = false; }
+      else {
+        this.catchRing.visible = true;
+        this.catchRing.position.set(fx.b.x, 0.05, fx.b.z);
+        this.catchRing.scale.setScalar(1 + k * 2.6);
+        this.catchRing.material.opacity = 0.9 * (1 - k);
+      }
+    }
     // controlled player
     const c = m.controlled;
     if (c && user >= 0 && c.team === user && (presnap || live) && c.state !== "down" && !view.replay) {
@@ -681,7 +699,9 @@ export class GameRenderer {
     if (!P || view.replay) return p;
     if (m.phase === "presnap" || m.phase === "playcall") {
       const f = this.cam.fwd;
-      if (P.kind === "kickoff") return V(B.x, 0, B.z + f * 10);
+      // kicks: center on the kicker so he stays in view while you aim
+      if (P.kind === "kickoff") return V(B.x, 0, B.z + f * 3);
+      if (m.origin && view.user === P.off && (P.kind === "punt" || P.kind === "fg")) return V(m.origin.x * 0.6, 0, m.origin.z - f * (P.kind === "punt" ? 13 : 6));
       return V(m.origin ? m.origin.x * 0.6 : B.x, 0, (m.origin ? m.origin.z : B.z) - f * 1);
     }
     if (B.st === "air" && B.pass) {
@@ -749,6 +769,13 @@ export class GameRenderer {
       this.sun.target.position.set(C.look.x, 0, C.look.z);
       this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
     }
+  }
+
+  // green burst for your team's catch, red for the other team's
+  catchFlash(b, mine) {
+    if (!this.catchRing || !b) return;
+    this.catchRing.material.color.setHex(mine ? 0x4cd685 : 0xff5a3c);
+    this.catchFx = { b, t: 0 };
   }
 
   shake(a = 0.6) { this.cam.shake = Math.max(this.cam.shake, a); }

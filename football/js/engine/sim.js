@@ -132,7 +132,8 @@ export const SIM = {
     const K = this.kickMeter;
     const kac = k.r("kac");
     if (K && this.isUser(k.team)) {
-      const err = K.acc * 0.1 * (1.45 - kac / 100);
+      // a small miss that depends on the kicker's accuracy rating
+      const err = gauss(this.rng) * 0.02 * (1.45 - kac / 100);
       return { power: clamp(K.power, 0.05, 1), err, aim: K.aim };
     }
     const P = this.play;
@@ -182,6 +183,16 @@ export const SIM = {
           this.throwPass(c, rec, { bullet, leadX: inp.mx * lead, leadZ: inp.mz * lead });
           return;
         }
+      }
+      // SPACE: throw to whoever is most open right now
+      if (pr.has("action") && P.t > 0.3) {
+        let best = null, bo = -1e9;
+        for (const r of P.receivers) {
+          if (r.state === "down") continue;
+          const o = this.openness(c, r);
+          if (o > bo) { bo = o; best = r; }
+        }
+        if (best) { this.throwPass(c, best, { bullet: 0.5, leadX: inp.mx * 2.6, leadZ: inp.mz * 2.6 }); return; }
       }
       if (pr.has("giveup") && P.t > 0.5) { this.throwAway(c); return; }
     }
@@ -269,11 +280,15 @@ export const SIM = {
       const sp = c.maxSpd * (sprinting ? 1.0 : 0.86);
       c.desX = inp.mx * sp; c.desZ = inp.mz * sp;
       c.userDriven = true;
+      c.autoRun = false;
       if (c.role?.type === "qb") c.role.dropDone = true;
     } else if (c.hasBall) {
       // auto-pilot only for the drop-back and the designed run path until the user takes over
       const auto = (c.role?.type === "qb" && !c.role.dropDone) || (c.role?.type === "runner" && !c.userDriven && P.kind === "scrimmage");
-      if (!auto) { c.desX = 0; c.desZ = 0; }
+      if (c.autoRun && c.state === "ok") {
+        // just caught it: keep running upfield until you steer
+        c.desX = 0; c.desZ = this.dir[c.team] * c.maxSpd * 0.86;
+      } else if (!auto) { c.desX = 0; c.desZ = 0; }
     }
     c.sprinting = has && sprinting;
     if (c.sprinting) c.burst = Math.max(0, c.burst - dt * 0.2);
@@ -646,6 +661,17 @@ export const SIM = {
     P.kicked = true; P.kickT = P.t; P.kickSpotZ = B.z;
     P.landPred = this.predictLanding(1.2);
     k.state = "kick"; k.stT = 0.5;
+    // once you've kicked, take over the cover man leading the way down the field
+    if ((kind === "punt" || kind === "kickoff") && this.isUser(k.team) && this.controlled === k) {
+      let best = null, bd = 1e9;
+      for (const b of this.teamBodies(k.team)) {
+        if (b === k || b.state === "down") continue;
+        // whoever is farthest down the field, a bit toward the landing spot
+        const d = -this.gain(k.team, k.z, b.z) + Math.abs(b.x - P.landPred.x) * 0.3;
+        if (d < bd) { bd = d; best = b; }
+      }
+      if (best) { this.setControl(best); this.emit({ t: "switch" }); }
+    }
     this.emit({ t: "kick", kind });
     if (kind === "kickoff" || kind === "onside") this.emit({ t: "crowd", level: 0.6 });
   },
@@ -826,6 +852,7 @@ export const SIM = {
       } else {
         B.vx *= 0.35; B.vz *= 0.35; B.vy = Math.min(B.vy, 0.5);
         this.emit({ t: "drop" });
+        if (this.userTeam >= 0) this.banner("DROPPED", `#${b.num} ${shortName(b.rp)}`, "drop", 1.1);
       }
       return;
     }
@@ -867,8 +894,18 @@ export const SIM = {
     P.passTarget = b;
     this.ps(P.passer.rp).pCmp++;
     this.ps(b.rp).rec++;
-    this.emit({ t: "catch" });
+    this.emit({ t: "catch", b });
+    this.catchCallout(b);
     this.onNewCarrier(b, "catch");
+  },
+
+  // Big "CAUGHT!" callout naming the catcher. For your own catches it also
+  // says you now control him.
+  catchCallout(b) {
+    if (this.userTeam < 0) return;
+    const who = `#${b.num} ${shortName(b.rp)}`;
+    if (this.isUser(b.team)) this.banner("CAUGHT!", `${who} has the ball. You control him now.`, "catch", 1.4);
+    else this.banner("CAUGHT", `${who}, ${this.teams[b.team].abbr}`, "catchOpp", 1.2);
   },
 
   interceptPass(b) {
@@ -896,7 +933,8 @@ export const SIM = {
     P.possTeam = b.team;
     P.returnStartZ = b.z;
     if (this.yfog(b.team, b.z) <= 0) P.gainedInEndzone = true;
-    this.emit({ t: "catch" });
+    this.emit({ t: "catch", b });
+    if (!(P.kind === "punt" && b.role?.fair)) this.catchCallout(b);
     if (P.kind === "punt" && b.role?.fair) {
       this.endPlay({ kind: "fair", team: b.team, z: b.z, x: b.x });
       return;
@@ -1109,7 +1147,10 @@ export const SIM = {
       }
     }
     if (this.userTeam >= 0) {
-      if (b.team === this.userTeam) this.setControl(b);
+      if (b.team === this.userTeam) {
+        this.setControl(b);
+        if (how === "catch" || how === "kick" || how === "int") b.autoRun = true;
+      }
       else if (!this.controlled || this.controlled.team === b.team || this.controlled.state === "down") {
         let best = null, bd = 1e9;
         for (const x of this.teamBodies(this.userTeam)) {

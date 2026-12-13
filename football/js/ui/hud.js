@@ -120,7 +120,7 @@ export class Hud {
     else if (m.phase === "presnap") {
       if (m.kickMeter && P.off === u) {
         const ph = m.kickMeter.phase;
-        lines.push(ph === "aim" ? `${K("A")}${K("D")} aim · ${K("SPACE")} start kick` : ph === "power" ? `${K("SPACE")} set power` : `${K("SPACE")} set accuracy — hit the green`);
+        lines.push(ph === "aim" ? `${K("A")}${K("D")} aim · hold ${K("SPACE")} for power, let go to kick` : m.kickMeter.tap ? `${K("SPACE")} kick now` : `Let go of ${K("SPACE")} to kick`);
         if (P.kind === "kickoff") lines.push(`${K("O")} onside kick ${P.onside ? "<b class='gold'>ON</b>" : "off"}`);
       } else if (P.off === u && P.kind === "scrimmage") {
         lines.push(`${K("SPACE")} snap ball${P.offPlay?.type === "pass" ? ` · ${K("1")}-${K("5")} then ${K("W")}${K("S")}${K("A")}${K("D")}/${K("B")} hot route` : ""}`);
@@ -134,15 +134,17 @@ export class Hud {
       const B = m.ball;
       if (c && c.team === u) {
         if (P.off === u && c === P.passer && c.hasBall && !P.thrown && P.kind === "scrimmage" && !P.crossedLOS) {
-          lines.push(`${K("1")}-${K("5")} throw (tap = bullet, hold = lob) · ${K("X")} throw away`);
+          lines.push(`${K("SPACE")} throw to the open man (pulsing number) · ${K("1")}-${K("5")} pick a receiver (tap = bullet, hold = lob) · ${K("X")} throw away`);
           lines.push(`${K("WASD")} move in pocket · cross the line to run`);
         } else if (c.hasBall) {
           lines.push(`${K("SHIFT")} sprint · ${K("Q")}/${K("E")} juke · ${K("R")} spin · ${K("F")} stiff-arm`);
           lines.push(`${K("SPACE")} dive · ${K("X")} slide / give up${P.kind === "punt" || P.kind === "kickoff" ? "" : ""}`);
+        } else if (B.st === "air" && B.pass?.kind === "pass" && B.pass.target === c) {
+          lines.push(`<b class='gold'>Ball's coming to you!</b> He runs to it on his own · ${K("SPACE")} jump for it`);
         } else if (B.st === "air" && B.pass?.kind === "pass") {
           lines.push(`${K("SPACE")} jump / dive for the ball · ${K("TAB")} switch`);
         } else if ((P.kind === "punt" || P.kind === "kickoff") && B.st === "air" && P.def === u) {
-          lines.push(`Get under the ball! ${P.kind === "punt" ? `${K("X")} fair catch` : ""}`);
+          lines.push(`Your returner moves under the ball on his own${P.kind === "punt" ? ` · ${K("X")} fair catch` : ""}`);
         } else if (B.holder && B.holder.team !== u) {
           lines.push(`${K("SHIFT")} sprint · ${K("SPACE")} dive tackle · ${K("F")} hit stick · ${K("TAB")} switch`);
         } else {
@@ -150,7 +152,7 @@ export class Hud {
         }
       }
     }
-    if (pad && lines.length) lines = lines.map((l) => l.replace(/<kbd>SPACE<\/kbd>/g, "<kbd>A</kbd>"));
+    if (pad && lines.length) lines = lines.map(padLabels);
     const key = lines.join("|");
     if (key === this.hintKey) return;
     this.hintKey = key;
@@ -165,18 +167,16 @@ export class Hud {
     if (!K || m.phase !== "presnap" || ctx.user < 0 || m.play?.off !== ctx.user) { if (box.firstChild) clear(box); this.meterEls = null; return; }
     if (!this.meterEls) {
       const fill = h("div", { class: "fill" });
-      const needle = h("div", { class: "needle" });
       const pneedle = h("div", { class: "needle" });
       const label = h("span");
       const dist = h("span");
       mount(box, h("div", { class: "meter" },
         h("div", { class: "lbl" }, label, dist),
-        h("div", { class: "bar" }, fill, pneedle),
-        h("div", { class: "acc" }, needle)));
-      this.meterEls = { fill, needle, pneedle, label, dist };
+        h("div", { class: "bar" }, fill, pneedle)));
+      this.meterEls = { fill, pneedle, label, dist };
     }
     const E = this.meterEls;
-    E.label.textContent = K.phase === "aim" ? "Aim, then SPACE" : K.phase === "power" ? "Power" : K.phase === "acc" ? "Accuracy" : "Kick!";
+    E.label.textContent = K.phase === "aim" ? "Aim, then hold SPACE" : K.phase === "power" ? (K.tap ? "Power: SPACE to kick" : "Power: let go to kick") : "Kick!";
     const P = m.play;
     if (P.kind === "fg") E.dist.textContent = `${P.fgDist ?? Math.round(100 - m.los + 17)} yd attempt`;
     else if (P.kind === "punt") E.dist.textContent = "Punt";
@@ -184,8 +184,6 @@ export class Hud {
     const pw = K.phase === "aim" ? 0 : K.power;
     E.fill.style.width = `${Math.round(pw * 100)}%`;
     E.pneedle.style.left = `calc(${pw * 100}% - 1px)`;
-    E.needle.style.left = `calc(${(K.acc * 0.5 + 0.5) * 100}% - 1px)`;
-    E.needle.style.opacity = K.phase === "acc" || K.phase === "done" ? 1 : 0.2;
   }
 
   drawMinimap(ctx) {
@@ -394,3 +392,15 @@ export class Hud {
 }
 
 export { ROUTE_LABELS };
+
+// Gamepad users see their buttons instead of keyboard keys (see input.js).
+const PAD_KEYS = { SPACE: "A", X: "X", SHIFT: "RT", TAB: "RB", C: "LB", R: "B", F: "Y", T: "Back", ESC: "Start", WASD: "L-stick" };
+function padLabels(line) {
+  return line
+    // on a gamepad the face buttons pick receivers, so there's no "throw to the open man" button
+    .replace(/<kbd>SPACE<\/kbd> throw to the open man \(pulsing number\) · /g, "")
+    .replace(/<kbd>1<\/kbd>-<kbd>5<\/kbd> (throw|pick a receiver)/g, "<kbd>A</kbd><kbd>B</kbd><kbd>X</kbd><kbd>Y</kbd><kbd>RB</kbd> $1")
+    .replace(/<kbd>Q<\/kbd>\/<kbd>E<\/kbd>/g, "<kbd>R-stick</kbd>")
+    .replace(/<kbd>A<\/kbd><kbd>D<\/kbd>/g, "<kbd>L-stick</kbd>")
+    .replace(/<kbd>([A-Z]+)<\/kbd>/g, (all, k) => (PAD_KEYS[k] ? `<kbd>${PAD_KEYS[k]}</kbd>` : all));
+}

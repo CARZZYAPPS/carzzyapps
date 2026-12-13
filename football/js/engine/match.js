@@ -211,7 +211,7 @@ export class Match {
     b.state = "ok"; b.stT = 0; b.eng = null; b.engBy = []; b.beatT = 0; b.immuneT = 0; b.tackleCd = 0; b.moveCd = 0;
     b.hasBall = false; b.secureT = 0; b.key = 0; b.look = null; b.ctrl = false; b.burst = 1; b.distRun = 0; b.role = { type: "idle" };
     b.leftField = false; b.anim = ""; b.desX = 0; b.desZ = 0; b.sprinting = false;
-    b.userDriven = false; b.inputThisFrame = false; b.hitStick = false; b.tackleLog = []; b.shed = 0;
+    b.userDriven = false; b.autoRun = false; b.inputThisFrame = false; b.hitStick = false; b.tackleLog = []; b.shed = 0;
     b.blockTarget = null; b.jukeSide = 0; b.downOn = null;
   }
 
@@ -852,24 +852,28 @@ export class Match {
 
   cameraFlipForOffense() { return false; }
 
+  // Kick meter: A/D aims, hold SPACE to build power, let go to kick. Power
+  // climbs to full and then drops back, so holding too long costs distance.
+  // A quick tap works too: tap to start the meter, tap again to kick.
   stepKickMeter(dt, inp) {
     const K = this.kickMeter;
     K.t += dt;
+    // aim is "screen right" positive; the camera sits behind the kicker, so screen right = world -x * f
+    if (K.phase === "aim" || K.phase === "power") K.aim = clamp(K.aim + (-inp.mx * this.origin.f) * dt * 0.35, -0.3, 0.3);
     if (K.phase === "aim") {
-      // aim is "screen right" positive; the camera sits behind the kicker, so screen right = world -x * f
-      K.aim = clamp(K.aim + (-inp.mx * this.origin.f) * dt * 0.35, -0.3, 0.3);
-      if (inp.pressed.has("action")) { K.phase = "power"; K.t = 0; this.emit({ t: "meter" }); }
+      if (inp.pressed.has("action")) { K.phase = "power"; K.t = 0; K.power = 0; this.emit({ t: "meter" }); }
       if (this.playClock <= 0 && this.play.kind !== "kickoff") { this.delayOfGame(); return false; }
     } else if (K.phase === "power") {
-      const per = 1.25;
+      const per = 2.2; // full -> empty and back
       const x = (K.t % per) / per;
       K.power = x < 0.5 ? x * 2 : 2 - x * 2;
-      if (inp.pressed.has("action")) { K.phase = "acc"; K.t = 0; this.emit({ t: "meter" }); }
-    } else if (K.phase === "acc") {
-      const per = 1.0 - (this.play.kind === "fg" ? 0 : 0.1);
-      const x = (K.t % per) / per;
-      K.acc = x < 0.5 ? -1 + x * 4 : 3 - x * 4;
-      if (inp.pressed.has("action")) { K.phase = "done"; this.emit({ t: "meter" }); return true; }
+      if (!K.tap && !inp.held.has("action") && K.t < 0.2) K.tap = true;
+      if (K.tap ? inp.pressed.has("action") : !inp.held.has("action")) {
+        K.phase = "done";
+        K.acc = 0;
+        this.emit({ t: "meter" });
+        return true;
+      }
     }
     return false;
   }
