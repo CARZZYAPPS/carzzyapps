@@ -6,6 +6,9 @@
 // Everyone sees an "Under construction" screen over the page. Accounts with a
 // staff role (staffRoles/{uid} { role } in Firestore, managed through
 // .github/staff.json) can use the page normally. The navbar stays usable.
+//
+// Optional data-open-at="2026-12-14T00:00:00Z" opens the page to everyone at
+// that time: the gate isn't shown after it, and an open gate goes away then.
 (function () {
     if (window.self !== window.top) return;
 
@@ -13,6 +16,9 @@
     const feature = (script && script.dataset.feature) || 'This page';
     // Optional data-roles="owner,admin" limits the page to those staff roles.
     const roles = ((script && script.dataset.roles) || '').split(',').map(r => r.trim()).filter(Boolean);
+    const openAt = Date.parse((script && script.dataset.openAt) || '');
+    const isOpen = () => Number.isFinite(openAt) && Date.now() >= openAt;
+    if (isOpen()) return;
     const FIREBASE_VERSION = '10.14.0';
     const FIREBASE_CONFIG = {
         apiKey: 'AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4',
@@ -59,6 +65,7 @@
 
     const previousOverflow = document.documentElement.style.overflow;
     function show() {
+        if (released) return;
         gate.hidden = false;
         document.documentElement.style.overflow = 'hidden';
     }
@@ -67,9 +74,18 @@
         document.documentElement.style.overflow = previousOverflow;
     }
 
+    let released = false;
     function mount() {
         document.body.appendChild(gate);
         show();
+        if (Number.isFinite(openAt)) {
+            const check = setInterval(() => {
+                if (!isOpen()) return;
+                clearInterval(check);
+                released = true;
+                hide();
+            }, 1000);
+        }
         const message = gate.querySelector('#uc-gate-message');
         const signIn = gate.querySelector('#uc-gate-signin');
         signIn.addEventListener('click', () => {
