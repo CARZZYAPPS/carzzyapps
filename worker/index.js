@@ -12,6 +12,7 @@ import { leaderboardRoutes, adminLeaderboardRoutes, adminPreflight } from "./lea
 import { cloudinaryRoutes } from "./cloudinary.js";
 import { xpRoutes } from "./xp.js";
 import { logoCheckRoutes } from "./logo-check.js";
+import { contactRoutes } from "./contact.js";
 
 const routes = {
   "GET /api/hello": () => json({ message: "Hello from Cloudflare Workers" }),
@@ -21,6 +22,7 @@ const routes = {
   ...cloudinaryRoutes,
   ...xpRoutes,
   ...logoCheckRoutes,
+  ...contactRoutes,
 };
 
 export default {

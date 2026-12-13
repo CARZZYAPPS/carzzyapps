@@ -6,6 +6,8 @@ name: Deploy to Cloudflare
 # doesn't apply.
 #
 # Needs repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+# Optional repository secret FORMCARRY_URL (the contact form's Formcarry
+# endpoint) is copied to the Worker's secret of the same name when set.
 
 on:
   push:
@@ -48,3 +50,11 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4"
           command: deploy
+      - name: Copy Formcarry URL to the Worker
+        env:
+          FORMCARRY_URL: ${{ secrets.FORMCARRY_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$FORMCARRY_URL" ]; then echo "FORMCARRY_URL secret not set; skipping"; exit 0; fi
+          printf '%s' "$FORMCARRY_URL" | npx --yes wrangler@4 secret put FORMCARRY_URL

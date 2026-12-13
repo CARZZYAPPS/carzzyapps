@@ -1,10 +1,11 @@
 // Sends a contact message without leaving the page: it's saved to Firestore
 // (contactSubmissions, shown on admin.carzzyapps.com) and posted to Formcarry
-// (which emails it) at the same time. If at least one of them gets it, the
+// (which emails it, through /api/contact so the Formcarry URL stays
+// private: see worker/contact.js) at the same time. If at least one of them gets it, the
 // form is replaced with a thank-you message; if both fail, the form stays
 // filled in with an error so the person can try again.
 //
-// Without JavaScript the form still posts to Formcarry the normal way.
+// Without JavaScript the form still posts to /api/contact the normal way.
 
 import { setBusy, refresh } from "./submit-state.js";
 import { clearAttachments } from "./contact-attachments.js";
