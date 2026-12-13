@@ -167,8 +167,8 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == playerId;
     }
 
-    // Football (/football/): coach profile and CFL season, each a JSON string
-    // written by football/js/cloud.js.
+    // Football (/football/): coach profile, CFL season and the season game in
+    // progress ("live"), each a JSON string written by football/js/cloud.js.
     match /footballSaves/{playerId} {
       function validFootballField(data, field) {
         return !(field in data) || (data[field] is string && data[field].size() <= 900000);
@@ -176,9 +176,10 @@ service cloud.firestore {
       allow read, delete: if request.auth != null && request.auth.uid == playerId;
       allow create, update: if request.auth != null
         && request.auth.uid == playerId
-        && request.resource.data.keys().hasOnly(['profile', 'season', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['profile', 'season', 'live', 'updatedAt'])
         && validFootballField(request.resource.data, 'profile')
         && validFootballField(request.resource.data, 'season')
+        && validFootballField(request.resource.data, 'live')
         && request.resource.data.updatedAt == request.time;
     }
 

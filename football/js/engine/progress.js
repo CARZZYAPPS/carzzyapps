@@ -3,6 +3,7 @@
 
 const PROFILE_KEY = "carzzyFootball.profile.v1";
 const SEASON_KEY = "carzzyFootball.season.v1";
+const LIVE_KEY = "carzzyFootball.live.v1"; // a season game in progress (see main.js)
 
 let store = null;
 function getStore() {
@@ -91,13 +92,19 @@ export function loadProfile() {
   } catch { return defaultProfile(); }
 }
 export function saveProfile(p) { try { getStore().setItem(PROFILE_KEY, JSON.stringify(p)); } catch { /* quota */ } }
-export function resetProfile() { try { getStore().removeItem(PROFILE_KEY); getStore().removeItem(SEASON_KEY); } catch { /* */ } return defaultProfile(); }
+export function resetProfile() { try { getStore().removeItem(PROFILE_KEY); getStore().removeItem(SEASON_KEY); getStore().removeItem(LIVE_KEY); } catch { /* */ } return defaultProfile(); }
 
 export function loadSeason() {
   try { const raw = getStore().getItem(SEASON_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
 }
 export function saveSeason(L) { try { getStore().setItem(SEASON_KEY, JSON.stringify(L)); return true; } catch { return false; } }
-export function deleteSeason() { try { getStore().removeItem(SEASON_KEY); } catch { /* */ } }
+// The season game being played right now, so leaving the page mid-game can't undo it.
+export function loadLiveGame() {
+  try { const raw = getStore().getItem(LIVE_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+export function saveLiveGame(v) { try { getStore().setItem(LIVE_KEY, JSON.stringify(v)); } catch { /* */ } }
+export function clearLiveGame() { try { getStore().removeItem(LIVE_KEY); } catch { /* */ } }
+export function deleteSeason() { try { getStore().removeItem(SEASON_KEY); getStore().removeItem(LIVE_KEY); } catch { /* */ } }
 
 export function isUnlocked(profile, id) {
   const u = UNLOCKS.find((x) => x.id === id);

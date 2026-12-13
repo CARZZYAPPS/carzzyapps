@@ -320,6 +320,27 @@ export function recordUserGame(L, g, match) {
   return finishGame(L, g, res, rng);
 }
 
+// The user left a game partway through (reloaded, closed the tab or quit):
+// keep the score and stats so far and simulate the rest.
+// live: { hs, as, left (0..1 of the game still to play), box, inj }
+export function simRestOfGame(L, g, live) {
+  const rng = rngFor(L, 91);
+  const sim = simGame(L, g, rng);
+  const left = clamp(Number(live.left) || 0, 0, 1);
+  let hs = (live.hs | 0) + Math.round(sim.hs * left), as = (live.as | 0) + Math.round(sim.as * left), ot = false;
+  // playoff games need a winner
+  if (hs === as && L.phase === "playoffs") { ot = true; if (rng() < 0.5) hs += 3; else as += 3; }
+  const box = {};
+  for (const [pid, st] of Object.entries(live.box || {})) box[pid] = { ...st };
+  for (const [pid, st] of Object.entries(sim.box)) {
+    const b = (box[pid] ||= {});
+    for (const [k, v] of Object.entries(st)) if (typeof v === "number") b[k] = (b[k] || 0) + Math.round(v * left);
+  }
+  const inj = [...new Set([...(live.inj || []), ...(left > 0.3 ? sim.inj : [])])];
+  g.summary = { user: true, simmedRest: true };
+  return finishGame(L, g, { hs, as, ot, box, inj }, rng);
+}
+
 // Sim every unplayed game this week (optionally including the user's).
 export function simWeek(L, includeUser = false) {
   const rng = rngFor(L, 3);
