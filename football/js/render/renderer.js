@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { makeFieldTexture, makeCrowdTexture, badgeTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
 import { TeamLook, PlayerModel } from "./players.js";
+import { RefCrew } from "./refs.js";
 import { buildCrowd, makeSeatTexture } from "./crowd.js";
 import { ROUTES, OFF_PLAY_BY_ID } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
@@ -131,6 +132,7 @@ export class GameRenderer {
       m.blob = blob;
       this.models.push(m);
     }
+    this.refs = new RefCrew(root, { shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
     this.buildBall(root, ballFx);
     this.setQuality({ shadows, quality: this.quality || "high" });
   }
@@ -415,6 +417,7 @@ export class GameRenderer {
       md.blob.visible = !this.shadows;
       md.blob.position.set(b.x, 0.015, b.z);
     }
+    if (this.refs) this.refs.update(dt, m, view, bodies, B, this.camera, this.shadows);
     this.updateBall(dt, B, m);
     this.updateMarkers(dt, m, view, bodies, B);
     this.updateWeather(dt);
