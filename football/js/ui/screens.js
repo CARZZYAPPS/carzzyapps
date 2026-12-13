@@ -195,34 +195,60 @@ export class Screens {
   // ---------------------------------------------------------------- season setup
   scr_seasonNew() {
     const st = this.profile.settings;
-    const cfg = this.seasonCfg || (this.seasonCfg = { team: "NSH", difficulty: st.difficulty ?? 1, qtr: st.quarterMin ?? 4, length: "short", identity: null });
+    const cfg = this.seasonCfg || (this.seasonCfg = { team: "NSH", difficulty: st.difficulty ?? 1, qtr: st.quarterMin ?? 4, length: "short", identity: null, customBase: null, useCustom: false });
     const grid = h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "10px" } });
     const prev = new Map();
+    // A custom team is its own card in the list. It's built on a franchise (cfg.customBase), which it replaces in the league.
     const custom = h("div", { class: "row", style: { marginTop: "12px", alignItems: "center", flexWrap: "wrap" } });
+    let customCard = null;
+    const pick = (id, useCustom) => {
+      cfg.team = id; cfg.useCustom = useCustom; this.audio.ui("click"); renderCustom();
+    };
+    const highlight = () => {
+      cards.forEach((x) => { x.style.borderColor = !cfg.useCustom && x.dataset.id === cfg.team ? "#ffd23f" : ""; });
+      if (customCard) customCard.style.borderColor = cfg.useCustom ? "#ffd23f" : "";
+    };
     const renderCustom = () => {
-      const d = TEAMS.find((t) => t.id === cfg.team);
       const ident = cfg.identity;
+      if (!ident) cfg.useCustom = false;
+      // the custom team's card, first in the list
+      if (customCard) { customCard.remove(); customCard = null; }
+      if (ident) {
+        const base = TEAMS.find((t) => t.id === cfg.customBase);
+        const T = { ...prev.get(base.id), ...ident, abbr: ident.abbr || base.id };
+        const R = teamRatings(T);
+        customCard = h("div", { class: "card clickable", style: { cursor: "pointer", display: "flex", gap: "10px", alignItems: "center" }, on: { click: () => pick(base.id, true) } },
+          logo(T, 52), h("div", null,
+            h("div", { style: { fontWeight: 800 } }, `${ident.city} ${ident.name}`),
+            h("div", { class: "small muted" }, "Custom · ", `${base.div} · OVR `, h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr), ` · OFF ${R.off} · DEF ${R.def}`),
+            h("div", { class: "small muted" }, `Replaces the ${base.city} ${base.name}`)));
+        grid.prepend(customCard);
+      }
+      highlight();
+      const editing = cfg.useCustom && ident;
+      const d = TEAMS.find((t) => t.id === (editing ? cfg.customBase : cfg.team));
       mount(custom,
         h("button", { class: "btn", on: { click: () => this.openTeamEditor({
-          title: "Customize your team",
-          team: { ...d, abbr: d.id, ...(ident || {}) },
+          title: editing ? "Edit your custom team" : "Create a custom team",
+          team: { ...d, abbr: d.id, ...(editing ? ident : {}) },
           others: leagueDefaults(d.id),
           original: d,
-          save: (v) => { cfg.identity = v; },
-          reset: () => { cfg.identity = null; },
+          save: (v) => {
+            const old = uploadedLogoOf(cfg.identity);
+            if (old && old !== uploadedLogoOf(v)) deleteLogos(old);
+            cfg.identity = v; cfg.customBase = d.id; cfg.team = d.id; cfg.useCustom = true;
+          },
+          reset: () => { if (editing) { cfg.identity = null; cfg.useCustom = false; } },
           back: () => this.show("seasonNew"),
-        }) } }, icon("gear"), ident ? " Edit custom name & logo" : " Customize name & logo"),
-        ident ? h("span", { class: "small" }, "Playing as the ", h("b", { class: "gold" }, `${ident.city} ${ident.name}`), ` (replaces the ${d.city} ${d.name})`) : h("span", { class: "small muted" }, "Optional: rename your franchise and design its logo."));
+        }) } }, icon("gear"), editing ? " Edit custom team" : " Create custom team"),
+        editing ? h("span", { class: "small" }, "Playing as the ", h("b", { class: "gold" }, `${ident.city} ${ident.name}`), ` (replaces the ${d.city} ${d.name})`)
+          : h("span", { class: "small muted" }, `Optional: make your own team, based on the ${d.city} ${d.name}.${ident ? " This replaces your current custom team." : ""}`));
     };
     const cards = TEAMS.map((d) => {
       const T = makeTeam(d);
       prev.set(d.id, T);
       const R = teamRatings(T);
-      const c = h("div", { class: "card clickable", style: { cursor: "pointer", display: "flex", gap: "10px", alignItems: "center", borderColor: d.id === cfg.team ? "#ffd23f" : "" }, on: { click: () => {
-        // the custom look follows the franchise you pick, unless it clashes with another club
-        if (cfg.team !== d.id && cfg.identity && validateTeamIdentity(cfg.identity, leagueDefaults(d.id))) cfg.identity = null;
-        cfg.team = d.id; this.audio.ui("click"); cards.forEach((x) => { x.style.borderColor = x.dataset.id === cfg.team ? "#ffd23f" : ""; }); renderCustom();
-      } } },
+      const c = h("div", { class: "card clickable", style: { cursor: "pointer", display: "flex", gap: "10px", alignItems: "center" }, on: { click: () => pick(d.id, false) } },
         logo(T, 52), h("div", null, h("div", { style: { fontWeight: 800 } }, `${d.city} ${d.name}`), h("div", { class: "small muted" }, `${d.div} · OVR `, h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr), ` · OFF ${R.off} · DEF ${R.def}`)));
       c.dataset.id = d.id;
       grid.appendChild(c);
@@ -247,7 +273,8 @@ export class Screens {
           this.audio.ui("confirm");
           const oldLogo = saved ? uploadedLogoOf(S.teamById(saved, saved.userTeam)) : null;
           if (oldLogo && oldLogo !== uploadedLogoOf(cfg.identity)) deleteLogos(oldLogo);
-          const L = S.createLeague({ userTeam: cfg.team, difficulty: cfg.difficulty, qtrMin: cfg.qtr, length: cfg.length, identity: cfg.identity });
+          const L = S.createLeague({ userTeam: cfg.team, difficulty: cfg.difficulty, qtrMin: cfg.qtr, length: cfg.length, identity: cfg.useCustom ? cfg.identity : null });
+          if (!cfg.useCustom) deleteLogos(uploadedLogoOf(cfg.identity));
           this.seasonCfg = null;
           this.app.openSeason(L, true);
         } } }, "START SEASON ", icon("play"))));
