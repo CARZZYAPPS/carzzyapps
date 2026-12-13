@@ -36,11 +36,11 @@ export const ACHIEVEMENTS = [
   { id: "ballhawk", name: "Ballhawks", desc: "Intercept 3+ passes in a game.", xp: 150, icon: "shield" },
   { id: "allpro_win", name: "All-Pro Caliber", desc: "Win a game on All-Pro difficulty.", xp: 200, icon: "medal" },
   { id: "legend_win", name: "Legendary", desc: "Win a game on Legend difficulty.", xp: 400, icon: "crown" },
-  { id: "playoffs", name: "Postseason Bound", desc: "Make the playoffs in Season mode.", xp: 250, icon: "ticket" },
-  { id: "champion", name: "Champions!", desc: "Win the championship in Season mode.", xp: 600, icon: "trophy" },
+  { id: "playoffs", name: "Postseason Bound", desc: "Make the CFL playoffs.", xp: 250, icon: "ticket" },
+  { id: "champion", name: "Champions!", desc: "Win the CFL championship.", xp: 600, icon: "trophy" },
   { id: "winning_season", name: "Winning Culture", desc: "Finish a regular season with a winning record.", xp: 200, icon: "chart" },
   { id: "perfect", name: "Perfection", desc: "Go undefeated in a regular season.", xp: 800, icon: "gem" },
-  { id: "dynasty", name: "Dynasty", desc: "Win 3 championships.", xp: 1000, icon: "castle" },
+  { id: "dynasty", name: "Dynasty", desc: "Win 3 CFL championships.", xp: 1000, icon: "castle" },
   { id: "veteran", name: "Veteran Coach", desc: "Coach 25 games.", xp: 300, icon: "user" },
 ];
 

@@ -177,7 +177,7 @@ export class GameRenderer {
     g.fillStyle = fieldStyle === "neon" ? "#ff4fd8" : contrastText(home.primary);
     g.font = '900 40px "Arial Black", Impact, sans-serif';
     g.textBaseline = "middle";
-    for (let i = 0; i < 4; i++) g.fillText(i % 2 ? `${home.city.toUpperCase()} ${home.name.toUpperCase()}` : "GRIDIRON PRIME", 20 + i * 256 - (i % 2 ? 30 : 0), 34);
+    for (let i = 0; i < 4; i++) g.fillText(i % 2 ? `${home.city.toUpperCase()} ${home.name.toUpperCase()}` : "CARZZY FOOTBALL LEAGUE", 20 + i * 256 - (i % 2 ? 30 : 0), 34);
     const bt = new THREE.CanvasTexture(bc);
     bt.colorSpace = THREE.SRGBColorSpace;
     bt.wrapS = THREE.RepeatWrapping;

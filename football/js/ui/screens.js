@@ -86,7 +86,7 @@ export class Screens {
     const seasonSub = saved ? `Continue: Year ${saved.year} · ${S.teamName(saved, saved.userTeam)} (${S.recordOf(saved, saved.userTeam)})` : "Lead a franchise through a season, playoffs and the draft";
     const buttons = [
       mb("ball", "Quick Game", "Pick two teams and play a single game", () => this.show("quick")),
-      mb("trophy", saved ? "Continue Season" : "Season Mode", seasonSub, () => (saved ? this.app.openSeason(saved) : this.show("seasonNew"))),
+      mb("trophy", saved ? "Continue CFL Season" : "CFL Season", seasonSub, () => (saved ? this.app.openSeason(saved) : this.show("seasonNew"))),
       saved ? mb("plus", "New Season", "Start a new franchise (replaces your save)", () => this.show("seasonNew")) : null,
       mb("user", "Coach Profile", "Level, achievements, records and unlocks", () => this.show("profile")),
       mb("gear", "Settings", "Audio, camera, graphics, gameplay", () => this.show("settings")),
@@ -99,12 +99,12 @@ export class Screens {
       h("div", { class: "small muted", style: { marginTop: "4px" } }, `${lp.xp} / ${lp.need} XP to level ${lp.level + 1}`),
       nextUnlock(this.profile) ? h("div", { class: "small", style: { marginTop: "8px" } }, "Next unlock: ", h("span", { class: "gold" }, nextUnlock(this.profile))) : null);
     const el = h("div", { class: "screen dim" },
-      h("div", { class: "logo" }, "GRIDIRON", h("br"), h("span", null, "PRIME")),
-      h("div", { class: "tagline" }, "3D Football · Call it. Run it. Win it."),
+      h("div", { class: "logo" }, "CARZZY", h("br"), h("span", null, "FOOTBALL")),
+      h("div", { class: "tagline" }, "Carzzy Football League · Call it. Run it. Win it."),
       h("div", { class: "menu" }, buttons),
       h("div", { class: "spacer" }),
       h("div", { class: "small muted" }, "Keyboard or gamepad · ", h("span", { class: "gold" }, "H"), " for controls in-game"),
-      touchOnly() ? h("div", { class: "touchnote" }, "Gridiron Prime is played with a keyboard or a gamepad. Connect one to this device, or play on a computer.") : null,
+      touchOnly() ? h("div", { class: "touchnote" }, "Football is played with a keyboard or a gamepad. Connect one to this device, or play on a computer.") : null,
       coach);
     this.root.appendChild(el);
     this.menuNav(buttons);
@@ -270,7 +270,7 @@ export class Screens {
     } else if (g) {
       const home = S.teamById(L, g.home), away = S.teamById(L, g.away);
       const rh = teamRatings(home), ra = teamRatings(away);
-      const tag = L.phase === "playoffs" ? (g.final ? "CHAMPIONSHIP GAME" : "SEMIFINAL") : S.weekLabel(L).toUpperCase();
+      const tag = L.phase === "playoffs" ? (g.final ? "CFL CHAMPIONSHIP GAME" : "CFL SEMIFINAL") : S.weekLabel(L).toUpperCase();
       left.appendChild(h("div", { class: "panel" },
         h("h3", null, `Next game · ${tag}`),
         h("div", { class: "matchup" },
@@ -304,7 +304,7 @@ export class Screens {
       right.appendChild(h("div", { class: "panel" }, h("h3", null, "Training report"),
         h("div", { class: "news" }, L.lastWeekReport.progress.slice(0, 8).map((t) => h("div", { class: "progress" }, t)), L.lastWeekReport.healed.map((t) => h("div", null, `${t} returns from injury`)))));
     }
-    right.appendChild(h("div", { class: "panel" }, h("h3", null, "League news"), h("div", { class: "news" }, L.news.slice(0, 14).map((n) => h("div", { class: n.kind }, n.text)))));
+    right.appendChild(h("div", { class: "panel" }, h("h3", null, "CFL news"), h("div", { class: "news" }, L.news.slice(0, 14).map((n) => h("div", { class: n.kind }, n.text)))));
     void rerender;
     return wrap;
   }

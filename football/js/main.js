@@ -1,4 +1,4 @@
-// Gridiron Prime: app shell. Owns the game loop and wires the engine, renderer, audio, input and UI together.
+// Football: app shell. Owns the game loop and wires the engine, renderer, audio, input and UI together.
 import { GameRenderer } from "./render/renderer.js";
 import { Input } from "./input.js";
 import { Audio } from "./audio.js";
@@ -216,7 +216,7 @@ class App {
       S.recordUserGame(L, g, m);
       const u = m.userTeam;
       const won = m.winner === u;
-      if (L.phase === "playoffs") subtitle = won ? (g.final ? "CHAMPIONS!" : "On to the Championship!") : "Your playoff run is over.";
+      if (L.phase === "playoffs") subtitle = won ? (g.final ? "CHAMPIONS!" : "On to the CFL Championship!") : "Your playoff run is over.";
       const extra = this.completeWeek();
       rewards.items.push(...extra.items);
       rewards.levelUps.push(...extra.levelUps);
@@ -575,6 +575,6 @@ function fatal(msg) {
 try {
   window.gridiron = new App();
 } catch (err) {
-  console.error("Gridiron Prime could not start.", err);
-  fatal(/WebGL/i.test(String(err && err.message)) ? "Gridiron Prime needs WebGL, which this browser or device doesn't support." : "Gridiron Prime couldn't start. Reload the page to try again.");
+  console.error("Football could not start.", err);
+  fatal(/WebGL/i.test(String(err && err.message)) ? "Football needs WebGL, which this browser or device doesn't support." : "Football couldn't start. Reload the page to try again.");
 }
