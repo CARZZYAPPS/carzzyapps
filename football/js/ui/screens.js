@@ -312,7 +312,7 @@ export class Screens {
     const uploads = [];
     const close = (kept) => { deleteLogos(...uploads.filter((u) => u !== kept)); opts.back(); };
     const upStatus = h("div", { class: "small", role: "status", style: { minHeight: "1.2em" } });
-    const fileIn = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif,image/avif", style: { display: "none" } });
+    const fileIn = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", style: { display: "none" } });
     let busy = false;
     const upBtn = h("button", { class: "btn", disabled: !canUploadLogos(), on: { click: () => fileIn.click() } }, icon("up"), " Upload a logo");
     fileIn.addEventListener("change", async () => {
