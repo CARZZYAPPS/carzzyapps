@@ -1,8 +1,8 @@
 // Coach profile: XP and levels, unlocks, achievements, career records, settings and saves.
 // Storage is injected so this also runs headless (tests use an in-memory store).
 
-const PROFILE_KEY = "gridironPrime.profile.v1";
-const SEASON_KEY = "gridironPrime.season.v1";
+const PROFILE_KEY = "carzzyFootball.profile.v1";
+const SEASON_KEY = "carzzyFootball.season.v1";
 
 let store = null;
 function getStore() {

@@ -573,7 +573,7 @@ function fatal(msg) {
 }
 
 try {
-  window.gridiron = new App();
+  window.carzzyFootball = new App();
 } catch (err) {
   console.error("Football could not start.", err);
   fatal(/WebGL/i.test(String(err && err.message)) ? "Football needs WebGL, which this browser or device doesn't support." : "Football couldn't start. Reload the page to try again.");
