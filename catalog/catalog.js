@@ -86,6 +86,13 @@ var PROJECTS = [
         tags: ['Math', 'Idle']
     },
     {
+        id: 'football', img: '/images/football.jpg',
+        title: 'Football', url: '/football/',
+        cats: ['games'], kind: 'Sports', soon: true,
+        desc: 'A 3D football game. Call plays, then lead your team through a season of the CFL, the Carzzy Football League.',
+        tags: ['3D', 'Sports']
+    },
+    {
         id: 'jeopardy', img: '/images/jeopardy.jpg',
         title: 'Jeopardy', url: '/Under-Construction/',
         cats: ['games'], kind: 'Trivia', soon: true,

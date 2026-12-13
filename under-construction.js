@@ -11,6 +11,8 @@
 
     const script = document.currentScript;
     const feature = (script && script.dataset.feature) || 'This page';
+    // Optional data-roles="owner,admin" limits the page to those staff roles.
+    const roles = ((script && script.dataset.roles) || '').split(',').map(r => r.trim()).filter(Boolean);
     const FIREBASE_VERSION = '10.14.0';
     const FIREBASE_CONFIG = {
         apiKey: 'AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4',
@@ -82,7 +84,7 @@
         }
         function notAdmin() {
             message.className = 'uc-warn';
-            message.textContent = "You're signed in, but your account doesn't have a staff role. " + feature + ' is only available to staff while it’s under construction.';
+            message.textContent = "You're signed in, but your account doesn't have " + (roles.length ? 'access' : 'a staff role') + '. ' + feature + ' is only available to ' + (roles.length ? roles.join(' and ') + 's' : 'staff') + ' while it’s under construction.';
             signIn.textContent = 'Sign in with a different account';
             signIn.hidden = false;
         }
@@ -96,7 +98,8 @@
                     if (!user || user.isAnonymous) { show(); return signedOut(); }
                     try {
                         const snap = await fsSdk.getDoc(fsSdk.doc(db, 'staffRoles', user.uid));
-                        if (snap.exists() && typeof snap.data().role === 'string' && snap.data().role) return hide();
+                        if (snap.exists() && typeof snap.data().role === 'string' && snap.data().role
+                            && (!roles.length || roles.includes(snap.data().role))) return hide();
                     } catch (error) {
                         console.warn('Could not check staff role.', error);
                     }

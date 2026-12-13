@@ -5,7 +5,7 @@
   window.__carzzyFeedbackPopup = true;
 
   const path = window.location.pathname;
-  if (/^\/(?:feedback|fdback|admin)(?:\/|$)/i.test(path)) return;
+  if (/^\/(?:feedback|fdback|admin|football)(?:\/|$)/i.test(path)) return;
   const submissionStorageKey = "carzzyFeedbackSubmitted";
   const dismissalStorageKey = "carzzyFeedbackDismissedAt";
   const activeTimeStorageKey = "carzzyFeedbackActiveMs";
