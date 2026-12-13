@@ -8,7 +8,7 @@ export const TEAMS = [
   { id: "NSH", city: "Nashville", name: "Stallions", primary: "#1c1c1c", secondary: "#d6a756", accent: "#9b2c22", div: "East", style: { pass: 0.62, aggr: 0.5, blitz: 0.25 }, quality: 0 },
   { id: "MIA", city: "Miami", name: "Barracudas", primary: "#00838f", secondary: "#ff7b5c", accent: "#ffffff", div: "East", style: { pass: 0.64, aggr: 0.62, blitz: 0.34 }, quality: 2 },
   { id: "HOU", city: "Houston", name: "Drillers", primary: "#a3141c", secondary: "#f2f2f2", accent: "#1a1a1a", div: "East", style: { pass: 0.44, aggr: 0.48, blitz: 0.42 }, quality: -1 },
-  { id: "DEN", city: "Denver", name: "Bighorns", primary: "#4e3220", secondary: "#e9c46a", accent: "#1f2a44", div: "West", style: { pass: 0.52, aggr: 0.5, blitz: 0.33 }, quality: 1 },
+  { id: "DEN", city: "Denver", name: "Summits", primary: "#3d2c6e", secondary: "#eef2f7", accent: "#f2b705", div: "West", style: { pass: 0.52, aggr: 0.5, blitz: 0.33 }, quality: 1 },
   { id: "LV", city: "Las Vegas", name: "Comets", primary: "#141414", secondary: "#d4af37", accent: "#7a4fd6", div: "West", style: { pass: 0.66, aggr: 0.7, blitz: 0.45 }, quality: 4 },
   { id: "POR", city: "Portland", name: "Grizzlies", primary: "#1f5f3a", secondary: "#f4ecd8", accent: "#a9743c", div: "West", style: { pass: 0.4, aggr: 0.42, blitz: 0.22 }, quality: -3 },
   { id: "SA", city: "San Antonio", name: "Rattlers", primary: "#7a1f2b", secondary: "#d9b77e", accent: "#1c1c1c", div: "West", style: { pass: 0.5, aggr: 0.52, blitz: 0.36 }, quality: 0 },

@@ -81,6 +81,27 @@ export const EMBLEMS = [
     anchor(C.a, 0);
     line(g, "M-2 -28L-2 30", C.l, 2);
   } },
+  { id: "summit", name: "Summit", draw(g, C) {
+    // rising sun behind two ranges, a planted flag on the top peak and a trail up the face
+    g.save(); g.beginPath(); g.rect(-50, -50, 100, 70); g.clip();
+    circle(g, 4, 8, 34, C.c);
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI + (i + 0.5) * (Math.PI / 9);
+      line(g, `M${4 + Math.cos(a) * 38} ${8 + Math.sin(a) * 38}L${4 + Math.cos(a) * 46} ${8 + Math.sin(a) * 46}`, C.c, 3);
+    }
+    g.restore();
+    poly(g, [[-50, 40], [-30, -2], [-20, 8], [-4, -14], [12, 4], [30, -10], [50, 40]], C.b);
+    const peak = [[-46, 42], [-6, -34], [8, -16], [18, -24], [46, 42]];
+    poly(g, peak, C.a);
+    g.save(); poly(g, peak); g.clip();
+    poly(g, [[-6, -34], [8, -16], [18, -24], [46, 42], [16, 42], [2, -6]], C.b);
+    poly(g, [[-6, -34], [5, -20], [-1, -21], [-5, -13], [-10, -21], [-17, -15]], C.l);
+    poly(g, [[18, -24], [26, -10], [21, -13], [17, -7], [13, -14]], C.l);
+    line(g, "M-30 42L-12 28L-22 18L-8 6L-14 -6", C.l, 1.8, [3, 3]);
+    g.restore();
+    line(g, "M-6 -34L-6 -50", C.k, 2.2);
+    poly(g, [[-6, -50], [9, -46], [-6, -42]], C.c);
+  } },
   { id: "hound", name: "Hound", draw(g, C) {
     const head = [[-8, -38], [10, -36], [22, -29], [40, -22], [49, -14], [50, -3], [43, 6], [32, 13], [20, 15], [17, 30], [22, 48], [-28, 48], [-33, 22], [-28, -16]];
     poly(g, head, C.a);
@@ -337,7 +358,7 @@ export const DEFAULT_LOGOS = {
   NSH: { shape: "none", emblem: "stallion" },
   MIA: { shape: "circle", emblem: "fish" },
   HOU: { shape: "shield", emblem: "derrick" },
-  DEN: { shape: "none", emblem: "ram" },
+  DEN: { shape: "shield", emblem: "summit" },
   LV: { shape: "diamond", emblem: "comet" },
   POR: { shape: "hex", emblem: "bear" },
   SA: { shape: "none", emblem: "snake" },
