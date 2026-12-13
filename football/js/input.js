@@ -1,0 +1,102 @@
+// Keyboard + gamepad input. Produces the engine's input contract each frame:
+// { mx, mz, sprint, pressed:Set, held:Set, screenRight }
+
+const KEYMAP = {
+  Space: "action", Enter: "snap",
+  Digit1: "p1", Digit2: "p2", Digit3: "p3", Digit4: "p4", Digit5: "p5",
+  Numpad1: "p1", Numpad2: "p2", Numpad3: "p3", Numpad4: "p4", Numpad5: "p5",
+  KeyQ: "jukeL", KeyE: "jukeR", KeyR: "spin", KeyF: "stiff", KeyX: "giveup",
+  Tab: "switch", KeyC: "cycle", KeyZ: "cycleBack", KeyO: "onside", KeyB: "block",
+  KeyT: "timeout", KeyP: "pause", Escape: "pause", KeyV: "camera", KeyH: "help", KeyY: "replay",
+};
+const MOVE = {
+  KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
+  KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
+};
+const DIR_ACTION = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right" };
+
+export class Input {
+  constructor() {
+    this.down = new Set();
+    this.pressedQ = new Set();
+    this.enabled = true;
+    this.listeners = [];
+    this.lastPad = null;
+    this.padPrev = [];
+    this.usingPad = false;
+    this.onKey = (e) => {
+      if (!this.enabled) return;
+      const tag = (e.target && e.target.tagName) || "";
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      const code = e.code;
+      if (code === "Tab" || code === "Space" || code.startsWith("Arrow")) e.preventDefault();
+      if (!this.down.has(code)) {
+        const a = KEYMAP[code];
+        if (a) this.pressedQ.add(a);
+        if (DIR_ACTION[code]) this.pressedQ.add(DIR_ACTION[code]);
+        for (const fn of this.listeners) fn(code, e);
+      }
+      this.down.add(code);
+      this.usingPad = false;
+    };
+    this.onKeyUp = (e) => { this.down.delete(e.code); };
+    this.onBlur = () => { this.down.clear(); };
+    window.addEventListener("keydown", this.onKey);
+    window.addEventListener("keyup", this.onKeyUp);
+    window.addEventListener("blur", this.onBlur);
+  }
+
+  onKeyDown(fn) { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((f) => f !== fn); }; }
+
+  // ctx: { basis: {fwd, right} from camera, passMode: bool }
+  poll(ctx) {
+    let ix = 0, iy = 0;
+    for (const k of this.down) { const v = MOVE[k]; if (v) { ix += v[0]; iy += v[1]; } }
+    const pressed = new Set(this.pressedQ);
+    this.pressedQ.clear();
+    const held = new Set();
+    for (const k of this.down) { const a = KEYMAP[k]; if (a) held.add(a); }
+    let sprint = this.down.has("ShiftLeft") || this.down.has("ShiftRight");
+    // gamepad
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const gp = pads && [...pads].find((p) => p && p.connected);
+    if (gp) {
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      const dz = 0.22;
+      if (Math.hypot(ax, ay) > dz) { ix += ax; iy -= ay; this.usingPad = true; }
+      const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+      const prev = this.padPrev;
+      const edge = (i) => btn(i) && !prev[i];
+      const map = ctx?.passMode
+        ? { 0: "p1", 1: "p2", 2: "p3", 3: "p4", 5: "p5" }
+        : { 0: "action", 1: "spin", 2: "giveup", 3: "stiff", 5: "switch" };
+      for (const [i, a] of Object.entries(map)) { if (edge(+i)) pressed.add(a); if (btn(+i)) held.add(a); }
+      if (edge(4)) pressed.add(ctx?.passMode ? "giveup" : "cycle");
+      if (btn(7) || btn(6)) sprint = true;
+      if (edge(9)) pressed.add("pause");
+      if (edge(8)) pressed.add("timeout");
+      if (edge(12)) pressed.add("up");
+      if (edge(13)) pressed.add("down");
+      if (edge(14)) pressed.add("left");
+      if (edge(15)) pressed.add("right");
+      // right stick flicks = jukes
+      const rx = gp.axes[2] || 0, ry = gp.axes[3] || 0;
+      const flick = Math.hypot(rx, ry) > 0.75;
+      if (flick && !this.flicked) {
+        if (Math.abs(rx) > Math.abs(ry)) pressed.add(rx > 0 ? "jukeR" : "jukeL");
+        else pressed.add(ry > 0 ? "giveup" : "stiff");
+      }
+      this.flicked = flick;
+      this.padPrev = gp.buttons.map((b) => b.pressed);
+      if (pressed.size) this.usingPad = true;
+    }
+    const l = Math.hypot(ix, iy);
+    if (l > 1) { ix /= l; iy /= l; }
+    const B = ctx?.basis || { fwd: { x: 0, z: 1 }, right: { x: -1, z: 0 } };
+    const mx = B.right.x * ix + B.fwd.x * iy;
+    const mz = B.right.z * ix + B.fwd.z * iy;
+    return { mx, mz, sprint, pressed, held, screenRight: B.right, raw: { x: ix, y: iy } };
+  }
+
+  clear() { this.down.clear(); this.pressedQ.clear(); }
+}

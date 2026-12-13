@@ -1,0 +1,814 @@
+// Three.js stadium renderer: field, stands, players, ball, markers, weather, camera.
+import * as THREE from "three";
+import { makeFieldTexture, makeCrowdTexture, badgeTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
+import { TeamLook, PlayerModel } from "./players.js";
+import { ROUTES, OFF_PLAY_BY_ID } from "../engine/playbook.js";
+import { fmtClock, ordinal } from "../engine/util.js";
+
+const HALF_W = 26.667, END = 60;
+export const KEY_COLORS = ["#2f80ed", "#eb5757", "#27ae60", "#f2c94c", "#9b51e0"];
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+
+export class GameRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.0;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer = r;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.3, 1500);
+    this.camera.position.set(0, 30, -60);
+    this.cam = { mode: "behind", fwd: 1, pos: V(0, 30, -60), look: V(0, 0, 0), shake: 0, zoom: 1, orbit: 0, lockFwd: null };
+    this.root = null;
+    this.models = [];
+    this.time = 0;
+    this.shadows = true;
+    this.excite = 0;
+    this.confetti = null;
+    this.flash = 0;
+    this.resize();
+  }
+
+  setQuality({ shadows = true, quality = "high" } = {}) {
+    this.shadows = shadows;
+    this.renderer.shadowMap.enabled = shadows;
+    const pr = Math.min(window.devicePixelRatio || 1, quality === "low" ? 1 : quality === "medium" ? 1.5 : 2);
+    this.renderer.setPixelRatio(pr);
+    if (this.sun) this.sun.castShadow = shadows;
+    this.resize();
+  }
+
+  resize() {
+    const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / Math.max(1, h);
+    this.camera.updateProjectionMatrix();
+  }
+
+  // ------------------------------------------------------------------ world building
+  build({ home, away, weather = "clear", time = "day", fieldStyle = "classic", ballFx = "none", shadows = true }) {
+    if (this.root) this.disposeRoot();
+    this.home = home; this.away = away;
+    this.weather = weather; this.timeOfDay = time; this.ballFx = ballFx;
+    const root = new THREE.Group();
+    this.root = root;
+    this.scene.add(root);
+    const night = time === "night";
+    const dusk = time === "dusk";
+    // sky + fog
+    const skyTop = night ? "#04060d" : dusk ? "#2b3d6b" : weather === "rain" ? "#59636f" : weather === "snow" ? "#9aa4ad" : weather === "cloudy" ? "#7f8b97" : "#3f86d6";
+    const skyBot = night ? "#141a2a" : dusk ? "#f0915a" : weather === "rain" ? "#88919b" : weather === "snow" ? "#d7dde2" : weather === "cloudy" ? "#b5bec6" : "#bfe0ff";
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      uniforms: { top: { value: new THREE.Color(skyTop) }, bot: { value: new THREE.Color(skyBot) } },
+      vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+      fragmentShader: "uniform vec3 top; uniform vec3 bot; varying vec3 vP; void main(){ float h = clamp(normalize(vP).y*1.6+0.1,0.0,1.0); gl_FragColor = vec4(mix(bot, top, h),1.0);\n#include <colorspace_fragment>\n}",
+    }));
+    root.add(sky);
+    if (night) {
+      const g = new THREE.BufferGeometry();
+      const pts = [];
+      for (let i = 0; i < 900; i++) {
+        const th = Math.random() * Math.PI * 2, ph = Math.random() * 1.2 + 0.25;
+        pts.push(Math.cos(th) * Math.cos(ph) * 850, Math.sin(ph) * 850, Math.sin(th) * Math.cos(ph) * 850);
+      }
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+      root.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false })));
+    }
+    const fogCol = weather === "rain" ? 0x7d8690 : weather === "snow" ? 0xc9d1d8 : night ? 0x0b0f18 : dusk ? 0x9a7a6a : 0xaed0ee;
+    this.scene.fog = new THREE.Fog(fogCol, weather === "rain" ? 70 : weather === "snow" ? 60 : 180, weather === "rain" || weather === "snow" ? 260 : 700);
+    // lights
+    const hemi = new THREE.HemisphereLight(night ? 0x8090b0 : 0xd8ecff, night ? 0x1b2a1b : 0x3a5a2a, night ? 0.55 : dusk ? 0.75 : 1.05);
+    root.add(hemi);
+    const sun = new THREE.DirectionalLight(night ? 0xf2f5ff : dusk ? 0xffc28a : 0xfff6e8, night ? 2.1 : dusk ? 1.9 : weather === "rain" || weather === "cloudy" ? 1.5 : 2.6);
+    sun.castShadow = shadows;
+    sun.shadow.mapSize.set(2048, 2048);
+    const sc = sun.shadow.camera;
+    sc.left = -38; sc.right = 38; sc.top = 38; sc.bottom = -38; sc.near = 1; sc.far = 260;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.03;
+    this.sunOffset = night ? V(18, 70, 12) : dusk ? V(-60, 35, 40) : V(35, 70, 25);
+    root.add(sun); root.add(sun.target);
+    this.sun = sun;
+    if (night) {
+      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const l = new THREE.PointLight(0xe9f0ff, 1600, 260, 1.6);
+        l.position.set(x * 70, 55, z * 95);
+        root.add(l);
+      }
+    }
+    // field
+    const ft = makeFieldTexture({ home, away, style: fieldStyle, snow: weather === "snow" });
+    const field = new THREE.Mesh(new THREE.PlaneGeometry(ft.W, ft.L), new THREE.MeshStandardMaterial({ map: ft.tex, roughness: weather === "rain" ? 0.55 : 0.95, metalness: 0 }));
+    field.rotation.x = -Math.PI / 2;
+    field.receiveShadow = true;
+    root.add(field);
+    const outer = new THREE.Mesh(new THREE.PlaneGeometry(420, 460), new THREE.MeshStandardMaterial({ color: fieldStyle === "neon" ? 0x05080a : 0x1f2a22, roughness: 1 }));
+    outer.rotation.x = -Math.PI / 2; outer.position.y = -0.02; outer.receiveShadow = true;
+    root.add(outer);
+    this.buildStadium(root, home, away, night, fieldStyle);
+    this.buildGoalposts(root);
+    this.buildMarkers(root);
+    this.buildWeather(root, weather);
+    // players
+    this.looks = [new TeamLook(home, true), new TeamLook(away, false)];
+    this.models = [];
+    for (let i = 0; i < 22; i++) {
+      const m = new PlayerModel(this.looks[i < 11 ? 0 : 1], shadows);
+      root.add(m.root);
+      const blob = new THREE.Mesh(this.blobGeo || (this.blobGeo = new THREE.CircleGeometry(0.55, 16)), this.blobMat || (this.blobMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })));
+      blob.rotation.x = -Math.PI / 2;
+      blob.position.y = 0.015;
+      root.add(blob);
+      m.blob = blob;
+      this.models.push(m);
+    }
+    this.buildBall(root, ballFx);
+    this.setQuality({ shadows, quality: this.quality || "high" });
+  }
+
+  disposeRoot() {
+    this.scene.remove(this.root);
+    this.root.traverse((o) => {
+      if (o.geometry && !Object.values(GEO_SHARED).includes(o.geometry)) o.geometry.dispose?.();
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of mats) { if (m.map && !m.map.userData?.keep) m.map.dispose?.(); m.dispose?.(); }
+    });
+    this.root = null;
+  }
+
+  buildStadium(root, home, away, night, fieldStyle) {
+    const crowdTex = makeCrowdTexture(home, away, night);
+    this.crowdTex = crowdTex;
+    const crowdMat = new THREE.MeshStandardMaterial({ map: crowdTex, roughness: 1, side: THREE.DoubleSide, emissive: night ? 0x111111 : 0x000000 });
+    const quad = (p0, p1, p2, p3, ur, vr, mat) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute([...p0, ...p1, ...p2, ...p3], 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, ur, 0, ur, vr, 0, vr], 2));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat);
+      m.receiveShadow = true;
+      root.add(m);
+      return m;
+    };
+    const sx0 = HALF_W + 11, sx1 = HALF_W + 52, ez0 = END + 9, ez1 = END + 44, zl = 74, xl = 40;
+    for (const s of [-1, 1]) {
+      // sideline stands
+      quad([s * sx0, 2.2, -zl], [s * sx0, 2.2, zl], [s * sx1, 34, zl], [s * sx1, 34, -zl], 7, 2.2, crowdMat);
+      // end zone stands
+      quad([-xl, 2.2, s * ez0], [xl, 2.2, s * ez0], [xl, 28, s * ez1], [-xl, 28, s * ez1], 3.2, 2, crowdMat);
+    }
+    // corners
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      quad([sx * sx0, 2.2, sz * zl], [sx * xl, 2.2, sz * ez0], [sx * xl, 28, sz * ez1], [sx * sx1, 34, sz * (zl + 30)], 1.6, 2, crowdMat);
+    }
+    // front walls with banner
+    const bc = document.createElement("canvas");
+    bc.width = 1024; bc.height = 64;
+    const g = bc.getContext("2d");
+    g.fillStyle = fieldStyle === "neon" ? "#120a22" : home.primary; g.fillRect(0, 0, 1024, 64);
+    g.fillStyle = fieldStyle === "neon" ? "#ff4fd8" : contrastText(home.primary);
+    g.font = '900 40px "Arial Black", Impact, sans-serif';
+    g.textBaseline = "middle";
+    for (let i = 0; i < 4; i++) g.fillText(i % 2 ? `${home.city.toUpperCase()} ${home.name.toUpperCase()}` : "GRIDIRON PRIME", 20 + i * 256 - (i % 2 ? 30 : 0), 34);
+    const bt = new THREE.CanvasTexture(bc);
+    bt.colorSpace = THREE.SRGBColorSpace;
+    bt.wrapS = THREE.RepeatWrapping;
+    const wallMat = new THREE.MeshStandardMaterial({ map: bt, roughness: 0.7, emissive: night ? 0x222222 : 0x000000, emissiveMap: night ? bt : null });
+    for (const s of [-1, 1]) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.4, zl * 2), wallMat);
+      w.position.set(s * (sx0 - 0.3), 1.2, 0);
+      w.material.map.repeat.set(6, 1);
+      root.add(w);
+      const w2 = new THREE.Mesh(new THREE.BoxGeometry(xl * 2, 2.4, 0.6), wallMat);
+      w2.position.set(0, 1.2, s * (ez0 - 0.3));
+      root.add(w2);
+    }
+    // upper rim / roof
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.8, metalness: 0.3 });
+    for (const s of [-1, 1]) {
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(3, 6, zl * 2 + 40), rimMat);
+      r1.position.set(s * (sx1 + 1.5), 36, 0);
+      root.add(r1);
+      const r2 = new THREE.Mesh(new THREE.BoxGeometry(xl * 2 + 30, 5, 3), rimMat);
+      r2.position.set(0, 30, s * (ez1 + 1.5));
+      root.add(r2);
+    }
+    // light towers
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.6, roughness: 0.4 });
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: night ? 0xfff6dd : 0x555555, emissiveIntensity: night ? 2.4 : 0.4 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 56, 8), poleMat);
+      pole.position.set(sx * (sx1 + 6), 28, sz * (END + 34));
+      root.add(pole);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(12, 6, 1.2), lampMat);
+      lamp.position.set(sx * (sx1 + 6), 58, sz * (END + 34));
+      lamp.lookAt(0, 0, 0);
+      root.add(lamp);
+      if (night) {
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff3d0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.9 }));
+        glow.scale.set(34, 22, 1);
+        glow.position.copy(lamp.position);
+        root.add(glow);
+      }
+    }
+    // jumbotrons
+    this.sbCanvas = makeScoreboardCanvas();
+    this.sbTex = new THREE.CanvasTexture(this.sbCanvas);
+    this.sbTex.colorSpace = THREE.SRGBColorSpace;
+    const sbMat = new THREE.MeshBasicMaterial({ map: this.sbTex, toneMapped: false });
+    for (const s of [-1, 1]) {
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(40, 21, 1.5), rimMat);
+      frame.position.set(0, 44, s * (ez1 + 4));
+      root.add(frame);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(37, 18.5), sbMat);
+      scr.position.set(0, 44, s * (ez1 + 4) - s * 0.8);
+      scr.rotation.y = s > 0 ? Math.PI : 0;
+      root.add(scr);
+    }
+    this.sbKey = "";
+    // sideline benches area
+    const benchMat = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.9 });
+    for (const s of [-1, 1]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 30), benchMat);
+      b.position.set(s * (HALF_W + 8), 0.3, 0);
+      b.castShadow = true;
+      root.add(b);
+    }
+    // pylons
+    const pyMat = new THREE.MeshStandardMaterial({ color: 0xff6a00, roughness: 0.6, emissive: 0x331100 });
+    const pyGeo = new THREE.BoxGeometry(0.14, 0.5, 0.14);
+    for (const sx of [-1, 1]) for (const z of [-60, -50, 50, 60]) {
+      const p = new THREE.Mesh(pyGeo, pyMat);
+      p.position.set(sx * (HALF_W + 0.07), 0.25, z);
+      root.add(p);
+    }
+  }
+
+  buildGoalposts(root) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0xf6d31c, roughness: 0.35, metalness: 0.2, emissive: 0x2a2000 });
+    const cyl = (r, h) => new THREE.CylinderGeometry(r, r, h, 10);
+    for (const s of [-1, 1]) {
+      const zEnd = s * END;
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(cyl(0.17, 3.33), mat);
+      base.position.set(0, 1.66, zEnd + s * 1.8);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 2.2, 10), new THREE.MeshStandardMaterial({ color: this.home && s > 0 ? this.home.primary : this.away?.primary || "#333", roughness: 0.8 }));
+      pad.position.copy(base.position); pad.position.y = 1.1;
+      const neck = new THREE.Mesh(cyl(0.12, 1.8), mat);
+      neck.rotation.x = Math.PI / 2;
+      neck.position.set(0, 3.33, zEnd + s * 0.9);
+      const bar = new THREE.Mesh(cyl(0.1, 6.16), mat);
+      bar.rotation.z = Math.PI / 2;
+      bar.position.set(0, 3.33, zEnd);
+      g.add(base, pad, neck, bar);
+      for (const x of [-3.08, 3.08]) {
+        const up = new THREE.Mesh(cyl(0.07, 11.7), mat);
+        up.position.set(x, 3.33 + 5.85, zEnd);
+        g.add(up);
+        const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 1.3), new THREE.MeshBasicMaterial({ color: 0xff3b2f, side: THREE.DoubleSide }));
+        flag.position.set(x, 15.4, zEnd);
+        g.add(flag);
+        (this.windFlags ||= []).push(flag);
+      }
+      g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      root.add(g);
+    }
+  }
+
+  buildMarkers(root) {
+    const lineMat = (c, op = 0.85) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false });
+    this.losLine = new THREE.Mesh(new THREE.PlaneGeometry(HALF_W * 2, 0.22), lineMat(0x2f7dff));
+    this.losLine.rotation.x = -Math.PI / 2; this.losLine.position.y = 0.025;
+    this.fdLine = new THREE.Mesh(new THREE.PlaneGeometry(HALF_W * 2, 0.22), lineMat(0xffd400));
+    this.fdLine.rotation.x = -Math.PI / 2; this.fdLine.position.y = 0.026;
+    root.add(this.losLine, this.fdLine);
+    // controlled player ring
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide });
+    this.ctrlRing = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.82, 32), ringMat);
+    this.ctrlRing.rotation.x = -Math.PI / 2; this.ctrlRing.position.y = 0.03;
+    this.ctrlArrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.42, 4), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
+    this.ctrlArrow.rotation.x = Math.PI;
+    root.add(this.ctrlRing, this.ctrlArrow);
+    // pass target / landing marker
+    this.target = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.95, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+    this.target.rotation.x = -Math.PI / 2; this.target.position.y = 0.04;
+    this.landMark = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32), new THREE.MeshBasicMaterial({ color: 0x36e0ff, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
+    this.landMark.rotation.x = -Math.PI / 2; this.landMark.position.y = 0.045;
+    root.add(this.target, this.landMark);
+    // receiver badges
+    this.badges = KEY_COLORS.map((c, i) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: badgeTexture(String(i + 1), c), depthTest: false, transparent: true }));
+      s.scale.set(0.9, 0.9, 1);
+      s.renderOrder = 10;
+      s.visible = false;
+      root.add(s);
+      return s;
+    });
+    // kick aim arrow
+    const ag = new THREE.BufferGeometry();
+    ag.setAttribute("position", new THREE.Float32BufferAttribute([-0.35, 0, 0, 0.35, 0, 0, 0.35, 0, 7, 0.9, 0, 7, 0, 0, 9, -0.9, 0, 7, -0.35, 0, 7], 3));
+    ag.setIndex([0, 1, 2, 0, 2, 6, 3, 4, 5]);
+    this.aimArrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+    this.aimArrow.position.y = 0.06;
+    root.add(this.aimArrow);
+    this.routeGroup = new THREE.Group();
+    root.add(this.routeGroup);
+    this.routeKey = "";
+  }
+
+  buildWeather(root, weather) {
+    this.precip = null;
+    if (weather !== "rain" && weather !== "snow") return;
+    const n = weather === "rain" ? 5000 : 3500;
+    const pos = new Float32Array(n * (weather === "rain" ? 6 : 3));
+    const box = { x: 70, y: 40, z: 70 };
+    const seeds = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { seeds[i * 3] = (Math.random() - 0.5) * box.x; seeds[i * 3 + 1] = Math.random() * box.y; seeds[i * 3 + 2] = (Math.random() - 0.5) * box.z; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    let obj;
+    if (weather === "rain") obj = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xaac4dd, transparent: true, opacity: 0.45 }));
+    else obj = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true, opacity: 0.9, depthWrite: false }));
+    obj.frustumCulled = false;
+    root.add(obj);
+    this.precip = { obj, seeds, n, box, kind: weather, t: 0 };
+  }
+
+  buildBall(root, fx) {
+    const g = new THREE.SphereGeometry(0.15, 16, 12);
+    g.scale(1, 1, 1.75);
+    const gold = fx === "gold";
+    const ball = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: gold ? 0xd4af37 : 0x7a3b1c, roughness: gold ? 0.25 : 0.55, metalness: gold ? 0.8 : 0 }));
+    ball.castShadow = true;
+    const lace = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    lace.position.set(0, 0.148, 0);
+    ball.add(lace);
+    for (const z of [-0.2, 0.2]) {
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.012, 6, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      stripe.position.z = z;
+      ball.add(stripe);
+    }
+    ball.scale.setScalar(1.35);
+    root.add(ball);
+    this.ball = ball;
+    this.ballSpin = 0;
+    this.trail = null;
+    if (fx === "trail") {
+      const n = 40;
+      const tg = new THREE.BufferGeometry();
+      tg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+      const pts = new THREE.Points(tg, new THREE.PointsMaterial({ color: 0xffa640, size: 0.35, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+      pts.frustumCulled = false;
+      root.add(pts);
+      this.trail = { pts, n, hist: [] };
+    }
+  }
+
+  // ------------------------------------------------------------------ per-frame
+  // view: { match, user, showRoutes, hints, attract }
+  frame(dt, view) {
+    this.time += dt;
+    const m = view.match;
+    if (!this.root || !m) { this.renderer.render(this.scene, this.camera); return; }
+    const bodies = view.bodies || m.bodies;
+    const B = view.ball || m.ball;
+    const carrier = B.st === "held" ? B.holder : null;
+    // players
+    for (let i = 0; i < 22; i++) {
+      const b = bodies[i];
+      const md = this.models[i];
+      if (!b || !b.rp) { md.root.visible = false; md.blob.visible = false; continue; }
+      md.root.visible = true;
+      md.setPlayer(b.rp);
+      md.animate(b, dt, carrier === b || (carrier && carrier.idx === b.idx));
+      md.root.position.set(b.x, md.rootY, b.z);
+      md.root.rotation.set(0, b.face + md.yawExtra, 0);
+      if (md.rootPitch) md.root.rotateX(md.rootPitch);
+      md.blob.visible = !this.shadows;
+      md.blob.position.set(b.x, 0.015, b.z);
+    }
+    this.updateBall(dt, B, m);
+    this.updateMarkers(dt, m, view, bodies, B);
+    this.updateWeather(dt);
+    this.updateConfetti(dt);
+    this.updateScoreboard(m);
+    if (this.windFlags && m.wind) {
+      const w = m.wind;
+      for (const f of this.windFlags) { f.rotation.y = Math.atan2(w.x, w.z) + Math.sin(this.time * 6) * 0.15 * (w.speed || 1); }
+    }
+    // crowd shimmer
+    if (this.crowdTex) {
+      this.excite = Math.max(0, this.excite - dt * 0.35);
+      this.crowdTex.offset.y = Math.sin(this.time * 18) * 0.004 * this.excite;
+    }
+    this.updateCamera(dt, m, view, B);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  updateBall(dt, B, m) {
+    const ball = this.ball;
+    ball.visible = B.st !== "dead" || !!m.play;
+    ball.position.set(B.x, Math.max(0.12, B.y), B.z);
+    const q = new THREE.Quaternion();
+    if (B.st === "air" || B.st === "dead_air") {
+      const v = V(B.vx, B.vy, B.vz);
+      const sp = v.length();
+      const kick = B.pass && B.pass.kind !== "pass";
+      if (kick) {
+        this.ballSpin += dt * (B.spin || 10);
+        const yaw = Math.atan2(B.vx, B.vz);
+        q.setFromEuler(new THREE.Euler(this.ballSpin, yaw, 0, "YXZ"));
+      } else if (sp > 0.1) {
+        v.normalize();
+        q.setFromUnitVectors(V(0, 0, 1), v);
+        this.ballSpin += dt * 28;
+        q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), this.ballSpin));
+      }
+    } else if (B.st === "held" && B.holder) {
+      const h = B.holder;
+      q.setFromEuler(new THREE.Euler(-0.5, h.face, 0, "YXZ"));
+    } else if (B.st === "placed") {
+      q.setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.15, 0, 0));
+    } else if (B.st === "loose") {
+      this.ballSpin += dt * Math.hypot(B.vx, B.vz) * 3;
+      q.setFromEuler(new THREE.Euler(this.ballSpin, this.ballSpin * 0.37, 0));
+      ball.position.y = Math.max(0.16, B.y);
+    } else {
+      q.setFromEuler(new THREE.Euler(0, m.origin ? (m.origin.f > 0 ? 0 : Math.PI) : 0, 0));
+    }
+    ball.quaternion.copy(q);
+    if (this.trail) {
+      const T = this.trail;
+      if (B.st === "air") T.hist.unshift(ball.position.clone()); else T.hist.length = Math.max(0, T.hist.length - 2);
+      if (T.hist.length > T.n) T.hist.length = T.n;
+      const arr = T.pts.geometry.attributes.position.array;
+      for (let i = 0; i < T.n; i++) {
+        const p = T.hist[i] || ball.position;
+        arr[i * 3] = p.x; arr[i * 3 + 1] = T.hist[i] ? p.y : -50; arr[i * 3 + 2] = p.z;
+      }
+      T.pts.geometry.attributes.position.needsUpdate = true;
+    }
+  }
+
+  updateMarkers(dt, m, view, bodies, B) {
+    const P = m.play;
+    const user = view.user;
+    const presnap = m.phase === "presnap";
+    const live = m.phase === "live";
+    const scrimmage = P && (P.kind === "scrimmage" || P.kind === "punt" || P.kind === "fg");
+    // LOS & first down
+    const showLines = P && scrimmage && (presnap || live || m.phase === "playcall") && !view.attractClean;
+    if (showLines && m.origin) {
+      this.losLine.visible = true;
+      this.losLine.position.set(0, 0.025, m.zOf(m.poss, m.los));
+      const fdy = m.fdYfog;
+      this.fdLine.visible = fdy < 100 && P.kind === "scrimmage";
+      this.fdLine.position.set(0, 0.026, m.zOf(m.poss, fdy));
+    } else { this.losLine.visible = false; this.fdLine.visible = false; }
+    // controlled player
+    const c = m.controlled;
+    if (c && user >= 0 && c.team === user && (presnap || live) && c.state !== "down" && !view.replay) {
+      this.ctrlRing.visible = true; this.ctrlArrow.visible = true;
+      const pulse = 1 + Math.sin(this.time * 7) * 0.06;
+      this.ctrlRing.scale.setScalar(pulse * (c.sprinting ? 1.12 : 1));
+      this.ctrlRing.position.set(c.x, 0.03, c.z);
+      this.ctrlArrow.position.set(c.x, 2.75 + Math.sin(this.time * 5) * 0.08, c.z);
+    } else { this.ctrlRing.visible = false; this.ctrlArrow.visible = false; }
+    // pass target & kick landing marker
+    const pass = B.pass;
+    this.target.visible = false; this.landMark.visible = false;
+    if (B.st === "air" && pass && !view.replay) {
+      if (pass.kind === "pass" && !pass.lateral && pass.tx != null) {
+        this.target.visible = true;
+        this.target.position.set(pass.tx, 0.04, pass.tz);
+        this.target.scale.setScalar(1 + Math.sin(this.time * 10) * 0.08);
+      } else if ((pass.kind === "punt" || pass.kind === "kickoff") && P?.landPred && user >= 0 && P.def === user) {
+        this.landMark.visible = true;
+        this.landMark.position.set(P.landPred.x, 0.045, P.landPred.z);
+      }
+    }
+    // receiver badges
+    for (const s of this.badges) s.visible = false;
+    const userOffPass = user >= 0 && P && P.kind === "scrimmage" && P.off === user && P.offPlay?.type === "pass" && (presnap || (live && !P.thrown && P.passer?.hasBall && !P.crossedLOS));
+    if (userOffPass && !view.replay) {
+      for (const b of bodies) {
+        if (b.team !== user || !b.key || b.key > 5) continue;
+        const s = this.badges[b.key - 1];
+        s.visible = true;
+        let scale = 0.85;
+        if (live && view.hints && P.passer && m.openness) {
+          const o = m.openness(P.passer, b);
+          if (o > 2.8) scale = 1.15 + Math.sin(this.time * 9) * 0.1;
+          s.material.opacity = o > 1.2 ? 1 : 0.6;
+        } else s.material.opacity = 1;
+        if (presnap && m.hotRouteSel === b) scale = 1.25 + Math.sin(this.time * 10) * 0.1;
+        s.scale.set(scale, scale, 1);
+        s.position.set(b.x, 2.85, b.z);
+      }
+    }
+    // kick aim arrow
+    const K = m.kickMeter;
+    if (K && presnap && user >= 0 && P.off === user) {
+      this.aimArrow.visible = true;
+      const f = m.dir[P.off];
+      let base = f > 0 ? 0 : Math.PI;
+      if (P.kind === "fg") base = Math.atan2(0 - B.x, f * END - B.z);
+      const yaw = base - K.aim;
+      const spot = P.kind === "kickoff" ? { x: B.x, z: B.z } : { x: m.origin.x, z: m.zOf(P.off, m.los) };
+      this.aimArrow.position.set(spot.x, 0.06, spot.z);
+      this.aimArrow.rotation.set(0, yaw, 0);
+      const pw = K.phase === "aim" ? 1 : 0.6 + K.power * 0.9;
+      this.aimArrow.scale.set(1, 1, pw);
+    } else this.aimArrow.visible = false;
+    // route art
+    this.updateRoutes(m, view, bodies);
+  }
+
+  updateRoutes(m, view, bodies) {
+    const P = m.play;
+    const user = view.user;
+    const want = view.showRoutes && user >= 0 && P && P.kind === "scrimmage" && P.off === user && m.phase === "presnap" && P.offPlay && !view.replay;
+    if (!want) { if (this.routeKey) { this.clearRoutes(); this.routeKey = ""; } return; }
+    const key = `${P.offPlay.id}|${P.flip}|${JSON.stringify(P.hot || {})}|${m.los}|${m.ballX}`;
+    if (key === this.routeKey) return;
+    this.clearRoutes();
+    this.routeKey = key;
+    const op = P.offPlay;
+    const flip = P.flip;
+    for (const b of bodies) {
+      if (b.team !== P.off) continue;
+      let a = (P.hot && P.hot[b.slot]) || op.as?.[b.slot];
+      if (!a) continue;
+      if (typeof a === "string") a = a === "block" ? null : { r: a };
+      if (!a) continue;
+      const R = ROUTES[a.r];
+      if (!R) continue;
+      const lat = m.latOf(b.x), depth = m.depthOf(b.z);
+      const out = a.d != null ? a.d * flip : Math.abs(lat) > 0.6 ? Math.sign(lat) : flip;
+      const pts = [m.rel(lat, depth)];
+      for (const [o, d] of R.pts) {
+        const dd = Math.min(d, 24);
+        const w = m.rel(lat + o * out * (d > 24 ? 24 / d : 1), depth + dd);
+        w.x = Math.max(-HALF_W + 0.5, Math.min(HALF_W - 0.5, w.x));
+        pts.push(w);
+        if (d > 24) break;
+      }
+      const col = b.key ? KEY_COLORS[b.key - 1] : "#ffffff";
+      this.routeGroup.add(ribbon(pts, 0.28, col, true));
+    }
+    if (op.type === "run" && op.run) {
+      const carrier = bodies.find((b) => b.team === P.off && b.slot === (op.run.carrier || "RB"));
+      if (carrier) {
+        const pts = [{ x: carrier.x, z: carrier.z }];
+        if (op.run.mesh) pts.push(m.rel(op.run.mesh[0] * flip, op.run.mesh[1]));
+        for (const [l, d] of op.run.path || []) pts.push(m.rel(l * flip, Math.min(d, 12)));
+        this.routeGroup.add(ribbon(pts, 0.34, "#ffd23f", true));
+      }
+    }
+  }
+
+  clearRoutes() {
+    for (const o of [...this.routeGroup.children]) { this.routeGroup.remove(o); o.geometry.dispose(); o.material.dispose(); }
+  }
+
+  updateWeather(dt) {
+    const W = this.precip;
+    if (!W) return;
+    W.t += dt;
+    const arr = W.obj.geometry.attributes.position.array;
+    const cx = this.camera.position.x, cz = this.camera.position.z;
+    const fall = W.kind === "rain" ? 26 : 2.2;
+    for (let i = 0; i < W.n; i++) {
+      let y = W.seeds[i * 3 + 1] - fall * dt;
+      if (y < 0) y += W.box.y;
+      W.seeds[i * 3 + 1] = y;
+      let x = W.seeds[i * 3], z = W.seeds[i * 3 + 2];
+      if (W.kind === "snow") { x += Math.sin(W.t * 0.8 + i) * 0.01; W.seeds[i * 3] = x; }
+      const wx = ((x + cx) % W.box.x + W.box.x * 1.5) % W.box.x - W.box.x / 2 + cx;
+      const wz = ((z + cz) % W.box.z + W.box.z * 1.5) % W.box.z - W.box.z / 2 + cz;
+      if (W.kind === "rain") {
+        arr[i * 6] = wx; arr[i * 6 + 1] = y; arr[i * 6 + 2] = wz;
+        arr[i * 6 + 3] = wx + 0.06; arr[i * 6 + 4] = y + 0.55; arr[i * 6 + 5] = wz + 0.04;
+      } else { arr[i * 3] = wx; arr[i * 3 + 1] = y; arr[i * 3 + 2] = wz; }
+    }
+    W.obj.geometry.attributes.position.needsUpdate = true;
+  }
+
+  // confetti burst over an end zone in the scoring team's colors
+  celebrate(team, z) {
+    if (!this.root) return;
+    const n = 420;
+    if (!this.confetti) {
+      const g = new THREE.PlaneGeometry(0.22, 0.12);
+      const mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), n);
+      mesh.frustumCulled = false;
+      this.root.add(mesh);
+      this.confetti = { mesh, n, parts: [], dummy: new THREE.Object3D() };
+    }
+    const C = this.confetti;
+    if (C.mesh.parent !== this.root) this.root.add(C.mesh);
+    const cols = [new THREE.Color(team.primary), new THREE.Color(team.secondary), new THREE.Color("#ffffff"), new THREE.Color(team.accent || "#ffd23f")];
+    C.parts = [];
+    for (let i = 0; i < n; i++) {
+      C.parts.push({ x: (Math.random() - 0.5) * 50, y: 18 + Math.random() * 16, z: z + (Math.random() - 0.5) * 22, vx: (Math.random() - 0.5) * 2, vy: -2 - Math.random() * 2, rx: Math.random() * 6, ry: Math.random() * 6, sp: 2 + Math.random() * 6 });
+      C.mesh.setColorAt(i, cols[i % cols.length]);
+    }
+    C.mesh.instanceColor.needsUpdate = true;
+    C.t = 0;
+    this.excite = 1;
+  }
+
+  updateConfetti(dt) {
+    const C = this.confetti;
+    if (!C || !C.parts.length) return;
+    C.t += dt;
+    for (let i = 0; i < C.n; i++) {
+      const p = C.parts[i];
+      p.x += (p.vx + Math.sin(this.time * 2 + i) * 0.6) * dt; p.y += p.vy * dt; p.rx += p.sp * dt; p.ry += p.sp * 0.7 * dt;
+      if (p.y < 0.05) { p.y = 0.05; p.vy = 0; p.vx = 0; p.sp = 0; }
+      C.dummy.position.set(p.x, p.y, p.z);
+      C.dummy.rotation.set(p.rx, p.ry, 0);
+      C.dummy.updateMatrix();
+      C.mesh.setMatrixAt(i, C.dummy.matrix);
+    }
+    C.mesh.instanceMatrix.needsUpdate = true;
+    if (C.t > 9) { C.parts = []; this.root.remove(C.mesh); }
+  }
+
+  updateScoreboard(m) {
+    if (!this.sbCanvas || !m.teams) return;
+    const qn = m.quarter > 4 ? "OT" : ordinal(m.quarter);
+    const key = `${m.teams[0].score}|${m.teams[1].score}|${qn}|${Math.ceil(m.clock)}|${this.sbMsg || ""}`;
+    if (key === this.sbKey) return;
+    this.sbKey = key;
+    drawScoreboard(this.sbCanvas, this.home, this.away, m.teams[0].score, m.teams[1].score, qn, fmtClock(m.clock), this.sbMsg || "");
+    this.sbTex.needsUpdate = true;
+  }
+
+  setScoreboardMessage(msg, dur = 4) { this.sbMsg = msg; clearTimeout(this.sbT); this.sbT = setTimeout(() => { this.sbMsg = ""; }, dur * 1000); }
+
+  // ------------------------------------------------------------------ camera
+  setCameraMode(mode) { this.cam.mode = mode; }
+
+  // forward direction (+1/-1 along z) for the "behind" camera; locked per play
+  lockCamera(m, user) {
+    const team = user >= 0 ? user : m.poss;
+    this.cam.fwd = m.dir[team] || 1;
+  }
+
+  cameraBasis() {
+    const d = new THREE.Vector3();
+    this.camera.getWorldDirection(d);
+    d.y = 0;
+    if (d.lengthSq() < 1e-6) d.set(0, 0, 1);
+    d.normalize();
+    return { fwd: { x: d.x, z: d.z }, right: { x: -d.z, z: d.x } };
+  }
+
+  focusPoint(m, B, view) {
+    const P = m.play;
+    const p = V(B.x, 0, B.z);
+    if (!P || view.replay) return p;
+    if (m.phase === "presnap" || m.phase === "playcall") {
+      const f = this.cam.fwd;
+      if (P.kind === "kickoff") return V(B.x, 0, B.z + f * 10);
+      return V(m.origin ? m.origin.x * 0.6 : B.x, 0, (m.origin ? m.origin.z : B.z) - f * 1);
+    }
+    if (B.st === "air" && B.pass) {
+      if (B.pass.kind === "pass" && B.pass.tx != null) return V(lerpN(B.x, B.pass.tx, 0.55), 0, lerpN(B.z, B.pass.tz, 0.55));
+      if (P.landPred) return V(lerpN(B.x, P.landPred.x, 0.6), 0, lerpN(B.z, P.landPred.z, 0.6));
+    }
+    if (view.user >= 0 && m.controlled && m.controlled.team === view.user && m.phase === "live" && B.holder?.team !== view.user) {
+      return V(lerpN(B.x, m.controlled.x, 0.35), 0, lerpN(B.z, m.controlled.z, 0.35));
+    }
+    return p;
+  }
+
+  updateCamera(dt, m, view, B) {
+    const C = this.cam;
+    if (view.attract && C.mode !== "behind") C.mode = "behind";
+    const focus = this.focusPoint(m, B, view);
+    const P = m.play;
+    const airKick = B.st === "air" && B.pass && B.pass.kind !== "pass";
+    const live = m.phase === "live" || !!view.replay;
+    let pos, look;
+    const f = C.fwd;
+    const z = C.zoom;
+    if (view.orbit) {
+      C.orbit += dt * 0.08;
+      const r = 70;
+      pos = V(Math.sin(C.orbit) * r, 32, Math.cos(C.orbit) * r * 1.2);
+      look = V(0, 0, 0);
+    } else if (C.mode === "broadcast") {
+      const side = -f;
+      const zf = clampN(focus.z, -55, 55);
+      pos = V(side * (HALF_W + 30) * z, 21 * z, zf - f * 4);
+      look = V(focus.x * 0.4, 0, zf + f * 3);
+    } else if (C.mode === "high") {
+      pos = V(focus.x * 0.6, 30 * z, focus.z - f * 22 * z);
+      look = V(focus.x * 0.8, 0, focus.z + f * 8);
+      if (Math.abs(pos.z) > END + 4) { const over = Math.abs(pos.z) - END - 4; pos.z = Math.sign(pos.z) * (END + 4); pos.y += over * 0.5; }
+    } else {
+      const far = airKick ? 1.4 : P && P.kind === "kickoff" && m.phase === "presnap" ? 1.25 : 1;
+      const pre = !live && P && P.kind !== "kickoff";
+      // pre-snap sits higher and looks shorter so the backfield stays in frame above the scorebug
+      const back = (live ? 13.5 : pre ? 17 : 15) * far * z, h = (live ? 8.5 : pre ? 12.5 : 8) * far * z;
+      pos = V(focus.x * 0.75, h, focus.z - f * back);
+      look = V(focus.x * 0.92, 1.2, focus.z + f * (pre ? 5 : 7));
+      // stay in front of the goalposts: slide up instead of back past the end line
+      const lim = END - 2.5;
+      if (Math.abs(pos.z) > lim) {
+        const over = Math.abs(pos.z) - lim;
+        pos.z = Math.sign(pos.z) * lim;
+        pos.y += over * 0.6;
+      }
+    }
+    if (view.cut) { C.pos.copy(pos); C.look.copy(look); }
+    const k = live ? 4.2 : 3.2;
+    C.pos.x = damp(C.pos.x, pos.x, k, dt); C.pos.y = damp(C.pos.y, pos.y, k, dt); C.pos.z = damp(C.pos.z, pos.z, k * 1.1, dt);
+    C.look.x = damp(C.look.x, look.x, k * 1.3, dt); C.look.y = damp(C.look.y, look.y, k, dt); C.look.z = damp(C.look.z, look.z, k * 1.3, dt);
+    this.camera.position.copy(C.pos);
+    if (C.shake > 0) {
+      C.shake = Math.max(0, C.shake - dt * 2.5);
+      this.camera.position.x += (Math.random() - 0.5) * C.shake * 0.5;
+      this.camera.position.y += (Math.random() - 0.5) * C.shake * 0.5;
+    }
+    this.camera.lookAt(C.look);
+    // shadow camera follows the action
+    if (this.sun) {
+      this.sun.target.position.set(C.look.x, 0, C.look.z);
+      this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
+    }
+  }
+
+  shake(a = 0.6) { this.cam.shake = Math.max(this.cam.shake, a); }
+  cheer(level = 1) { this.excite = Math.max(this.excite, level); }
+
+  // world -> screen (for DOM overlays)
+  project(x, y, z) {
+    const v = V(x, y, z).project(this.camera);
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, vis: v.z < 1 };
+  }
+}
+
+const GEO_SHARED = {};
+function lerpN(a, b, t) { return a + (b - a) * t; }
+function clampN(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+let _glow = null;
+function glowTexture() {
+  if (_glow) return _glow;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, "rgba(255,255,255,1)");
+  gr.addColorStop(0.3, "rgba(255,245,220,0.5)");
+  gr.addColorStop(1, "rgba(255,240,200,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  _glow = new THREE.CanvasTexture(c);
+  _glow.userData.keep = true;
+  return _glow;
+}
+
+// flat ribbon along ground points [{x,z}], with an arrow head
+function ribbon(pts, w, color, arrow) {
+  const pos = [], idx = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    let dx = b.x - a.x, dz = b.z - a.z;
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l; dz /= l;
+    pos.push(p.x - dz * w / 2, 0.05, p.z + dx * w / 2, p.x + dz * w / 2, 0.05, p.z - dx * w / 2);
+    if (i < n - 1) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  }
+  if (arrow && n >= 2) {
+    const p = pts[n - 1], q = pts[n - 2];
+    let dx = p.x - q.x, dz = p.z - q.z;
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l; dz /= l;
+    const k = pos.length / 3;
+    const s = w * 2.2;
+    pos.push(p.x - dz * s, 0.05, p.z + dx * s, p.x + dz * s, 0.05, p.z - dx * s, p.x + dx * s * 1.4, 0.05, p.z + dz * s * 1.4);
+    idx.push(k, k + 1, k + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+  mesh.renderOrder = 5;
+  return mesh;
+}
+
+export { OFF_PLAY_BY_ID };

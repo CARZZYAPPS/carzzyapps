@@ -1,0 +1,720 @@
+// Season / franchise mode: schedule, standings, quick-sim, playoffs, player progression,
+// injuries, offseason aging and the draft. Pure data: the league is a JSON-serialisable object.
+import {
+  TEAMS, makeTeam, makePlayer, overall, teamRatings, depthChart, ATTRS, ATTR_NAMES, KEY_ATTRS,
+  POSITIONS, ROSTER_COUNTS, renumber, shortName, fullName,
+} from "./data.js";
+import { mulberry32, gauss, clamp, pick, shuffle, randInt, weightedPick } from "./util.js";
+
+export const SEASON_LENGTHS = { short: 6, full: 11 };
+export const TRAINING_FOCUS = [
+  { id: "balanced", name: "Balanced", desc: "Small XP boost for the whole roster.", groups: null },
+  { id: "passing", name: "Passing Game", desc: "QBs, receivers and tight ends train hard.", groups: ["QB", "WR", "TE"] },
+  { id: "ground", name: "Ground & Pound", desc: "Running backs and the offensive line.", groups: ["RB", "OL", "TE"] },
+  { id: "front", name: "Front Seven", desc: "Defensive line and linebackers.", groups: ["DL", "LB"] },
+  { id: "secondary", name: "Secondary", desc: "Cornerbacks and safeties.", groups: ["CB", "S"] },
+  { id: "special", name: "Special Teams", desc: "Kicker, punter and returners.", groups: ["K", "P", "RB", "WR"] },
+  { id: "recovery", name: "Recovery", desc: "No XP, but injured players heal a week faster.", groups: [] },
+];
+const XP_PER_LEVEL = 100;
+
+// ------------------------------------------------------------------ creation
+export function createLeague({ userTeam, difficulty = 1, qtrMin = 5, length = "short", seed } = {}) {
+  seed = seed ?? Math.floor(Math.random() * 1e9);
+  const teams = TEAMS.map((def) => {
+    const t = makeTeam(def, seed % 9973);
+    t.trophies = 0;
+    return t;
+  });
+  const L = {
+    v: 1, seed, year: 1, week: 0, phase: "regular",
+    userTeam, difficulty, qtrMin, length,
+    teams, schedule: [], playoffs: null,
+    stats: {}, history: [], news: [], training: "balanced",
+    points: 4, champion: null, awards: null, draft: null, lastWeekReport: null,
+    userRecordAllTime: { w: 0, l: 0, t: 0, titles: 0, seasons: 0 },
+  };
+  L.schedule = makeSchedule(L, SEASON_LENGTHS[length] || 6);
+  addNews(L, `Welcome to Year ${L.year}! The ${teamName(L, userTeam)} open the season in Week 1.`, "info");
+  return L;
+}
+
+function rngFor(L, salt) { return mulberry32((L.seed + L.year * 7907 + L.week * 131 + salt * 17) >>> 0); }
+
+export function teamById(L, id) { return L.teams.find((t) => t.id === id); }
+export function teamName(L, id) { const t = teamById(L, id); return t ? `${t.city} ${t.name}` : id; }
+
+// Circle-method round robin. Each round every team plays once. Division rivals meet first.
+function makeSchedule(L, weeks) {
+  const rng = rngFor(L, 1);
+  const ids = L.teams.map((t) => t.id);
+  const n = ids.length;
+  const rounds = [];
+  const arr = shuffle(rng, ids.slice());
+  for (let r = 0; r < n - 1; r++) {
+    const games = [];
+    for (let i = 0; i < n / 2; i++) {
+      const a = arr[i], b = arr[n - 1 - i];
+      const home = (r + i) % 2 === 0 ? a : b;
+      games.push({ home, away: home === a ? b : a });
+    }
+    rounds.push(games);
+    arr.splice(1, 0, arr.pop());
+  }
+  // in short seasons prefer rounds with more division games
+  const divOf = (id) => teamById(L, id).div;
+  const scored = rounds.map((g, i) => ({ g, i, d: g.filter((x) => divOf(x.home) === divOf(x.away)).length + rng() * 0.5 }));
+  if (weeks < n - 1) scored.sort((a, b) => b.d - a.d);
+  const chosen = scored.slice(0, weeks).map((s) => s.g);
+  shuffle(rng, chosen);
+  return chosen.map((games, w) => games.map((g, i) => ({
+    id: `y${L.year}w${w}g${i}`, week: w, home: g.home, away: g.away, played: false, hs: 0, as: 0, ot: false, summary: null,
+  })));
+}
+
+// ------------------------------------------------------------------ queries
+export function weekGames(L) {
+  if (L.phase === "regular") return L.schedule[L.week] || [];
+  if (L.phase === "playoffs" && L.playoffs) return L.playoffs.rounds[L.playoffs.round] || [];
+  return [];
+}
+
+export function userGame(L) {
+  return weekGames(L).find((g) => g.home === L.userTeam || g.away === L.userTeam) || null;
+}
+
+export function weekLabel(L) {
+  if (L.phase === "regular") return `Week ${L.week + 1} of ${L.schedule.length}`;
+  if (L.phase === "playoffs") return L.playoffs.round === 0 ? "Semifinals" : "Championship";
+  if (L.phase === "offseason") return "Offseason";
+  if (L.phase === "draft") return "Draft";
+  return "";
+}
+
+export function standings(L) {
+  const rows = {};
+  for (const t of L.teams) rows[t.id] = { id: t.id, div: t.div, w: 0, l: 0, t: 0, pf: 0, pa: 0, dw: 0, dl: 0, streak: "", last: [], h2h: {} };
+  for (const week of L.schedule) for (const g of week) {
+    if (!g.played) continue;
+    const h = rows[g.home], a = rows[g.away];
+    h.pf += g.hs; h.pa += g.as; a.pf += g.as; a.pa += g.hs;
+    const div = h.div === a.div;
+    if (g.hs > g.as) { h.w++; a.l++; h.last.push("W"); a.last.push("L"); if (div) { h.dw++; a.dl++; } h.h2h[a.id] = (h.h2h[a.id] || 0) + 1; a.h2h[h.id] = (a.h2h[h.id] || 0) - 1; }
+    else if (g.as > g.hs) { a.w++; h.l++; a.last.push("W"); h.last.push("L"); if (div) { a.dw++; h.dl++; } a.h2h[h.id] = (a.h2h[h.id] || 0) + 1; h.h2h[a.id] = (h.h2h[a.id] || 0) - 1; }
+    else { h.t++; a.t++; h.last.push("T"); a.last.push("T"); }
+  }
+  const list = Object.values(rows);
+  for (const r of list) {
+    const gp = r.w + r.l + r.t;
+    r.pct = gp ? (r.w + r.t * 0.5) / gp : 0;
+    r.diff = r.pf - r.pa;
+    if (r.last.length) {
+      const lastR = r.last[r.last.length - 1];
+      let k = 0;
+      for (let i = r.last.length - 1; i >= 0 && r.last[i] === lastR; i--) k++;
+      r.streak = lastR + k;
+    }
+  }
+  list.sort((a, b) => b.pct - a.pct || (b.h2h[a.id] || 0) - (a.h2h[b.id] || 0) || b.diff - a.diff || b.pf - a.pf || a.id.localeCompare(b.id));
+  return list;
+}
+
+export function recordOf(L, id) {
+  const r = standings(L).find((x) => x.id === id);
+  return r ? `${r.w}-${r.l}${r.t ? "-" + r.t : ""}` : "0-0";
+}
+
+// Playoff seeds: both division winners, then the two best remaining records.
+export function playoffSeeds(L) {
+  const st = standings(L);
+  const divs = [...new Set(L.teams.map((t) => t.div))];
+  const winners = divs.map((d) => st.find((r) => r.div === d));
+  winners.sort((a, b) => st.indexOf(a) - st.indexOf(b));
+  const wild = st.filter((r) => !winners.includes(r)).slice(0, 2);
+  return [...winners, ...wild].map((r) => r.id);
+}
+
+// ------------------------------------------------------------------ quick sim
+function pickBy(rng, arr, weights) {
+  const items = arr.map((p, i) => ({ p, w: weights[i] ?? 0.05 })).filter((x) => x.p);
+  if (!items.length) return null;
+  return weightedPick(rng, items, (x) => x.w).p;
+}
+
+function statLine(L, pid, team) {
+  let s = L.stats[pid];
+  if (!s) {
+    s = L.stats[pid] = { team, gp: 0, pAtt: 0, pCmp: 0, pYds: 0, pTD: 0, pInt: 0, rAtt: 0, rYds: 0, rTD: 0, rec: 0, recYds: 0, recTD: 0, tkl: 0, sacks: 0, ints: 0, pd: 0, ff: 0, defTD: 0, fgA: 0, fgM: 0, xpA: 0, xpM: 0, punts: 0, puntYds: 0, krYds: 0, prYds: 0, retTD: 0 };
+  }
+  s.team = team;
+  return s;
+}
+
+function mergeStats(L, team, pid, ps) {
+  const s = statLine(L, pid, team);
+  for (const k in ps) if (typeof ps[k] === "number" && k in s && k !== "gp") s[k] += ps[k];
+  s.gp++;
+}
+
+// Simulate a game from team ratings. Returns {hs, as, ot, box: {pid: stats}, inj: [pid]}.
+export function simGame(L, g, rng) {
+  const H = teamById(L, g.home), A = teamById(L, g.away);
+  const rH = teamRatings(H), rA = teamRatings(A);
+  const neutral = L.phase === "playoffs" && L.playoffs?.round === 1;
+  const box = {};
+  const add = (p, k, v) => { if (!p) return; (box[p.id] ||= {})[k] = ((box[p.id] || {})[k] || 0) + v; };
+  const side = (O, D, rO, rD, home) => {
+    const dO = depthChart(O);
+    const diff = rO.off - rD.def + (home && !neutral ? 1.8 : 0) + gauss(rng) * 3.5;
+    let pts = 0, tds = 0, fgs = 0, tos = 0;
+    const drives = 10 + Math.floor(rng() * 3);
+    const passLean = clamp((O.style?.pass ?? 0.5) + gauss(rng) * 0.05, 0.3, 0.75);
+    const tdP = clamp(0.21 + diff * 0.009, 0.06, 0.42);
+    const fgP = clamp(0.15 + diff * 0.002, 0.08, 0.22);
+    const toP = clamp(0.11 - diff * 0.003, 0.04, 0.2);
+    const K = dO.K[0];
+    const passTDs = [], rushTDs = [];
+    for (let i = 0; i < drives; i++) {
+      const r = rng();
+      if (r < tdP) {
+        tds++;
+        if (rng() < passLean + 0.08) passTDs.push(1); else rushTDs.push(1);
+        if (rng() < 0.95) { pts += 7; add(K, "xpA", 1); add(K, "xpM", 1); } else { pts += 6; add(K, "xpA", 1); }
+      } else if (r < tdP + fgP) {
+        const made = rng() < 0.84 + ((K ? overall(K) : 70) - 75) * 0.006;
+        add(K, "fgA", 1);
+        if (made) { pts += 3; fgs++; add(K, "fgM", 1); }
+      } else if (r < tdP + fgP + toP) tos++;
+    }
+    // yardage
+    const passYds = Math.max(60, Math.round(200 + diff * 4 + passLean * 80 + gauss(rng) * 50));
+    const rushYds = Math.max(15, Math.round(95 + diff * 2.5 + (1 - passLean) * 60 + gauss(rng) * 30));
+    const att = Math.round(passYds / 7.1 + gauss(rng) * 3);
+    const cmp = Math.round(att * clamp(0.62 + diff * 0.004 + gauss(rng) * 0.05, 0.4, 0.8));
+    const qb = dO.QB[0];
+    const ints = Math.min(tos, Math.round(tos * 0.6 + rng() * 0.4));
+    add(qb, "pAtt", att); add(qb, "pCmp", cmp); add(qb, "pYds", passYds); add(qb, "pTD", passTDs.length); add(qb, "pInt", ints);
+    const recvs = [dO.WR[0], dO.WR[1], dO.TE[0], dO.WR[2], dO.RB[0], dO.WR[3]];
+    const recW = [0.29, 0.22, 0.16, 0.13, 0.12, 0.05];
+    let left = passYds, leftC = cmp;
+    recvs.forEach((p, i) => {
+      if (!p) return;
+      const y = i === recvs.length - 1 ? left : Math.round(passYds * recW[i] * (0.7 + rng() * 0.6));
+      const c = i === recvs.length - 1 ? leftC : Math.max(0, Math.round(cmp * recW[i] * (0.7 + rng() * 0.6)));
+      const yy = Math.max(0, Math.min(left, y)), cc = Math.max(0, Math.min(leftC, c));
+      add(p, "recYds", yy); add(p, "rec", cc); left -= yy; leftC -= cc;
+    });
+    for (const _ of passTDs) add(pickBy(rng, recvs, recW), "recTD", 1);
+    const rushers = [dO.RB[0], dO.RB[1], qb];
+    const rushW = [0.68, 0.18, 0.14];
+    let rl = rushYds;
+    const carries = Math.round(rushYds / 4.2);
+    rushers.forEach((p, i) => {
+      if (!p) return;
+      const y = i === 2 ? rl : Math.round(rushYds * rushW[i] * (0.8 + rng() * 0.4));
+      add(p, "rYds", y); add(p, "rAtt", Math.round(carries * rushW[i])); rl -= y;
+    });
+    for (const _ of rushTDs) add(pickBy(rng, rushers, rushW), "rTD", 1);
+    const P = dO.P[0];
+    const punts = Math.max(0, drives - tds - fgs - tos - 1);
+    add(P, "punts", punts); add(P, "puntYds", punts * Math.round(41 + gauss(rng) * 4));
+    return { pts, tos, ints, passYds, rushYds };
+  };
+  const hRes = side(H, A, rH, rA, true);
+  const aRes = side(A, H, rA, rH, false);
+  // defensive stats from the opponent's offense
+  const defStats = (D, oRes) => {
+    const d = depthChart(D);
+    const front = [...d.DL.slice(0, 4), ...d.LB.slice(0, 3)];
+    const back = [...d.CB.slice(0, 3), ...d.S.slice(0, 2)];
+    const sacks = Math.max(0, Math.round(2.2 + gauss(rng) * 1.3));
+    for (let i = 0; i < sacks; i++) add(pickBy(rng, front, [0.2, 0.14, 0.14, 0.2, 0.12, 0.1, 0.1]), "sacks", 1);
+    for (let i = 0; i < oRes.ints; i++) add(pickBy(rng, back, [0.25, 0.25, 0.1, 0.2, 0.2]), "ints", 1);
+    const tkl = Math.round(55 + gauss(rng) * 6);
+    const all = [...front, ...back];
+    const w = [0.08, 0.07, 0.07, 0.08, 0.14, 0.13, 0.1, 0.07, 0.07, 0.05, 0.08, 0.08];
+    for (let i = 0; i < tkl; i++) add(pickBy(rng, all, w), "tkl", 1);
+    for (let i = 0; i < 4 + rng() * 5; i++) add(pickBy(rng, back, [0.3, 0.3, 0.15, 0.12, 0.13]), "pd", 1);
+  };
+  defStats(H, aRes); defStats(A, hRes);
+  let hs = hRes.pts, as = aRes.pts, ot = false;
+  if (hs === as) {
+    ot = true;
+    const edge = (rH.ovr - rA.ovr) * 0.02;
+    const r = rng();
+    if (r < 0.42 + edge) hs += rng() < 0.6 ? 3 : 6;
+    else if (r < 0.84) as += rng() < 0.6 ? 3 : 6;
+    else if (L.phase === "playoffs") { if (rng() < 0.5 + edge) hs += 3; else as += 3; }
+  }
+  // injuries
+  const inj = [];
+  for (const T of [H, A]) {
+    if (rng() < 0.55) {
+      const d = depthChart(T);
+      const starters = [d.QB[0], d.RB[0], ...d.WR.slice(0, 3), d.TE[0], ...d.OL.slice(0, 5), ...d.DL.slice(0, 4), ...d.LB.slice(0, 3), ...d.CB.slice(0, 2), ...d.S.slice(0, 2)].filter(Boolean);
+      const p = pick(rng, starters);
+      if (p && !p.inj) inj.push(p.id);
+    }
+  }
+  return { hs, as, ot, box, inj };
+}
+
+// ------------------------------------------------------------------ applying results
+function playerById(L, id) {
+  for (const t of L.teams) { const p = t.roster.find((x) => x.id === id); if (p) return { p, t }; }
+  return null;
+}
+
+function finishGame(L, g, res, rng) {
+  g.played = true; g.hs = res.hs; g.as = res.as; g.ot = !!res.ot;
+  const H = teamById(L, g.home), A = teamById(L, g.away);
+  const reports = [];
+  for (const T of [H, A]) {
+    for (const p of T.roster) {
+      const ps = res.box[p.id];
+      if (!ps) continue;
+      mergeStats(L, T.id, p.id, ps);
+      const gain = xpFromStats(p, ps) + 12;
+      addXP(L, T, p, gain, reports);
+    }
+  }
+  for (const pid of res.inj || []) {
+    const f = playerById(L, pid);
+    if (!f || f.p.inj) continue;
+    f.p.inj = randInt(rng, 1, 4);
+    if (f.t.id === L.userTeam) addNews(L, `${f.p.pos} ${fullName(f.p)} is injured and will miss ${f.p.inj} week${f.p.inj > 1 ? "s" : ""}.`, "injury");
+  }
+  // headline
+  const win = g.hs > g.as ? H : g.as > g.hs ? A : null;
+  const lose = win === H ? A : win === A ? H : null;
+  const ws = Math.max(g.hs, g.as), ls = Math.min(g.hs, g.as);
+  if (g.home === L.userTeam || g.away === L.userTeam) {
+    const userWon = win && win.id === L.userTeam;
+    const opp = g.home === L.userTeam ? A : H;
+    const rec = L.userRecordAllTime;
+    if (!win) rec.t++; else if (userWon) rec.w++; else rec.l++;
+    L.points += userWon ? 2 : 1;
+    addNews(L, win ? `${userWon ? "WIN" : "LOSS"}: ${teamName(L, L.userTeam)} ${userWon ? "beat" : "fell to"} the ${opp.name} ${ws}-${ls}${g.ot ? " (OT)" : ""}.` : `TIE: ${teamName(L, L.userTeam)} and the ${opp.name} tie ${ws}-${ls}.`, userWon ? "win" : win ? "loss" : "info");
+  } else if (win && lose) {
+    const rW = teamRatings(win).ovr, rL = teamRatings(lose).ovr;
+    if (rL - rW >= 4) addNews(L, `Upset! ${win.city} stuns ${lose.city} ${ws}-${ls}.`, "league");
+    else if (ws - ls >= 28) addNews(L, `${win.city} routs ${lose.city} ${ws}-${ls}.`, "league");
+  }
+  for (const r of reports) if (r.team === L.userTeam) addNews(L, r.text, "progress");
+  return reports;
+}
+
+// Called by the UI after the user plays a match with the real engine.
+export function recordUserGame(L, g, match) {
+  const rng = rngFor(L, 77);
+  const homeIdx = match.teams[0].def.id === g.home ? 0 : 1;
+  const box = {};
+  for (const [pid, s] of match.pstats) box[pid] = s;
+  const inj = [...match.injured];
+  const res = { hs: match.teams[homeIdx].score, as: match.teams[1 - homeIdx].score, ot: match.ot, box, inj };
+  g.summary = {
+    user: true,
+    passYds: [match.teams[homeIdx].stats.passYds, match.teams[1 - homeIdx].stats.passYds],
+    rushYds: [match.teams[homeIdx].stats.rushYds, match.teams[1 - homeIdx].stats.rushYds],
+  };
+  return finishGame(L, g, res, rng);
+}
+
+// Sim every unplayed game this week (optionally including the user's).
+export function simWeek(L, includeUser = false) {
+  const rng = rngFor(L, 3);
+  for (const g of weekGames(L)) {
+    if (g.played) continue;
+    const isUser = g.home === L.userTeam || g.away === L.userTeam;
+    if (isUser && !includeUser) continue;
+    finishGame(L, g, simGame(L, g, rng), rng);
+  }
+}
+
+export function weekComplete(L) { return weekGames(L).every((g) => g.played); }
+
+// ------------------------------------------------------------------ progression
+function xpFromStats(p, s) {
+  let xp = 0;
+  xp += (s.pYds || 0) / 12 + (s.pTD || 0) * 14 - (s.pInt || 0) * 8;
+  xp += (s.rYds || 0) / 5 + (s.rTD || 0) * 14;
+  xp += (s.recYds || 0) / 5 + (s.rec || 0) * 2 + (s.recTD || 0) * 14;
+  xp += (s.tkl || 0) * 4 + (s.sacks || 0) * 14 + (s.ints || 0) * 18 + (s.pd || 0) * 6 + (s.ff || 0) * 12 + (s.defTD || 0) * 20;
+  xp += (s.fgM || 0) * 8 + (s.xpM || 0) * 2 + (s.punts || 0) * 3 + (s.retTD || 0) * 18 + ((s.krYds || 0) + (s.prYds || 0)) / 10;
+  if (p.pos === "OL") xp += 18;
+  return Math.max(0, Math.round(xp));
+}
+
+export function playerLevelInfo(p) {
+  return { xp: p.xp || 0, need: XP_PER_LEVEL, pct: clamp((p.xp || 0) / XP_PER_LEVEL, 0, 1) };
+}
+
+// Raise one attribute that matters for the position, weighted by importance.
+function improve(rng, p, amount = 1) {
+  const w = KEY_ATTRS[p.pos];
+  const keys = Object.keys(w).filter((k) => p.r[k] < 99);
+  if (!keys.length) return null;
+  const k = weightedPick(rng, keys, (x) => w[x] * (1 + (99 - p.r[x]) / 40));
+  p.r[k] = Math.min(99, p.r[k] + amount);
+  return k;
+}
+
+function addXP(L, T, p, amount, reports) {
+  if (amount <= 0) return;
+  // growth slows past potential
+  const ovr = overall(p);
+  const mult = ovr >= p.pot ? 0.25 : ovr >= p.pot - 3 ? 0.6 : 1;
+  p.xp = (p.xp || 0) + Math.round(amount * mult);
+  const rng = rngFor(L, hashId(p.id));
+  const gained = [];
+  while (p.xp >= XP_PER_LEVEL) {
+    p.xp -= XP_PER_LEVEL;
+    const k = improve(rng, p, 1);
+    if (k) gained.push(k);
+  }
+  if (gained.length && reports) {
+    const after = overall(p);
+    const names = [...new Set(gained)].map((k) => `${ATTR_NAMES[k] || k} +${gained.filter((x) => x === k).length}`).join(", ");
+    reports.push({ team: T.id, pid: p.id, text: `${p.pos} ${shortName(p)} leveled up: ${names}${after > ovr ? ` (OVR ${ovr} to ${after})` : ""}.` });
+  }
+}
+
+function hashId(id) { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return Math.abs(h) % 100000; }
+
+export function setTraining(L, id) { if (TRAINING_FOCUS.some((f) => f.id === id)) L.training = id; }
+
+function weeklyTraining(L, reports) {
+  const focus = TRAINING_FOCUS.find((f) => f.id === L.training) || TRAINING_FOCUS[0];
+  for (const T of L.teams) {
+    const isUser = T.id === L.userTeam;
+    for (const p of T.roster) {
+      if (p.inj) continue;
+      let xp = 6;
+      if (isUser) {
+        if (focus.groups === null) xp = 14;
+        else if (focus.groups.includes(p.pos)) xp = 30;
+        else if (focus.id === "recovery") xp = 0;
+        else xp = 4;
+      } else xp = 10;
+      if (p.age <= 24) xp *= 1.25;
+      addXP(L, T, p, Math.round(xp), isUser ? reports : null);
+    }
+  }
+}
+
+// Coach upgrade points: spend on a player's attribute.
+export function upgradeCost(p, attr) {
+  const v = p.r[attr];
+  return v >= 90 ? 3 : v >= 80 ? 2 : 1;
+}
+export function canUpgrade(L, p, attr) {
+  if (!p || !(attr in p.r) || p.r[attr] >= 99) return false;
+  if (overall(p) >= p.pot + 4) return false;
+  return L.points >= upgradeCost(p, attr);
+}
+export function upgradePlayer(L, pid, attr) {
+  const f = playerById(L, pid);
+  if (!f || f.t.id !== L.userTeam) return false;
+  if (!canUpgrade(L, f.p, attr)) return false;
+  L.points -= upgradeCost(f.p, attr);
+  f.p.r[attr]++;
+  return true;
+}
+
+// ------------------------------------------------------------------ week flow
+// Advance once every game of the week has been played. Returns a report for the UI.
+export function advanceWeek(L) {
+  if (!weekComplete(L)) return null;
+  const reports = [];
+  const report = { progress: [], healed: [], phaseChange: null };
+  // heal
+  for (const T of L.teams) for (const p of T.roster) {
+    if (p.inj > 0) {
+      p.inj -= T.id === L.userTeam && L.training === "recovery" ? 2 : 1;
+      if (p.inj <= 0) { p.inj = 0; if (T.id === L.userTeam) { report.healed.push(p); addNews(L, `${p.pos} ${fullName(p)} is healthy again.`, "info"); } }
+    }
+  }
+  weeklyTraining(L, reports);
+  report.progress = reports.filter((r) => r.team === L.userTeam);
+  for (const r of report.progress) addNews(L, r.text, "progress");
+  if (L.phase === "regular") {
+    L.week++;
+    if (L.week >= L.schedule.length) startPlayoffs(L), (report.phaseChange = "playoffs");
+  } else if (L.phase === "playoffs") {
+    const P = L.playoffs;
+    const winners = P.rounds[P.round].map((g) => (g.hs >= g.as ? g.home : g.away));
+    if (P.round === 0) {
+      for (const g of P.rounds[0]) {
+        const w = g.hs >= g.as ? g.home : g.away;
+        if (g.home === L.userTeam || g.away === L.userTeam) {
+          if (w === L.userTeam) { L.points += 3; addNews(L, `${teamName(L, L.userTeam)} advance to the Championship!`, "win"); }
+          else addNews(L, `${teamName(L, L.userTeam)} are eliminated in the semifinals.`, "loss");
+        }
+      }
+      // higher seed hosts
+      const s = P.seeds;
+      winners.sort((a, b) => s.indexOf(a) - s.indexOf(b));
+      P.rounds.push([{ id: `y${L.year}final`, week: 99, home: winners[0], away: winners[1], played: false, hs: 0, as: 0, ot: false, summary: null, final: true }]);
+      P.round = 1;
+    } else {
+      const g = P.rounds[1][0];
+      const champ = g.hs >= g.as ? g.home : g.away;
+      L.champion = champ;
+      teamById(L, champ).trophies++;
+      if (champ === L.userTeam) { L.points += 5; L.userRecordAllTime.titles++; }
+      addNews(L, `The ${teamName(L, champ)} are Year ${L.year} champions!`, champ === L.userTeam ? "win" : "league");
+      L.awards = computeAwards(L);
+      L.phase = "champion";
+      report.phaseChange = "champion";
+    }
+  }
+  L.lastWeekReport = { progress: report.progress.map((r) => r.text), healed: report.healed.map((p) => `${p.pos} ${shortName(p)}`) };
+  return report;
+}
+
+function startPlayoffs(L) {
+  const seeds = playoffSeeds(L);
+  L.phase = "playoffs";
+  L.playoffs = {
+    seeds, round: 0,
+    rounds: [[
+      { id: `y${L.year}sf1`, week: 90, home: seeds[0], away: seeds[3], played: false, hs: 0, as: 0, ot: false, summary: null, seeds: [1, 4] },
+      { id: `y${L.year}sf2`, week: 90, home: seeds[1], away: seeds[2], played: false, hs: 0, as: 0, ot: false, summary: null, seeds: [2, 3] },
+    ]],
+  };
+  const inn = seeds.includes(L.userTeam);
+  if (inn) { L.points += 2; addNews(L, `${teamName(L, L.userTeam)} clinch the #${seeds.indexOf(L.userTeam) + 1} seed in the playoffs!`, "win"); }
+  else addNews(L, `${teamName(L, L.userTeam)} miss the playoffs this year.`, "loss");
+}
+
+export function userInPlayoffs(L) { return !!L.playoffs && L.playoffs.seeds.includes(L.userTeam); }
+
+export function userEliminated(L) {
+  if (L.phase !== "playoffs") return false;
+  if (!userInPlayoffs(L)) return true;
+  return !weekGames(L).some((g) => g.home === L.userTeam || g.away === L.userTeam);
+}
+
+// ------------------------------------------------------------------ awards & leaders
+export function leaders(L, key, n = 5, teamId = null) {
+  const out = [];
+  for (const [pid, s] of Object.entries(L.stats)) {
+    if (teamId && s.team !== teamId) continue;
+    if (!s[key]) continue;
+    const f = playerById(L, pid);
+    if (!f) continue;
+    out.push({ pid, p: f.p, team: f.t.id, v: s[key], s });
+  }
+  out.sort((a, b) => b.v - a.v);
+  return out.slice(0, n);
+}
+
+function computeAwards(L) {
+  const score = (s, p) => (s.pYds || 0) / 25 + (s.pTD || 0) * 4 - (s.pInt || 0) * 2 + (s.rYds || 0) / 10 + (s.rTD || 0) * 6 +
+    (s.recYds || 0) / 10 + (s.recTD || 0) * 6 + (s.sacks || 0) * 4 + (s.ints || 0) * 5 + (s.tkl || 0) * 0.6 + (s.defTD || 0) * 6 + (p.pos === "QB" ? 4 : 0);
+  let mvp = null, dpoy = null, best = -1, bestD = -1;
+  for (const [pid, s] of Object.entries(L.stats)) {
+    const f = playerById(L, pid);
+    if (!f) continue;
+    const v = score(s, f.p);
+    if (v > best) { best = v; mvp = { pid, name: fullName(f.p), pos: f.p.pos, team: f.t.id }; }
+    if (["DL", "LB", "CB", "S"].includes(f.p.pos)) {
+      const d = (s.sacks || 0) * 4 + (s.ints || 0) * 5 + (s.tkl || 0) * 0.6 + (s.pd || 0) + (s.ff || 0) * 3 + (s.defTD || 0) * 6;
+      if (d > bestD) { bestD = d; dpoy = { pid, name: fullName(f.p), pos: f.p.pos, team: f.t.id }; }
+    }
+  }
+  return { mvp, dpoy };
+}
+
+// ------------------------------------------------------------------ offseason
+export function startOffseason(L) {
+  if (L.phase !== "champion") return null;
+  const rng = rngFor(L, 5);
+  const st = standings(L);
+  const ur = st.find((r) => r.id === L.userTeam);
+  const seasonResult = L.champion === L.userTeam ? "Champion" : L.playoffs?.rounds[1]?.[0] && [L.playoffs.rounds[1][0].home, L.playoffs.rounds[1][0].away].includes(L.userTeam) ? "Runner-up" : userInPlayoffs(L) ? "Semifinal" : "Missed playoffs";
+  L.history.push({
+    year: L.year, champion: L.champion, record: `${ur.w}-${ur.l}${ur.t ? "-" + ur.t : ""}`, result: seasonResult,
+    mvp: L.awards?.mvp, dpoy: L.awards?.dpoy, seed: L.playoffs?.seeds.indexOf(L.userTeam) + 1 || null,
+  });
+  L.userRecordAllTime.seasons++;
+  // aging, development, retirement
+  const retired = [];
+  for (const T of L.teams) {
+    for (const p of T.roster) {
+      p.age++;
+      const grow = p.age <= 24 ? 3 : p.age <= 27 ? 1.6 : p.age <= 30 ? 0.3 : -1.5 - (p.age - 31) * 0.8;
+      const steps = Math.round(grow + gauss(rng) * 1.2);
+      const before = overall(p);
+      if (steps > 0) for (let i = 0; i < steps && overall(p) < p.pot; i++) improve(rng, p, 1);
+      else if (steps < 0) {
+        for (let i = 0; i < -steps; i++) {
+          const k = pick(rng, ["spd", "acc", "agi", "str", "spd"]);
+          p.r[k] = Math.max(25, p.r[k] - randInt(rng, 1, 2));
+        }
+      }
+      p.inj = 0;
+      p.lastOvr = before;
+      const ovr = overall(p);
+      const retireP = p.age >= 36 ? 0.85 : p.age >= 33 ? 0.25 + (p.age - 33) * 0.15 : ovr < 52 && p.age > 29 ? 0.3 : 0;
+      if (rng() < retireP) { p.retire = true; retired.push({ p, team: T.id }); }
+    }
+    T.roster = T.roster.filter((p) => !p.retire);
+  }
+  for (const r of retired) if (r.team === L.userTeam) addNews(L, `${r.p.pos} ${fullName(r.p)} (age ${r.p.age}) has retired.`, "info");
+  // draft
+  L.draft = makeDraft(L, rng);
+  L.phase = "draft";
+  addNews(L, `The Year ${L.year + 1} draft is on. ${L.draft.prospects.length} prospects available.`, "info");
+  return { retired: retired.filter((r) => r.team === L.userTeam).map((r) => r.p) };
+}
+
+const GRADES = ["A+", "A", "B+", "B", "C+", "C", "D"];
+function potGrade(v) { return v >= 88 ? "A+" : v >= 82 ? "A" : v >= 77 ? "B+" : v >= 72 ? "B" : v >= 66 ? "C+" : v >= 60 ? "C" : "D"; }
+void GRADES;
+
+function makeDraft(L, rng) {
+  const st = standings(L);
+  // worst first; champion picks last; runner-up second-to-last
+  let order = st.map((r) => r.id).reverse();
+  const champ = L.champion;
+  order = order.filter((id) => id !== champ).concat([champ]);
+  const rounds = 3;
+  const picks = [];
+  for (let r = 0; r < rounds; r++) for (const id of order) picks.push({ round: r + 1, team: id, pid: null });
+  const prospects = [];
+  const posPool = ["QB", "RB", "WR", "WR", "TE", "OL", "OL", "DL", "DL", "LB", "LB", "CB", "CB", "S", "K", "P", "RB", "WR", "OL", "DL", "CB", "S", "LB", "QB"];
+  const n = picks.length + 12;
+  for (let i = 0; i < n; i++) {
+    const pos = rng() < 0.06 ? pick(rng, ["K", "P"]) : pick(rng, posPool.filter((x) => x !== "K" && x !== "P"));
+    const quality = gauss(rng) * 3 - 8.5 - i * 0.13;
+    const p = makePlayer(rng, pos, quality, { age: randInt(rng, 21, 23), tier: 0 });
+    p.pot = Math.round(clamp(overall(p) + 8 + Math.abs(gauss(rng)) * 9, 60, 97));
+    const ovr = overall(p);
+    const err = 2 + Math.floor(rng() * 6);
+    p.scout = { lo: ovr - randInt(rng, 1, err), hi: ovr + randInt(rng, 1, err), grade: potGrade(p.pot + gauss(rng) * 4) };
+    p.rookie = true;
+    prospects.push(p);
+  }
+  prospects.sort((a, b) => (b.scout.lo + b.scout.hi) / 2 + b.pot * 0.35 - ((a.scout.lo + a.scout.hi) / 2 + a.pot * 0.35));
+  return { picks, cur: 0, prospects, log: [] };
+}
+
+export function draftOnClock(L) {
+  const D = L.draft;
+  if (!D || D.cur >= D.picks.length) return null;
+  return D.picks[D.cur];
+}
+
+function teamNeed(T, pos) {
+  const have = T.roster.filter((p) => p.pos === pos);
+  const need = ROSTER_COUNTS[pos];
+  const best = have.length ? Math.max(...have.map(overall)) : 40;
+  return (need - have.length) * 6 + (75 - best) * 0.4;
+}
+
+function makePick(L, pk, p) {
+  const D = L.draft;
+  const T = teamById(L, pk.team);
+  D.prospects = D.prospects.filter((x) => x !== p);
+  delete p.scout;
+  p.draftedYear = L.year + 1;
+  T.roster.push(p);
+  pk.pid = p.id;
+  D.log.push({ round: pk.round, no: D.cur + 1, team: pk.team, name: fullName(p), pos: p.pos, ovr: overall(p) });
+  D.cur++;
+}
+
+export function cpuDraftUntilUser(L) {
+  const D = L.draft;
+  while (D && D.cur < D.picks.length) {
+    const pk = D.picks[D.cur];
+    if (pk.team === L.userTeam) return pk;
+    const T = teamById(L, pk.team);
+    const rng = rngFor(L, D.cur + 200);
+    const cands = D.prospects.slice(0, 10);
+    const best = cands.reduce((b, p) => {
+      const v = (p.scout.lo + p.scout.hi) / 2 + p.pot * 0.35 + teamNeed(T, p.pos) + rng() * 4 - (p.pos === "K" || p.pos === "P" ? 12 : 0);
+      return !b || v > b.v ? { p, v } : b;
+    }, null);
+    makePick(L, pk, best.p);
+  }
+  return null;
+}
+
+export function userDraft(L, prospectId) {
+  const pk = draftOnClock(L);
+  if (!pk || pk.team !== L.userTeam) return false;
+  const p = L.draft.prospects.find((x) => x.id === prospectId);
+  if (!p) return false;
+  makePick(L, pk, p);
+  addNews(L, `Round ${pk.round}: ${teamName(L, L.userTeam)} select ${p.pos} ${fullName(p)}.`, "progress");
+  return true;
+}
+
+export function autoDraftUser(L) {
+  const pk = draftOnClock(L);
+  if (!pk || pk.team !== L.userTeam) return false;
+  const T = teamById(L, L.userTeam);
+  const best = L.draft.prospects.slice(0, 8).reduce((b, p) => {
+    const v = (p.scout.lo + p.scout.hi) / 2 + p.pot * 0.25 + teamNeed(T, p.pos);
+    return !b || v > b.v ? { p, v } : b;
+  }, null);
+  return userDraft(L, best.p.id);
+}
+
+// Trim/fill rosters back to the standard size and start the next season.
+export function startNewSeason(L) {
+  if (L.phase !== "draft") return false;
+  cpuDraftUntilUser(L);
+  while (draftOnClock(L)) { autoDraftUser(L); cpuDraftUntilUser(L); }
+  const rng = rngFor(L, 9);
+  const cuts = [];
+  for (const T of L.teams) {
+    for (const pos of POSITIONS) {
+      const at = T.roster.filter((p) => p.pos === pos).sort((a, b) => overall(b) + (b.rookie ? 3 : 0) - (overall(a) + (a.rookie ? 3 : 0)));
+      const need = ROSTER_COUNTS[pos];
+      if (at.length > need) {
+        for (const p of at.slice(need)) { T.roster.splice(T.roster.indexOf(p), 1); if (T.id === L.userTeam) cuts.push(p); }
+      } else {
+        for (let i = at.length; i < need; i++) {
+          const p = makePlayer(rng, pos, -4 + gauss(rng) * 2, { age: randInt(rng, 23, 29), tier: -2 });
+          T.roster.push(p);
+        }
+      }
+    }
+    for (const p of T.roster) { delete p.rookie; delete p.retire; }
+    renumber(T.roster, rng);
+  }
+  for (const p of cuts) addNews(L, `Released ${p.pos} ${fullName(p)}.`, "info");
+  L.year++;
+  L.week = 0;
+  L.phase = "regular";
+  L.playoffs = null;
+  L.champion = null;
+  L.awards = null;
+  L.draft = null;
+  L.stats = {};
+  L.points += 3;
+  L.schedule = makeSchedule(L, SEASON_LENGTHS[L.length] || 6);
+  addNews(L, `Year ${L.year} kicks off! Your team rating: ${teamRatings(teamById(L, L.userTeam)).ovr} OVR.`, "info");
+  return true;
+}
+
+// ------------------------------------------------------------------ misc
+export function addNews(L, text, kind = "info") {
+  L.news.unshift({ text, kind, year: L.year, week: L.week, phase: L.phase });
+  if (L.news.length > 40) L.news.length = 40;
+}
+
+export function rosterView(L, teamId) {
+  const T = teamById(L, teamId);
+  const d = depthChart(T);
+  const starterIds = new Set();
+  const starters = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 2, S: 2, K: 1, P: 1 };
+  for (const pos in starters) for (const p of (d[pos] || []).slice(0, starters[pos])) starterIds.add(p.id);
+  return T.roster.slice().sort((a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos) || overall(b) - overall(a))
+    .map((p) => ({ p, ovr: overall(p), starter: starterIds.has(p.id), stats: L.stats[p.id] || null }));
+}
+
+export { ATTRS };
