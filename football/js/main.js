@@ -8,7 +8,7 @@ import { fmtClock } from "./engine/util.js";
 import { ROUTE_LABELS } from "./engine/playbook.js";
 import * as S from "./engine/season.js";
 import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, setStorage, loadLiveGame, saveLiveGame, clearLiveGame } from "./engine/progress.js";
-import { loadCloudSave, cloudStore, setCloudErrorHandler, isSignedIn } from "./cloud.js";
+import { loadCloudSave, cloudStore, setCloudErrorHandler, setBeforeHide, isSignedIn } from "./cloud.js";
 import { Hud } from "./ui/hud.js";
 import { Screens } from "./ui/screens.js";
 import { h, toast } from "./ui/dom.js";
@@ -16,6 +16,9 @@ import { svg } from "./ui/icons.js";
 
 const PAD_TO_KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", action: "Enter", pause: "Escape", switch: "KeyE", cycle: "KeyQ", spin: "Escape" };
 const REPLAY_MAX = 60 * 14;
+
+// how often (ms) a season game in progress is saved while it's being played
+const LIVE_SAVE_EVERY = 5000;
 
 class App {
   constructor() {
@@ -101,13 +104,20 @@ class App {
     this.input.clear();
     this.audio.ensure();
     this.audio.cheer(0.7);
-    this.liveKey = null;
+    this.liveSavedAt = 0;
+    let midPlay = false;
     if (cfg.resume) {
-      try { this.match.restore(cfg.resume); } catch (err) { console.error("Couldn't resume the saved game.", err); }
+      try {
+        this.match.restore(cfg.resume);
+        const ph = this.match.phase;
+        midPlay = ph === "live" || ph === "whistle" || (ph === "presnap" && this.match.play?.kind !== "kickoff");
+      } catch (err) { console.error("Couldn't resume the saved game.", err); }
     }
     if (cfg.mode === "season") this.saveLive();
     const T = this.match.teams;
     this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
+    // Picking up in the middle of a play: start paused so the player can get ready.
+    if (midPlay) this.pause();
   }
 
   rematch() {
@@ -132,16 +142,18 @@ class App {
 
   saveLeague() { if (this.league && !saveSeason(this.league)) toast("Couldn't save your season.", "bad"); }
 
-  // ---- season games can be left and continued another time. Between plays
-  // (play call, kickoff, extra point) the game is saved with the season.
-  saveLive() {
+  // ---- season games can be left and continued another time. The game is
+  // saved as it's played, mid-play included: the last play call, kickoff or
+  // extra point plus every input since (see Match.snapshot). Reloading or
+  // leaving during a bad play doesn't undo it.
+  saveLive(force = true) {
     const m = this.match, g = this.gameCfg?.game, L = this.league;
-    if (!m || !g || !L || m.final) return;
+    if (this.mode !== "game" || !m || !g || !L || m.final || this.gameCfg.mode !== "season") return;
+    const now = performance.now();
+    if (!force && now - (this.liveSavedAt || 0) < LIVE_SAVE_EVERY) return;
     const snap = m.snapshot();
     if (!snap) return;
-    const key = `${m.quarter}|${m.clock}|${m.teams[0].score}|${m.teams[1].score}|${snap.at.type}|${m.down}|${m.los}`;
-    if (key === this.liveKey) return;
-    this.liveKey = key;
+    this.liveSavedAt = now;
     const c = this.gameCfg;
     saveLiveGame({ year: L.year, week: L.week, home: g.home, away: g.away, weather: c.weather, time: c.time, snap });
   }
@@ -278,6 +290,7 @@ class App {
   }
 
   quitGame() {
+    this.saveLive();
     this.hud.hide();
     this.paused = false;
     const cfg = this.gameCfg;
@@ -595,6 +608,7 @@ class App {
         }
         if (steps >= 8) this.acc = 0;
         this.handleEvents(m.drainEvents());
+        this.saveLive(false);
         this.managePrompts();
         if (m.phase === "final") {
           if (this.endAt == null) {
@@ -653,6 +667,7 @@ setCloudErrorHandler((why) => toast(
     : why === "too-big" ? "Your season is too big to save." : "Couldn't save your progress. Check your connection.", "bad"));
 await loadCloudSave();
 setStorage(cloudStore);
+setBeforeHide(() => window.carzzyFootball?.saveLive());
 
 try {
   window.carzzyFootball = new App();

@@ -1,6 +1,6 @@
 // Saves the coach profile and the CFL season in Firestore under the signed-in
 // player's uid (footballSaves/{uid}), not in the browser, along with the
-// season game in progress (saved between plays so it can be continued). Signed-out players
+// season game in progress (saved as it's played, mid-play included, so it can be continued but not replayed). Signed-out players
 // can still play, but nothing is kept once they leave the page.
 //
 // progress.js reads and writes through a synchronous store, so this loads the
@@ -94,5 +94,13 @@ export function loadCloudSave() {
   });
 }
 
-addEventListener("pagehide", flush);
-addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
+// The game can save its latest state (a season game in progress, mid-play
+// included) just before the page is hidden or closed.
+let beforeHide = () => {};
+export function setBeforeHide(fn) { beforeHide = fn; }
+function hideFlush() {
+  try { beforeHide(); } catch (err) { console.error(err); }
+  flush();
+}
+addEventListener("pagehide", hideFlush);
+addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") hideFlush(); });

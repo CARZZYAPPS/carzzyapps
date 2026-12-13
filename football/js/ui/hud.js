@@ -276,7 +276,7 @@ export class Hud {
     const isPAT = !!m.patPending;
     const s = m.situation(m.poss);
     let suggestion = null;
-    try { suggestion = kind === "offense" ? m.suggestPlay() : m.cpuCallDefense(u).id; } catch { suggestion = null; }
+    try { suggestion = kind === "offense" ? m.suggestPlay() : m.suggestDefense(u); } catch { suggestion = null; }
     const groups = kind === "offense" ? OFF_GROUPS : DEF_GROUPS;
     let group = kind === "offense" ? state.offGroup : state.defGroup;
     if (kind === "offense") {

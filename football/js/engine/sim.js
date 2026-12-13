@@ -360,6 +360,7 @@ export const SIM = {
   moveBodies(dt) {
     for (const b of this.bodies) {
       if (b.engaged) { b.anim = "block"; continue; }
+      b.anim = "";
       if (b.state === "down") { b.vx *= 0.8; b.vz *= 0.8; b.x += b.vx * dt; b.z += b.vz * dt; continue; }
       let max = b.maxSpd;
       if (b.ctrl && b.inputThisFrame) max *= b.sprinting ? 1 : 0.86;

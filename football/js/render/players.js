@@ -212,7 +212,9 @@ export class PlayerModel {
       }
     } else if (b.anim === "block" || b.engaged) {
       pitch = 0.5; bodyY = 0.9; lSh = rSh = -1.35; lEl = rEl = -0.35; lShZ = 0.25; rShZ = -0.25;
-      lLeg = -0.5 + Math.sin(this.stateT * 9) * 0.25; rLeg = -0.2 - Math.sin(this.stateT * 9) * 0.25; lKnee = 0.9; rKnee = 0.7;
+      // feet keep driving only while the block is actually moving
+      const drive = Math.min(1, (this.moveSp ?? 0) / 1.5) * 0.25;
+      lLeg = -0.5 + Math.sin(this.stateT * 9) * drive; rLeg = -0.2 - Math.sin(this.stateT * 9) * drive; lKnee = 0.9; rKnee = 0.7;
     } else if (st === "throw") {
       const t = Math.min(1, this.stateT / 0.32);
       rSh = t < 0.35 ? -2.6 : -2.6 + (t - 0.35) / 0.65 * 2.3; rEl = t < 0.35 ? -1.4 : -0.4; rShZ = -0.2;
@@ -237,7 +239,7 @@ export class PlayerModel {
     } else if (st === "stiff") {
       lSh = -1.55; lEl = 0; lShZ = 0.05;
     } else if (st === "stumble") {
-      pitch = 0.6 + Math.sin(this.stateT * 12) * 0.1; lSh = -1.8; rSh = 0.8; bodyY = 0.85;
+      pitch = 0.6 + Math.sin(this.stateT * 12) * 0.1 * Math.min(1, (this.moveSp ?? 0) / 1.5); lSh = -1.8; rSh = 0.8; bodyY = 0.85;
     } else if (st === "celebrate") {
       rootY = Math.abs(Math.sin(this.stateT * 6)) * 0.35; lSh = rSh = -2.9 + Math.sin(this.stateT * 12) * 0.2; lEl = rEl = -0.2; pitch = -0.1;
     } else if (st === "kneel") {
