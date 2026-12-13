@@ -143,7 +143,16 @@ export class PlayerModel {
 
   // Pose the model from a body's state. dt in seconds.
   animate(b, dt, carrier) {
-    const sp = Math.hypot(b.vx, b.vz);
+    // Legs follow how far he actually moved, not his velocity: a player pushing
+    // into a pile keeps his velocity but goes nowhere, and used to run in place.
+    let moved = 0;
+    if (this.lastX != null && dt > 0) {
+      const d = Math.hypot(b.x - this.lastX, b.z - this.lastZ);
+      moved = d > 3 ? 0 : d / dt; // a jump of 3+ yards is a reset between plays
+    }
+    this.lastX = b.x; this.lastZ = b.z;
+    if (dt > 0) this.moveSp = (this.moveSp ?? moved) + (Math.min(moved, 12) - (this.moveSp ?? moved)) * Math.min(1, dt * 12);
+    const sp = Math.min(Math.hypot(b.vx, b.vz), this.moveSp ?? 0);
     const run = Math.min(1, sp / 8.5);
     if (b.state !== this.lastState) { this.lastState = b.state; this.stateT = 0; }
     this.stateT += dt;

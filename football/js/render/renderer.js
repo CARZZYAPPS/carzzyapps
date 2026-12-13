@@ -677,6 +677,7 @@ export class GameRenderer {
 
   // ------------------------------------------------------------------ camera
   setCameraMode(mode) { this.cam.mode = mode; }
+  setCustomCamera(c) { this.cam.custom = { h: c.h ?? 10, d: c.d ?? 16, a: c.a ?? 0 }; }
 
   // forward direction (+1/-1 along z) for the "behind" camera; locked per play
   lockCamera(m, user) {
@@ -734,6 +735,16 @@ export class GameRenderer {
       const zf = clampN(focus.z, -55, 55);
       pos = V(side * (HALF_W + 30) * z, 21 * z, zf - f * 4);
       look = V(focus.x * 0.4, 0, zf + f * 3);
+    } else if (C.mode === "custom") {
+      // your own view: height, distance and angle (0 = behind the play, 90 = from the sideline)
+      const cc = C.custom || { h: 10, d: 16, a: 0 };
+      const a = (cc.a * Math.PI) / 180;
+      const side = -f;
+      const zf = clampN(focus.z, -55, 55);
+      pos = V(focus.x * (1 - Math.sin(a)) + side * Math.sin(a) * cc.d * z, cc.h * z, zf - f * Math.cos(a) * cc.d * z);
+      look = V(focus.x * (1 - Math.sin(a) * 0.6), 1, zf + f * (2 + 5 * Math.cos(a)));
+      const lim = END + 8;
+      if (Math.abs(pos.z) > lim) pos.z = Math.sign(pos.z) * lim;
     } else if (C.mode === "high") {
       pos = V(focus.x * 0.6, 30 * z, focus.z - f * 22 * z);
       look = V(focus.x * 0.8, 0, focus.z + f * 8);

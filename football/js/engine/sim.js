@@ -163,7 +163,7 @@ export const SIM = {
     // mouse: click one of your players to take him over
     const ms = inp.mouse;
     if (ms?.clicked && defending) {
-      const mine = this.playerNear(ms.x, ms.z, this.userTeam, 2.2);
+      const mine = this.clickedPlayer(ms, this.userTeam);
       if (mine && mine !== c) { this.setControl(mine); this.emit({ t: "switch" }); return; }
     }
     if (!c) return;
@@ -182,9 +182,23 @@ export const SIM = {
         const rec = P.receivers.find((b) => b.key === this.throwKey.k);
         this.throwKey = null;
         if (rec && rec.state !== "down") {
-          const bullet = clamp((hold - 0.05) / 0.3, 0, 1);
+          const bullet = 1 - clamp((hold - 0.05) / 0.3, 0, 1); // tap = bullet, hold = lob
           const lead = 2.6;
           this.throwPass(c, rec, { bullet, leadX: inp.mx * lead, leadZ: inp.mz * lead });
+          return;
+        }
+      }
+      // mouse: click a receiver to throw to him (quick click = bullet, hold = lob)
+      const ms = inp.mouse;
+      if (ms?.clicked) {
+        const r = this.clickedPlayer(ms, c.team);
+        if (r && r.key && P.receivers.includes(r)) this.mouseThrow = { rec: r, t: P.t };
+      }
+      if (this.mouseThrow && !ms?.held) {
+        const { rec, t } = this.mouseThrow;
+        this.mouseThrow = null;
+        if (rec.state !== "down") {
+          this.throwPass(c, rec, { bullet: 1 - clamp((P.t - t - 0.05) / 0.3, 0, 1), leadX: inp.mx * 2.6, leadZ: inp.mz * 2.6 });
           return;
         }
       }
@@ -240,6 +254,14 @@ export const SIM = {
       if (d < bd) { bd = d; best = b; }
     }
     if (best && (!c || bd < dist(c.x, c.z, target.x, target.z) + (c.engaged ? 3 : 0))) { this.setControl(best); this.emit({ t: "switch" }); }
+  },
+
+  // The player the mouse clicked on, if he's on this team.
+  clickedPlayer(ms, team) {
+    if (!ms) return null;
+    const b = ms.pick >= 0 ? this.bodies[ms.pick] : null;
+    if (b && b.team === team && b.state !== "down") return b;
+    return ms.x != null ? this.playerNear(ms.x, ms.z, team, 2.2) : null;
   },
 
   playerNear(x, z, team, max) {
@@ -308,7 +330,7 @@ export const SIM = {
     const inp = this.input;
     let mx = inp.mx, mz = inp.mz, sprint = inp.sprint;
     // mouse: hold the button to run at the pointer (full speed when it's far)
-    if (Math.hypot(mx, mz) <= 0.12 && inp.mouse?.held) {
+    if (Math.hypot(mx, mz) <= 0.12 && inp.mouse?.held && !this.mouseThrow && inp.mouse.x != null) {
       const dx = inp.mouse.x - c.x, dz = inp.mouse.z - c.z, d = Math.hypot(dx, dz);
       if (d > 0.6) { mx = dx / d; mz = dz / d; sprint = sprint || d > 6; }
     }

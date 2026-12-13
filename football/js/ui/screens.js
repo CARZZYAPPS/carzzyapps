@@ -3,7 +3,7 @@ import { h, mount, clear, toast, ovrBadge, ovrColor, seg } from "./dom.js";
 import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS } from "../engine/data.js";
 import { makeLogoDataURL } from "../render/textures.js";
 import {
-  ACHIEVEMENTS, UNLOCKS, FIELD_STYLES, isUnlocked, levelProgress, xpForLevel, resetProfile, saveProfile, loadSeason, deleteSeason,
+  ACHIEVEMENTS, UNLOCKS, FIELD_STYLES, isUnlocked, levelProgress, xpForLevel, resetProfile, saveProfile, DEFAULT_SETTINGS, loadSeason, deleteSeason,
 } from "../engine/progress.js";
 import * as S from "../engine/season.js";
 import { fmtClock } from "../engine/util.js";
@@ -609,6 +609,13 @@ export class Screens {
       const i = h("input", { type: "range", min, max, step, value: st[key], on: { input: (e) => { st[key] = parseFloat(e.target.value); save(); } } });
       return i;
     };
+    // custom camera sliders: moving one switches the camera to Custom so you see the change
+    const camRange = (key, min, max, step) => h("input", { type: "range", min, max, step, value: st[key] ?? DEFAULT_SETTINGS[key], "aria-label": key,
+      on: { input: (e) => {
+        st[key] = parseFloat(e.target.value); st.camera = "custom"; save();
+        for (const b of camSeg.children) b.classList.toggle("on", b === camSeg.lastChild);
+      } } });
+    const camSeg = seg([{ id: "behind", name: "Behind play" }, { id: "broadcast", name: "Broadcast" }, { id: "high", name: "All-22 high" }, { id: "custom", name: "Custom" }], st.camera, (v) => { st.camera = v; save(); }, { audio: this.audio });
     const yesno = (key) => seg([{ id: true, name: "On" }, { id: false, name: "Off" }], st[key], (v) => { st[key] = v; save(); }, { audio: this.audio });
     const fieldOpts = FIELD_STYLES.map((f) => ({ id: f.id, name: f.name, disabled: f.unlock && !isUnlocked(P, f.unlock), title: f.unlock && !isUnlocked(P, f.unlock) ? `Unlock at coach level ${UNLOCKS.find((u) => u.id === f.unlock).level}` : "" }));
     const ballOpts = [{ id: "none", name: "Standard" }, { id: "trail", name: "Comet trail", disabled: !isUnlocked(P, "ball_trail") }, { id: "gold", name: "Golden", disabled: !isUnlocked(P, "gold_ball") }];
@@ -623,7 +630,11 @@ export class Screens {
       h("div", { class: "opt" }, h("label", null, "Auto-switch (D)"), yesno("autoSwitch")),
       h("div", { class: "opt" }, h("label", null, "Minimap"), yesno("minimap")),
       h("h3", { style: { marginTop: "12px" } }, "Camera & graphics"),
-      h("div", { class: "opt" }, h("label", null, "Camera"), seg([{ id: "behind", name: "Behind play" }, { id: "broadcast", name: "Broadcast" }, { id: "high", name: "All-22 high" }], st.camera, (v) => { st.camera = v; save(); }, { audio: this.audio })),
+      h("div", { class: "opt" }, h("label", null, "Camera"), camSeg),
+      h("div", { class: "small muted", style: { margin: "2px 0 6px" } }, "Custom camera: pick Custom above, then set it up here. Moving a slider switches to Custom."),
+      h("div", { class: "opt" }, h("label", null, "Custom height"), camRange("camHeight", 3, 45, 0.5)),
+      h("div", { class: "opt" }, h("label", null, "Custom distance"), camRange("camDist", 4, 45, 0.5)),
+      h("div", { class: "opt" }, h("label", null, "Custom angle (behind to sideline)"), camRange("camAngle", 0, 90, 1)),
       h("div", { class: "opt" }, h("label", null, "Quality"), seg([{ id: "low", name: "Low" }, { id: "medium", name: "Medium" }, { id: "high", name: "High" }], st.quality, (v) => { st.quality = v; save(); }, { audio: this.audio })),
       h("div", { class: "opt" }, h("label", null, "Shadows"), yesno("shadows")),
       h("div", { class: "opt" }, h("label", null, "Field style"), seg(fieldOpts, st.fieldStyle, (v) => { st.fieldStyle = v; save(); }, { audio: this.audio })),
@@ -662,7 +673,7 @@ export class Screens {
           row([K("1"), "–", K("5"), " then ", K("W"), K("A"), K("S"), K("D"), K("B")], "Hot route: W go, S curl/stop, A/D in/out, B block"),
           row([K("TAB"), K("C")], "Switch defender (defense)"),
           row([K("T")], "Timeout"),
-          row([K("V")], "Change camera"))),
+          row([K("V")], "Change camera (Behind, Broadcast, All-22, Custom). Set up Custom in Settings"))),
         h("h3", { style: { marginTop: "12px" } }, "Passing"),
         h("table", null, h("tbody", null,
           row([K("SPACE")], "Throw to the most open receiver (his number pulses)"),
@@ -698,9 +709,11 @@ export class Screens {
           row([K("F")], "Hit stick (big hit, more fumbles, risk missing)"))),
         h("h3", { style: { marginTop: "12px" } }, "Mouse"),
         h("table", null, h("tbody", null,
+          row([], "Click the field before the play: snap the ball (offense)"),
+          row([], "Click a receiver (or his number) as QB: throw to him. Quick click = bullet, hold then let go = lob"),
           row([], "Hold the left button on the field: your player runs toward the pointer (full speed when it's far)"),
           row([], "Click one of your defenders: take him over (before or during the play)"),
-          row([], "Right-click: same as SPACE"))),
+          row([], "Right-click: same as SPACE (snap, throw to the open man, dive, tackle)"))),
         h("h3", { style: { marginTop: "12px" } }, "General"),
         h("table", null, h("tbody", null,
           row([K("ESC"), K("P")], "Pause"),

@@ -796,7 +796,7 @@ export class Match {
       // mouse: click a defender to pick him, hold to walk him toward the pointer
       const ms = inp.mouse;
       if (ms?.clicked) {
-        const pick = this.playerNear(ms.x, ms.z, this.userTeam, 2.2);
+        const pick = this.clickedPlayer(ms, this.userTeam);
         if (pick && pick !== this.controlled) { this.setControl(pick); this.userDefSlot = pick.slot; this.emit({ t: "switch" }); }
       }
       const c2 = this.controlled;
@@ -819,7 +819,8 @@ export class Match {
     if (this.kickMeter) {
       if (this.stepKickMeter(dt, inp)) { this.snap(); return; }
     } else if (userOff && P.kind === "scrimmage") {
-      if (inp.pressed.has("action") || inp.pressed.has("snap")) { this.snap(); return; }
+      // SPACE, ENTER or a click on the field snaps the ball
+      if (inp.pressed.has("action") || inp.pressed.has("snap") || inp.mouse?.clicked) { this.snap(); return; }
       if (this.playClock <= 0) { this.delayOfGame(); return; }
     } else if (!userOff) {
       if (this.preSnapFoul && this.phaseT > this.preSnapFoul.at) { this.falseStart(); return; }
@@ -937,6 +938,7 @@ export class Match {
     P.snapped = true;
     P.t = 0;
     this.hotRouteSel = null;
+    this.mouseThrow = null;
     this.setPhase("live");
     this.emit({ t: "snap" });
     for (const b of this.bodies) { if (b.state === "stance") b.state = "ok"; b.distRun = 0; b.resetHist(); }

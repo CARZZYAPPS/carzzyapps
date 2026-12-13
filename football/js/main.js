@@ -59,6 +59,7 @@ class App {
     this.audio.setVolume(st.volume);
     this.renderer.setQuality({ shadows: st.shadows, quality: st.quality });
     if (this.mode === "game") this.renderer.setCameraMode(st.camera);
+    this.renderer.setCustomCamera({ h: st.camHeight, d: st.camDist, a: st.camAngle });
   }
 
   // ---------------------------------------------------------------- attract mode (CPU vs CPU behind the menus)
@@ -265,13 +266,31 @@ class App {
     else if (this.hud.pc) this.hud.pc.renderFoot();
   }
 
+  // The player under the pointer (his body or the number badge over his head), or -1.
+  pickPlayer(sx, sy) {
+    const m = this.match;
+    if (!m) return -1;
+    const r = this.renderer.canvas.getBoundingClientRect();
+    let best = -1, bd = 46;
+    m.bodies.forEach((b, i) => {
+      if (!b.rp) return;
+      for (const y of [0.4, 1.2, 2.85]) {
+        const p = this.renderer.project(b.x, y, b.z);
+        if (!p.vis) continue;
+        const d = Math.hypot(p.x + r.left - sx, p.y + r.top - sy);
+        if (d < bd) { bd = d; best = i; }
+      }
+    });
+    return best;
+  }
+
   cycleCamera() {
-    const modes = ["behind", "broadcast", "high"];
+    const modes = ["behind", "broadcast", "high", "custom"];
     const st = this.settings;
     st.camera = modes[(modes.indexOf(st.camera) + 1) % modes.length];
     this.renderer.setCameraMode(st.camera);
     saveProfile(this.profile);
-    toast(`Camera: ${st.camera === "behind" ? "Behind the play" : st.camera === "broadcast" ? "Broadcast" : "All-22 high"}`);
+    toast(`Camera: ${{ behind: "Behind the play", broadcast: "Broadcast", high: "All-22 high", custom: "Custom (set it up in Settings)" }[st.camera]}`);
   }
 
   pause() {
@@ -493,7 +512,7 @@ class App {
     const inp = this.input.poll({ basis, passMode });
     if (inp.mouse) {
       const g = this.renderer.groundPoint(inp.mouse.sx, inp.mouse.sy);
-      inp.mouse = g ? { x: g.x, z: g.z, held: inp.mouse.held, clicked: inp.mouse.clicked } : null;
+      inp.mouse = g ? { x: g.x, z: g.z, held: inp.mouse.held, clicked: inp.mouse.clicked, pick: this.pickPlayer(inp.mouse.sx, inp.mouse.sy) } : null;
     }
     // gamepad: navigate menus and overlays
     if (this.input.usingPad && inp.pressed.size) {
@@ -525,7 +544,7 @@ class App {
         while (this.acc >= STEP && steps < 8) {
           let stepInput = quiet;
           if (steps === 0) {
-            stepInput = { ...live, pressed: new Set(this.heldPresses), mouse: live.mouse ? { ...live.mouse, clicked: !!this.heldClick } : null };
+            stepInput = { ...live, pressed: new Set(this.heldPresses), mouse: live.mouse ? { ...live.mouse, clicked: !!this.heldClick } : this.heldClick ? { held: false, clicked: true, pick: -1, x: 0, z: 0 } : null };
             this.heldPresses.clear(); this.heldClick = false;
           }
           m.update(STEP, stepInput);
