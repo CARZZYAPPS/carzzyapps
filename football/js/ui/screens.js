@@ -200,7 +200,8 @@ export class Screens {
     const grid = h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "10px" } });
     const prev = new Map();
     // A custom team is its own card in the list. It's built on a franchise (cfg.customBase), which it replaces in the league.
-    const custom = h("div", { class: "row", style: { marginTop: "12px", alignItems: "center", flexWrap: "wrap" } });
+    // Creating or editing the custom team has its own box, first in the list.
+    const custom = h("div", { class: "card", style: { display: "flex", flexDirection: "column", gap: "6px", justifyContent: "center", borderStyle: "dashed" } });
     let customCard = null;
     const pick = (id, useCustom) => {
       cfg.team = id; cfg.useCustom = useCustom; this.audio.ui("click"); renderCustom();
@@ -225,11 +226,12 @@ export class Screens {
             h("div", { class: "small muted" }, `Replaces the ${base.city} ${base.name}`)));
         grid.prepend(customCard);
       }
+      grid.prepend(custom);
       highlight();
       const editing = cfg.useCustom && ident;
       const d = TEAMS.find((t) => t.id === (editing ? cfg.customBase : cfg.team));
       mount(custom,
-        h("button", { class: "btn", on: { click: () => this.openTeamEditor({
+        h("button", { class: "btn", style: { alignSelf: "flex-start" }, on: { click: () => this.openTeamEditor({
           title: editing ? "Edit your custom team" : "Create a custom team",
           team: { ...d, abbr: d.id, ...(editing ? ident : {}) },
           others: leagueDefaults(d.id),
@@ -262,7 +264,7 @@ export class Screens {
     const leave = () => { deleteLogos(uploadedLogoOf(cfg.identity)); this.seasonCfg = null; this.show("main"); };
     const el = h("div", { class: "screen full" },
       h("div", { class: "topbar" }, h("button", { class: "back", on: { click: () => { this.audio.ui("back"); leave(); } } }, icon("left"), " Main Menu"), h("h1", null, "New Season")),
-      h("h3", null, "Choose your franchise"), grid, custom,
+      h("h3", null, "Choose your franchise"), grid,
       h("div", { class: "panel", style: { marginTop: "16px", maxWidth: "760px" } },
         h("div", { class: "opt" }, h("label", null, "Difficulty"), seg(diffOpts, cfg.difficulty, (v) => { cfg.difficulty = v; }, { audio: this.audio })),
         h("div", { class: "opt" }, h("label", null, "Quarter length"), seg(QTRS, cfg.qtr, (v) => { cfg.qtr = v; }, { audio: this.audio })),
