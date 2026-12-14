@@ -7,9 +7,10 @@
 // /api/profile/delete-photo (worker/cloudinary.js) can delete it when it's
 // replaced or the season is deleted.
 //
-// Football saves are private (footballSaves/{uid}), so an uploaded logo is
-// only ever shown to the player who uploaded it (online games leave it out:
-// see custom-teams.js).
+// Football saves are private (footballSaves/{uid}). An uploaded logo is shown
+// to the player who uploaded it, and to their opponent when they play the
+// team online (see custom-teams.js).
+
 import { signedInUser } from "./cloud.js";
 import { isUploadedLogoUrl } from "./render/logos.js";
 

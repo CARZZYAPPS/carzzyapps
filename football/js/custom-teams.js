@@ -7,11 +7,11 @@
 // The team pickers use keys: a built-in club's id ("LV"), or "custom:<key>".
 // Online, a pick is a built-in club's id, or a custom team's look (no roster).
 // Custom teams play online with an average roster, so they're a fair match,
-// and without an uploaded logo picture (those are only shown to their owner).
+// and with their uploaded logo picture (checked by the Worker when it was uploaded).
 import { TEAMS, makeTeam } from "./engine/data.js";
 import { customTeamDef } from "./engine/season.js";
 import { validateTeamIdentity } from "./engine/names.js";
-import { logoOf, loadLogoImage } from "./render/logos.js";
+import { logoOf, loadLogoImage, isUploadedLogoUrl } from "./render/logos.js";
 import { uploadedLogoOf } from "./logo-upload.js";
 
 export const MAX_SAVED_TEAMS = 8;
@@ -52,10 +52,13 @@ export function buildCustomTeam(choice, id = "CUS", { seasonRoster = true } = {}
   return T;
 }
 
-// The look sent to an online opponent: no uploaded picture.
+// The look sent to an online opponent. An uploaded picture is a Cloudinary URL;
+// anything else in its place falls back to the team's letters.
 export function onlineIdentity(ident) {
   const l = ident.logo || {};
-  const logo = l.emblem === "upload" ? { shape: l.shape === "none" ? "shield" : l.shape || "shield", emblem: "letters" } : { shape: l.shape, emblem: l.emblem };
+  const logo = l.emblem !== "upload" ? { shape: l.shape, emblem: l.emblem }
+    : isUploadedLogoUrl(l.url) ? { shape: l.shape, emblem: "upload", url: l.url }
+    : { shape: l.shape === "none" ? "shield" : l.shape || "shield", emblem: "letters" };
   return { city: ident.city, name: ident.name, abbr: ident.abbr, primary: ident.primary, secondary: ident.secondary, accent: ident.accent, logo };
 }
 
@@ -65,7 +68,7 @@ export function checkIdentity(raw) {
   const str = (v) => (typeof v === "string" ? v : "");
   const ident = onlineIdentity({
     city: str(raw.city), name: str(raw.name), abbr: str(raw.abbr), primary: str(raw.primary), secondary: str(raw.secondary), accent: str(raw.accent),
-    logo: raw.logo && typeof raw.logo === "object" ? { shape: str(raw.logo.shape), emblem: str(raw.logo.emblem) } : null,
+    logo: raw.logo && typeof raw.logo === "object" ? { shape: str(raw.logo.shape), emblem: str(raw.logo.emblem), url: str(raw.logo.url) } : null,
   });
   if (!ident.logo.shape || !ident.logo.emblem) return null;
   return validateTeamIdentity(ident, []) ? null : ident;
@@ -96,6 +99,10 @@ export function cleanOnlineTeam(T, fallbackAbbr) {
   const d = TEAMS.find((x) => x.id === T.id);
   if (d && T.city === d.city && T.name === d.name && T.abbr === d.id && !T.logo) return T;
   const ident = checkIdentity(T);
-  if (ident) return { ...T, ...ident };
+  if (ident) {
+    const url = uploadedLogoOf(ident);
+    if (url) loadLogoImage(url);
+    return { ...T, ...ident };
+  }
   return { ...T, city: fallbackAbbr === "HOM" ? "Home" : "Away", name: "Team", abbr: fallbackAbbr, logo: { shape: "shield", emblem: "letters" } };
 }

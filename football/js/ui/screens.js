@@ -324,6 +324,9 @@ export class Screens {
         const ident = typeof pick === "string" ? null : checkIdentity(pick);
         const d = typeof pick === "string" ? TEAMS.find((t) => t.id === pick) : null;
         teams.set(k, d ? makeTeam(d) : ident ? buildCustomTeam({ identity: ident }) : null);
+        // show an uploaded logo once its picture has loaded
+        const url = ident && uploadedLogoOf(ident);
+        if (url) loadLogoImage(url).then((ok) => { if (ok) render(); });
       }
       return teams.get(k);
     };
@@ -375,7 +378,7 @@ export class Screens {
           h("div", { class: "vs" }, "VS"),
           card(oppPick ? teamOfPick(oppPick) : null, room.isHost ? "OPPONENT · AWAY" : "OPPONENT · HOME", room.opponentName, false, oppPick && typeof oppPick !== "string" ? "Custom" : null)));
         rows.push(h("div", { class: "small muted", style: { marginTop: "8px", maxWidth: "760px" } }, choices.length
-          ? "Your custom teams come after the league's clubs. Online they play with an average roster, and an uploaded logo picture isn't shown."
+          ? "Your custom teams come after the league's clubs. Online they play with an average roster."
           : "Make a custom team in Quick Game or a season to play as it here."));
         const qtr = room.isHost
           ? seg(QTRS, room.qtrMin, (v) => { room.setQtr(v); if (room.myReady) room.setReady(false); }, { audio: this.audio })
@@ -646,7 +649,7 @@ export class Screens {
             h("div", { class: "small muted", style: { margin: "6px 0" } }, "Emblem"),
             h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } }, upBtn, fileIn, upStatus),
             h("div", { class: "small muted", style: { margin: "6px 0" } }, canUploadLogos()
-              ? `${LOGO_UPLOAD_HELP} Pictures are checked before they upload, and anything adult, hateful or rude (including words) is turned away. You can also drag a picture here. Only you see your uploaded logo.`
+              ? `${LOGO_UPLOAD_HELP} Pictures are checked before they upload, and anything adult, hateful or rude (including words) is turned away. You can also drag a picture here. Your opponent sees it in online games.`
               : "Sign in to upload your own logo."),
             emblemGrid))),
         h("div", { class: "col" },
