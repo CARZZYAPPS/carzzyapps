@@ -63,6 +63,7 @@ class App {
     this.startAttract();
     this.screens.show("main");
     this.tick = this.tick.bind(this);
+    setInterval(() => this.hostBackground(), 500);
     requestAnimationFrame(this.tick);
     const boot = document.getElementById("boot");
     if (boot) { boot.classList.add("gone"); setTimeout(() => boot.remove(), 700); }
@@ -694,11 +695,20 @@ class App {
     const room = this.room;
     if (!room) return;
     if (e.type === "link" && this.online?.mirror) this.online.mirror.delay = DELAY[room.linkKind];
+    // In a game, a player missing from the room has usually just lost the connection for a
+    // moment and rejoins when it returns, so the game only ends after a grace period (see tick).
+    if (this.mode === "game" && this.online) {
+      if (e.type === "gone") { this.opponentLeft(`${this.online.oppName || "Your opponent"} left the game.`); return; }
+      if (e.type === "room" && room.data) {
+        if (!room.opponentUid && !this.online.missingSince) this.online.missingSince = performance.now();
+        else if (room.opponentUid && this.online.missingSince) { this.online.missingSince = 0; this.online.warned = false; toast(`${this.online.oppName || "Your opponent"} is back.`, "good"); }
+      }
+      return;
+    }
     const gone = e.type === "gone" || (e.type === "room" && room.data && !room.opponentUid);
     if (gone) {
-      if (this.mode === "game" && this.online) { this.opponentLeft(`${room.opponentName || this.online.oppName || "Your opponent"} left the game.`); return; }
-      if (e.type === "gone") {
-        // the host closed the room
+      if (e.type === "gone" || !room.isHost) {
+        // the host closed the room or left the lobby
         this.room = null;
         room.leave();
         if (this.screens.cur === "onlineLobby") { this.screens.show("online"); toast("The other player left.", "info"); }
@@ -862,6 +872,36 @@ class App {
     this.screens.show("onlineLobby");
   }
 
+  // Online: end the game only after the opponent has been gone a while (30 seconds).
+  watchConnection(now) {
+    const o = this.online, room = this.room;
+    const quiet = now - room.lastHeard;
+    const missing = o.missingSince ? now - o.missingSince : 0;
+    if (quiet > 30000 || missing > 30000) { this.opponentLeft(`Lost the connection to ${o.oppName || "your opponent"}.`); return; }
+    if ((quiet > 4000 || missing > 2000) && !o.warned) { o.warned = true; toast(`Waiting for ${o.oppName || "your opponent"} to reconnect...`, "info", 4000); }
+    else if (quiet < 1500 && !o.missingSince && o.warned) o.warned = false;
+  }
+
+  // Host, tab in the background: the game loop stops, so keep the game going from a timer
+  // (about once a second there) and keep sending it to the guest.
+  hostBackground() {
+    const m = this.match, o = this.online;
+    if (!o?.host || this.mode !== "game" || !document.hidden || !m) return;
+    const now = performance.now();
+    this.acc += Math.min((now - this.last) / 1000, 1.5);
+    this.last = now;
+    let steps = 0;
+    while (this.acc >= STEP && steps < 90) {
+      m.update(STEP, EMPTY_INPUT, this.takeRemoteInput(steps === 0));
+      this.acc -= STEP;
+      steps++;
+    }
+    if (steps >= 90) this.acc = 0;
+    const events = m.drainEvents();
+    this.hostSend(events, now);
+    this.watchConnection(now);
+  }
+
   leaveOnline() {
     const room = this.room;
     this.room = null;
@@ -947,7 +987,7 @@ class App {
         if (this.mode === "menu" && m.final && m.phaseT > 4) this.startAttract();
       }
     }
-    if (this.online && this.mode === "game" && this.room && now - this.room.lastHeard > 12000) this.opponentLeft("Lost the connection to your opponent.");
+    if (this.online && this.mode === "game" && this.room) this.watchConnection(now);
     const view = {
       match: this.match,
       user: this.mode === "game" ? this.match.userTeam : -1,

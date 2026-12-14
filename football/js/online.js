@@ -78,6 +78,8 @@ export async function quickMatch() {
   const rooms = snap.val() || {};
   for (const id of Object.keys(rooms).sort()) {
     const r = rooms[id];
+    // clear away rooms whose players are long gone (a closed tab)
+    if (!r.players && Date.now() - (r.created || 0) > STALE_MS) { remove(ref(db, `${ROOMS}/${id}`)).catch(() => {}); continue; }
     if (r.host === user.uid || Date.now() - (r.created || 0) > STALE_MS) continue;
     const room = await tryJoin(id, user, name, "wait");
     if (room) return room;
@@ -115,8 +117,8 @@ async function createRoom(user, name, status) {
     players: { [user.uid]: true }, names: { [user.uid]: name },
     ...(photoOf(user) ? { photos: { [user.uid]: photoOf(user) } } : {}),
   });
-  // the room goes away if the host leaves
-  await onDisconnect(r).remove();
+  // dropped connection: out of the room until it comes back (see Room.rejoin)
+  await onDisconnect(ref(db, `${ROOMS}/${r.key}/players/${user.uid}`)).remove();
   return new Room(r.key, user.uid, name, true, status);
 }
 
@@ -159,6 +161,7 @@ export class Room {
     this.recvSeq = 0;
     this.recvBuf = new Map();
     this.lastHeard = performance.now();
+    this.lastSent = 0;
     this.pc = null;
     this.dc = null;
     this.direct = false;
@@ -171,6 +174,18 @@ export class Room {
       if (this.isHost && this.data && !this.pc && this.opponentUid) this.startDirect();
       this.emit({ type: "room" });
     }));
+    // A dropped connection takes us out of the room (onDisconnect); put us back when it returns.
+    let first = true;
+    this.unsubs.push(onValue(ref(db, ".info/connected"), (snap) => {
+      if (snap.val() !== true) return;
+      if (first) { first = false; return; }
+      this.rejoin();
+    }));
+    // Keep messages going while this tab is in the background (its game loop stops), so the
+    // other player can tell we're still here. Timers still run then, about once a second.
+    this.beat = setInterval(() => {
+      if (!this.closed && this.opponentUid && performance.now() - this.lastSent > 1000) this.send({ t: "hb" });
+    }, 1000);
     // database message path (the fallback)
     const inbox = ref(db, `${this.path}/${isHost ? "qg" : "qh"}`);
     this.unsubs.push(onChildAdded(inbox, (snap) => {
@@ -208,6 +223,7 @@ export class Room {
   send(msg) {
     if (this.closed) return;
     msg.s = this.sendSeq++;
+    this.lastSent = performance.now();
     const str = JSON.stringify(msg);
     if (this.dc && this.dc.readyState === "open") {
       try { this.dc.send(str); return; } catch (err) { console.warn("Direct link failed; using the database.", err); }
@@ -301,10 +317,19 @@ export class Room {
     return update(ref(this.db, this.path), upd).catch((e) => console.warn(e));
   }
 
+  rejoin() {
+    if (this.closed) return;
+    const me = ref(this.db, `${this.path}/players/${this.uid}`);
+    set(me, true)
+      .then(() => onDisconnect(me).remove())
+      .catch((err) => console.warn("Couldn't rejoin the room.", err));
+  }
+
   // ---------------------------------------------------------------- leaving
   leave() {
     if (this.closed) return;
     this.closed = true;
+    clearInterval(this.beat);
     for (const u of this.unsubs) { try { u(); } catch { /* already gone */ } }
     this.unsubs = [];
     try { this.dc?.close(); this.pc?.close(); } catch { /* already closed */ }
