@@ -15,12 +15,19 @@ import { loadLogoImage } from "./render/logos.js";
 import { Screens } from "./ui/screens.js";
 import { h, toast } from "./ui/dom.js";
 import { svg } from "./ui/icons.js";
+import { quickMatch, createPrivate, joinCode } from "./online.js";
+import { packState, packStats, unpackInput, packInput, Mirror, DELAY } from "./online-game.js";
 
 const PAD_TO_KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", action: "Enter", pause: "Escape", switch: "KeyE", cycle: "KeyQ", spin: "Escape" };
 const REPLAY_MAX = 60 * 14;
 
 // how often (ms) a season game in progress is saved while it's being played
 const LIVE_SAVE_EVERY = 5000;
+// online games: how often the host sends the game (ms) while a play is on, and between plays
+const SEND_LIVE = { direct: 1000 / 30, relay: 1000 / 15 };
+const SEND_IDLE = 200;
+// commands a guest's prompts can send to the host
+const GUEST_CMDS = new Set(["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime"]);
 
 class App {
   constructor() {
@@ -42,13 +49,15 @@ class App {
     this.pendingSwitch = false;
     this.heldPresses = new Set();
     this.lastResults = null;
+    this.room = null;      // online room (lobby and game)
+    this.online = null;    // online game in progress: { host|guest, team, opp, ... }
     this.applySettings();
     this.input.onKeyDown((code, e) => this.onKey(code, e));
     const wake = () => this.audio.ensure();
     window.addEventListener("pointerdown", wake);
     window.addEventListener("keydown", wake);
     window.addEventListener("resize", () => this.renderer.resize());
-    document.addEventListener("visibilitychange", () => { if (document.hidden && this.mode === "game" && !this.paused) this.pause(); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden && this.mode === "game" && !this.paused && !this.online) this.pause(); });
     this.startAttract();
     this.screens.show("main");
     this.tick = this.tick.bind(this);
@@ -86,12 +95,19 @@ class App {
   startMatch(cfg) {
     this.gameCfg = cfg;
     const st = this.settings;
+    this.online = cfg.online || null;
     this.match = new Match({
       home: cfg.home, away: cfg.away, user: cfg.user, difficulty: cfg.difficulty, qtrMin: cfg.qtrMin,
       weather: cfg.weather, night: cfg.time === "night", playoff: !!cfg.playoff, coachLevel: this.profile.level,
       // season playoff games and the championship (quick games also play playoff overtime rules)
       postseason: cfg.mode === "season" && !!cfg.playoff,
+      // online: both teams are played by people
+      humans: !!cfg.online, seed: cfg.seed,
     });
+    if (this.online) {
+      Object.assign(this.online, { presses: new Set(), click: false, sentAt: 0, sentKey: "", sendAt: 0, pendingEv: [], statsKey: "", statsAt: 0, remote: null, remoteAt: 0, remotePresses: new Set(), remoteClick: false });
+      if (this.online.guest) this.online.mirror = new Mirror(this.match, DELAY[this.room?.linkKind || "relay"]);
+    }
     this.renderer.build({ home: cfg.home, away: cfg.away, weather: cfg.weather, time: cfg.time, fieldStyle: st.fieldStyle, ballFx: st.ballFx, shadows: st.shadows });
     this.renderer.setCameraMode(st.camera);
     this.renderer.lockCamera(this.match, cfg.user);
@@ -119,7 +135,7 @@ class App {
     }
     if (cfg.mode === "season") this.saveLive();
     const T = this.match.teams;
-    this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
+    this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) : cfg.mode === "online" ? `Online vs ${this.room?.opponentName || "Guest"}` : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
     // Picking up in the middle of a play: start paused so the player can get ready.
     if (midPlay) this.pause();
   }
@@ -299,6 +315,8 @@ class App {
       rewards.achievements.push(...extra.achievements);
       rewards.xp += extra.xp;
       if (!subtitle) subtitle = `${S.teamName(L, L.userTeam)} · ${S.recordOf(L, L.userTeam)}`;
+    } else if (cfg.mode === "online") {
+      subtitle = `Online game vs ${this.room?.opponentName || "Guest"}`;
     } else {
       subtitle = "Quick Game";
     }
@@ -308,9 +326,11 @@ class App {
     this.paused = false;
     if (rewards.levelUps.length) this.audio.ui("level");
     this.screens.show("post", { match: m, rewards, mode: cfg.mode, subtitle });
+    if (this.online) this.endOnlineGame();
   }
 
   quitGame() {
+    if (this.online) { this.room?.send({ t: "bye" }); this.leaveOnline(); }
     this.saveLive();
     this.hud.hide();
     this.paused = false;
@@ -324,6 +344,7 @@ class App {
   submitUserPlay(id, flip = 1, tempo = "normal") {
     const m = this.match;
     if (!m || m.phase !== "playcall") return;
+    if (this.online?.guest) { this.cmd("submitPlay", id, flip, tempo); this.input.clear(); return; }
     m.submitPlay(id, flip, tempo);
     this.hud.closeOverlay();
     this.prompt = null;
@@ -335,6 +356,7 @@ class App {
     if (this.mode !== "game" || !m) return;
     const u = m.userTeam;
     if (m.teams[u].timeouts <= 0) { toast("No timeouts left.", "bad"); return; }
+    if (this.online?.guest) { this.room?.send({ t: "cmd", n: "callTimeout", a: [] }); return; }
     if (!m.callTimeout(u)) toast("You can't call a timeout right now.", "info");
     else if (this.hud.pc) this.hud.pc.renderFoot();
   }
@@ -384,12 +406,14 @@ class App {
     const m = this.match;
     const cfg = this.gameCfg;
     const body = h("div", { class: "center muted" },
-      `${m.teams[1].abbr} ${m.teams[1].score} – ${m.teams[0].abbr} ${m.teams[0].score} · ${m.quarter > 4 ? "OT" : "Q" + m.quarter} ${fmtClock(m.clock)}`);
+      `${m.teams[1].abbr} ${m.teams[1].score} – ${m.teams[0].abbr} ${m.teams[0].score} · ${m.quarter > 4 ? "OT" : "Q" + m.quarter} ${fmtClock(m.clock)}`,
+      this.online ? h("div", { class: "small", style: { marginTop: "6px" } }, "Online game: the clock keeps running while this menu is open.") : null);
     this.hud.showModal("PAUSED", body, [
       { label: "Resume", fn: () => this.resume() },
       { label: "Controls", fn: () => this.showHelpModal() },
       { label: "Settings", fn: () => this.showSettingsModal() },
-      { label: cfg.mode === "season" ? "Save and quit" : "Quit to menu", sub: cfg.mode === "season" ? "Continue this game another time" : "", fn: () => this.quitGame() },
+      cfg.mode === "online" ? { label: "Leave game", sub: "Ends the game for both of you", fn: () => this.quitGame() }
+        : { label: cfg.mode === "season" ? "Save and quit" : "Quit to menu", sub: cfg.mode === "season" ? "Continue this game another time" : "", fn: () => this.quitGame() },
     ], { kind: "pause" });
     this.hud.modal.onEsc = () => this.resume();
     this.prompt = "pause";
@@ -413,6 +437,7 @@ class App {
   // ---------------------------------------------------------------- instant replay
   recordReplayFrame() {
     const m = this.match;
+    if (this.online) return;
     if (m.play !== this.replayPlay) { this.replayBuf = []; this.replayPlay = m.play; }
     const bodies = m.bodies.map((b) => ({
       idx: b.idx, team: b.team, rp: b.rp, slot: b.slot, pos: b.pos, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, face: b.face,
@@ -429,6 +454,7 @@ class App {
 
   startReplay() {
     const m = this.match;
+    if (this.online) { toast("Replays aren't available in online games."); return; }
     if (!this.replayBuf.length || !["playcall", "whistle", "break", "pat", "halftime"].includes(m.phase)) { toast("No replay available right now."); return; }
     this.replay = { f: 0, speed: 0.55 };
     this.replayEl = h("div", { class: "replaytag" }, h("span", { html: svg("replay") }), " REPLAY", h("small", null, "any key to skip"));
@@ -451,32 +477,40 @@ class App {
     const u = m.userTeam;
     if (this.paused) return;
     let want = null;
-    if (m.phase === "cointoss") want = "coin";
+    const two = !!this.online;
+    // online: the visiting team calls the toss and the other player waits
+    if (m.phase === "cointoss") want = !two || u === 1 ? "coin" : "coinwait";
     else if (m.phase === "coinchoice" && m.coinWinner === u) want = "choice";
+    else if (m.phase === "coinchoice" && two) want = "choicewait";
     else if (m.phase === "playcall") { const need = m.needsUserCall(); if (need) want = `pc-${need}`; }
     else if (m.phase === "pat" && m.patTeam === u) want = "pat";
     else if (m.phase === "halftime") want = "half";
     if (want === this.prompt) return;
+    const opp = this.room?.opponentName || "your opponent";
     if (this.prompt) this.hud.closeOverlay();
     this.prompt = want;
     if (!want) return;
     if (want === "coin") {
       this.hud.showModal("COIN TOSS", `You're the ${u === 0 ? "home" : "visiting"} team. Call it in the air!`, [
-        { label: "Heads", fn: () => m.coinToss("heads") },
-        { label: "Tails", fn: () => m.coinToss("tails") },
+        { label: "Heads", fn: () => this.cmd("coinToss", "heads") },
+        { label: "Tails", fn: () => this.cmd("coinToss", "tails") },
       ]);
+    } else if (want === "coinwait") {
+      this.hud.showModal("COIN TOSS", `The visiting team calls the toss. Waiting for ${opp}...`, []);
+    } else if (want === "choicewait") {
+      this.hud.showModal("COIN TOSS", `${m.teams[m.coinWinner].def.city} ${m.teams[m.coinWinner].def.name} won the toss. Waiting for ${opp} to choose...`, []);
     } else if (want === "choice") {
       this.hud.showModal("YOU WON THE TOSS", "Do you want the ball first?", [
-        { label: "Receive", sub: "Get the ball now", fn: () => m.coinChoice("receive") },
-        { label: "Kick", sub: "Defer: ball to start the 2nd half", fn: () => m.coinChoice("kick") },
+        { label: "Receive", sub: "Get the ball now", fn: () => this.cmd("coinChoice", "receive") },
+        { label: "Kick", sub: "Defer: ball to start the 2nd half", fn: () => this.cmd("coinChoice", "kick") },
       ]);
     } else if (want.startsWith("pc-")) {
       this.hud.openPlaycall(want.slice(3), m, { user: u });
     } else if (want === "pat") {
       const d = m.teams[u].score - m.teams[1 - u].score;
       this.hud.showModal("TOUCHDOWN! TRY FOR POINTS", `You ${d > 0 ? "lead" : d < 0 ? "trail" : "are tied"}${d ? ` by ${Math.abs(d)}` : ""} · ${m.quarter > 4 ? "OT" : "Q" + m.quarter} ${fmtClock(m.clock)}`, [
-        { label: "Kick PAT", sub: "1 point · from the 15", fn: () => m.choosePAT("kick") },
-        { label: "Go for two", sub: "2 points · from the 2", fn: () => m.choosePAT("two") },
+        { label: "Kick PAT", sub: "1 point · from the 15", fn: () => this.cmd("choosePAT", "kick") },
+        { label: "Go for two", sub: "2 points · from the 2", fn: () => this.cmd("choosePAT", "two") },
       ]);
     } else if (want === "half") {
       const T = m.teams;
@@ -488,7 +522,7 @@ class App {
           row("Rushing", T[1].stats.rushYds, T[0].stats.rushYds), row("First downs", T[1].stats.firstDowns, T[0].stats.firstDowns),
           row("Turnovers", T[1].stats.turnovers, T[0].stats.turnovers))),
         h("div", { class: "small muted center", style: { marginTop: "8px" } }, "Players got a breather: energy restored."));
-      this.hud.showModal("HALFTIME", body, [{ label: "Start 2nd half", fn: () => m.continueHalftime() }]);
+      this.hud.showModal("HALFTIME", body, [{ label: "Start 2nd half", fn: () => this.cmd("continueHalftime") }]);
     }
   }
 
@@ -507,6 +541,8 @@ class App {
       return;
     }
     for (const e of events) {
+      // online: the other player's own callouts and sounds
+      if (this.online && ((e.only != null && e.only !== user) || (e.side != null && e.side !== user))) continue;
       switch (e.t) {
         case "banner": if (loud) this.hud.banner(e); break;
         case "setup": R.lockCamera(m, user); if (e.kind !== "kickoff") this.replayBuf = []; break;
@@ -572,6 +608,236 @@ class App {
     this.screens.onKey(code);
   }
 
+  // The final whistle: celebrate, then the postgame screen.
+  checkFinal(now) {
+    const m = this.match;
+    if (m.phase !== "final") return;
+    if (this.endAt == null) {
+      this.endAt = now + 3800;
+      if (m.winner >= 0) { this.renderer.celebrate(m.winner, 0); this.audio.cheer(1); }
+    } else if (now >= this.endAt) {
+      // a playoff win: let the Gatorade shower finish first (but not forever)
+      const g = m.gatorade;
+      if (!g || g.t >= 3 || now >= this.endAt + 9000) this.finishGame();
+    }
+  }
+
+  // ---------------------------------------------------------------- online multiplayer
+  // A choice from this player's prompts (coin toss, extra point, halftime).
+  // An online guest sends it to the host, whose game decides.
+  cmd(name, ...args) {
+    const m = this.match;
+    if (!m) return;
+    if (this.online?.guest) {
+      this.room?.send({ t: "cmd", n: name, a: args });
+      // keep this.prompt so the prompt doesn't open again before the host's answer arrives
+      this.hud.closeOverlay();
+      return;
+    }
+    m[name](...args);
+  }
+
+  // Lobby buttons. Each resolves once this player is in a room (or failed).
+  async goOnline(how, code) {
+    try {
+      const room = how === "find" ? await quickMatch() : how === "create" ? await createPrivate() : await joinCode(code);
+      if (!room) return "none";
+      this.enterRoom(room);
+      return "ok";
+    } catch (err) {
+      console.error("Online matchmaking failed.", err);
+      return "error";
+    }
+  }
+
+  enterRoom(room) {
+    this.leaveOnline();
+    this.room = room;
+    room.onMessage((msg) => this.onNetMessage(msg));
+    room.on((e) => this.onRoomEvent(e));
+    this.screens.show("onlineLobby");
+  }
+
+  onRoomEvent(e) {
+    const room = this.room;
+    if (!room) return;
+    if (e.type === "link" && this.online?.mirror) this.online.mirror.delay = DELAY[room.linkKind];
+    const gone = e.type === "gone" || (e.type === "room" && room.data && !room.opponentUid);
+    if (gone) {
+      if (this.mode === "game" && this.online) { this.opponentLeft(`${room.opponentName || this.online.oppName || "Your opponent"} left the game.`); return; }
+      if (e.type === "gone") {
+        // the host closed the room
+        this.room = null;
+        room.leave();
+        if (this.screens.cur === "onlineLobby") { this.screens.show("online"); toast("The other player left.", "info"); }
+        return;
+      }
+      if (room.isHost && room.data.status === "room") room.reopen();
+    }
+    if (this.screens.cur === "onlineLobby") this.screens.renderLobby?.();
+    // host: kick off once both players are ready with different teams
+    if (room.isHost && this.mode !== "game" && room.opponentUid && room.myReady && room.opponentReady
+      && room.myPick && room.opponentPick && room.myPick !== room.opponentPick && room.data.status === "room" && !this.starting) this.hostStartOnline();
+  }
+
+  hostStartOnline() {
+    const room = this.room;
+    const def = (id) => TEAMS.find((t) => t.id === id);
+    if (!def(room.myPick) || !def(room.opponentPick)) return;
+    this.starting = true;
+    const home = makeTeam(def(room.myPick)), away = makeTeam(def(room.opponentPick));
+    const r = Math.random();
+    const weather = r < 0.55 ? "clear" : r < 0.72 ? "cloudy" : r < 0.85 ? "rain" : r < 0.94 ? "snow" : "wind";
+    const time = ["day", "day", "dusk", "night"][Math.floor(Math.random() * 4)];
+    const seed = Math.floor(Math.random() * 1e9);
+    const qtrMin = room.qtrMin;
+    room.setStatus("play");
+    room.clearReady();
+    room.send({ t: "start", home, away, weather, time, seed, qtrMin });
+    this.starting = false;
+    this.startOnlineMatch({ home, away, weather, time, seed, qtrMin }, true);
+  }
+
+  startOnlineMatch(c, host) {
+    const room = this.room;
+    const team = host ? 0 : 1;
+    this.startMatch({
+      mode: "online", home: c.home, away: c.away, user: team, difficulty: 1, qtrMin: c.qtrMin, weather: c.weather, time: c.time,
+      playoff: true, seed: c.seed, online: { host, guest: !host, team, opp: 1 - team, oppName: room.opponentName },
+    });
+  }
+
+  onNetMessage(msg) {
+    const o = this.online;
+    switch (msg.t) {
+      case "start":
+        if (!this.room?.isHost && this.mode !== "game") this.startOnlineMatch(msg, false);
+        break;
+      case "s":
+        if (o?.guest) o.mirror.push(msg, performance.now());
+        break;
+      case "st":
+        if (o?.guest) o.mirror.applyStats(msg);
+        break;
+      case "in":
+        if (o?.host) {
+          o.remote = unpackInput(msg);
+          o.remoteAt = performance.now();
+          for (const a of o.remote.pressed) o.remotePresses.add(a);
+          if (o.remote.mouse?.clicked) o.remoteClick = true;
+        }
+        break;
+      case "cmd":
+        if (o?.host && GUEST_CMDS.has(msg.n)) this.guestCommand(msg.n, Array.isArray(msg.a) ? msg.a : []);
+        break;
+      case "bye":
+        if (this.mode === "game" && o) this.opponentLeft(`${o.oppName || "Your opponent"} left the game.`);
+        break;
+      default: break;
+    }
+  }
+
+  // Host: a choice the guest made, checked here since the host's game decides.
+  guestCommand(name, a) {
+    const m = this.match, g = this.online.opp;
+    if (!m || this.mode !== "game") return;
+    if (name === "submitPlay") {
+      if (m.phase === "playcall") m.submitPlay(String(a[0]), a[1] === -1 ? -1 : 1, ["normal", "hurry", "chew"].includes(a[2]) ? a[2] : "normal", g);
+    } else if (name === "callTimeout") m.callTimeout(g);
+    else if (name === "coinToss") { if (m.phase === "cointoss" && g === 1) m.coinToss(a[0] === "tails" ? "tails" : "heads"); }
+    else if (name === "coinChoice") { if (m.phase === "coinchoice" && m.coinWinner === g) m.coinChoice(a[0] === "kick" ? "kick" : "receive"); }
+    else if (name === "choosePAT") { if (m.phase === "pat" && m.patTeam === g) m.choosePAT(a[0] === "two" ? "two" : "kick"); }
+    else if (name === "continueHalftime") { if (m.phase === "halftime") m.continueHalftime(); }
+  }
+
+  // Host: the guest's controls for one sim step. Key presses and clicks are used once.
+  takeRemoteInput(first) {
+    const o = this.online;
+    if (!o.remote || performance.now() - o.remoteAt > 3000) return EMPTY_INPUT;
+    const r = o.remote;
+    if (!first) return { ...r, pressed: new Set(), mouse: r.mouse ? { ...r.mouse, clicked: false } : null };
+    const pressed = new Set(o.remotePresses);
+    const clicked = o.remoteClick;
+    o.remotePresses.clear();
+    o.remoteClick = false;
+    return { ...r, pressed, mouse: r.mouse ? { ...r.mouse, clicked } : clicked ? { held: false, clicked: true, pick: -1, x: null, z: null } : null };
+  }
+
+  // Host: send the game to the guest, more often while a play is on.
+  hostSend(events, now) {
+    const o = this.online, m = this.match, room = this.room;
+    if (!room) return;
+    o.pendingEv.push(...events);
+    const busy = m.phase === "live" || m.phase === "presnap" || m.phase === "whistle" || m.phase === "final";
+    const every = busy ? SEND_LIVE[room.linkKind] : SEND_IDLE;
+    if (now - o.sendAt < every && !(o.pendingEv.length && now - o.sendAt > SEND_LIVE.relay)) return;
+    o.sendAt = now;
+    // stats first, so a final score arrives with its box score
+    if (now - o.statsAt > 1000 || m.phase === "final") {
+      o.statsAt = now;
+      const st = packStats(m);
+      const key = JSON.stringify(st);
+      if (key !== o.statsKey) { o.statsKey = key; room.send(st); }
+    }
+    room.send(packState(m, o.opp, o.pendingEv));
+    o.pendingEv = [];
+  }
+
+  // Guest: show the host's game, send this player's controls, handle prompts.
+  guestTick(now, inp, basis) {
+    const o = this.online, m = this.match, room = this.room;
+    const events = o.mirror.step(now);
+    const blocked = this.hud.pc || this.hud.modal || this.paused;
+    const live = blocked ? { ...EMPTY_INPUT, screenRight: basis.right } : inp;
+    if (!blocked) for (const a of live.pressed) o.presses.add(a);
+    if (this.pendingSwitch && m.phase === "live") { o.presses.add("switch"); this.pendingSwitch = false; }
+    if (!blocked && live.mouse?.clicked) o.click = true;
+    if (room && now - o.sentAt >= SEND_LIVE[room.linkKind]) {
+      const msg = packInput(live, o.presses, o.click, this.settings.autoSwitch);
+      const key = JSON.stringify(msg);
+      if (key !== o.sentKey || o.presses.size || o.click || now - o.sentAt > 1000) {
+        room.send(msg);
+        o.sentKey = key;
+        o.sentAt = now;
+        o.presses.clear();
+        o.click = false;
+      }
+    }
+    this.handleEvents(events);
+    this.managePrompts();
+    this.checkFinal(now);
+  }
+
+  // The opponent left or the connection dropped during a game.
+  opponentLeft(text) {
+    if (!this.online || this.mode !== "game") return;
+    this.leaveOnline();
+    this.paused = true;
+    this.hud.showModal("GAME OVER", text, [{ label: "Main menu", fn: () => { this.paused = false; this.quitGame(); } }]);
+    this.prompt = "pause";
+  }
+
+  // After an online game: back to the room, where both players can ready up again.
+  endOnlineGame() {
+    this.online = null;
+    const room = this.room;
+    if (room?.isHost) room.setStatus("room");
+  }
+
+  backToLobby() {
+    if (!this.room) { this.screens.show("online"); return; }
+    this.startAttract();
+    this.screens.show("onlineLobby");
+  }
+
+  leaveOnline() {
+    const room = this.room;
+    this.room = null;
+    this.online = null;
+    this.starting = false;
+    room?.leave();
+  }
+
   // ---------------------------------------------------------------- main loop
   tick(now) {
     requestAnimationFrame(this.tick);
@@ -601,9 +867,10 @@ class App {
     }
     if (this.mode === "game" && m) {
       if (this.replay) this.stepReplay(dt);
-      else if (!this.paused) {
-        // overlays own the keyboard while open
-        const blocked = this.hud.pc || this.hud.modal;
+      else if (this.online?.guest) this.guestTick(now, inp, basis);
+      else if (!this.paused || this.online) {
+        // overlays own the keyboard while open (online, the game goes on behind the pause menu)
+        const blocked = this.hud.pc || this.hud.modal || this.paused;
         const live = blocked ? { ...EMPTY_INPUT, screenRight: basis.right } : inp;
         // Key presses wait for the next sim step. On screens faster than 60 Hz
         // some frames run no step, and a press made then used to be lost.
@@ -621,26 +888,19 @@ class App {
             stepInput = { ...live, pressed: new Set(this.heldPresses), mouse: live.mouse ? { ...live.mouse, clicked: !!this.heldClick } : this.heldClick ? { held: false, clicked: true, pick: -1, x: 0, z: 0 } : null };
             this.heldPresses.clear(); this.heldClick = false;
           }
-          m.update(STEP, stepInput);
+          m.update(STEP, stepInput, this.online ? this.takeRemoteInput(steps === 0) : undefined);
           this.acc -= STEP;
           steps++;
           // one replay frame per sim step so playback speed doesn't depend on frame rate
           if (m.phase === "live" || (m.phase === "whistle" && m.phaseT < 1.2)) this.recordReplayFrame();
         }
         if (steps >= 8) this.acc = 0;
-        this.handleEvents(m.drainEvents());
+        const events = m.drainEvents();
+        if (this.online) this.hostSend(events, now);
+        this.handleEvents(events);
         this.saveLive(false);
         this.managePrompts();
-        if (m.phase === "final") {
-          if (this.endAt == null) {
-            this.endAt = now + 3800;
-            if (m.winner >= 0) { this.renderer.celebrate(m.winner, 0); this.audio.cheer(1); }
-          } else if (now >= this.endAt) {
-            // a playoff win: let the Gatorade shower finish first (but not forever)
-            const g = m.gatorade;
-            if (!g || g.t >= 3 || now >= this.endAt + 9000) this.finishGame();
-          }
-        }
+        this.checkFinal(now);
       }
     } else if (m) {
       // attract mode / postgame backdrop
@@ -654,6 +914,7 @@ class App {
         if (this.mode === "menu" && m.final && m.phaseT > 4) this.startAttract();
       }
     }
+    if (this.online && this.mode === "game" && this.room && now - this.room.lastHeard > 12000) this.opponentLeft("Lost the connection to your opponent.");
     const view = {
       match: this.match,
       user: this.mode === "game" ? this.match.userTeam : -1,

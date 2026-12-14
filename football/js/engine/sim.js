@@ -20,11 +20,14 @@ export const SIM = {
 
     this.scriptEvents(dt);
     if (P.ended) return;
-    if (this.pendingAutoSwitch) { this.pendingAutoSwitch = false; if (this.ballTeam() !== this.userTeam) this.switchToBall(); }
-    this.userActions(dt);
+    this.eachHuman(() => {
+      if (P.ended) return;
+      if (this.pendingAutoSwitch) { this.pendingAutoSwitch = false; if (this.ballTeam() !== this.userTeam) this.switchToBall(); }
+      this.userActions(dt);
+    });
     if (P.ended) return;
     for (const b of this.bodies) this.think(b, dt);
-    this.applyUserMove(dt);
+    this.eachHuman(() => this.applyUserMove(dt));
     this.processEngagements(dt);
     this.moveBodies(dt);
     this.separate();
@@ -603,7 +606,7 @@ export const SIM = {
   },
 
   setControlFor(b) {
-    if (this.userTeam >= 0 && b.team === this.userTeam) this.setControl(b);
+    if (this.isUser(b.team)) this.setControl(b);
   },
 
   // ============================================================ passing
@@ -662,7 +665,7 @@ export const SIM = {
     qb.state = "throw"; qb.stT = 0.35;
     if (!opts.away && rec.state !== "down") {
       rec.role = { type: "catchBall", prev: rec.role, x: tx, z: tz, t: P.t + flight };
-      if (this.userTeam >= 0 && rec.team === this.userTeam) this.setControl(rec);
+      if (this.isUser(rec.team)) this.setControl(rec);
     }
     this.emit({ t: "throw" });
     // batted at the line
@@ -724,7 +727,7 @@ export const SIM = {
     P.landPred = this.predictLanding(1.2);
     k.state = "kick"; k.stT = 0.5;
     // once you've kicked, take over the cover man leading the way down the field
-    if ((kind === "punt" || kind === "kickoff") && this.isUser(k.team) && this.controlled === k) {
+    if ((kind === "punt" || kind === "kickoff") && this.isUser(k.team) && this.sideField(k.team, "controlled") === k) {
       let best = null, bd = 1e9;
       for (const b of this.teamBodies(k.team)) {
         if (b === k || b.state === "down") continue;
@@ -934,7 +937,8 @@ export const SIM = {
       pass.tipped = true;
       this.ps(b.rp).pd++;
       this.emit({ t: "deflect" });
-      if (this.isUser(b.team)) this.banner("PASS BROKEN UP", "", "info", 1);
+      if (this.humans) this.emit({ t: "banner", text: "PASS BROKEN UP", sub: "", kind: "info", dur: 1, only: b.team });
+      else if (this.isUser(b.team)) this.banner("PASS BROKEN UP", "", "info", 1);
     }
   },
 
@@ -966,7 +970,11 @@ export const SIM = {
   catchCallout(b) {
     if (this.userTeam < 0) return;
     const who = `#${b.num} ${shortName(b.rp)}`;
-    if (this.isUser(b.team)) this.banner("CAUGHT!", `${who} has the ball. You control him now.`, "catch", 1.4);
+    if (this.humans) {
+      // each player gets his own callout
+      this.emit({ t: "banner", text: "CAUGHT!", sub: `${who} has the ball. You control him now.`, kind: "catch", dur: 1.4, only: b.team });
+      this.emit({ t: "banner", text: "CAUGHT", sub: `${who}, ${this.teams[b.team].abbr}`, kind: "catchOpp", dur: 1.2, only: 1 - b.team });
+    } else if (this.isUser(b.team)) this.banner("CAUGHT!", `${who} has the ball. You control him now.`, "catch", 1.4);
     else this.banner("CAUGHT", `${who}, ${this.teams[b.team].abbr}`, "catchOpp", 1.2);
   },
 
@@ -1148,7 +1156,7 @@ export const SIM = {
       const d = Math.hypot(b.x - B.x, b.z - B.z);
       b.role = d < 14 || b.role?.type === "returner" ? { type: "loose", react: 0.1 + this.rng() * 0.3 } : { type: "pursue", react: 0.3 };
     }
-    if (this.userTeam >= 0) {
+    this.eachHuman(() => {
       // control our closest player to the ball
       let best = null, bd = 1e9;
       for (const b of this.teamBodies(this.userTeam)) {
@@ -1157,7 +1165,7 @@ export const SIM = {
         if (d < bd) { bd = d; best = b; }
       }
       if (best) this.setControl(best);
-    }
+    });
   },
 
   fumble(c, by) {
@@ -1183,7 +1191,7 @@ export const SIM = {
     const P = this.play;
     P.carrier = b;
     // your defense: jump to the defender nearest a new runner
-    if (this.autoSwitch && this.userTeam >= 0 && b.team !== this.userTeam && how === "handoff") this.pendingAutoSwitch = true;
+    this.eachHuman(() => { if (this.autoSwitch && b.team !== this.userTeam && how === "handoff") this.pendingAutoSwitch = true; });
     const runPlay = how === "handoff";
     if (b === P.passer && how !== "recover") { /* QB scramble handled by checkCarrier */ }
     if (how === "catch" || how === "int" || how === "kick" || how === "recover" || how === "handoff") {
@@ -1210,7 +1218,7 @@ export const SIM = {
         x.role = { type: "pursue", react: P.t + delay + (deep && how === "handoff" ? 0.35 : 0), prev: x.role };
       }
     }
-    if (this.userTeam >= 0) {
+    this.eachHuman(() => {
       if (b.team === this.userTeam) {
         this.setControl(b);
         if (how === "catch" || how === "kick" || how === "int") b.autoRun = true;
@@ -1224,7 +1232,7 @@ export const SIM = {
         }
         if (best) this.setControl(best);
       }
-    }
+    });
   },
 
   checkTackles(dt) {

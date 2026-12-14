@@ -12,6 +12,7 @@ import {
 import * as S from "../engine/season.js";
 import { fmtClock } from "../engine/util.js";
 import { icon } from "./icons.js";
+import { cleanCode } from "../online.js";
 
 const logoCache = new Map();
 export function logo(team, size = 96) {
@@ -58,6 +59,7 @@ export class Screens {
 
   show(name, arg) {
     this.cur = name;
+    this.renderLobby = null;
     this.keyHandler = null;
     clear(this.root);
     this.root.classList.remove("hidden");
@@ -101,6 +103,7 @@ export class Screens {
     const seasonSub = saved ? `Continue: Year ${saved.year} · ${S.teamName(saved, saved.userTeam)} (${S.recordOf(saved, saved.userTeam)})` : "Lead a franchise through a season, playoffs and the draft";
     const buttons = [
       mb("ball", "Quick Game", "Pick two teams and play a single game", () => this.show("quick")),
+      mb("globe", "Online Multiplayer", "Play a friend or a random opponent online", () => this.show("online")),
       mb("trophy", saved ? "Continue CFL Season" : "CFL Season", seasonSub, () => (saved ? this.app.openSeason(saved) : this.show("seasonNew"))),
       saved ? mb("plus", "New Season", "Start a new franchise (replaces your save)", () => this.show("seasonNew")) : null,
       saved ? mb("trash", "Delete Season", "Erase your saved franchise for good", () => this.confirmDeleteSeason("main")) : null,
@@ -189,6 +192,138 @@ export class Screens {
       if (code === "ArrowLeft") { pu.cycle(-1); return true; }
       if (code === "ArrowRight") { pu.cycle(1); return true; }
       if (code === "Escape") { this.show("main"); return true; }
+      return false;
+    };
+  }
+
+  // ---------------------------------------------------------------- online multiplayer
+  scr_online() {
+    const status = h("div", { class: "small muted", role: "status", "aria-live": "polite", style: { minHeight: "1.4em", marginTop: "12px" } });
+    const codeIn = h("input", { type: "text", maxlength: "5", placeholder: "CODE", "aria-label": "Game code", autocomplete: "off", spellcheck: "false",
+      style: { width: "120px", fontFamily: "var(--head)", fontSize: "22px", letterSpacing: "4px", textTransform: "uppercase", padding: "8px 10px", background: "var(--panel2)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: "4px" } });
+    let busy = false;
+    const run = async (how, label) => {
+      if (busy) return;
+      const code = cleanCode(codeIn.value);
+      if (how === "join" && code.length !== 5) { status.textContent = "Enter the 5-character code your friend sees."; return; }
+      busy = true;
+      status.textContent = label;
+      for (const b of btns) b.disabled = true;
+      const res = await this.app.goOnline(how, code);
+      busy = false;
+      if (this.cur !== "online") return;
+      for (const b of btns) b.disabled = false;
+      status.textContent = res === "none" ? "No open game with that code. Check it and try again." : res === "error" ? "Couldn't connect. Check your connection and try again." : "";
+    };
+    const mb = (ico, title, sub, fn) => h("button", { class: "mbtn", on: { click: () => { this.audio.ui("confirm"); fn(); } } },
+      h("span", { class: "ico" }, icon(ico)), h("span", null, title, h("small", null, sub)));
+    const btns = [
+      mb("dice", "Find an Opponent", "Play whoever else is looking for a game", () => run("find", "Looking for an opponent...")),
+      mb("ticket", "Create a Private Game", "Get a code to send to a friend", () => run("create", "Creating your game...")),
+    ];
+    const joinBtn = h("button", { class: "btn primary", on: { click: () => { this.audio.ui("confirm"); run("join", "Joining..."); } } }, "Join");
+    btns.push(joinBtn);
+    codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); joinBtn.click(); } });
+    const el = h("div", { class: "screen dim" },
+      h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "Online Multiplayer")),
+      h("div", { class: "menu" }, btns[0], btns[1]),
+      h("div", { class: "panel", style: { marginTop: "14px", width: "340px", boxSizing: "border-box" } },
+        h("div", { class: "muted small", style: { marginBottom: "8px" } }, "JOIN A FRIEND'S GAME"),
+        h("div", { class: "row", style: { alignItems: "center" } }, codeIn, joinBtn)),
+      status,
+      h("div", { class: "small muted", style: { marginTop: "18px", maxWidth: "520px" } },
+        "Each of you picks a team and plays it: call your plays and control your players while your opponent does the same. The host's team plays at home. Online games count toward your coach record and XP."));
+    this.root.appendChild(el);
+    this.menuNav(btns.slice(0, 2));
+    const nav = this.keyHandler;
+    this.keyHandler = (code) => {
+      if (code === "Escape") { this.show("main"); return true; }
+      if (document.activeElement === codeIn) return false;
+      return nav(code);
+    };
+  }
+
+  scr_onlineLobby() {
+    const app = this.app;
+    const room = app.room;
+    if (!room) { this.show("online"); return; }
+    const ids = TEAMS.map((t) => t.id);
+    const teams = new Map();
+    const team = (id) => { if (!teams.has(id)) teams.set(id, makeTeam(TEAMS.find((t) => t.id === id))); return teams.get(id); };
+    // start on a team; a guest avoids the host's
+    if (!room.myPick) {
+      let pick = (this.quick && this.quick.user) || "LV";
+      if (pick === room.opponentPick) pick = ids.find((i) => i !== room.opponentPick);
+      room.setPick(pick);
+      this.lobbyPick = pick;
+    } else this.lobbyPick = room.myPick;
+    const leave = () => { this.audio.ui("back"); app.leaveOnline(); this.show("online"); };
+    const card = (T, label, name, arrows) => h("div", { class: "teampick" },
+      arrows ? h("button", { class: "arrow", "aria-label": "Previous team", on: { click: () => cycle(-1) } }, icon("chevL")) : null,
+      T ? logo(T, 78) : h("div", { style: { width: "78px", height: "78px" } }),
+      h("div", { class: "grow" }, h("div", { class: "muted small" }, label), h("div", { style: { fontWeight: 800, margin: "2px 0" } }, name),
+        T ? h("div", { class: "tname" }, T.city, h("br"), T.name) : h("div", { class: "muted" }, "Picking a team..."),
+        T ? (() => { const R = teamRatings(T); return h("div", { class: "ratings" }, h("span", null, "OVR ", h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr)), h("span", null, "OFF ", h("b", null, R.off)), h("span", null, "DEF ", h("b", null, R.def))); })() : null),
+      arrows ? h("button", { class: "arrow", "aria-label": "Next team", on: { click: () => cycle(1) } }, icon("chevR")) : null);
+    const cycle = (d) => {
+      let i = ids.indexOf(this.lobbyPick);
+      do { i = (i + d + ids.length) % ids.length; } while (ids[i] === room.opponentPick);
+      this.lobbyPick = ids[i];
+      if (this.quick) this.quick.user = ids[i];
+      this.audio.ui("move");
+      room.setPick(ids[i]);
+      if (room.myReady) room.setReady(false);
+      render();
+    };
+    const box = h("div");
+    const render = () => {
+      if (this.cur !== "onlineLobby" || app.room !== room) return;
+      const opp = room.opponentUid;
+      const code = room.code;
+      const rows = [];
+      if (!opp) {
+        rows.push(h("div", { class: "panel", style: { maxWidth: "560px", textAlign: "center" } },
+          code ? [h("div", { class: "muted small" }, "GAME CODE"),
+            h("div", { style: { fontFamily: "var(--head)", fontSize: "54px", letterSpacing: "10px", margin: "4px 0" } }, code),
+            h("div", { class: "small muted" }, "Send this code to a friend. They pick Online Multiplayer, then Join.")]
+            : h("div", null, "Looking for an opponent..."),
+          h("div", { class: "small muted", style: { marginTop: "10px" } }, "Waiting for another player to join.")));
+      } else {
+        const mineDup = this.lobbyPick === room.opponentPick;
+        rows.push(h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } },
+          card(team(this.lobbyPick), room.isHost ? "YOU · HOME" : "YOU · AWAY", room.name, true),
+          h("div", { class: "vs" }, "VS"),
+          card(room.opponentPick ? team(room.opponentPick) : null, room.isHost ? "OPPONENT · AWAY" : "OPPONENT · HOME", room.opponentName, false)));
+        const qtr = room.isHost
+          ? seg(QTRS, room.qtrMin, (v) => { room.setQtr(v); if (room.myReady) room.setReady(false); }, { audio: this.audio })
+          : h("b", null, `${room.qtrMin} min`);
+        rows.push(h("div", { class: "panel", style: { marginTop: "16px", maxWidth: "760px" } },
+          h("div", { class: "opt" }, h("label", null, "Quarter length"), qtr),
+          h("div", { class: "small muted", style: { marginTop: "6px" } }, room.isHost ? "You're the host: you set the quarter length." : "The host sets the quarter length. Weather and kickoff time are random.")));
+        const readyBtn = h("button", { class: "btn primary", disabled: mineDup, style: { fontSize: "18px", padding: "14px 34px" }, on: { click: () => { this.audio.ui("confirm"); room.setReady(!room.myReady); } } },
+          room.myReady ? "NOT READY" : "READY ", room.myReady ? null : icon("play"));
+        const msg = mineDup ? "You both picked the same team. Pick another one."
+          : room.myReady && room.opponentReady ? "Kicking off..."
+          : room.myReady ? `Waiting for ${room.opponentName} to get ready...`
+          : room.opponentReady ? `${room.opponentName} is ready.` : "Pick your team, then press Ready.";
+        rows.push(h("div", { class: "row", style: { marginTop: "18px", alignItems: "center" } }, readyBtn, h("span", { class: "muted small", role: "status" }, msg)));
+        rows.push(h("div", { class: "small muted", style: { marginTop: "10px" } },
+          room.linkKind === "direct" ? "Connected directly to your opponent." : "Connected through the Carzzy Apps server."));
+      }
+      mount(box, ...rows);
+    };
+    this.renderLobby = render;
+    const el = h("div", { class: "screen dim" },
+      h("div", { class: "topbar" }, h("button", { class: "back", on: { click: leave } }, icon("left"), " Leave"), h("h1", null, "Online Game")),
+      box);
+    this.root.appendChild(el);
+    render();
+    this.keyHandler = (code) => {
+      if (code === "Escape") { leave(); return true; }
+      if (!room.opponentUid) return false;
+      if (code === "ArrowLeft") { cycle(-1); return true; }
+      if (code === "ArrowRight") { cycle(1); return true; }
+      if (code === "Enter") { room.setReady(!room.myReady); return true; }
       return false;
     };
   }
@@ -788,7 +923,10 @@ export class Screens {
       R.achievements.map((a) => h("div", { class: "ach", style: { marginTop: "6px" } }, h("span", { class: "i" }, icon(a.icon)), h("div", null, h("b", null, a.name), h("div", { class: "small muted" }, a.desc))))) : null;
     const buttons = [];
     if (info.mode === "season") buttons.push(h("button", { class: "btn primary", on: { click: () => this.show("hub") } }, "CONTINUE TO SEASON ", icon("play")));
-    else {
+    else if (info.mode === "online") {
+      if (this.app.room) buttons.push(h("button", { class: "btn primary", on: { click: () => this.app.backToLobby() } }, "PLAY AGAIN"));
+      buttons.push(h("button", { class: "btn", on: { click: () => { this.app.leaveOnline(); this.app.startAttract(); this.show("main"); } } }, "Main menu"));
+    } else {
       buttons.push(h("button", { class: "btn primary", on: { click: () => this.app.rematch() } }, "REMATCH"));
       buttons.push(h("button", { class: "btn", on: { click: () => this.show("quick") } }, "New quick game"));
       buttons.push(h("button", { class: "btn", on: { click: () => this.show("main") } }, "Main menu"));

@@ -1,13 +1,13 @@
-name: Firestore rules & staff roles
+name: Firebase rules & staff roles
 
-# Deploys firestore.rules to carzzy-apps and syncs .github/staff.json
+# Deploys firestore.rules and database.rules.json (Realtime Database) to carzzy-apps and syncs .github/staff.json
 # into the staffRoles Firestore collection (and the roles on leaderboards).
 # Needs repository secret FIREBASE_SERVICE_ACCOUNT.
 
 on:
   push:
     branches: [main]
-    paths: ["firestore.rules", ".github/staff.json", ".github/scripts/sync-staff-roles.js", ".github/workflows/staff-roles.yml"]
+    paths: ["firestore.rules", "database.rules.json", ".github/staff.json", ".github/scripts/sync-staff-roles.js", ".github/workflows/staff-roles.yml"]
   workflow_dispatch:
 
 permissions:
@@ -21,13 +21,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Deploy Firestore rules
+      - name: Deploy Firestore and Realtime Database rules
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx --yes firebase-tools@13 deploy --only firestore:rules --project carzzy-apps --non-interactive
+          npx --yes firebase-tools@13 deploy --only firestore:rules,database --project carzzy-apps --non-interactive
           rm -f "$RUNNER_TEMP/sa.json"
       - name: Sync staff roles
         env:
