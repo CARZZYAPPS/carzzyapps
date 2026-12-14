@@ -1,4 +1,4 @@
-// Uploaded team logos for custom teams in a season.
+// Uploaded team logos for custom teams (in a season, or saved for quick games).
 //
 // A player crops their picture to a square (ui/crop.js), which becomes a
 // 512 x 512 PNG (transparent parts stay transparent). It's sent to
@@ -7,8 +7,10 @@
 // /api/profile/delete-photo (worker/cloudinary.js) can delete it when it's
 // replaced or the season is deleted.
 //
-// Football saves are private (footballSaves/{uid}), so an uploaded logo is
-// only ever shown to the player who uploaded it.
+// Football saves are private (footballSaves/{uid}). An uploaded logo is shown
+// to the player who uploaded it, and to their opponent when they play the
+// team online (see custom-teams.js).
+
 import { signedInUser } from "./cloud.js";
 import { isUploadedLogoUrl } from "./render/logos.js";
 

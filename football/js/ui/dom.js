@@ -1,4 +1,5 @@
 // Tiny DOM helpers.
+import { svg } from "./icons.js";
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   if (props) {
@@ -84,4 +85,45 @@ export function confirmModal(title, body, { ok = "OK", cancel = "Cancel", danger
     document.body.appendChild(bg);
     cancelBtn.focus();
   });
+}
+
+// Share dialog for a private online game's code: copy the code or an invite
+// link, or use the device's share sheet where there is one.
+export function shareCodeModal(code) {
+  const url = `${location.origin}/football/?join=${code}`;
+  const text = `Play me in Carzzy Football! Join with code ${code}`;
+  const prevFocus = document.activeElement;
+  const status = h("p", { class: "center small muted", role: "status", "aria-live": "polite", style: { minHeight: "1.4em", margin: "8px 0 0" } });
+  const close = () => { window.removeEventListener("keydown", onKey, true); bg.remove(); prevFocus?.focus?.(); };
+  const copy = async (value, done) => {
+    try { await navigator.clipboard.writeText(value); status.textContent = done; }
+    catch { status.textContent = "Couldn't copy. Select it and copy it yourself."; }
+  };
+  const ico = (name) => { const s = document.createElement("span"); s.innerHTML = svg(name); return s.firstChild; };
+  const btns = [
+    h("button", { class: "btn primary", on: { click: () => copy(url, "Invite link copied.") } }, ico("copy"), " Copy invite link"),
+    h("button", { class: "btn", on: { click: () => copy(code, "Code copied.") } }, ico("copy"), " Copy code"),
+  ];
+  if (navigator.share) btns.push(h("button", { class: "btn", on: { click: () => navigator.share({ title: "Carzzy Football", text, url }).catch(() => {}) } }, ico("share"), " Share..."));
+  const closeBtn = h("button", { class: "btn", on: { click: close } }, "Close");
+  btns.push(closeBtn);
+  const link = h("input", { type: "text", readonly: true, value: url, "aria-label": "Invite link",
+    style: { width: "100%", boxSizing: "border-box", padding: "8px 10px", background: "var(--panel2)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: "4px", fontSize: "13px" } });
+  link.addEventListener("focus", () => link.select());
+  const bg = h("div", { class: "modal-bg", style: { position: "fixed", zIndex: "1000" }, role: "dialog", "aria-modal": "true", "aria-label": "Invite a friend" },
+    h("div", { class: "modal", style: { maxWidth: "480px" } },
+      h("h2", null, "INVITE A FRIEND"),
+      h("div", { class: "center", style: { fontFamily: "var(--head)", fontSize: "48px", letterSpacing: "10px", margin: "4px 0 10px" } }, code),
+      h("p", { class: "center small muted" }, "Send the link (it joins your game when opened), or have your friend pick Online Multiplayer and enter the code."),
+      link, status,
+      h("div", { class: "choices", style: { flexWrap: "wrap" } }, btns)));
+  bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
+  const onKey = (e) => {
+    if (e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
+    // keep the menus underneath from reacting (buttons and the link field still work)
+    e.stopImmediatePropagation();
+  };
+  window.addEventListener("keydown", onKey, true);
+  document.body.appendChild(bg);
+  btns[0].focus();
 }

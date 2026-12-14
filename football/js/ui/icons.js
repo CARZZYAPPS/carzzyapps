@@ -38,6 +38,9 @@ const PATHS = {
   chart: [STROKE, '<path d="M2.5 2.5v11h11M4.5 10.5l3-3.2 2.2 2 3.8-4.6M10.5 4.7h3v3"/>'],
   gem: [STROKE, '<path d="M4.5 2.5h7L14 6l-6 7.5L2 6zM2 6h12M6.2 2.5L5.3 6 8 13.5 10.7 6l-.9-3.5"/>'],
   trash: [STROKE, '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9M6.8 7v4.5M9.2 7v4.5"/>'],
+  globe: [STROKE, '<circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.8 1.8 2.6 3.9 2.6 6.2S9.8 12.4 8 14.2M8 1.8C6.2 3.6 5.4 5.7 5.4 8s.8 4.4 2.6 6.2"/>'],
+    share: [STROKE, '<circle cx="12" cy="3.5" r="1.8"/><circle cx="4" cy="8" r="1.8"/><circle cx="12" cy="12.5" r="1.8"/><path d="M5.6 7.1l4.8-2.7M5.6 8.9l4.8 2.7"/>'],
+  copy: [STROKE, '<rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5V3.7a1.2 1.2 0 00-1.2-1.2H3.7a1.2 1.2 0 00-1.2 1.2v5.6a1.2 1.2 0 001.2 1.2h1.8"/>'],
   castle: [STROKE, '<path d="M2.5 14V4h2v1.8h2V4h3v1.8h2V4h2v10zM6.5 14v-3a1.5 1.5 0 013 0v3"/>'],
 };
 

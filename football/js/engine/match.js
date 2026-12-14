@@ -78,6 +78,12 @@ const NEW_TSTATS = () => ({
 });
 
 const RECORDED_CALLS = ["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime"];
+// Fields that belong to one human player. In a two-player game (opts.humans)
+// each team has its own copy: the local player's are kept on the Match, the
+// other side's in sideStore, and asSide() swaps them in while that side's
+// input is handled.
+const SIDE_KEYS = ["userTeam", "controlled", "input", "hotRouteSel", "userDefSlot", "mouseThrow", "throwKey", "pendingAutoSwitch", "autoSwitch"];
+const PERSONAL_EVENTS = new Set(["hot", "hotsel", "switch", "meter", "onside", "fair"]);
 const CK_KEYS = ["quarter", "clock", "poss", "down", "los", "fdYfog", "ballX", "dir", "ot", "momentum", "twoMinDone", "openingReceiver",
   "userDefSlot", "tempo", "patPending", "wind", "records", "maxDeficit", "drive", "drives", "highlights"];
 
@@ -87,6 +93,8 @@ export class Match {
     this.seed = opts.seed ?? Math.floor(Math.random() * 1e9);
     this.rng = mulberry32(this.seed);
     this.userTeam = opts.user ?? 0;
+    // two-player game: both teams are played by people (online multiplayer)
+    this.humans = !!opts.humans;
     this.diff = DIFFICULTIES[opts.difficulty ?? 1];
     this.qtrLen = Math.round((opts.qtrMin ?? 4) * 60);
     this.playoff = !!opts.playoff;
@@ -152,6 +160,46 @@ export class Match {
     this.records = { longestPlay: 0, longestTD: [0, 0] };
     this.achievementFlags = new Set();
     this.maxDeficit = [0, 0];
+    if (this.humans) {
+      this.sideNow = this.userTeam;
+      this.sideStore = [null, null];
+      this.sideStore[1 - this.userTeam] = {
+        userTeam: 1 - this.userTeam, controlled: null, input: EMPTY_INPUT, hotRouteSel: null, userDefSlot: "LB2",
+        mouseThrow: null, throwKey: null, pendingAutoSwitch: false, autoSwitch: true,
+      };
+    }
+  }
+
+  // ---------------- two-player sides
+  // Runs fn with team t's player fields (controlled player, input, ...) in place.
+  asSide(t, fn) {
+    if (!this.humans || this.sideNow === t) return fn();
+    const prev = this.sideNow;
+    const keep = {};
+    for (const k of SIDE_KEYS) keep[k] = this[k];
+    this.sideStore[prev] = keep;
+    Object.assign(this, this.sideStore[t]);
+    this.sideNow = t;
+    try { return fn(); } finally {
+      const mine = {};
+      for (const k of SIDE_KEYS) mine[k] = this[k];
+      this.sideStore[t] = mine;
+      Object.assign(this, this.sideStore[prev]);
+      this.sideStore[prev] = null;
+      this.sideNow = prev;
+    }
+  }
+
+  // Runs fn once for every human player, as that player's side.
+  eachHuman(fn) {
+    if (this.humans) { for (const t of [0, 1]) this.asSide(t, fn); }
+    else if (this.userTeam >= 0) fn();
+  }
+
+  // A player field of team t's side (two-player games).
+  sideField(t, k) {
+    if (!this.humans || this.sideNow === t) return this[k];
+    return this.sideStore[t]?.[k];
   }
 
   // ---------------- geometry helpers
@@ -166,8 +214,12 @@ export class Match {
   latOf(x) { return -(x - this.origin.x) * this.origin.f; }
   depthOf(z) { return (z - this.origin.z) * this.origin.f; }
   teamBodies(t) { return t === 0 ? this.bodies.slice(0, 11) : this.bodies.slice(11); }
-  isUser(team) { return this.userTeam === team; }
-  emit(ev) { this.events.push(ev); }
+  isUser(team) { return this.humans ? team === 0 || team === 1 : this.userTeam === team; }
+  emit(ev) {
+    // two players: events only one player should notice say whose they are
+    if (this.humans && PERSONAL_EVENTS.has(ev.t) && ev.side == null) ev.side = this.sideNow;
+    this.events.push(ev);
+  }
   drainEvents() { const e = this.events; this.events = []; return e; }
   banner(text, sub = "", kind = "info", dur = 2.2) { this.emit({ t: "banner", text, sub, kind, dur }); }
   logPlay(text) {
@@ -240,9 +292,14 @@ export class Match {
   faceDir(b, f) { b.face = f > 0 ? 0 : Math.PI; }
 
   // ---------------- main update
-  update(dt, input) {
+  // input2: the other player's input in a two-player game
+  update(dt, input, input2) {
     this.input = input || EMPTY_INPUT;
-    if (this.rec) this.recordInput(this.input);
+    if (this.humans) {
+      const o = 1 - this.userTeam;
+      this.sideStore[o].input = input2 || EMPTY_INPUT;
+      this.sideStore[o].autoSwitch = !!(input2 && input2.autoSwitch);
+    } else if (this.rec) this.recordInput(this.input);
     this.inUpdate = true;
     try { this.stepPhase(dt); } finally { this.inUpdate = false; }
   }
@@ -255,7 +312,7 @@ export class Match {
         if (this.userTeam < 0 && this.phaseT > 0.2) this.coinToss(this.rng() < 0.5 ? "heads" : "tails");
         break;
       case "coinchoice":
-        if (this.phaseT > 1.2 && this.coinWinner !== this.userTeam) this.coinChoice("kick");
+        if (this.phaseT > 1.2 && !this.isUser(this.coinWinner)) this.coinChoice("kick");
         break;
       case "playcall":
         this.stepPlaycall(dt);
@@ -292,7 +349,8 @@ export class Match {
   // ---------------- coin toss
   coinToss(call) {
     const res = this.rng() < 0.5 ? "heads" : "tails";
-    const caller = this.userTeam >= 0 ? this.userTeam : 1;
+    // two players: the visiting team calls the toss
+    const caller = this.humans ? 1 : this.userTeam >= 0 ? this.userTeam : 1;
     this.coinWinner = res === call ? caller : this.other(caller);
     this.coinResult = res;
     this.emit({ t: "coin", result: res, winner: this.coinWinner });
@@ -419,11 +477,12 @@ export class Match {
     if (!this.calls.off && !this.isUser(off)) {
       this.calls.off = this.cpuCallOffense(off);
     }
-    if (this.calls.off && !this.calls.def) {
+    if (this.calls.off && (!this.calls.def || this.humans)) {
+      // (two players: the defense may have called its play first; a punt or field goal overrides it)
       const op = OFF_PLAY_BY_ID[this.calls.off.id];
       if (op.type === "punt" || op.form === "punt") this.calls.def = { id: "punt_ret", flip: 1 };
       else if (op.type === "fg") this.calls.def = { id: "fg_block", flip: 1 };
-      else if (!this.isUser(def)) this.calls.def = this.cpuCallDefense(def);
+      else if (!this.calls.def && !this.isUser(def)) this.calls.def = this.cpuCallDefense(def);
     }
     if (!this.calls.def && !this.isUser(def) && !this.calls.off) {
       // wait for the user's offense call first (keeps CPU defense honest)
@@ -435,9 +494,21 @@ export class Match {
   }
 
   // UI: user picks a play. For defense, the play id is a defensive play id.
-  submitPlay(id, flip = 1, tempo = "normal") {
+  // team: whose call it is (two-player games; otherwise the user's team)
+  submitPlay(id, flip = 1, tempo = "normal", team = this.userTeam) {
     if (this.phase !== "playcall") return;
     const off = this.poss;
+    if (this.humans) {
+      if (team === off && !this.calls.off) {
+        if (!OFF_PLAY_BY_ID[id]) return;
+        this.calls.off = { id, flip, tempo };
+        this.tempo = tempo;
+      } else if (team === this.other(off) && !this.calls.def) {
+        if (!DEF_PLAY_BY_ID[id]) return;
+        this.calls.def = { id, flip };
+      }
+      return;
+    }
     if (this.isUser(off) && !this.calls.off) {
       const p = OFF_PLAY_BY_ID[id];
       if (!p) return;
@@ -449,9 +520,14 @@ export class Match {
     }
   }
 
-  needsUserCall() {
+  needsUserCall(team = this.userTeam) {
     if (this.phase !== "playcall") return null;
     const off = this.poss;
+    if (this.humans) {
+      // both call at the same time, neither sees the other's call
+      if (team === off) return this.calls.off ? null : "offense";
+      return this.calls.def ? null : "defense";
+    }
     if (this.isUser(off) && !this.calls.off) return "offense";
     if (this.isUser(this.other(off)) && !this.calls.def && this.calls.off) return "defense";
     return null;
@@ -509,7 +585,7 @@ export class Match {
     this.ball.lastTeam = off;
     this.setControl();
     this.playClock = 25;
-    this.hotRouteSel = null;
+    this.eachHuman(() => { this.hotRouteSel = null; });
     const cpuOff = !this.isUser(off);
     this.cpuSnapAt = cpuOff ? (offCall.tempo === "hurry" ? 0.7 : offCall.tempo === "chew" ? 4 + this.rng() * 3 : 1.4 + this.rng() * 1.6) : 0;
     if (cpuOff && this.userTeam >= 0) this.cpuSnapAt += 0.8;
@@ -760,7 +836,17 @@ export class Match {
 
   // ---------------- user control assignment
   setControl(b) {
-    for (const x of this.bodies) x.ctrl = false;
+    if (this.humans) {
+      // the player of that body's team (or both players, picking their own man)
+      if (b) this.asSide(b.team, () => this.setControlOne(b));
+      else for (const t of [0, 1]) this.asSide(t, () => this.setControlOne());
+      return;
+    }
+    this.setControlOne(b);
+  }
+
+  setControlOne(b) {
+    for (const x of this.bodies) if (!this.humans || x.team === this.userTeam) x.ctrl = false;
     this.controlled = null;
     if (this.userTeam < 0) return;
     const P = this.play;
@@ -799,7 +885,6 @@ export class Match {
   // ---------------- presnap
   stepPresnap(dt) {
     const P = this.play;
-    const inp = this.input;
     if (this.clockRunning && P.kind !== "kickoff" && !P.isPAT && !P.isTwoPt) {
       const before = this.clock;
       this.clock -= dt;
@@ -812,9 +897,16 @@ export class Match {
     // keep everyone set
     for (const b of this.bodies) { b.vx = 0; b.vz = 0; }
     const userOff = this.isUser(P.off);
-    const userDef = this.userTeam >= 0 && !userOff;
+    const userDef = this.humans ? true : this.userTeam >= 0 && !userOff;
     // user defender can move before the snap
-    if (userDef && this.controlled && P.kind === "scrimmage") {
+    if (userDef && P.kind === "scrimmage") this.asSide(P.def, () => this.presnapDefender(dt));
+    // the rest is the offense's (and its kicker's) input
+    return this.asSide(P.off, () => this.presnapOffense(dt, userOff));
+  }
+
+  presnapDefender(dt) {
+    const inp = this.input;
+    if (this.controlled) {
       const c = this.controlled;
       if (inp.pressed.has("switch") || inp.pressed.has("cycle")) this.cycleDefender(1);
       if (inp.pressed.has("cycleBack")) this.cycleDefender(-1);
@@ -839,6 +931,11 @@ export class Match {
       c2.resetHist();
       void c;
     }
+  }
+
+  presnapOffense(dt, userOff) {
+    const P = this.play;
+    const inp = this.input;
     if (P.kind === "scrimmage" && userOff) this.handleHotRoutes(inp);
     // kicking meters
     if (this.kickMeter) {
@@ -963,16 +1060,17 @@ export class Match {
     if (P.snapped) return;
     P.snapped = true;
     P.t = 0;
-    this.hotRouteSel = null;
-    this.mouseThrow = null;
+    this.eachHuman(() => { this.hotRouteSel = null; this.mouseThrow = null; });
     this.setPhase("live");
     this.emit({ t: "snap" });
     for (const b of this.bodies) { if (b.state === "stance") b.state = "ok"; b.distRun = 0; b.resetHist(); }
     if (P.kind === "kickoff") { this.startKickoff(); return; }
     // offsides by the user's controlled defender
-    if (this.userTeam >= 0 && !this.isUser(P.off) && this.controlled && P.kind === "scrimmage") {
-      if (this.depthOf(this.controlled.z) < 0.35) {
-        this.play.penalties.push({ type: "offside", team: this.userTeam, yards: 5, text: "Encroachment", replay: true, pre: true });
+    const offside = P.kind === "scrimmage" && (this.humans || (this.userTeam >= 0 && !this.isUser(P.off))) &&
+      this.asSide(P.def, () => this.controlled && this.depthOf(this.controlled.z) < 0.35);
+    if (offside) {
+      {
+        this.play.penalties.push({ type: "offside", team: P.def, yards: 5, text: "Encroachment", replay: true, pre: true });
         this.enforcePreSnap();
         return;
       }
@@ -1047,7 +1145,7 @@ export class Match {
       }
     }
     // QB role
-    this.throwKey = null;
+    this.eachHuman(() => { this.throwKey = null; });
     if (isRun && op.run.carrier === qb.slot) {
       qb.role = this.makeRunnerRole(op.run, flip, null);
       qb.role.isQB = true;
@@ -1616,6 +1714,7 @@ export class Match {
       b.x = p.x; b.z = p.z; b.vx = b.vz = 0; b.face = Math.atan2(this.ballX - b.x, (losZ + this.origin.f * 8) - b.z);
       b.ctrl = false; b.key = 0;
     });
+    this.eachHuman(() => { this.controlled = null; });
     this.controlled = null;
   }
 
