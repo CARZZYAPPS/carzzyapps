@@ -269,8 +269,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tut-card { position: absolute; z-index: 5; top: 14px; left: 14px; width: 330px; max-width: calc(100vw - 28px); background: rgba(8,12,18,0.88); border: 1px solid rgba(255,210,63,0.45); border-radius: 6px; padding: 12px 14px; font-size: 13px; line-height: 1.5; color: var(--ink); }
 .tut-head { display: flex; justify-content: space-between; font-family: var(--head); font-size: 12px; letter-spacing: 1px; color: var(--gold); margin-bottom: 8px; }
 .tut-count { color: var(--dim); }
-.tut-now b { display: block; font-size: 16px; margin-bottom: 2px; }
-.tut-now div { color: #cfd7e2; }
+.tut-card.compact .tut-list, .tut-card.compact .tut-msg { display: none; }
+.tut-now { color: var(--dim); }
+.tut-now b { color: var(--ink); font-size: 15px; }
 .tut-card kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin: 0 2px; border: 1px solid rgba(255,255,255,0.35); border-bottom-width: 2px; border-radius: 3px; font-family: var(--body); font-size: 11px; text-align: center; background: rgba(255,255,255,0.08); color: #fff; }
 .tut-msg { margin-top: 8px; padding: 6px 8px; border-left: 3px solid var(--red); background: rgba(255,90,60,0.12); color: #ffd9d0; }
 .tut-list { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); }
@@ -281,3 +282,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tut-box { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex: none; border: 1.5px solid currentColor; border-radius: 3px; font-size: 12px; }
 .tut-num { font-family: var(--head); font-size: 18px; color: var(--dim); }
 @keyframes tut-pop { 0% { transform: scale(0.4); } 60% { transform: scale(1.35); } 100% { transform: scale(1); } }
+
+/* Tutorial: the big "press this now" prompt, just above the scoreboard (or above the play call screen) */
+.tut-prompt { position: absolute; z-index: 6; left: 50%; bottom: 84px; transform: translateX(-50%); width: max-content; max-width: min(600px, calc(100vw - 32px)); padding: 12px 22px; text-align: center; font-size: 20px; font-weight: 700; line-height: 1.6; color: #fff; background: rgba(8,12,18,0.9); border: 2px solid var(--gold); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); animation: tutIn .25s ease-out; }
+.tut-prompt.top { bottom: auto; top: 14px; }
+.tut-prompt.gone { display: none; }
+.tut-prompt.hot { border-color: #4cd685; color: #b9ffd4; animation: tutIn .25s ease-out, tutPulse .6s ease-in-out infinite alternate; }
+.tut-prompt.bad { border-color: var(--red); color: #ffd9d0; font-size: 17px; }
+.tut-prompt kbd { display: inline-block; min-width: 34px; padding: 2px 10px; margin: 0 3px; border: 2px solid var(--gold); border-bottom-width: 4px; border-radius: 6px; font-family: var(--body); font-size: 18px; font-weight: 800; text-align: center; background: rgba(255,210,63,0.12); color: var(--gold); vertical-align: 1px; }
+.tut-prompt.hot kbd { border-color: #4cd685; color: #4cd685; background: rgba(76,214,133,0.14); }
+@keyframes tutIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes tutPulse { from { box-shadow: 0 0 0 0 rgba(76,214,133,0.6); } to { box-shadow: 0 0 0 10px rgba(76,214,133,0); } }

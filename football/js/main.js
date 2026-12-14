@@ -987,6 +987,7 @@ class App {
         if (this.mode === "menu" && m.final && m.phaseT > 4) this.startAttract();
       }
     }
+    if (this.tutorial) this.tutorial.setVisible(!this.paused && !this.replay);
     if (this.online && this.mode === "game" && this.room) this.watchConnection(now);
     const view = {
       match: this.match,
