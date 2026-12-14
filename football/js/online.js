@@ -52,6 +52,18 @@ async function playerName(user) {
   return "Guest";
 }
 
+// The player's profile picture, the same one the navbar shows: none for
+// guests, and a Google photo only if they chose it as their picture.
+function photoOf(user) {
+  if (!user || user.isAnonymous || !user.photoURL || !/^https:\/\//i.test(user.photoURL)) return null;
+  const google = user.providerData.find((p) => p.providerId === "google.com");
+  let choseGoogle = false;
+  try { choseGoogle = localStorage.getItem("czGooglePhoto:" + user.uid) === "1"; } catch { /* storage blocked */ }
+  if (google && user.photoURL === google.photoURL && !choseGoogle) return null;
+  return user.photoURL.slice(0, 1000);
+}
+const safePhoto = (url) => (typeof url === "string" && /^https:\/\//i.test(url) ? url : null);
+
 const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join("");
 export const cleanCode = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5);
 
@@ -101,6 +113,7 @@ async function createRoom(user, name, status) {
   await set(r, {
     host: user.uid, status, created: serverTimestamp(),
     players: { [user.uid]: true }, names: { [user.uid]: name },
+    ...(photoOf(user) ? { photos: { [user.uid]: photoOf(user) } } : {}),
   });
   // the room goes away if the host leaves
   await onDisconnect(r).remove();
@@ -117,6 +130,8 @@ async function tryJoin(id, user, name, status) {
     if (!players[l.host] || Object.keys(players).length >= 2) return;
     l.players = { ...players, [user.uid]: true };
     l.names = { ...(l.names || {}), [user.uid]: name };
+    const photo = photoOf(user);
+    if (photo) l.photos = { ...(l.photos || {}), [user.uid]: photo };
     l.status = "room";
     return l;
   });
@@ -169,6 +184,8 @@ export class Room {
   get code() { const s = this.data?.status || ""; return s.startsWith("code-") ? s.slice(5) : null; }
   get opponentUid() { return Object.keys(this.data?.players || {}).find((u) => u !== this.uid) || null; }
   get opponentName() { const u = this.opponentUid; return u ? this.data?.names?.[u] || "Guest" : null; }
+  get myPhoto() { return safePhoto(this.data?.photos?.[this.uid]); }
+  get opponentPhoto() { const u = this.opponentUid; return u ? safePhoto(this.data?.photos?.[u]) : null; }
   get myPick() { return this.data?.picks?.[this.uid] || null; }
   get opponentPick() { const u = this.opponentUid; return u ? this.data?.picks?.[u] || null : null; }
   get myReady() { return !!this.data?.ready?.[this.uid]; }
@@ -280,6 +297,7 @@ export class Room {
     const upd = { status: this.openStatus, sig: null, qh: null, qg: null, ready: null };
     for (const u of opp) upd[`picks/${u}`] = null;
     for (const u of Object.keys(this.data?.names || {})) if (u !== this.uid) upd[`names/${u}`] = null;
+    for (const u of Object.keys(this.data?.photos || {})) if (u !== this.uid) upd[`photos/${u}`] = null;
     return update(ref(this.db, this.path), upd).catch((e) => console.warn(e));
   }
 

@@ -343,10 +343,21 @@ export class Screens {
       choose(key);
     } else this.lobbyPick = room.myKey;
     const leave = () => { this.audio.ui("back"); app.leaveOnline(); this.show("online"); };
-    const card = (T, label, name, arrows, tag) => h("div", { class: "teampick" },
+    // the player's profile picture, or the first letter of their name
+    const avatar = (name, photo) => {
+      const box = h("span", { class: "lobby-avatar", "aria-hidden": "true", style: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "26px", height: "26px", borderRadius: "50%", overflow: "hidden", background: "var(--panel)", border: "1px solid var(--line)", fontSize: "13px", fontWeight: 800, flex: "none", textTransform: "uppercase" } });
+      const initial = () => { box.textContent = (name || "?").charAt(0); };
+      if (photo) {
+        const img = h("img", { src: photo, alt: "", referrerpolicy: "no-referrer", width: 26, height: 26, style: { width: "100%", height: "100%", objectFit: "cover" } });
+        img.addEventListener("error", () => { img.remove(); initial(); });
+        box.appendChild(img);
+      } else initial();
+      return box;
+    };
+    const card = (T, label, name, arrows, tag, photo) => h("div", { class: "teampick" },
       arrows ? h("button", { class: "arrow", "aria-label": "Previous team", on: { click: () => cycle(-1) } }, icon("chevL")) : null,
       T ? logo(T, 78) : h("div", { style: { width: "78px", height: "78px" } }),
-      h("div", { class: "grow" }, h("div", { class: "muted small" }, label, T && tag ? h("span", { class: "tag", style: { marginLeft: "6px" } }, tag) : null), h("div", { style: { fontWeight: 800, margin: "2px 0" } }, name),
+      h("div", { class: "grow" }, h("div", { class: "muted small" }, label, T && tag ? h("span", { class: "tag", style: { marginLeft: "6px" } }, tag) : null), h("div", { style: { fontWeight: 800, margin: "4px 0", display: "flex", alignItems: "center", gap: "8px" } }, avatar(name, photo), name),
         T ? h("div", { class: "tname" }, T.city, h("br"), T.name) : h("div", { class: "muted" }, "Picking a team..."),
         T ? (() => { const R = teamRatings(T); return h("div", { class: "ratings" }, h("span", null, "OVR ", h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr)), h("span", null, "OFF ", h("b", null, R.off)), h("span", null, "DEF ", h("b", null, R.def))); })() : null),
       arrows ? h("button", { class: "arrow", "aria-label": "Next team", on: { click: () => cycle(1) } }, icon("chevR")) : null);
@@ -376,9 +387,9 @@ export class Screens {
         const mineDup = clashes(this.lobbyPick);
         const oppPick = room.opponentPick;
         rows.push(h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } },
-          card(teamOfPick(pickOf(this.lobbyPick)), room.isHost ? "YOU · HOME" : "YOU · AWAY", room.name, true, choiceOf(this.lobbyPick) ? "Custom" : null),
+          card(teamOfPick(pickOf(this.lobbyPick)), room.isHost ? "YOU · HOME" : "YOU · AWAY", room.name, true, choiceOf(this.lobbyPick) ? "Custom" : null, room.myPhoto),
           h("div", { class: "vs" }, "VS"),
-          card(oppPick ? teamOfPick(oppPick) : null, room.isHost ? "OPPONENT · AWAY" : "OPPONENT · HOME", room.opponentName, false, oppPick && typeof oppPick !== "string" ? "Custom" : null)));
+          card(oppPick ? teamOfPick(oppPick) : null, room.isHost ? "OPPONENT · AWAY" : "OPPONENT · HOME", room.opponentName, false, oppPick && typeof oppPick !== "string" ? "Custom" : null, room.opponentPhoto)));
         rows.push(h("div", { class: "small muted", style: { marginTop: "8px", maxWidth: "760px" } }, choices.length
           ? "Your custom teams come after the league's clubs. Online they play with an average roster."
           : "Make a custom team in Quick Game or a season to play as it here."));
