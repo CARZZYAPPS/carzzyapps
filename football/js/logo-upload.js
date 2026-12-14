@@ -1,4 +1,4 @@
-// Uploaded team logos for custom teams in a season.
+// Uploaded team logos for custom teams (in a season, or saved for quick games).
 //
 // A player crops their picture to a square (ui/crop.js), which becomes a
 // 512 x 512 PNG (transparent parts stay transparent). It's sent to
@@ -8,7 +8,8 @@
 // replaced or the season is deleted.
 //
 // Football saves are private (footballSaves/{uid}), so an uploaded logo is
-// only ever shown to the player who uploaded it.
+// only ever shown to the player who uploaded it (online games leave it out:
+// see custom-teams.js).
 import { signedInUser } from "./cloud.js";
 import { isUploadedLogoUrl } from "./render/logos.js";
 

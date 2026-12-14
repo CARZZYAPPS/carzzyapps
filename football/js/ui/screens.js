@@ -13,6 +13,9 @@ import * as S from "../engine/season.js";
 import { fmtClock } from "../engine/util.js";
 import { icon } from "./icons.js";
 import { cleanCode } from "../online.js";
+import {
+  customChoices, buildCustomTeam, teamsClash, newSavedKey, MAX_SAVED_TEAMS, CUSTOM_PREFIX, onlineIdentity, lookOfPick, checkIdentity,
+} from "../custom-teams.js";
 
 const logoCache = new Map();
 export function logo(team, size = 96) {
@@ -133,38 +136,97 @@ export class Screens {
   scr_quick() {
     const st = this.profile.settings;
     const q = this.quick || (this.quick = { user: "LV", opp: "BOS", home: true, difficulty: st.difficulty ?? 1, qtr: st.quarterMin ?? 4, weather: "random", time: "random" });
-    const ids = TEAMS.map((t) => t.id);
+    const P = this.profile;
+    const choices = customChoices(P, this.app.league || loadSeason());
+    const ids = [...TEAMS.map((t) => t.id), ...choices.map((c) => c.key)];
+    const choiceOf = (key) => choices.find((c) => c.key === key);
     const teams = new Map();
-    const team = (id) => { if (!teams.has(id)) teams.set(id, makeTeam(TEAMS.find((t) => t.id === id))); return teams.get(id); };
+    const team = (key) => {
+      if (!teams.has(key)) {
+        const c = choiceOf(key);
+        teams.set(key, c ? buildCustomTeam(c) : makeTeam(TEAMS.find((t) => t.id === key)));
+      }
+      return teams.get(key);
+    };
+    const lookOf = (key) => { const T = team(key); return { abbr: T.abbr || T.id, name: T.name }; };
+    const clash = (a, b) => a === b || teamsClash(lookOf(a), lookOf(b));
+    // a custom team that's gone (deleted, or the season was) falls back to a club
+    if (!ids.includes(q.user)) q.user = "LV";
+    if (!ids.includes(q.opp)) q.opp = "BOS";
+    if (clash(q.user, q.opp)) q.opp = ids.find((i) => !clash(q.user, i));
     const picker = (key, label) => {
       const box = h("div", { class: "teampick" });
       const render = () => {
         const T = team(q[key]);
         const R = teamRatings(T);
+        const c = choiceOf(q[key]);
         mount(box,
           h("button", { class: "arrow", "aria-label": "Previous team", on: { click: () => cycle(-1) } }, icon("chevL")),
           logo(T, 78),
-          h("div", { class: "grow" }, h("div", { class: "muted small" }, label), h("div", { class: "tname" }, T.city, h("br"), T.name),
+          h("div", { class: "grow" }, h("div", { class: "muted small" }, label, c ? h("span", { class: "tag", style: { marginLeft: "6px" } }, c.source) : null),
+            h("div", { class: "tname" }, T.city, h("br"), T.name),
             h("div", { class: "ratings" }, h("span", null, "OVR ", h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr)), h("span", null, "OFF ", h("b", null, R.off)), h("span", null, "DEF ", h("b", null, R.def)))),
           h("button", { class: "arrow", "aria-label": "Next team", on: { click: () => cycle(1) } }, icon("chevR")));
       };
       const cycle = (d) => {
+        const other = q[key === "user" ? "opp" : "user"];
         let i = ids.indexOf(q[key]);
-        do { i = (i + d + ids.length) % ids.length; } while (ids[i] === q[key === "user" ? "opp" : "user"]);
+        do { i = (i + d + ids.length) % ids.length; } while (clash(ids[i], other));
         q[key] = ids[i];
         this.audio.ui("move");
         render();
+        renderCustom();
       };
       render();
       box.cycle = cycle;
       return box;
     };
     const pu = picker("user", "YOUR TEAM"), po = picker("opp", "OPPONENT");
+    // Custom teams: make one, or edit or delete the one picked as your team.
+    const customBox = h("div", { class: "row", style: { marginTop: "12px", alignItems: "center", flexWrap: "wrap", maxWidth: "760px" } });
+    const newLook = { id: S.CUSTOM_TEAM_ID, city: "", name: "", abbr: "", primary: "#1d3557", secondary: "#f1faee", accent: "#e63946", logo: { shape: "shield", emblem: "letters" } };
+    const saved = () => P.customTeams || (P.customTeams = []);
+    const editTeam = (entry) => this.openTeamEditor({
+      title: entry ? "Edit your custom team" : "Create a custom team",
+      team: entry ? { ...newLook, ...entry.identity } : newLook,
+      // names and abbreviations can't repeat the clubs' or your other custom teams'
+      others: [...leagueDefaults(null), ...saved().filter((c) => c !== entry).map((c) => c.identity)],
+      original: null,
+      save: (v) => {
+        if (entry) entry.identity = v;
+        else { const k = newSavedKey(); saved().push({ key: k, identity: v }); q.user = CUSTOM_PREFIX + k; }
+        saveProfile(P);
+      },
+      reset: () => {},
+      back: () => this.show("quick"),
+    });
+    const renderCustom = () => {
+      const c = choiceOf(q.user);
+      const entry = c?.saved ? saved().find((x) => x.key === c.saved) : null;
+      const full = saved().length >= MAX_SAVED_TEAMS;
+      mount(customBox,
+        h("button", { class: "btn", disabled: full, title: full ? `You can keep up to ${MAX_SAVED_TEAMS} custom teams. Delete one to make another.` : null, on: { click: () => { this.audio.ui("confirm"); editTeam(null); } } }, icon("plus"), " Create custom team"),
+        entry ? h("button", { class: "btn", on: { click: () => { this.audio.ui("confirm"); editTeam(entry); } } }, icon("gear"), ` Edit ${entry.identity.name}`) : null,
+        entry ? h("button", { class: "btn danger", on: { click: async () => {
+          if (!(await confirmModal(`Delete the ${entry.identity.city} ${entry.identity.name}?`, "This custom team will be gone for good.", { ok: "Delete team", danger: true }))) return;
+          deleteLogos(uploadedLogoOf(entry.identity));
+          P.customTeams = saved().filter((x) => x !== entry);
+          saveProfile(P);
+          q.user = "LV";
+          this.audio.ui("back");
+          this.show("quick");
+        } } }, icon("trash"), " Delete") : null,
+        h("span", { class: "small muted" }, c?.season ? "Your season team plays with its season roster. Edit it from your season."
+          : choices.length ? "Custom teams are in the team lists above, after the league's clubs. You can also use them online."
+          : "Make your own team with its own name, colors and logo. You can also use it online."));
+    };
+    renderCustom();
     const diffOpts = DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, disabled: d.id === 3 && !isUnlocked(this.profile, "legend"), title: d.id === 3 && !isUnlocked(this.profile, "legend") ? "Unlocks at coach level 4" : d.desc }));
     const diffDesc = h("div", { class: "small muted" }, DIFFICULTIES[q.difficulty].desc);
     const el = h("div", { class: "screen dim" },
       h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "Quick Game")),
       h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } }, pu, h("div", { class: "vs" }, "VS"), po),
+      customBox,
       h("div", { class: "panel", style: { marginTop: "18px", maxWidth: "760px" } },
         h("div", { class: "opt" }, h("label", null, "Venue"), seg([{ id: true, name: "Home" }, { id: false, name: "Away" }], q.home, (v) => { q.home = v; }, { audio: this.audio })),
         h("div", { class: "opt" }, h("label", null, "Difficulty"), seg(diffOpts, q.difficulty, (v) => { q.difficulty = v; diffDesc.textContent = DIFFICULTIES[v].desc; }, { audio: this.audio })),
@@ -180,7 +242,9 @@ export class Screens {
       self.audio.ui("confirm");
       const weather = q.weather === "random" ? pickWeather() : q.weather;
       const time = q.time === "random" ? ["day", "day", "dusk", "night"][Math.floor(Math.random() * 4)] : q.time;
-      const me = team(q.user), them = team(q.opp);
+      // each side gets its own team copy; two custom teams get different ids
+      const make = (key, id) => { const c = choiceOf(key); return c ? buildCustomTeam(c, id) : makeTeam(TEAMS.find((t) => t.id === key)); };
+      const me = make(q.user, "CUS"), them = make(q.opp, "CU2");
       self.app.startMatch({
         mode: "quick", home: q.home ? me : them, away: q.home ? them : me, user: q.home ? 0 : 1,
         difficulty: q.difficulty, qtrMin: q.qtr, weather, time, playoff: true,
@@ -247,31 +311,45 @@ export class Screens {
     const app = this.app;
     const room = app.room;
     if (!room) { this.show("online"); return; }
-    const ids = TEAMS.map((t) => t.id);
+    // Your custom teams can be picked here too (made in Quick Game or a season); they play with an average roster.
+    const choices = customChoices(this.profile, app.league || loadSeason());
+    const ids = [...TEAMS.map((t) => t.id), ...choices.map((c) => c.key)];
+    const choiceOf = (key) => choices.find((c) => c.key === key);
+    const pickOf = (key) => { const c = choiceOf(key); return c ? onlineIdentity(c.identity) : key; };
     const teams = new Map();
-    const team = (id) => { if (!teams.has(id)) teams.set(id, makeTeam(TEAMS.find((t) => t.id === id))); return teams.get(id); };
+    // the team a pick shows (a built-in club's id, or a custom team's look)
+    const teamOfPick = (pick) => {
+      const k = typeof pick === "string" ? pick : JSON.stringify(pick);
+      if (!teams.has(k)) {
+        const ident = typeof pick === "string" ? null : checkIdentity(pick);
+        const d = typeof pick === "string" ? TEAMS.find((t) => t.id === pick) : null;
+        teams.set(k, d ? makeTeam(d) : ident ? buildCustomTeam({ identity: ident }) : null);
+      }
+      return teams.get(k);
+    };
+    const oppLook = () => lookOfPick(room.opponentPick);
+    const clashes = (key) => teamsClash(lookOfPick(pickOf(key)), oppLook());
+    const choose = (key) => { this.lobbyPick = key; room.myKey = key; if (this.quick) this.quick.user = key; room.setPick(pickOf(key)); };
     // start on a team; a guest avoids the host's
-    if (!room.myPick) {
-      let pick = (this.quick && this.quick.user) || "LV";
-      if (pick === room.opponentPick) pick = ids.find((i) => i !== room.opponentPick);
-      room.setPick(pick);
-      this.lobbyPick = pick;
-    } else this.lobbyPick = room.myPick;
+    if (!room.myPick || !ids.includes(room.myKey)) {
+      let key = (this.quick && this.quick.user) || "LV";
+      if (!ids.includes(key)) key = "LV";
+      if (clashes(key)) key = ids.find((i) => !clashes(i));
+      choose(key);
+    } else this.lobbyPick = room.myKey;
     const leave = () => { this.audio.ui("back"); app.leaveOnline(); this.show("online"); };
-    const card = (T, label, name, arrows) => h("div", { class: "teampick" },
+    const card = (T, label, name, arrows, tag) => h("div", { class: "teampick" },
       arrows ? h("button", { class: "arrow", "aria-label": "Previous team", on: { click: () => cycle(-1) } }, icon("chevL")) : null,
       T ? logo(T, 78) : h("div", { style: { width: "78px", height: "78px" } }),
-      h("div", { class: "grow" }, h("div", { class: "muted small" }, label), h("div", { style: { fontWeight: 800, margin: "2px 0" } }, name),
+      h("div", { class: "grow" }, h("div", { class: "muted small" }, label, T && tag ? h("span", { class: "tag", style: { marginLeft: "6px" } }, tag) : null), h("div", { style: { fontWeight: 800, margin: "2px 0" } }, name),
         T ? h("div", { class: "tname" }, T.city, h("br"), T.name) : h("div", { class: "muted" }, "Picking a team..."),
         T ? (() => { const R = teamRatings(T); return h("div", { class: "ratings" }, h("span", null, "OVR ", h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr)), h("span", null, "OFF ", h("b", null, R.off)), h("span", null, "DEF ", h("b", null, R.def))); })() : null),
       arrows ? h("button", { class: "arrow", "aria-label": "Next team", on: { click: () => cycle(1) } }, icon("chevR")) : null);
     const cycle = (d) => {
       let i = ids.indexOf(this.lobbyPick);
-      do { i = (i + d + ids.length) % ids.length; } while (ids[i] === room.opponentPick);
-      this.lobbyPick = ids[i];
-      if (this.quick) this.quick.user = ids[i];
+      do { i = (i + d + ids.length) % ids.length; } while (clashes(ids[i]));
       this.audio.ui("move");
-      room.setPick(ids[i]);
+      choose(ids[i]);
       if (room.myReady) room.setReady(false);
       render();
     };
@@ -290,11 +368,15 @@ export class Screens {
             : h("div", null, "Looking for an opponent..."),
           h("div", { class: "small muted", style: { marginTop: "10px" } }, "Waiting for another player to join.")));
       } else {
-        const mineDup = this.lobbyPick === room.opponentPick;
+        const mineDup = clashes(this.lobbyPick);
+        const oppPick = room.opponentPick;
         rows.push(h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } },
-          card(team(this.lobbyPick), room.isHost ? "YOU · HOME" : "YOU · AWAY", room.name, true),
+          card(teamOfPick(pickOf(this.lobbyPick)), room.isHost ? "YOU · HOME" : "YOU · AWAY", room.name, true, choiceOf(this.lobbyPick) ? "Custom" : null),
           h("div", { class: "vs" }, "VS"),
-          card(room.opponentPick ? team(room.opponentPick) : null, room.isHost ? "OPPONENT · AWAY" : "OPPONENT · HOME", room.opponentName, false)));
+          card(oppPick ? teamOfPick(oppPick) : null, room.isHost ? "OPPONENT · AWAY" : "OPPONENT · HOME", room.opponentName, false, oppPick && typeof oppPick !== "string" ? "Custom" : null)));
+        rows.push(h("div", { class: "small muted", style: { marginTop: "8px", maxWidth: "760px" } }, choices.length
+          ? "Your custom teams come after the league's clubs. Online they play with an average roster, and an uploaded logo picture isn't shown."
+          : "Make a custom team in Quick Game or a season to play as it here."));
         const qtr = room.isHost
           ? seg(QTRS, room.qtrMin, (v) => { room.setQtr(v); if (room.myReady) room.setReady(false); }, { audio: this.audio })
           : h("b", null, `${room.qtrMin} min`);
@@ -303,7 +385,7 @@ export class Screens {
           h("div", { class: "small muted", style: { marginTop: "6px" } }, room.isHost ? "You're the host: you set the quarter length." : "The host sets the quarter length. Weather and kickoff time are random.")));
         const readyBtn = h("button", { class: "btn primary", disabled: mineDup, style: { fontSize: "18px", padding: "14px 34px" }, on: { click: () => { this.audio.ui("confirm"); room.setReady(!room.myReady); } } },
           room.myReady ? "NOT READY" : "READY ", room.myReady ? null : icon("play"));
-        const msg = mineDup ? "You both picked the same team. Pick another one."
+        const msg = mineDup ? "You can't both play the same team. Pick another one."
           : room.myReady && room.opponentReady ? "Kicking off..."
           : room.myReady ? `Waiting for ${room.opponentName} to get ready...`
           : room.opponentReady ? `${room.opponentName} is ready.` : "Pick your team, then press Ready.";
@@ -324,7 +406,7 @@ export class Screens {
       if (!room.opponentUid) return false;
       if (code === "ArrowLeft") { cycle(-1); return true; }
       if (code === "ArrowRight") { cycle(1); return true; }
-      if (code === "Enter") { room.setReady(!room.myReady); return true; }
+      if (code === "Enter") { if (room.myReady || !clashes(this.lobbyPick)) room.setReady(!room.myReady); return true; }
       return false;
     };
   }
@@ -1034,6 +1116,7 @@ export class Screens {
           if (!(await confirmModal("Reset everything?", "Reset your coach profile AND delete your season save? This cannot be undone.", { ok: "Reset", danger: true }))) return;
           const old = loadSeason();
           if (old) deleteLogos(uploadedLogoOf(S.teamById(old, old.userTeam)));
+          deleteLogos(...(this.profile.customTeams || []).map((c) => uploadedLogoOf(c.identity)));
           this.app.profile = resetProfile();
           deleteSeason();
           this.app.league = null;

@@ -12,6 +12,7 @@ import { loadCloudSave, cloudStore, setCloudErrorHandler, setBeforeHide, isSigne
 import { Hud } from "./ui/hud.js";
 import { deleteLogos, uploadedLogoOf } from "./logo-upload.js";
 import { loadLogoImage } from "./render/logos.js";
+import { teamFromPick, lookOfPick, teamsClash, cleanOnlineTeam } from "./custom-teams.js";
 import { Screens } from "./ui/screens.js";
 import { h, toast } from "./ui/dom.js";
 import { svg } from "./ui/icons.js";
@@ -677,15 +678,15 @@ class App {
     if (this.screens.cur === "onlineLobby") this.screens.renderLobby?.();
     // host: kick off once both players are ready with different teams
     if (room.isHost && this.mode !== "game" && room.opponentUid && room.myReady && room.opponentReady
-      && room.myPick && room.opponentPick && room.myPick !== room.opponentPick && room.data.status === "room" && !this.starting) this.hostStartOnline();
+      && room.myPick && room.opponentPick && !teamsClash(lookOfPick(room.myPick), lookOfPick(room.opponentPick)) && room.data.status === "room" && !this.starting) this.hostStartOnline();
   }
 
   hostStartOnline() {
     const room = this.room;
-    const def = (id) => TEAMS.find((t) => t.id === id);
-    if (!def(room.myPick) || !def(room.opponentPick)) return;
+    // a club, or a custom team's look (custom teams get an average roster)
+    const home = teamFromPick(room.myPick, "CUS"), away = teamFromPick(room.opponentPick, "CU2");
+    if (!home || !away) return;
     this.starting = true;
-    const home = makeTeam(def(room.myPick)), away = makeTeam(def(room.opponentPick));
     const r = Math.random();
     const weather = r < 0.55 ? "clear" : r < 0.72 ? "cloudy" : r < 0.85 ? "rain" : r < 0.94 ? "snow" : "wind";
     const time = ["day", "day", "dusk", "night"][Math.floor(Math.random() * 4)];
@@ -711,7 +712,7 @@ class App {
     const o = this.online;
     switch (msg.t) {
       case "start":
-        if (!this.room?.isHost && this.mode !== "game") this.startOnlineMatch(msg, false);
+        if (!this.room?.isHost && this.mode !== "game") this.startOnlineMatch({ ...msg, home: cleanOnlineTeam(msg.home, "HOM"), away: cleanOnlineTeam(msg.away, "AWY") }, false);
         break;
       case "s":
         if (o?.guest) o.mirror.push(msg, performance.now());
