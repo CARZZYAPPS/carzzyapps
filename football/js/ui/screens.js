@@ -298,7 +298,7 @@ export class Screens {
         h("div", { class: "row", style: { alignItems: "center" } }, codeIn, joinBtn)),
       status,
       h("div", { class: "small muted", style: { marginTop: "18px", maxWidth: "520px" } },
-        "Each of you picks a team and plays it: call your plays and control your players while your opponent does the same. The host's team plays at home. Online games count toward your coach record and XP."));
+        "Each of you picks a team and plays it: call your plays and control your players while your opponent does the same. The host's team plays at home, and the host's controls are slowed to match the connection delay so neither player reacts faster. Online games count toward your coach record and XP."));
     this.root.appendChild(el);
     this.menuNav(btns.slice(0, 2));
     const nav = this.keyHandler;

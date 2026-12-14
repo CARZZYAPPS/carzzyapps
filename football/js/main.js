@@ -110,7 +110,7 @@ class App {
       humans: !!cfg.online, seed: cfg.seed,
     });
     if (this.online) {
-      Object.assign(this.online, { presses: new Set(), click: false, sentAt: 0, sentKey: "", sendAt: 0, pendingEv: [], statsKey: "", statsAt: 0, remote: null, remoteAt: 0, remotePresses: new Set(), remoteClick: false });
+      Object.assign(this.online, { presses: new Set(), click: false, sentAt: 0, sentKey: "", sendAt: 0, pendingEv: [], statsKey: "", statsAt: 0, remote: null, remoteAt: 0, remotePresses: new Set(), remoteClick: false, rtt: null, pingAt: 0, lagQ: [], lagLast: null });
       if (this.online.guest) this.online.mirror = new Mirror(this.match, DELAY[this.room?.linkKind || "relay"]);
     }
     this.renderer.build({ home: cfg.home, away: cfg.away, weather: cfg.weather, time: cfg.time, fieldStyle: st.fieldStyle, ballFx: st.ballFx, shadows: st.shadows });
@@ -772,6 +772,16 @@ class App {
       case "cmd":
         if (o?.host && GUEST_CMDS.has(msg.n)) this.guestCommand(msg.n, Array.isArray(msg.a) ? msg.a : []);
         break;
+      case "pg":
+        // host's lag check: answer at once
+        if (o?.guest) this.room?.send({ t: "po", c: msg.c });
+        break;
+      case "po":
+        if (o?.host && typeof msg.c === "number") {
+          const rtt = Math.min(1500, Math.max(0, performance.now() - msg.c));
+          o.rtt = o.rtt == null ? rtt : o.rtt * 0.8 + rtt * 0.2;
+        }
+        break;
       case "bye":
         if (this.mode === "game" && o) this.opponentLeft(`${o.oppName || "Your opponent"} left the game.`);
         break;
@@ -805,6 +815,38 @@ class App {
     return { ...r, pressed, mouse: r.mouse ? { ...r.mouse, clicked } : clicked ? { held: false, clicked: true, pick: -1, x: null, z: null } : null };
   }
 
+  // Lag balancing (host). The guest sees the game late (the trip here and the smoothing
+  // buffer, DELAY) and its controls take the trip back, so the guest reacts about
+  // round trip + DELAY behind. The host's own controls are held back by that much, so
+  // neither player reacts faster than the other. Key presses held back still all count.
+  lagBalance() {
+    const o = this.online;
+    if (!o?.host || o.rtt == null || !this.room) return 0;
+    return Math.min(0.4, (o.rtt / 1000) + DELAY[this.room.linkKind]);
+  }
+
+  balancedInput(inp, now) {
+    const o = this.online;
+    const lag = this.lagBalance() * 1000;
+    o.lagQ.push({ at: now, inp });
+    let out = null;
+    const pressed = new Set();
+    let clicked = false;
+    while (o.lagQ.length && o.lagQ[0].at <= now - lag) {
+      out = o.lagQ.shift().inp;
+      for (const a of out.pressed) pressed.add(a);
+      if (out.mouse?.clicked) clicked = true;
+    }
+    if (o.lagQ.length > 600) o.lagQ.splice(0, o.lagQ.length - 600);
+    if (!out) {
+      // nothing old enough yet: keep doing what the last one said, without its presses
+      const last = o.lagLast || EMPTY_INPUT;
+      return { ...last, pressed: new Set(), mouse: last.mouse ? { ...last.mouse, clicked: false } : null };
+    }
+    o.lagLast = out;
+    return { ...out, pressed, mouse: out.mouse ? { ...out.mouse, clicked } : clicked ? { held: false, clicked: true, pick: -1, x: 0, z: 0 } : null };
+  }
+
   // Host: send the game to the guest, more often while a play is on.
   hostSend(events, now) {
     const o = this.online, m = this.match, room = this.room;
@@ -814,6 +856,7 @@ class App {
     const every = busy ? SEND_LIVE[room.linkKind] : SEND_IDLE;
     if (now - o.sendAt < every && !(o.pendingEv.length && now - o.sendAt > SEND_LIVE.relay)) return;
     o.sendAt = now;
+    if (now - o.pingAt > 2000) { o.pingAt = now; room.send({ t: "pg", c: now }); }
     // stats first, so a final score arrives with its box score
     if (now - o.statsAt > 1000 || m.phase === "final") {
       o.statsAt = now;
@@ -960,6 +1003,7 @@ class App {
             stepInput = { ...live, pressed: new Set(this.heldPresses), mouse: live.mouse ? { ...live.mouse, clicked: !!this.heldClick } : this.heldClick ? { held: false, clicked: true, pick: -1, x: 0, z: 0 } : null };
             this.heldPresses.clear(); this.heldClick = false;
           }
+          if (this.online) stepInput = this.balancedInput(stepInput, now);
           m.update(STEP, stepInput, this.online ? this.takeRemoteInput(steps === 0) : undefined);
           this.acc -= STEP;
           steps++;
