@@ -1,5 +1,5 @@
 // Menu screens: main menu, quick game setup, season (setup, hub, draft), postgame, profile, settings, help.
-import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal } from "./dom.js";
+import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal, shareCodeModal } from "./dom.js";
 import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS } from "../engine/data.js";
 import { makeLogoDataURL } from "../render/textures.js";
 import { SHAPES, EMBLEMS, logoOf, logoImageReady, loadLogoImage } from "../render/logos.js";
@@ -285,7 +285,8 @@ export class Screens {
         rows.push(h("div", { class: "panel", style: { maxWidth: "560px", textAlign: "center" } },
           code ? [h("div", { class: "muted small" }, "GAME CODE"),
             h("div", { style: { fontFamily: "var(--head)", fontSize: "54px", letterSpacing: "10px", margin: "4px 0" } }, code),
-            h("div", { class: "small muted" }, "Send this code to a friend. They pick Online Multiplayer, then Join.")]
+            h("div", { class: "small muted" }, "Send this code to a friend. They pick Online Multiplayer, then Join."),
+            h("button", { class: "btn primary", style: { marginTop: "12px" }, on: { click: () => { this.audio.ui("confirm"); shareCodeModal(code); } } }, icon("share"), " Share")]
             : h("div", null, "Looking for an opponent..."),
           h("div", { class: "small muted", style: { marginTop: "10px" } }, "Waiting for another player to join.")));
       } else {

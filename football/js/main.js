@@ -15,7 +15,7 @@ import { loadLogoImage } from "./render/logos.js";
 import { Screens } from "./ui/screens.js";
 import { h, toast } from "./ui/dom.js";
 import { svg } from "./ui/icons.js";
-import { quickMatch, createPrivate, joinCode } from "./online.js";
+import { quickMatch, createPrivate, joinCode, cleanCode } from "./online.js";
 import { packState, packStats, unpackInput, packInput, Mirror, DELAY } from "./online-game.js";
 
 const PAD_TO_KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", action: "Enter", pause: "Escape", switch: "KeyE", cycle: "KeyQ", spin: "Escape" };
@@ -958,6 +958,18 @@ setBeforeHide(() => window.carzzyFootball?.saveLive());
 
 try {
   window.carzzyFootball = new App();
+  // invite link: /football/?join=CODE joins that private online game
+  const join = cleanCode(new URLSearchParams(location.search).get("join"));
+  if (join.length === 5) {
+    history.replaceState(null, "", location.pathname);
+    const app = window.carzzyFootball;
+    app.screens.show("online");
+    toast(`Joining game ${join}...`);
+    app.goOnline("join", join).then((res) => {
+      if (res === "none") toast("That game is no longer open. Ask your friend for a new code.", "bad", 4500);
+      else if (res === "error") toast("Couldn't join the game. Check your connection and try again.", "bad", 4500);
+    });
+  }
   if (!isSignedIn()) toast("Sign in to save your progress and seasons.", "info");
 } catch (err) {
   console.error("Football could not start.", err);
