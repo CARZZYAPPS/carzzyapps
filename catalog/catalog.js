@@ -39,7 +39,7 @@ var PROJECTS = [
     {
         id: 'football', img: '/images/football.jpg?v=2',
         title: 'Football', url: '/football/',
-        cats: ['games'], kind: 'Sports', soon: true,
+        cats: ['games'], kind: 'Sports', isNew: true,
         desc: 'A 3D football game. Call plays, then lead your team through a season of the CFL, the Carzzy Football League.',
         tags: ['3D', 'Sports']
     },
