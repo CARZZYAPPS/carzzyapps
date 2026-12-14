@@ -27,10 +27,10 @@ function kickPrompt(T, ctx) {
   if (Km.phase === "aim") {
     return !T.done.has("aim")
       ? { key: "aim", parts: say("Press ", K("A"), " or ", K("D"), " to aim. Watch the arrow on the field.") }
-      : { key: "hold", parts: say("Hold ", K("SPACE"), " to build power") };
+      : { key: "hold", parts: say("Hold ", K("SPACE"), " to build power"), mouse: "Right-click to start the meter, then right-click again to kick" };
   }
   if (Km.phase === "power") {
-    if (Km.tap) return { key: "tap", parts: say("Press ", K("SPACE"), " again to kick") };
+    if (Km.tap) return { key: "tap", parts: say("Press ", K("SPACE"), " again to kick"), mouse: "Right-click again to kick" };
     return Km.power >= FULL_POWER
       ? { key: "now", hot: true, parts: say("Let go of ", K("SPACE"), " now!") }
       : { key: "build", parts: say("Keep holding ", K("SPACE"), ". Let go when the meter is almost full") };
@@ -42,11 +42,11 @@ function kickPrompt(T, ctx) {
 function chasePrompt(ctx) {
   const c = ctx.c, b = ctx.m.ball.holder;
   if (!c || c.team !== ctx.u) return null;
-  if (b && b.team !== ctx.u && Math.hypot(b.x - c.x, b.z - c.z) < 4.5) return { key: "tackle", hot: true, parts: say("Press ", K("SPACE"), " to tackle!") };
-  return { key: "chase", parts: say("Chase the ball: ", K("W"), K("A"), K("S"), K("D"), " to move, hold ", K("SHIFT"), " to sprint, ", K("TAB"), " switches player") };
+  if (b && b.team !== ctx.u && Math.hypot(b.x - c.x, b.z - c.z) < 4.5) return { key: "tackle", hot: true, parts: say("Press ", K("SPACE"), " to tackle!"), mouse: "Right-click to tackle" };
+  return { key: "chase", parts: say("Chase the ball: ", K("W"), K("A"), K("S"), K("D"), " to move, hold ", K("SHIFT"), " to sprint, ", K("TAB"), " switches player"), mouse: "Hold the left button to run toward the pointer. Click a teammate to take him over" };
 }
 
-const callPrompt = (what) => ({ key: "call", parts: say("Use the ", K("ARROW KEYS"), ` to pick ${what}, then press `, K("ENTER")) });
+const callPrompt = (what) => ({ key: "call", parts: say("Use the ", K("ARROW KEYS"), ` to pick ${what}, then press `, K("ENTER")), mouse: "Click a play card" });
 
 export const LESSONS = [
   {
@@ -66,11 +66,11 @@ export const LESSONS = [
     prompt(T, ctx) {
       const { m, P, c, u, ph } = ctx;
       if (ctx.pcOpen) return callPrompt("a play marked PASS");
-      if (ph === "presnap" && P.off === u) return { key: "snap", parts: say("Press ", K("SPACE"), " to snap the ball") };
+      if (ph === "presnap" && P.off === u) return { key: "snap", parts: say("Press ", K("SPACE"), " to snap the ball"), mouse: "Click the field" };
       if (ph !== "live" || P.off !== u) return null;
-      if (!P.thrown && P.passer?.hasBall) return { key: "throw", parts: say("Press ", K("SPACE"), " to throw to the open man (his number pulses), or ", K("1"), "–", K("5"), " to pick one") };
-      if (m.ball.st === "air") return { key: "air", parts: say("The receiver runs to the ball. Press ", K("SPACE"), " to jump for it") };
-      if (c && c.team === u && c.hasBall) return { key: "run", parts: say("Hold ", K("W"), " to run upfield and ", K("SHIFT"), " to sprint") };
+      if (!P.thrown && P.passer?.hasBall) return { key: "throw", parts: say("Press ", K("SPACE"), " to throw to the open man (his number pulses), or ", K("1"), "–", K("5"), " to pick one"), mouse: "Click a receiver: a quick click throws a bullet, hold and let go for a lob" };
+      if (m.ball.st === "air") return { key: "air", parts: say("The receiver runs to the ball. Press ", K("SPACE"), " to jump for it"), mouse: "Right-click to jump" };
+      if (c && c.team === u && c.hasBall) return { key: "run", parts: say("Hold ", K("W"), " to run upfield and ", K("SHIFT"), " to sprint"), mouse: "Hold the left button to run toward the pointer" };
       return null;
     },
   },
@@ -93,14 +93,14 @@ export const LESSONS = [
     prompt(T, ctx) {
       const { P, c, u, ph } = ctx;
       if (ctx.pcOpen) return callPrompt("a play marked RUN");
-      if (ph === "presnap" && P.off === u) return { key: "snap", parts: say("Press ", K("SPACE"), " to snap. The quarterback hands off to you") };
+      if (ph === "presnap" && P.off === u) return { key: "snap", parts: say("Press ", K("SPACE"), " to snap. The quarterback hands off to you"), mouse: "Click the field" };
       if (ph !== "live" || P.off !== u) return null;
       if (!(c && c.team === u && c.hasBall && c.pos !== "QB")) return { key: "wait", parts: say("Wait for the handoff...") };
       const n = T.nextGoal()?.id;
       if (n === "juke") return { key: "juke", parts: say("Press ", K("Q"), " or ", K("E"), " to juke left or right") };
       if (n === "power") return { key: "power", parts: say("Press ", K("R"), " to spin or ", K("F"), " to stiff-arm") };
-      if (n === "dive") return { key: "dive", parts: say("Press ", K("SPACE"), " to dive forward") };
-      return { key: "run", parts: say("Hold ", K("W"), " to run and ", K("SHIFT"), " to sprint. Steer with ", K("A"), K("D")) };
+      if (n === "dive") return { key: "dive", parts: say("Press ", K("SPACE"), " to dive forward"), mouse: "Right-click to dive" };
+      return { key: "run", parts: say("Hold ", K("W"), " to run and ", K("SHIFT"), " to sprint. Steer with ", K("A"), K("D")), mouse: "Hold the left button to run toward the pointer" };
     },
   },
   {
@@ -186,7 +186,7 @@ export const LESSONS = [
       if (ctx.pcOpen) return callPrompt("a defense");
       if (ph === "playcall") return { key: "wait", parts: say("The offense is calling its play...") };
       if (P.def !== u) return null;
-      if (ph === "presnap") return { key: "switch", parts: say("Press ", K("TAB"), " to take over the defender nearest the ball") };
+      if (ph === "presnap") return { key: "switch", parts: say("Press ", K("TAB"), " to take over the defender nearest the ball"), mouse: "Click one of your defenders" };
       if (ph === "live") return chasePrompt(ctx);
       return null;
     },
@@ -295,7 +295,11 @@ export class Tutorial {
     const live = m.phase === "live";
     const id = this.lesson.id;
     const carrying = live && c && c.team === u && c.hasBall;
-    const moving = inp && Math.hypot(inp.mx || 0, inp.mz || 0) > 0.3;
+    const moving = inp && (Math.hypot(inp.mx || 0, inp.mz || 0) > 0.3 || !!inp.mouse?.held);
+    // clicking one of your players takes him over (counts as switching)
+    if (inp?.mouse?.clicked) this.clickT = 0.4; else this.clickT = Math.max(0, (this.clickT || 0) - dt);
+    const clickedSwitch = this.clickT > 0 && c && c !== this.lastCtrl && this.lastCtrl && c.team === u;
+    this.lastCtrl = c;
     if (live && c && c.team === u && inp?.sprint && moving) this.sprintT += dt; else if (!live) this.sprintT = 0;
 
     // the kick meter (kickoffs, field goals, punts)
@@ -330,7 +334,7 @@ export class Tutorial {
       if (P.kind === (id === "fieldgoal" ? "fg" : "punt") && P.off === u && (m.phase === "presnap" || live)) this.complete("call");
     } else if (id === "defense") {
       if (P.kind === "scrimmage" && P.def === u && P.defPlay && (m.phase === "presnap" || live)) this.complete("call");
-      if ((m.phase === "presnap" || live) && P.def === u && inp?.pressed?.has("switch")) this.complete("switch");
+      if ((m.phase === "presnap" || live) && P.def === u && (inp?.pressed?.has("switch") || clickedSwitch)) this.complete("switch");
       if (live && P.def === u && this.sprintT >= SPRINT_SECS) this.complete("sprint");
     }
 
@@ -414,7 +418,7 @@ export class Tutorial {
     }
     const el = this.promptEl;
     el.className = "tut-prompt" + (top ? " top" : "") + (pr?.hot ? " hot" : "") + (pr?.bad ? " bad" : "") + (pr ? "" : " gone");
-    if (pr) mount(el, h("span", null, pr.parts));
+    if (pr) mount(el, h("span", null, pr.parts), pr.mouse ? h("div", { class: "tut-mouse" }, icon("mouse"), " Mouse: ", pr.mouse) : null);
   }
 
   // hidden while paused or watching a replay

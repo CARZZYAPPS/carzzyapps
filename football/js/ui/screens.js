@@ -1216,7 +1216,7 @@ export class Screens {
     const el = h("div", { class: "screen dim" },
       h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "Tutorial")),
       h("div", { class: "small muted", style: { maxWidth: "560px", marginBottom: "16px", lineHeight: 1.6 } },
-        "Each lesson puts you on the field with a checklist. Do each thing in a real play and the game checks it off. Finish every goal to complete the lesson. Press ESC any time to pause or quit."),
+        "Each lesson puts you on the field with a checklist. Do each thing in a real play and the game checks it off. Finish every goal to complete the lesson. Big instructions on the field show what to press, on the keyboard or with the mouse. Press ESC any time to pause or quit."),
       h("div", { class: "menu" }, buttons));
     this.root.appendChild(el);
     this.menuNav(buttons);
