@@ -79,6 +79,7 @@ export function defaultProfile() {
     career: { games: 0, wins: 0, losses: 0, ties: 0, pf: 0, pa: 0, titles: 0, seasons: 0, playoffWins: 0, passTD: 0, rushYds: 0, passYds: 0, sacks: 0, ints: 0 },
     records: { mostPoints: null, biggestWin: null, longestTD: null, mostPassYds: null, mostRushYds: null },
     recent: [],
+    tutorial: {},
   };
 }
 

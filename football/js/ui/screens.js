@@ -3,6 +3,7 @@ import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal } from ".
 import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS } from "../engine/data.js";
 import { makeLogoDataURL } from "../render/textures.js";
 import { SHAPES, EMBLEMS, logoOf, logoImageReady, loadLogoImage } from "../render/logos.js";
+import { LESSONS } from "../tutorial.js";
 import { uploadLogo, deleteLogos, canUploadLogos, uploadedLogoOf, checkLogoFile, LOGO_UPLOAD_HELP } from "../logo-upload.js";
 import { cropLogo } from "./crop.js";
 import { validateTeamIdentity, tidyName, LIMITS } from "../engine/names.js";
@@ -106,6 +107,7 @@ export class Screens {
       saved ? mb("trash", "Delete Season", "Erase your saved franchise for good", () => this.confirmDeleteSeason("main")) : null,
       mb("user", "Coach Profile", "Level, achievements, records and unlocks", () => this.show("profile")),
       mb("gear", "Settings", "Audio, camera, graphics, gameplay", () => this.show("settings")),
+      mb("target", "Tutorial", "Learn to play step by step, on the field", () => this.show("tutorial")),
       mb("help", "How to Play", "Controls and tips", () => this.show("help")),
     ].filter(Boolean);
     const coach = h("div", { class: "panel coachbox" },
@@ -969,9 +971,27 @@ export class Screens {
         h("div", { class: "small muted", style: { marginTop: "10px" } }, "Gamepad: left stick move, A action/snap, B spin, X slide/throw-away, Y stiff-arm, RB switch, RT sprint, right stick jukes. When passing A/B/X/Y/RB throw to receivers 1-5.")));
   }
 
+  // ---------------------------------------------------------------- tutorial lessons
+  scr_tutorial() {
+    const done = this.profile.tutorial || {};
+    const buttons = LESSONS.map((L, i) => h("button", { class: "mbtn", on: { click: () => { this.audio.ui("confirm"); this.app.startTutorial(L.id); } } },
+      h("span", { class: "ico" }, done[L.id] ? h("span", { class: "gold" }, icon("check")) : h("span", { class: "tut-num" }, i + 1)),
+      h("span", null, L.title, h("small", null, `${L.sub}${done[L.id] ? " · Done" : ""}`))));
+    const el = h("div", { class: "screen dim" },
+      h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "Tutorial")),
+      h("div", { class: "small muted", style: { maxWidth: "560px", marginBottom: "16px", lineHeight: 1.6 } },
+        "Each lesson puts you on the field with a checklist. Do each thing in a real play and the game checks it off. Finish every goal to complete the lesson. Press ESC any time to pause or quit."),
+      h("div", { class: "menu" }, buttons));
+    this.root.appendChild(el);
+    this.menuNav(buttons);
+    const nav = this.keyHandler;
+    this.keyHandler = (code) => { if (code === "Escape") { this.show("main"); return true; } return nav(code); };
+  }
+
   scr_help() {
     const el = h("div", { class: "screen full" },
-      h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "How to Play")),
+      h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "How to Play"),
+        h("button", { class: "btn primary", style: { marginLeft: "auto" }, on: { click: () => { this.audio.ui("confirm"); this.show("tutorial"); } } }, "Try the tutorial ", icon("right"))),
       h("div", { class: "panel" }, this.helpContent()),
       h("div", { class: "panel", style: { marginTop: "14px" } }, h("h3", null, "Tips"),
         h("ul", { class: "small", style: { margin: 0, paddingLeft: "18px", lineHeight: 1.8 } },

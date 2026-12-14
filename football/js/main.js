@@ -15,6 +15,7 @@ import { loadLogoImage } from "./render/logos.js";
 import { Screens } from "./ui/screens.js";
 import { h, toast } from "./ui/dom.js";
 import { svg } from "./ui/icons.js";
+import { Tutorial, LESSONS } from "./tutorial.js";
 
 const PAD_TO_KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", action: "Enter", pause: "Escape", switch: "KeyE", cycle: "KeyQ", spin: "Escape" };
 const REPLAY_MAX = 60 * 14;
@@ -84,6 +85,8 @@ class App {
 
   // ---------------------------------------------------------------- starting games
   startMatch(cfg) {
+    this.tutorial?.destroy();
+    this.tutorial = null;
     this.gameCfg = cfg;
     const st = this.settings;
     this.match = new Match({
@@ -119,9 +122,33 @@ class App {
     }
     if (cfg.mode === "season") this.saveLive();
     const T = this.match.teams;
-    this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
+    this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) : cfg.mode === "tutorial" ? "Tutorial" : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
     // Picking up in the middle of a play: start paused so the player can get ready.
     if (midPlay) this.pause();
+  }
+
+  // ---------------------------------------------------------------- tutorial lessons (see tutorial.js)
+  startTutorial(id) {
+    const team = (tid) => makeTeam(TEAMS.find((t) => t.id === tid));
+    this.startMatch({ mode: "tutorial", lesson: id, home: team("LV"), away: team("BOS"), user: 0, difficulty: 0, qtrMin: 15, weather: "clear", time: "day" });
+    this.tutorial = new Tutorial(this, id);
+    this.tutorial.begin();
+  }
+
+  tutorialComplete() {
+    const T = this.tutorial;
+    if (!T) return;
+    const i = LESSONS.findIndex((l) => l.id === T.lesson.id);
+    const next = LESSONS[i + 1];
+    this.paused = true;
+    const choices = [
+      next ? { label: "Next lesson", sub: next.title, fn: () => this.startTutorial(next.id) } : null,
+      { label: "Keep practicing", sub: "Stay on the field", fn: () => this.resume() },
+      { label: "All lessons", fn: () => this.quitGame() },
+    ].filter(Boolean);
+    this.hud.showModal("LESSON COMPLETE", `You finished the ${T.lesson.title} lesson.${next ? "" : " That's every lesson: you're ready for a real game!"}`, choices);
+    this.hud.modal.onEsc = () => this.resume();
+    this.prompt = "pause";
   }
 
   rematch() {
@@ -315,8 +342,11 @@ class App {
     this.hud.hide();
     this.paused = false;
     const cfg = this.gameCfg;
+    this.tutorial?.destroy();
+    this.tutorial = null;
     this.startAttract();
     if (cfg?.mode === "season" && this.league) this.screens.show("hub");
+    else if (cfg?.mode === "tutorial") this.screens.show("tutorial");
     else this.screens.show("main");
   }
 
@@ -324,6 +354,7 @@ class App {
   submitUserPlay(id, flip = 1, tempo = "normal") {
     const m = this.match;
     if (!m || m.phase !== "playcall") return;
+    if (this.tutorial && !this.tutorial.allowPlay(id)) return;
     m.submitPlay(id, flip, tempo);
     this.hud.closeOverlay();
     this.prompt = null;
@@ -389,7 +420,7 @@ class App {
       { label: "Resume", fn: () => this.resume() },
       { label: "Controls", fn: () => this.showHelpModal() },
       { label: "Settings", fn: () => this.showSettingsModal() },
-      { label: cfg.mode === "season" ? "Save and quit" : "Quit to menu", sub: cfg.mode === "season" ? "Continue this game another time" : "", fn: () => this.quitGame() },
+      { label: cfg.mode === "season" ? "Save and quit" : cfg.mode === "tutorial" ? "Quit lesson" : "Quit to menu", sub: cfg.mode === "season" ? "Continue this game another time" : "", fn: () => this.quitGame() },
     ], { kind: "pause" });
     this.hud.modal.onEsc = () => this.resume();
     this.prompt = "pause";
@@ -628,7 +659,9 @@ class App {
           if (m.phase === "live" || (m.phase === "whistle" && m.phaseT < 1.2)) this.recordReplayFrame();
         }
         if (steps >= 8) this.acc = 0;
-        this.handleEvents(m.drainEvents());
+        const events = m.drainEvents();
+        this.handleEvents(events);
+        if (this.tutorial) { this.tutorial.onEvents(events); this.tutorial.update(dt, blocked ? null : inp); }
         this.saveLive(false);
         this.managePrompts();
         if (m.phase === "final") {

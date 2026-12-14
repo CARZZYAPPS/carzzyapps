@@ -264,3 +264,20 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cropdlg .cropbox { height: min(360px, 55vh); background: #0b0d10; border-radius: 8px; overflow: hidden; }
 .cropdlg .cropper-line, .cropdlg .cropper-point, .cropdlg .cropper-point.point-se::before { background-color: #ffd23f; }
 .cropdlg .cropper-view-box { outline: 2px solid #ffd23f; outline-color: #ffd23f; }
+
+/* Tutorial lessons: checklist card in the top-left corner of the game */
+.tut-card { position: absolute; z-index: 5; top: 14px; left: 14px; width: 330px; max-width: calc(100vw - 28px); background: rgba(8,12,18,0.88); border: 1px solid rgba(255,210,63,0.45); border-radius: 6px; padding: 12px 14px; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.tut-head { display: flex; justify-content: space-between; font-family: var(--head); font-size: 12px; letter-spacing: 1px; color: var(--gold); margin-bottom: 8px; }
+.tut-count { color: var(--dim); }
+.tut-now b { display: block; font-size: 16px; margin-bottom: 2px; }
+.tut-now div { color: #cfd7e2; }
+.tut-card kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin: 0 2px; border: 1px solid rgba(255,255,255,0.35); border-bottom-width: 2px; border-radius: 3px; font-family: var(--body); font-size: 11px; text-align: center; background: rgba(255,255,255,0.08); color: #fff; }
+.tut-msg { margin-top: 8px; padding: 6px 8px; border-left: 3px solid var(--red); background: rgba(255,90,60,0.12); color: #ffd9d0; }
+.tut-list { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); }
+.tut-list li { display: flex; align-items: center; gap: 8px; padding: 2px 0; color: var(--dim); }
+.tut-list li.cur { color: var(--ink); font-weight: 700; }
+.tut-list li.done { color: #4cd685; }
+.tut-list li.pop .tut-box { animation: tut-pop .45s ease-out; }
+.tut-box { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex: none; border: 1.5px solid currentColor; border-radius: 3px; font-size: 12px; }
+.tut-num { font-family: var(--head); font-size: 18px; color: var(--dim); }
+@keyframes tut-pop { 0% { transform: scale(0.4); } 60% { transform: scale(1.35); } 100% { transform: scale(1); } }
