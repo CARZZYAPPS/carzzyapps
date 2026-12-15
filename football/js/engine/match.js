@@ -279,7 +279,7 @@ export class Match {
     b.hasBall = false; b.secureT = 0; b.key = 0; b.look = null; b.ctrl = false; b.burst = 1; b.distRun = 0; b.role = { type: "idle" };
     b.leftField = false; b.anim = ""; b.desX = 0; b.desZ = 0; b.sprinting = false;
     b.userDriven = false; b.autoRun = false; b.inputThisFrame = false; b.hitStick = false; b.tackleLog = []; b.shed = 0;
-    b.blockTarget = null; b.jukeSide = 0; b.downOn = null; b.stuckT = 0;
+    b.blockTarget = null; b.jukeSide = 0; b.downOn = null; b.stuckT = 0; b.fall = 1;
   }
 
   place(b, lat, depth) {
@@ -1230,8 +1230,10 @@ export class Match {
         b.stT -= dt;
         if (b.stT <= 0) { b.state = "ok"; b.y = 0; }
       }
-      b.vx *= Math.max(0, 1 - dt * 4); b.vz *= Math.max(0, 1 - dt * 4);
-      if (b.state !== "down") { b.x += b.vx * dt; b.z += b.vz * dt; }
+      // (players on the ground finish their slide)
+      const k = Math.max(0, 1 - dt * (b.state === "down" ? 6 : 4));
+      b.vx *= k; b.vz *= k;
+      b.x += b.vx * dt; b.z += b.vz * dt;
     }
     if (this.ball.st === "air" || this.ball.st === "loose" || this.ball.st === "dead_air") this.integrateBallSimple(dt);
     else if (this.ball.st === "held" && this.ball.holder) this.attachBall(this.ball.holder);

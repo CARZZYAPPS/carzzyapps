@@ -242,9 +242,22 @@ export class PlayerModel {
     } else if (st === "dive") {
       rootPitch = Math.min(1.35, this.stateT * 5); rootY = 0.18; lSh = rSh = -2.8; lEl = rEl = -0.1; lLeg = rLeg = 0.2; lKnee = rKnee = 0.2;
     } else if (st === "down") {
-      const t = Math.min(1, this.stateT * 4);
-      rootPitch = (b.idx % 2 ? 1.5 : -1.45) * t; rootY = 0.22 * t; lSh = -0.6; rSh = 0.3; lEl = rEl = -0.4;
-      lLeg = 0.1; rLeg = -0.2; lKnee = 0.4; rKnee = 0.2; pitch = 0;
+      // go down the way the hit sends him: a quick stumble, then the ground
+      const back = (b.fall ?? 1) < 0;
+      const t0 = Math.min(1, this.stateT * 2.6);
+      const t = t0 * t0 * (3 - 2 * t0);
+      rootPitch = (back ? -1.45 : 1.5) * t; rootY = 0.22 * t;
+      pitch = 0; twist = 0;
+      if (back) {
+        // on his back: knees up, arms out to the sides
+        lSh = rSh = -0.9; lEl = rEl = -0.6; lShZ = 0.7; rShZ = -0.7;
+        lLeg = -0.6 * t; rLeg = -0.25 * t; lKnee = 1.1 * t; rKnee = 0.5 * t;
+      } else {
+        // face down: arms reaching out ahead, one leg trailing bent
+        lSh = rSh = -2.5 * t - 0.4 * (1 - t); lEl = rEl = -0.3; lShZ = 0.25; rShZ = -0.25;
+        lLeg = 0.1; rLeg = -0.15; lKnee = 0.25 + 0.5 * t; rKnee = 0.2;
+      }
+      if (carrier) { rSh = back ? -1.0 : -2.2; rEl = -1.8; rShZ = -0.05; }
     } else if (st === "jump") {
       const t = Math.min(1, this.stateT / 0.55);
       rootY = Math.sin(t * Math.PI) * 0.65; lSh = rSh = -2.9; lEl = rEl = -0.15; lLeg = -0.3; rLeg = 0.1; lKnee = rKnee = 0.6; pitch = 0;

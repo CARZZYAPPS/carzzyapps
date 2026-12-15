@@ -479,7 +479,7 @@ class App {
     if (m.play !== this.replayPlay) { this.replayBuf = []; this.replayPlay = m.play; }
     const bodies = m.bodies.map((b) => ({
       idx: b.idx, team: b.team, rp: b.rp, slot: b.slot, pos: b.pos, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, face: b.face,
-      state: b.state, stT: b.stT, anim: b.anim, engaged: b.engaged, hasBall: b.hasBall, jukeSide: b.jukeSide, key: 0, ctrl: false, sprinting: b.sprinting,
+      state: b.state, stT: b.stT, anim: b.anim, engaged: b.engaged, hasBall: b.hasBall, jukeSide: b.jukeSide, fall: b.fall, key: 0, ctrl: false, sprinting: b.sprinting,
     }));
     const B = m.ball;
     const ball = {

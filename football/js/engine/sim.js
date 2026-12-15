@@ -364,7 +364,7 @@ export const SIM = {
     for (const b of this.bodies) {
       if (b.engaged) { b.anim = "block"; continue; }
       b.anim = "";
-      if (b.state === "down") { b.vx *= 0.8; b.vz *= 0.8; b.x += b.vx * dt; b.z += b.vz * dt; continue; }
+      if (b.state === "down") { const k = Math.max(0, 1 - dt * 6); b.vx *= k; b.vz *= k; b.x += b.vx * dt; b.z += b.vz * dt; continue; }
       let max = b.maxSpd;
       if (b.ctrl && b.inputThisFrame) max *= b.sprinting ? 1 : 0.86;
       else max *= 0.97;
@@ -554,7 +554,14 @@ export const SIM = {
     const hx = Math.sin(b.face), hz = Math.cos(b.face);
     B.x = b.x + hx * 0.28 - hz * 0.18;
     B.z = b.z + hz * 0.28 + hx * 0.18;
-    B.y = b.state === "down" ? 0.3 : 1.15 + (b.y || 0);
+    B.y = 1.15 + (b.y || 0);
+    // on the ground he keeps it tucked under his chest (or on it, lying on his back)
+    if (b.state === "down") {
+      const back = (b.fall ?? 1) < 0;
+      B.x = b.x + hx * (back ? -1.1 : 1.15);
+      B.z = b.z + hz * (back ? -1.1 : 1.15);
+      B.y = back ? 0.42 : 0.22;
+    }
   },
 
   transferBall(from, to, dur, arc = 0.5) {
@@ -1329,6 +1336,31 @@ export const SIM = {
     d.hitStick = false;
   },
 
+  // Which way a tackled runner goes down: his momentum plus the hit. Driven back by a
+  // head-on hit he lands on his back; otherwise he falls forward, and the tackler lands on him.
+  fallFromHit(c, d) {
+    let px = c.vx, pz = c.vz;
+    if (d) {
+      const dx = c.x - d.x, dz = c.z - d.z, dl = Math.hypot(dx, dz) || 1;
+      const hit = Math.max(2.5, d.speed) * 0.8;
+      px += dx / dl * hit; pz += dz / dl * hit;
+    }
+    const pl = Math.hypot(px, pz);
+    if (pl > 0.3) {
+      const along = Math.sin(c.face) * px + Math.cos(c.face) * pz;
+      if (along >= 0) { c.face = Math.atan2(px, pz); c.fall = 1; }
+      else { c.face = Math.atan2(-px, -pz); c.fall = -1; }
+    } else c.fall = 1;
+    // both slide a little with the hit instead of stopping dead
+    const slide = Math.min(pl, 7) * 0.55;
+    c.vx = pl > 0.3 ? px / pl * slide : 0; c.vz = pl > 0.3 ? pz / pl * slide : 0;
+    if (d) {
+      d.face = Math.atan2(c.x - d.x, c.z - d.z);
+      d.fall = 1;
+      d.vx = c.vx * 0.9 + Math.sin(d.face) * 1.2; d.vz = c.vz * 0.9 + Math.cos(d.face) * 1.2;
+    }
+  },
+
   carrierDown(c, d, how) {
     const P = this.play;
     if (P.ended) return;
@@ -1340,6 +1372,7 @@ export const SIM = {
     if (how === "slide") z -= f * 0.3;
     c.state = "down"; c.stT = 2.2;
     if (d) { d.state = "down"; d.stT = 1.8; d.downOn = c.idx; }
+    this.fallFromHit(c, d);
     const yf = this.yfog(c.team, z);
     if (d) {
       this.ps(d.rp).tkl++;
