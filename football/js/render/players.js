@@ -143,6 +143,8 @@ export class PlayerModel {
       this.legs.push({ hp, kn });
     }
     this.phase = Math.random() * 6;
+    this.celeKind = Math.floor(Math.random() * 5);
+    this.celeOff = Math.random() * 3;
     this.num = -1;
     this.skin = -1;
     this.spinA = 0;
@@ -255,7 +257,51 @@ export class PlayerModel {
     } else if (st === "stumble") {
       pitch = 0.6 + Math.sin(this.stateT * 12) * 0.1 * Math.min(1, (this.moveSp ?? 0) / 1.5); lSh = -1.8; rSh = 0.8; bodyY = 0.85;
     } else if (st === "celebrate") {
-      rootY = Math.abs(Math.sin(this.stateT * 6)) * 0.35; lSh = rSh = -2.9 + Math.sin(this.stateT * 12) * 0.2; lEl = rEl = -0.2; pitch = -0.1;
+      // each player has his own celebration and his own timing, and switches to another every few seconds
+      const T = this.stateT + this.celeOff;
+      const kind = (this.celeKind + Math.floor(T / 3.2)) % 5;
+      twist = 0; headPitch = 0;
+      lLeg = 0.05; rLeg = -0.05; lKnee = rKnee = 0.15; lShZ = 0.15; rShZ = -0.15; pitch = 0;
+      if (kind === 0) {
+        // jumping with both arms up: crouch, spring up, land soft
+        const t = (T * 1.15) % 1;
+        const air = t > 0.3 && t < 0.75 ? Math.sin((t - 0.3) / 0.45 * Math.PI) : 0;
+        const crouch = t <= 0.3 ? Math.sin(t / 0.3 * Math.PI) : t >= 0.75 ? Math.sin((t - 0.75) / 0.25 * Math.PI) * 0.7 : 0;
+        rootY = air * 0.42;
+        bodyY = 0.98 - crouch * 0.16;
+        lLeg = rLeg = -crouch * 0.6 + air * 0.15; lKnee = rKnee = 0.15 + crouch * 1.1 + air * 0.35;
+        lSh = rSh = -2.75 + crouch * 0.9; lEl = rEl = -0.25 - crouch * 0.5; lShZ = 0.3; rShZ = -0.3;
+        pitch = crouch * 0.35 - air * 0.1; headPitch = -air * 0.25;
+      } else if (kind === 1) {
+        // fist pumps with one arm, little hops
+        const pump = Math.sin(T * 7);
+        const hop = Math.max(0, Math.sin(T * 7));
+        rootY = hop * 0.08;
+        lKnee = rKnee = 0.2 + (1 - hop) * 0.25; lLeg = rLeg = -(1 - hop) * 0.12; bodyY = 0.96 - (1 - hop) * 0.04;
+        rSh = -2.35 - pump * 0.45; rEl = -1.1 + pump * 0.85; rShZ = -0.2;
+        lSh = -0.6 - pump * 0.3; lEl = -1.5; pitch = 0.08; headPitch = -0.15;
+      } else if (kind === 2) {
+        // waving both arms overhead, swaying side to side
+        const sway = Math.sin(T * 3);
+        roll = sway * 0.12; yawExtra = sway * 0.15;
+        lSh = rSh = -2.8; lEl = rEl = -0.35;
+        lShZ = 0.35 + sway * 0.3; rShZ = -0.35 + sway * 0.3;
+        lLeg = sway * 0.12; rLeg = -sway * 0.12; headPitch = -0.2;
+      } else if (kind === 3) {
+        // pointing to the sky, head back, a slow bounce
+        const b2 = Math.sin(T * 3.2);
+        bodyY = 0.96 + b2 * 0.02; lKnee = rKnee = 0.2 - b2 * 0.08;
+        rSh = -3.0; rEl = -0.05; rShZ = -0.1;
+        lSh = -0.35; lEl = -0.4; lShZ = 0.2; headPitch = -0.45; pitch = -0.12;
+      } else {
+        // clapping and bouncing on the legs
+        const clap = Math.abs(Math.sin(T * 8));
+        const bounce = Math.abs(Math.sin(T * 4));
+        bodyY = 0.95 - bounce * 0.05; lKnee = rKnee = 0.25 + bounce * 0.35; lLeg = rLeg = -bounce * 0.18;
+        lSh = rSh = -1.45; lEl = rEl = -0.45;
+        lShZ = -0.05 - (1 - clap) * 0.3 + clap * 0.3; rShZ = 0.05 + (1 - clap) * 0.3 - clap * 0.3;
+        pitch = 0.12;
+      }
     } else if (st === "dump") {
       // holding the cooler up over the coach's head
       lSh = rSh = -2.85; lEl = rEl = -0.3; lShZ = 0.18; rShZ = -0.18; pitch = -0.12;
