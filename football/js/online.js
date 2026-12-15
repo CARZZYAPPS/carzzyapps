@@ -21,6 +21,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 const ROOMS = "footballRooms";
+// the room fields players see in the lobby (not the message queues qh/qg or the connection setup sig)
+const ROOM_FIELDS = ["host", "status", "created", "players", "names", "photos", "picks", "ready", "qtr"];
 const DB_URL = "https://carzzy-apps-default-rtdb.firebaseio.com";
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -171,12 +173,23 @@ export class Room {
     const { db } = firebase();
     this.db = db;
     this.path = `${ROOMS}/${id}`;
-    this.unsubs.push(onValue(ref(db, this.path), (snap) => {
-      this.data = snap.val();
-      if (!this.data && !this.closed) { this.emit({ type: "gone" }); return; }
-      if (this.isHost && this.data && !this.pc && this.opponentUid) this.startDirect();
-      this.emit({ type: "room" });
-    }));
+    // Listen to the room's lobby fields one by one, not the whole room: the room also
+    // holds the message queues and connection setup, and a listener on the whole room
+    // would download all of it again for every message.
+    this.data = {};
+    const seen = new Set();
+    for (const k of ROOM_FIELDS) {
+      this.unsubs.push(onValue(ref(db, `${this.path}/${k}`), (snap) => {
+        const v = snap.val();
+        if (v == null) delete this.data[k]; else this.data[k] = v;
+        seen.add(k);
+        if (seen.size < ROOM_FIELDS.length) return;
+        // the host field goes when the room is deleted
+        if (!this.data.host) { if (!this.closed) this.emit({ type: "gone" }); return; }
+        if (this.isHost && !this.pc && this.opponentUid) this.startDirect();
+        this.emit({ type: "room" });
+      }));
+    }
     // A dropped connection takes us out of the room (onDisconnect); put us back when it returns.
     let first = true;
     this.unsubs.push(onValue(ref(db, ".info/connected"), (snap) => {
