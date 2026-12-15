@@ -9,7 +9,9 @@
 // its controls. Messages go over a direct WebRTC data channel when one can be
 // opened, otherwise through the database (footballRooms/{id}/qh and /qg). Every
 // message is numbered, so switching from one path to the other keeps them in
-// order.
+// order. Positions and steering that are replaced a moment later anyway go by
+// sendFast: on a second direct channel that doesn't resend lost messages or
+// hold later ones back for them (unnumbered; the receiver drops stale ones).
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -19,6 +21,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 const ROOMS = "footballRooms";
+// the room fields players see in the lobby (not the message queues qh/qg or the connection setup sig)
+const ROOM_FIELDS = ["host", "status", "created", "players", "names", "photos", "picks", "ready", "qtr"];
 const DB_URL = "https://carzzy-apps-default-rtdb.firebaseio.com";
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -164,16 +168,28 @@ export class Room {
     this.lastSent = 0;
     this.pc = null;
     this.dc = null;
+    this.fast = null;
     this.direct = false;
     const { db } = firebase();
     this.db = db;
     this.path = `${ROOMS}/${id}`;
-    this.unsubs.push(onValue(ref(db, this.path), (snap) => {
-      this.data = snap.val();
-      if (!this.data && !this.closed) { this.emit({ type: "gone" }); return; }
-      if (this.isHost && this.data && !this.pc && this.opponentUid) this.startDirect();
-      this.emit({ type: "room" });
-    }));
+    // Listen to the room's lobby fields one by one, not the whole room: the room also
+    // holds the message queues and connection setup, and a listener on the whole room
+    // would download all of it again for every message.
+    this.data = {};
+    const seen = new Set();
+    for (const k of ROOM_FIELDS) {
+      this.unsubs.push(onValue(ref(db, `${this.path}/${k}`), (snap) => {
+        const v = snap.val();
+        if (v == null) delete this.data[k]; else this.data[k] = v;
+        seen.add(k);
+        if (seen.size < ROOM_FIELDS.length) return;
+        // the host field goes when the room is deleted
+        if (!this.data.host) { if (!this.closed) this.emit({ type: "gone" }); return; }
+        if (this.isHost && !this.pc && this.opponentUid) this.startDirect();
+        this.emit({ type: "room" });
+      }));
+    }
     // A dropped connection takes us out of the room (onDisconnect); put us back when it returns.
     let first = true;
     this.unsubs.push(onValue(ref(db, ".info/connected"), (snap) => {
@@ -231,11 +247,26 @@ export class Room {
     push(ref(this.db, `${this.path}/${this.isHost ? "qh" : "qg"}`), { d: str }).catch((e) => console.warn(e));
   }
 
+  // Fast path: a message that may be lost or overtaken, since a newer one replaces it.
+  // Without the fast channel it goes the reliable way.
+  sendFast(msg) {
+    if (this.closed) return;
+    if (this.fast && this.fast.readyState === "open" && this.fast.bufferedAmount < 64000) {
+      msg.f = 1;
+      try { this.fast.send(JSON.stringify(msg)); this.lastSent = performance.now(); return; } catch { /* use the reliable path */ }
+      delete msg.f;
+    }
+    this.send(msg);
+  }
+
+  get hasFast() { return !!(this.fast && this.fast.readyState === "open"); }
+
   // Delivers messages in the order they were sent, whichever path they took.
   receive(str) {
     let msg;
     try { msg = JSON.parse(str); } catch { return; }
     this.lastHeard = performance.now();
+    if (msg.f) { try { this.msgHandler?.(msg); } catch (err) { console.error(err); } return; }
     if (typeof msg.s !== "number" || msg.s < this.recvSeq) return;
     this.recvBuf.set(msg.s, msg);
     while (this.recvBuf.has(this.recvSeq)) {
@@ -264,6 +295,13 @@ export class Room {
   }
 
   useChannel(dc) {
+    if (dc.label === "fast") {
+      this.fast = dc;
+      dc.onopen = () => this.emit({ type: "link" });
+      dc.onclose = () => this.emit({ type: "link" });
+      dc.onmessage = (e) => { if (typeof e.data === "string") this.receive(e.data); };
+      return;
+    }
     this.dc = dc;
     dc.onopen = () => { this.direct = true; this.emit({ type: "link" }); };
     dc.onclose = () => { this.direct = false; this.emit({ type: "link" }); };
@@ -275,6 +313,7 @@ export class Room {
       const pc = this.makePeer();
       if (!pc) return;
       this.useChannel(pc.createDataChannel("game", { ordered: true }));
+      this.useChannel(pc.createDataChannel("fast", { ordered: false, maxRetransmits: 0 }));
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await set(ref(this.db, `${this.path}/sig/offer`), JSON.stringify(pc.localDescription));
@@ -306,8 +345,8 @@ export class Room {
   // Host: the opponent left before a game, so open the room to a new one.
   reopen() {
     if (!this.isHost || this.closed) return;
-    try { this.dc?.close(); this.pc?.close(); } catch { /* already closed */ }
-    this.pc = null; this.dc = null; this.direct = false;
+    try { this.dc?.close(); this.fast?.close(); this.pc?.close(); } catch { /* already closed */ }
+    this.pc = null; this.dc = null; this.fast = null; this.direct = false;
     this.sendSeq = 0; this.recvSeq = 0; this.recvBuf.clear();
     const opp = Object.keys(this.data?.picks || {}).filter((u) => u !== this.uid);
     const upd = { status: this.openStatus, sig: null, qh: null, qg: null, ready: null };
@@ -332,7 +371,7 @@ export class Room {
     clearInterval(this.beat);
     for (const u of this.unsubs) { try { u(); } catch { /* already gone */ } }
     this.unsubs = [];
-    try { this.dc?.close(); this.pc?.close(); } catch { /* already closed */ }
+    try { this.dc?.close(); this.fast?.close(); this.pc?.close(); } catch { /* already closed */ }
     const r = this.isHost ? ref(this.db, this.path) : ref(this.db, `${this.path}/players/${this.uid}`);
     remove(r).catch(() => {});
     onDisconnect(r).cancel().catch(() => {});
