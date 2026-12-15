@@ -519,6 +519,8 @@ export const SIM = {
       if (mode === "pass") rate *= 1 + Math.max(0, es[0].t - 1.6) * 0.8;
       if (P.kind === "kickoff" || P.kind === "punt") rate *= d.team === P.off ? 1.3 : 1.0;
       if (carrier && carrier.team !== d.team && dist(carrier.x, carrier.z, d.x, d.z) < 2.4) rate *= 3.2;
+      // a QB taking off: rushers near him fight off their blocks to go get him
+      else if (mode === "pass" && d.team === P.def && this.qbRunning() && dist(P.passer.x, P.passer.z, d.x, d.z) < 7) rate *= 2;
       if (d.role?.type === "pursue" && carrier && dist(carrier.x, carrier.z, d.x, d.z) > 6) rate *= 0.6;
       d.shed = (d.shed || 0) + dt * rate * (0.6 + this.rng() * 0.8);
       // holding
