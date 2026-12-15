@@ -272,7 +272,7 @@ export class Match {
   assignBody(b, rp, slot) {
     b.rp = rp; b.slot = slot; b.pos = rp.pos; b.num = rp.num;
     b.R = this.ratingsFor(rp, b.team);
-    b.maxSpd = (5.25 + b.R.spd * 0.046) * (this.weather === "snow" ? 0.95 : 1);
+    b.maxSpd = (5.45 + b.R.spd * 0.048) * (this.weather === "snow" ? 0.95 : 1);
     b.accel = (8.5 + b.R.acc * 0.11) * (this.weather === "snow" ? 0.85 : this.weather === "rain" ? 0.93 : 1);
     b.vx = 0; b.vz = 0; b.y = 0;
     b.state = "ok"; b.stT = 0; b.eng = null; b.engBy = []; b.beatT = 0; b.immuneT = 0; b.tackleCd = 0; b.moveCd = 0;
