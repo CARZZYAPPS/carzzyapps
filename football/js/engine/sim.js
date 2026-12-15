@@ -632,13 +632,15 @@ export const SIM = {
     const vBul = 16 + thp * 0.1, vLob = 10.5 + thp * 0.075;
     const vh = lerp(vLob, vBul, bullet);
     let px = rec.x, pz = rec.z;
-    const rvx = rec.state === "down" ? 0 : rec.vx, rvz = rec.state === "down" ? 0 : rec.vz;
     for (let i = 0; i < 4; i++) {
       const d = dist(rx, rz, px, pz);
       const t = d / vh + 0.05;
-      px = rec.x + rvx * t; pz = rec.z + rvz * t;
+      // a lob is put a touch short: he can come back to it, but not catch one over his head
+      ({ x: px, z: pz } = this.predictReceiver(rec, t * lerp(0.9, 1, bullet)));
     }
-    px += opts.leadX || 0; pz += opts.leadZ || 0;
+    // the stick nudges the throw; on a lob, a long nudge sails it past him, so it counts for less
+    const nudge = lerp(0.45, 1, bullet);
+    px += (opts.leadX || 0) * nudge; pz += (opts.leadZ || 0) * nudge;
     px = clamp(px, -HALF_W - 1, HALF_W + 1);
     pz = clamp(pz, -END + 0.5, END - 0.5);
     let d = dist(rx, rz, px, pz);
@@ -685,6 +687,26 @@ export const SIM = {
         break;
       }
     }
+  },
+
+  // Where a receiver will be in t seconds: along the rest of his route when he's running one
+  // (so a lob lands where he breaks to, not where he'd be if he kept running straight).
+  predictReceiver(rec, t) {
+    if (rec.state === "down") return { x: rec.x, z: rec.z };
+    const r = rec.role;
+    const cur = Math.hypot(rec.vx, rec.vz);
+    if (r?.type !== "route" || !r.pts || this.play.t < (r.delay || 0)) return { x: rec.x + rec.vx * t, z: rec.z + rec.vz * t };
+    if (r.i >= r.pts.length) return { x: rec.x, z: rec.z }; // settled in a soft spot
+    // he runs his route at about 95% speed, still speeding up if he isn't there yet
+    const sp = Math.min(rec.maxSpd * 0.95, cur + 1.5);
+    let left = sp * t, x = rec.x, z = rec.z;
+    for (let i = r.i; i < r.pts.length && left > 0; i++) {
+      const p = r.pts[i];
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d >= left) return { x: x + (p.x - x) / d * left, z: z + (p.z - z) / d * left };
+      left -= d; x = p.x; z = p.z;
+    }
+    return { x, z };
   },
 
   throwAway(qb) {

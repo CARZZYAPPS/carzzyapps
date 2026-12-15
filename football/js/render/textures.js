@@ -242,6 +242,30 @@ export function badgeTexture(label, color, textColor = "#fff") {
   return t;
 }
 
+// A football in a dark circle: floats over the player who has the ball.
+export function footballIconTexture() {
+  const c = canvas(128, 128);
+  const g = c.getContext("2d");
+  g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2);
+  g.fillStyle = "rgba(10,14,20,0.82)"; g.fill();
+  g.lineWidth = 7; g.strokeStyle = "#ffffff"; g.stroke();
+  g.save();
+  g.translate(64, 64); g.rotate(-0.5);
+  g.beginPath(); g.ellipse(0, 0, 40, 25, 0, 0, Math.PI * 2);
+  g.fillStyle = "#8a4b22"; g.fill();
+  g.lineWidth = 3; g.strokeStyle = "#3d1f0c"; g.stroke();
+  // white end stripes and laces
+  g.strokeStyle = "#ffffff"; g.lineWidth = 4;
+  for (const x of [-27, 27]) { g.beginPath(); g.moveTo(x, -17); g.lineTo(x, 17); g.stroke(); }
+  g.lineWidth = 3.5;
+  g.beginPath(); g.moveTo(-13, 0); g.lineTo(13, 0); g.stroke();
+  for (let x = -9; x <= 9; x += 6) { g.beginPath(); g.moveTo(x, -6); g.lineTo(x, 6); g.stroke(); }
+  g.restore();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export function makeScoreboardCanvas() { return canvas(1024, 512); }
 
 export function drawScoreboard(c, home, away, hs, as, q, clock, msg = "") {

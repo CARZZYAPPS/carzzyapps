@@ -1,6 +1,6 @@
 // Three.js stadium renderer: field, stands, players, ball, markers, weather, camera.
 import * as THREE from "three";
-import { makeFieldTexture, makeCrowdTexture, badgeTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
+import { makeFieldTexture, makeCrowdTexture, badgeTexture, footballIconTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
 import { TeamLook, PlayerModel } from "./players.js";
 import { RefCrew } from "./refs.js";
 import { Coaches } from "./coaches.js";
@@ -359,6 +359,14 @@ export class GameRenderer {
     this.ctrlArrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.42, 4), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
     this.ctrlArrow.rotation.x = Math.PI;
     root.add(this.ctrlRing, this.ctrlArrow);
+    // ball carrier: a ring in his team's side color (green yours, red theirs) and a football over his head
+    this.carrierRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+    this.carrierRing.rotation.x = -Math.PI / 2; this.carrierRing.position.y = 0.035; this.carrierRing.visible = false;
+    this.carrierGlow = new THREE.Mesh(new THREE.CircleGeometry(0.9, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false }));
+    this.carrierGlow.rotation.x = -Math.PI / 2; this.carrierGlow.position.y = 0.032; this.carrierGlow.visible = false;
+    this.carrierIcon = new THREE.Sprite(new THREE.SpriteMaterial({ map: footballIconTexture(), depthTest: false, transparent: true }));
+    this.carrierIcon.scale.set(0.85, 0.85, 1); this.carrierIcon.renderOrder = 11; this.carrierIcon.visible = false;
+    root.add(this.carrierGlow, this.carrierRing, this.carrierIcon);
     // catch flash: a ring that bursts out from the player who caught the ball
     this.catchRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 40), new THREE.MeshBasicMaterial({ color: 0x4cd685, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
     this.catchRing.rotation.x = -Math.PI / 2; this.catchRing.position.y = 0.05; this.catchRing.visible = false;
@@ -563,6 +571,21 @@ export class GameRenderer {
       this.ctrlRing.position.set(c.x, 0.03, c.z);
       this.ctrlArrow.position.set(c.x, 2.75 + Math.sin(this.time * 5) * 0.08, c.z);
     } else { this.ctrlRing.visible = false; this.ctrlArrow.visible = false; }
+    // who has the ball
+    const holder = B.st === "held" ? B.holder : null;
+    if (holder && live && holder.state !== "down" && !view.replay && !view.attractClean) {
+      const col = user < 0 ? 0xffffff : holder.team === user ? 0x4cd685 : 0xff5a3c;
+      this.carrierRing.material.color.setHex(col);
+      this.carrierGlow.material.color.setHex(col);
+      const pulse = 1 + Math.sin(this.time * 6) * 0.07;
+      this.carrierRing.scale.setScalar(pulse);
+      this.carrierRing.position.set(holder.x, 0.035, holder.z);
+      this.carrierGlow.position.set(holder.x, 0.032, holder.z);
+      // above the control arrow when it's your player
+      const over = this.ctrlArrow.visible && c === holder ? 3.45 : 2.95;
+      this.carrierIcon.position.set(holder.x, over + (holder.y || 0) + Math.sin(this.time * 4) * 0.06, holder.z);
+      this.carrierRing.visible = this.carrierGlow.visible = this.carrierIcon.visible = true;
+    } else this.carrierRing.visible = this.carrierGlow.visible = this.carrierIcon.visible = false;
     // pass target & kick landing marker
     const pass = B.pass;
     this.target.visible = false; this.landMark.visible = false;
