@@ -502,7 +502,7 @@ export class Screens {
         h("div", { class: "opt" }, h("label", null, "Difficulty"), seg(diffOpts, cfg.difficulty, (v) => { cfg.difficulty = v; }, { audio: this.audio })),
         h("div", { class: "opt" }, h("label", null, "Quarter length"), seg(QTRS, cfg.qtr, (v) => { cfg.qtr = v; }, { audio: this.audio })),
         h("div", { class: "opt" }, h("label", null, "Season length"), seg([{ id: "short", name: `Short · ${S.SEASON_LENGTHS.short} games` }, { id: "full", name: `Full · ${S.SEASON_LENGTHS.full} games` }], cfg.length, (v) => { cfg.length = v; }, { audio: this.audio })),
-        h("div", { class: "small muted" }, "Top 2 division winners + 2 wildcards make the playoffs. Win games to earn coach points, train your roster, then rebuild through the draft.")),
+        h("div", { class: "small muted" }, "Top 2 division winners + 2 wildcards make the playoffs. Win games to earn coach points, train your roster, manage your payroll under the salary cap, sign free agents and rebuild through the draft.")),
       h("div", { class: "row", style: { marginTop: "16px" } },
         h("button", { class: "btn primary", style: { fontSize: "18px", padding: "14px 34px" }, on: { click: async () => {
           if (saved && !(await confirmModal("Start a new season?", "Starting a new season replaces your current save.", { ok: "Start season", danger: true }))) return;
@@ -684,10 +684,17 @@ export class Screens {
     if (L.phase === "draft") { this.show("draft"); return; }
     const T = S.teamById(L, L.userTeam);
     const R = teamRatings(T);
-    const tabs = [["overview", "Overview"], ["schedule", "Schedule"], ["standings", "Standings"], ["roster", "Roster"], ["training", "Training"], ["leaders", "Leaders"], ["history", "History"]];
+    const tabs = [["overview", "Overview"], ["schedule", "Schedule"], ["standings", "Standings"], ["roster", "Roster"], ["freeagents", "Free Agents"], ["training", "Training"], ["leaders", "Leaders"], ["history", "History"]];
     const body = h("div");
     const tabBar = h("div", { class: "tabs" });
+    // coach points and cap space change from inside the tabs, so they're redrawn with them
+    const stats = h("div", { class: "row", style: { gap: "8px" } });
     const render = () => {
+      clear(stats);
+      const room = S.capSpace(L);
+      stats.append(
+        h("div", { class: "panel", style: { padding: "8px 14px", textAlign: "center" } }, h("div", { class: "small muted" }, "COACH POINTS"), h("div", { style: { fontFamily: "var(--head)", fontSize: "24px", color: "#ffd23f" } }, L.points)),
+        h("div", { class: "panel", style: { padding: "8px 14px", textAlign: "center" }, title: `Payroll ${S.fmtMoney(S.payroll(T))} of a ${S.fmtMoney(S.SALARY_CAP)} salary cap` }, h("div", { class: "small muted" }, "CAP SPACE"), h("div", { style: { fontFamily: "var(--head)", fontSize: "24px", color: room < 2 ? "var(--red)" : "#6be38f" } }, S.fmtMoney(room))));
       clear(tabBar);
       for (const [id, name] of tabs) tabBar.appendChild(h("button", { class: this.hubTab === id ? "on" : "", on: { click: () => { this.hubTab = id; this.audio.ui("click"); render(); } } }, name));
       clear(body);
@@ -710,7 +717,7 @@ export class Screens {
             back: () => this.show("hub"),
           }) } }, icon("gear"), " Customize team"),
           h("button", { class: "btn small danger", on: { click: () => this.confirmDeleteSeason("main") } }, icon("trash"), " Delete season")),
-        h("div", { class: "panel", style: { padding: "8px 14px", textAlign: "center" } }, h("div", { class: "small muted" }, "COACH POINTS"), h("div", { style: { fontFamily: "var(--head)", fontSize: "24px", color: "#ffd23f" } }, L.points))),
+        stats),
       tabBar, body);
     this.root.appendChild(el);
     render();
@@ -856,16 +863,17 @@ export class Screens {
     if (!this.selPlayer || !rows.some((r) => r.p.id === this.selPlayer)) this.selPlayer = rows[0].p.id;
     const sel = rows.find((r) => r.p.id === this.selPlayer);
     const table = h("table", { class: "tbl" },
-      h("thead", null, h("tr", null, h("th", null, "Pos"), h("th", null, "#"), h("th", null, "Name"), h("th", { class: "num" }, "Age"), h("th", { class: "num" }, "OVR"), h("th", null, "XP"), h("th", null, ""))),
+      h("thead", null, h("tr", null, h("th", null, "Pos"), h("th", null, "#"), h("th", null, "Name"), h("th", { class: "num" }, "Age"), h("th", { class: "num" }, "OVR"), h("th", { class: "num" }, "Salary"), h("th", { class: "num" }, "Yrs"), h("th", null, "XP"), h("th", null, ""))),
       h("tbody", null, rows.map((r) => h("tr", { class: "click" + (r.p.id === this.selPlayer ? " me" : ""), on: { click: () => { this.selPlayer = r.p.id; this.audio.ui("click"); rerender(); } } },
         h("td", null, r.p.pos), h("td", null, r.p.num), h("td", null, fullName(r.p)), h("td", { class: "num" }, r.p.age), h("td", { class: "num" }, ovrBadge(r.ovr)),
+        h("td", { class: "num small" }, S.fmtMoney(r.p.sal || 0)), h("td", { class: "num small", style: { color: r.p.yrs <= 1 ? "#ffd23f" : "" }, title: r.p.yrs <= 1 ? "Final season of his contract" : "" }, r.p.yrs || 1),
         h("td", null, h("div", { class: "xpbar", style: { width: "60px" } }, h("div", { style: { width: `${S.playerLevelInfo(r.p).pct * 100}%` } }))),
         h("td", null, r.starter ? h("span", { class: "tag st" }, "STARTER") : null, r.p.inj ? h("span", { class: "tag inj", style: { marginLeft: "4px" } }, `INJ ${r.p.inj}w`) : null)))));
     const T = S.teamById(L, L.userTeam);
     const full = T.roster.length >= S.MAX_ROSTER;
     const bar = h("div", { class: "row", style: { marginBottom: "8px", gap: "10px" } },
       h("button", { class: "btn small primary", disabled: full, on: { click: () => this.playerForm(L, null, rerender) } }, icon("plus"), " Create player"),
-      h("span", { class: "small muted" }, full ? `Roster full (${S.MAX_ROSTER} players).` : `${T.roster.length}/${S.MAX_ROSTER} players. A new player's talent is random.`));
+      h("span", { class: "small muted" }, full ? `Roster full (${S.MAX_ROSTER} players).` : `${T.roster.length}/${S.MAX_ROSTER} players · payroll ${S.fmtMoney(S.payroll(T))} of ${S.fmtMoney(S.SALARY_CAP)}. A new player's talent is random.`));
     return h("div", { class: "grid2", style: { gridTemplateColumns: "1.25fr 1fr" } },
       h("div", { class: "panel", style: { maxHeight: "68vh", overflow: "auto" } }, bar, table),
       this.playerCard(L, sel, rerender));
@@ -950,10 +958,11 @@ export class Screens {
         h("div", { class: "center" }, h("div", { class: "small muted" }, "OVR"), h("div", { style: { fontFamily: "var(--head)", fontSize: "34px", color: ovrColor(ovr) } }, ovr))),
       h("div", { class: "row", style: { gap: "8px", marginTop: "8px" } },
         h("button", { class: "btn small", on: { click: () => this.playerForm(L, p, rerender) } }, "Edit player"),
-        p.custom ? h("button", { class: "btn small danger", on: { click: async () => {
-          if (!(await confirmModal("Release this player?", `${fullName(p)} leaves your team for good.`, { ok: "Release", danger: true }))) return;
+        h("button", { class: "btn small danger", disabled: !S.canRelease(L, p), title: S.canRelease(L, p) ? "" : `You need at least ${S.MIN_AT_POS[p.pos]} ${p.pos} on your roster`, on: { click: async () => {
+          if (!(await confirmModal("Release this player?", `${fullName(p)} becomes a free agent and his ${S.fmtMoney(p.sal || 0)} salary comes off your cap. Any team can sign him.`, { ok: "Release", danger: true }))) return;
           if (S.releasePlayer(L, p.id)) { this.audio.ui("back"); this.app.saveLeague(); rerender(); }
-        } } }, "Release") : null),
+        } } }, "Release")),
+      this.contractBox(L, p, rerender),
       p.inj ? h("div", { class: "tag inj", style: { margin: "8px 0" } }, `Injured · out ${p.inj} week(s)`) : null,
       h("div", { class: "small muted", style: { margin: "8px 0 4px" } }, `Progress to next level-up: ${S.playerLevelInfo(p).xp}/100 XP`),
       h("div", { class: "xpbar" }, h("div", { style: { width: `${S.playerLevelInfo(p).pct * 100}%` } })),
@@ -962,6 +971,48 @@ export class Screens {
       overall(p) >= p.pot + 4 ? h("div", { class: "small gold", style: { marginTop: "8px" } }, "At potential: coach points can't raise this player any further. Upgrade a younger player instead.") : null,
       h("div", { class: "small muted", style: { marginTop: "8px" } }, icon("star"), ` marks a key attribute for ${p.pos}. Spend coach points (${L.points} available) with the plus buttons. Players train weekly and level up from game stats.`),
       statBits.length ? h("div", null, h("h3", { style: { marginTop: "12px" } }, "Season stats"), statBits.map((t) => h("div", { class: "small" }, t))) : null);
+  }
+
+  contractBox(L, p, rerender) {
+    const yrs = p.yrs || 1;
+    const R = S.resignInfo(L, p);
+    return h("div", { class: "small", style: { marginTop: "8px" } },
+      h("div", null, "Contract: ", h("b", null, `${S.fmtMoney(p.sal || 0)} a season`), yrs <= 1 ? h("span", { class: "gold" }, " · final season") : ` · ${yrs} seasons left`),
+      yrs <= 1 ? h("div", { class: "row", style: { gap: "8px", marginTop: "6px", alignItems: "center" } },
+        h("button", { class: "btn small primary", disabled: !R.ok, on: { click: () => {
+          if (S.resignPlayer(L, p.id)) { this.audio.ui("confirm"); toast(`Re-signed ${fullName(p)}`, "good"); this.app.saveLeague(); rerender(); }
+        } } }, `Re-sign: ${R.yrs} yr${R.yrs > 1 ? "s" : ""} at ${S.fmtMoney(R.sal)}`),
+        h("span", { class: "muted" }, R.why || "Otherwise he becomes a free agent when next season starts.")) : null);
+  }
+
+  hub_freeagents(L, rerender) {
+    const T = S.teamById(L, L.userTeam);
+    const pos = this.faPos || "All";
+    const list = S.freeAgents(L).filter((p) => pos === "All" || p.pos === pos);
+    const filter = h("select", { "aria-label": "Position", on: { change: (e) => { this.faPos = e.target.value; rerender(); } } },
+      ["All", ...POSITIONS].map((x) => h("option", { value: x, selected: x === pos }, x === "All" ? "All positions" : x)));
+    const mine = (x) => T.roster.filter((q) => q.pos === x).map(overall).sort((a, b) => b - a)[0] ?? 0;
+    const table = list.length ? h("table", { class: "tbl" },
+      h("thead", null, h("tr", null, h("th", null, "Pos"), h("th", null, "Name"), h("th", { class: "num" }, "Age"), h("th", { class: "num" }, "OVR"), h("th", null, "Your best"), h("th", { class: "num" }, "Asking"), h("th", { class: "num" }, "Yrs"), h("th"))),
+      h("tbody", null, list.map((p) => {
+        const c = S.canSign(L, p);
+        return h("tr", null,
+          h("td", null, h("b", null, p.pos)), h("td", null, fullName(p)), h("td", { class: "num" }, p.age), h("td", { class: "num" }, ovrBadge(overall(p))),
+          h("td", { class: "small muted" }, `${p.pos} ${mine(p.pos)}`),
+          h("td", { class: "num" }, S.fmtMoney(p.ask)), h("td", { class: "num" }, S.contractLength(p)),
+          h("td", null, h("button", { class: "btn small primary", disabled: !c.ok, title: c.why, on: { click: () => {
+            const res = S.signFreeAgent(L, p.id);
+            if (res.error) { toast(res.error, "bad"); return; }
+            this.audio.ui("confirm"); toast(`Signed ${p.pos} ${fullName(p)} · ${overall(p)} OVR`, "good");
+            this.app.saveLeague(); rerender();
+          } } }, "Sign")));
+      }))) : h("div", { class: "muted small" }, "No free agents at this position right now.");
+    return h("div", { class: "panel", style: { maxHeight: "70vh", overflow: "auto" } },
+      h("div", { class: "row", style: { marginBottom: "8px", gap: "10px" } }, h("h3", { style: { margin: 0 } }, "Free agents"), filter, h("div", { class: "spacer" }),
+        h("span", { class: "small muted" }, `${T.roster.length}/${S.MAX_ROSTER} players · ${S.fmtMoney(S.capSpace(L))} cap space`)),
+      h("div", { class: "small muted", style: { marginBottom: "8px", maxWidth: "760px" } },
+        `Every team's payroll has to stay under the ${S.fmtMoney(S.SALARY_CAP)} salary cap. Free agents sign for their asking salary. Players whose contracts run out, and anyone a team releases, land here; other teams sign the best of them in the offseason.`),
+      table);
   }
 
   hub_training(L, rerender) {
@@ -1028,9 +1079,26 @@ export class Screens {
             pk ? h("button", { class: "btn small", on: { click: () => { while (S.draftOnClock(L)) { S.cpuDraftUntilUser(L); if (S.draftOnClock(L)) S.autoDraftUser(L); } this.app.saveLeague(); this.show("draft"); } } }, "Auto-draft rest") : null),
           h("div", { class: "small muted", style: { marginBottom: "6px" } }, "Scouts give an OVR range and a potential grade. Rookies grow fast — high potential players can become stars in 2-3 seasons."),
           prospects),
-        h("div", { class: "panel" }, h("h3", null, "Draft board"), log)));
+        h("div", { class: "col" }, h("div", { class: "panel" }, h("h3", null, "Draft board"), log), this.expiringPanel(L))));
     this.root.appendChild(el);
     this.keyHandler = (code) => { if (code === "Escape") { this.show("main"); return true; } return false; };
+  }
+
+  // Your players in the last year of their deals: re-sign them before the new season or they leave.
+  expiringPanel(L) {
+    const T = S.teamById(L, L.userTeam);
+    const list = T.roster.filter((p) => (p.yrs || 1) <= 1 && !p.rookie).sort((a, b) => overall(b) - overall(a));
+    if (!list.length) return null;
+    return h("div", { class: "panel", style: { maxHeight: "40vh", overflow: "auto" } },
+      h("h3", null, "Expiring contracts"),
+      h("div", { class: "small muted", style: { marginBottom: "6px" } }, `These players become free agents when Year ${L.year + 1} starts unless you re-sign them. Cap space: ${S.fmtMoney(S.capSpace(L))}.`),
+      h("table", { class: "tbl" }, h("tbody", null, list.map((p) => {
+        const R = S.resignInfo(L, p);
+        return h("tr", null, h("td", null, p.pos), h("td", null, shortName(p)), h("td", { class: "num" }, ovrBadge(overall(p))), h("td", { class: "num small" }, p.age),
+          h("td", null, h("button", { class: "btn small", disabled: !R.ok, title: R.why, on: { click: () => {
+            if (S.resignPlayer(L, p.id)) { this.audio.ui("confirm"); this.app.saveLeague(); this.show("draft"); }
+          } } }, `${R.yrs}y ${S.fmtMoney(R.sal)}`)));
+      }))));
   }
 
   // ---------------------------------------------------------------- postgame

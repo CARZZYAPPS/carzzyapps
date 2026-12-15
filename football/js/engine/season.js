@@ -50,6 +50,7 @@ export function createLeague({ userTeam, difficulty = 1, qtrMin = 5, length = "s
     points: 4, champion: null, awards: null, draft: null, lastWeekReport: null,
     userRecordAllTime: { w: 0, l: 0, t: 0, titles: 0, seasons: 0 },
   };
+  ensureContracts(L);
   L.schedule = makeSchedule(L, SEASON_LENGTHS[length] || 6);
   addNews(L, `Welcome to Year ${L.year}! The ${teamName(L, userTeam)} open the season in Week 1.`, "info");
   return L;
@@ -69,7 +70,7 @@ function applyIdentity(T, identity) {
 export function setTeamIdentity(L, id, identity) { const T = teamById(L, id); if (T) applyIdentity(T, identity); }
 export function resetTeamIdentity(L, id) { const T = teamById(L, id); if (T) { T.custom = false; refreshTeamIdentity(T); } }
 // Called when a saved league is opened.
-export function refreshLeagueTeams(L) { for (const T of L.teams) refreshTeamIdentity(T); }
+export function refreshLeagueTeams(L) { for (const T of L.teams) refreshTeamIdentity(T); ensureContracts(L); }
 export function teamName(L, id) { const t = teamById(L, id); return t ? `${t.city} ${t.name}` : id; }
 
 const BYE = "_bye";
@@ -452,6 +453,174 @@ export function upgradePlayer(L, pid, attr) {
   return true;
 }
 
+// ------------------------------------------------------------------ salaries, the cap and free agency
+// Every player has a contract: a salary (sal, in millions per season) and the
+// seasons left on it (yrs, counting the current one). A team's payroll can't go
+// over the salary cap. Players whose contracts run out (and any you release)
+// become free agents, and anyone can sign a free agent who fits under the cap.
+export const SALARY_CAP = 200;
+export const MIN_SALARY = 0.75;
+const POS_PAY = { QB: 1.7, RB: 0.8, WR: 1.05, TE: 0.85, OL: 0.95, DL: 1.05, LB: 0.9, CB: 1.0, S: 0.85, K: 0.35, P: 0.3 };
+// Fewest players a team can keep at each position (the starters).
+export const MIN_AT_POS = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 2, S: 2, K: 1, P: 1 };
+const FA_MIN = 30, FA_MAX = 60;
+
+function round1(v) { return Math.round(v * 10) / 10; }
+
+// What a player is worth per season on the open market.
+export function marketValue(p) {
+  const ovr = overall(p);
+  let v = MIN_SALARY + Math.pow(Math.max(0, ovr - 55), 2) * 0.008 * (POS_PAY[p.pos] || 1);
+  if (p.age >= 31) v *= Math.max(0.5, 1 - (p.age - 30) * 0.08);
+  else if (p.age <= 24 && p.pot > ovr) v *= 1 + Math.min(0.25, (p.pot - ovr) * 0.015);
+  return round1(Math.max(MIN_SALARY, v));
+}
+// How many seasons a player wants to sign for.
+export function contractLength(p) { return p.age <= 26 ? 4 : p.age <= 29 ? 3 : p.age <= 32 ? 2 : 1; }
+
+export function payroll(T) { return round1(T.roster.reduce((a, p) => a + (p.sal || 0), 0)); }
+export function capSpace(L, teamId = L.userTeam) { return round1(SALARY_CAP - payroll(teamById(L, teamId))); }
+export function fmtMoney(v) { return `$${round1(v).toFixed(1)}M`; }
+
+function giveContract(p, sal, yrs) { p.sal = round1(sal); p.yrs = yrs; delete p.ask; }
+
+function makeFreeAgent(rng) {
+  const pos = rng() < 0.05 ? pick(rng, ["K", "P"]) : pick(rng, POSITIONS.filter((x) => x !== "K" && x !== "P"));
+  const p = makePlayer(rng, pos, -4 + gauss(rng) * 3, { age: randInt(rng, 23, 33), tier: rng() < 0.08 ? 3 : -2 });
+  return p;
+}
+
+function toFreeAgency(L, p) {
+  delete p.custom; delete p.rookie; delete p.retire; delete p.sal; delete p.yrs;
+  p.ask = marketValue(p);
+  L.fa.push(p);
+}
+
+// Older saves have no contracts or free agents: add them.
+export function ensureContracts(L) {
+  for (const T of L.teams) {
+    for (const p of T.roster) {
+      if (p.sal != null) continue;
+      const rng = mulberry32(hashId(p.id) + L.seed);
+      giveContract(p, marketValue(p) * (0.85 + rng() * 0.3), 1 + Math.floor(rng() * 4));
+    }
+      // stacked teams start with team-friendly deals so everyone has a little room
+    const target = SALARY_CAP * 0.92;
+    if (payroll(T) > target) {
+      const tot = payroll(T);
+      for (const p of T.roster) p.sal = round1(Math.max(MIN_SALARY, p.sal * target / tot));
+    }
+  }
+  if (!Array.isArray(L.fa)) {
+    L.fa = [];
+    const rng = rngFor(L, 41);
+    for (let i = 0; i < FA_MIN + 10; i++) toFreeAgency(L, makeFreeAgent(rng));
+    sortFreeAgents(L);
+  }
+}
+
+function sortFreeAgents(L) { L.fa.sort((a, b) => overall(b) - overall(a)); }
+
+export function freeAgents(L) { return L.fa || []; }
+
+export function canSign(L, p) {
+  const T = teamById(L, L.userTeam);
+  if (!T || !p) return { ok: false, why: "" };
+  if (T.roster.length >= MAX_ROSTER) return { ok: false, why: `Your roster is full (${MAX_ROSTER} players).` };
+  if (p.ask > capSpace(L)) return { ok: false, why: `Not enough cap space (${fmtMoney(capSpace(L))} left).` };
+  return { ok: true, why: "" };
+}
+
+export function signFreeAgent(L, pid) {
+  const T = teamById(L, L.userTeam);
+  const p = (L.fa || []).find((x) => x.id === pid);
+  const c = canSign(L, p);
+  if (!c.ok) return { error: c.why || "Can't sign him." };
+  L.fa.splice(L.fa.indexOf(p), 1);
+  giveContract(p, p.ask, contractLength(p));
+  if (T.roster.some((x) => x.num === p.num) || !p.num) { p.num = 0; renumber(T.roster.concat(p), rngFor(L, 61)); }
+  T.roster.push(p);
+  addNews(L, `Signed free agent ${p.pos} ${fullName(p)} (${overall(p)} OVR): ${p.yrs} yr${p.yrs > 1 ? "s" : ""}, ${fmtMoney(p.sal)} a season.`, "info");
+  return { player: p };
+}
+
+// You can release anyone as long as the starting lineup stays filled.
+export function canRelease(L, p) {
+  const T = teamById(L, L.userTeam);
+  if (!T || !p) return false;
+  return T.roster.filter((x) => x.pos === p.pos).length > MIN_AT_POS[p.pos];
+}
+
+export function releasePlayer(L, pid) {
+  const T = teamById(L, L.userTeam);
+  const p = T?.roster.find((x) => x.id === pid);
+  if (!p || !canRelease(L, p)) return false;
+  T.roster.splice(T.roster.indexOf(p), 1);
+  toFreeAgency(L, p);
+  sortFreeAgents(L);
+  addNews(L, `Released ${p.pos} ${fullName(p)}. He's now a free agent.`, "info");
+  return true;
+}
+
+// A player in the last season of his deal can be re-signed at his market value.
+export function resignInfo(L, p) {
+  const sal = marketValue(p), yrs = contractLength(p);
+  const room = capSpace(L) + (p.sal || 0);
+  return { sal, yrs, ok: p.yrs <= 1 && sal <= room, why: p.yrs > 1 ? "" : sal > room ? `Not enough cap space (needs ${fmtMoney(sal)}, ${fmtMoney(room)} available).` : "" };
+}
+
+export function resignPlayer(L, pid) {
+  const T = teamById(L, L.userTeam);
+  const p = T?.roster.find((x) => x.id === pid);
+  if (!p) return false;
+  const r = resignInfo(L, p);
+  if (!r.ok) return false;
+  // the new deal starts now and covers next season onward
+  giveContract(p, r.sal, r.yrs + 1);
+  addNews(L, `Re-signed ${p.pos} ${fullName(p)}: ${r.yrs} more yr${r.yrs > 1 ? "s" : ""} at ${fmtMoney(p.sal)} a season.`, "info");
+  return true;
+}
+
+// End of the season: contracts tick down, expired players re-sign or leave,
+// and the free-agent pool is refreshed.
+function rolloverContracts(L, rng) {
+  const left = [];
+  for (const T of L.teams) {
+    const isUser = T.id === L.userTeam;
+    for (const p of T.roster.slice()) {
+      if (p.rookie) continue; // just drafted: his rookie deal starts this season
+      p.yrs = (p.yrs || 1) - 1;
+      if (p.yrs > 0) continue;
+      const v = marketValue(p);
+      const keep = !isUser && overall(p) >= 60 && rng() < 0.7 && payroll(T) - (p.sal || 0) + v <= SALARY_CAP - 8;
+      if (keep) { giveContract(p, v, contractLength(p)); continue; }
+      T.roster.splice(T.roster.indexOf(p), 1);
+      if (isUser) left.push(p);
+      toFreeAgency(L, p);
+    }
+  }
+  for (const p of left) addNews(L, `${p.pos} ${fullName(p)}'s contract ran out. He's a free agent now.`, "info");
+}
+
+function refreshFreeAgents(L, rng) {
+  for (const p of L.fa) p.ask = marketValue(p);
+  sortFreeAgents(L);
+  if (L.fa.length > FA_MAX) L.fa.length = FA_MAX;
+  while (L.fa.length < FA_MIN) toFreeAgency(L, makeFreeAgent(rng));
+  sortFreeAgents(L);
+}
+
+// A team signs the best free agent it can afford at a position (or null).
+function cpuSignAt(L, T, pos) {
+  const room = SALARY_CAP - payroll(T);
+  const p = L.fa.find((x) => x.pos === pos && x.ask <= room);
+  if (!p) return null;
+  L.fa.splice(L.fa.indexOf(p), 1);
+  giveContract(p, p.ask, contractLength(p));
+  T.roster.push(p);
+  return p;
+}
+
 // ------------------------------------------------------------------ custom players
 // Your team can sign players you make from scratch (their talent is random)
 // and you can edit any of your players (they keep how good they are).
@@ -501,6 +670,9 @@ export function createPlayer(L, fields) {
   const tier = -9 + Math.random() * 18;
   const p = makePlayer(Math.random, f.pos, 0, { tier, age });
   Object.assign(p, { first: f.first, last: f.last, num: f.num, custom: true });
+  // his talent is a surprise, so his deal is the league minimum
+  giveContract(p, MIN_SALARY, contractLength(p));
+  if (p.sal > capSpace(L)) return { error: `Not enough cap space (${fmtMoney(capSpace(L))} left).` };
   T.roster.push(p);
   addNews(L, `Signed ${p.pos} ${fullName(p)} (${overall(p)} OVR).`, "info");
   return { player: p };
@@ -515,16 +687,6 @@ export function editPlayer(L, pid, fields) {
   if (f.pos !== p.pos) convertPosition(p, f.pos);
   Object.assign(p, { first: f.first, last: f.last, num: f.num });
   return { player: p };
-}
-
-// Only players you made can be released, so the roster never runs short.
-export function releasePlayer(L, pid) {
-  const T = teamById(L, L.userTeam);
-  const i = T ? T.roster.findIndex((x) => x.id === pid && x.custom) : -1;
-  if (i < 0) return false;
-  const [p] = T.roster.splice(i, 1);
-  addNews(L, `Released ${p.pos} ${fullName(p)}.`, "info");
-  return true;
 }
 
 // ------------------------------------------------------------------ week flow
@@ -668,6 +830,12 @@ export function startOffseason(L) {
     T.roster = T.roster.filter((p) => !p.retire);
   }
   for (const r of retired) if (r.team === L.userTeam) addNews(L, `${r.p.pos} ${fullName(r.p)} (age ${r.p.age}) has retired.`, "info");
+  // unsigned free agents age too, and the oldest hang it up
+  L.fa = (L.fa || []).filter((p) => {
+    p.age++; p.inj = 0;
+    if (p.age >= 31) for (let i = 0; i < randInt(rng, 0, 2); i++) { const k = pick(rng, ["spd", "acc", "agi"]); p.r[k] = Math.max(25, p.r[k] - 1); }
+    return !(p.age >= 35 && rng() < 0.6);
+  });
   // draft
   L.draft = makeDraft(L, rng);
   L.phase = "draft";
@@ -725,6 +893,8 @@ function makePick(L, pk, p) {
   D.prospects = D.prospects.filter((x) => x !== p);
   delete p.scout;
   p.draftedYear = L.year + 1;
+  // rookie deals: four seasons, cheaper than the open market and cheaper in later rounds
+  giveContract(p, Math.max(MIN_SALARY, marketValue(p) * (pk.round === 1 ? 0.6 : pk.round === 2 ? 0.45 : 0.35)), 4);
   T.roster.push(p);
   pk.pid = p.id;
   D.log.push({ round: pk.round, no: D.cur + 1, team: pk.team, name: fullName(p), pos: p.pos, ovr: overall(p) });
@@ -775,25 +945,80 @@ export function startNewSeason(L) {
   cpuDraftUntilUser(L);
   while (draftOnClock(L)) { autoDraftUser(L); cpuDraftUntilUser(L); }
   const rng = rngFor(L, 9);
+  rolloverContracts(L, rng);
   const cuts = [];
+  const filler = (pos) => {
+    const p = makePlayer(rng, pos, -4 + gauss(rng) * 2, { age: randInt(rng, 23, 29), tier: -2 });
+    giveContract(p, marketValue(p), contractLength(p));
+    return p;
+  };
+  // CPU teams go shopping: a free agent who beats one of their starters signs (the trim below cuts the odd man out)
   for (const T of L.teams) {
+    if (T.id === L.userTeam) continue;
+    let signed = 0;
+    for (const p of L.fa.slice()) {
+      if (signed >= 2) break;
+      const d = depthChart(T);
+      const weakest = (d[p.pos] || []).slice(0, MIN_AT_POS[p.pos]).at(-1);
+      if (!weakest || overall(p) < overall(weakest) + 3 || p.ask > SALARY_CAP - payroll(T) - 4) continue;
+      L.fa.splice(L.fa.indexOf(p), 1);
+      giveContract(p, p.ask, contractLength(p));
+      T.roster.push(p);
+      signed++;
+      addNews(L, `The ${T.name} sign free agent ${p.pos} ${fullName(p)} (${overall(p)} OVR).`, "league");
+    }
+  }
+  for (const T of L.teams) {
+    const isUser = T.id === L.userTeam;
     for (const pos of POSITIONS) {
-      // players you made yourself are never cut
-      const at = T.roster.filter((p) => p.pos === pos && !p.custom).sort((a, b) => overall(b) + (b.rookie ? 3 : 0) - (overall(a) + (a.rookie ? 3 : 0)));
-      const need = Math.max(0, ROSTER_COUNTS[pos] - T.roster.filter((p) => p.pos === pos && p.custom).length);
+      if (isUser) {
+        // your roster is yours to manage: only fill empty starting spots
+        const have = T.roster.filter((p) => p.pos === pos).length;
+        for (let i = have; i < MIN_AT_POS[pos]; i++) {
+          const p = cpuSignAt(L, T, pos) || filler(pos);
+          if (!T.roster.includes(p)) T.roster.push(p);
+          addNews(L, `Signed ${p.pos} ${fullName(p)} to fill an empty starting spot.`, "info");
+        }
+        continue;
+      }
+      const at = T.roster.filter((p) => p.pos === pos).sort((a, b) => overall(b) + (b.rookie ? 3 : 0) - (overall(a) + (a.rookie ? 3 : 0)));
+      const need = ROSTER_COUNTS[pos];
       if (at.length > need) {
-        for (const p of at.slice(need)) { T.roster.splice(T.roster.indexOf(p), 1); if (T.id === L.userTeam) cuts.push(p); }
+        for (const p of at.slice(need)) { T.roster.splice(T.roster.indexOf(p), 1); toFreeAgency(L, p); }
       } else {
         for (let i = at.length; i < need; i++) {
-          const p = makePlayer(rng, pos, -4 + gauss(rng) * 2, { age: randInt(rng, 23, 29), tier: -2 });
-          T.roster.push(p);
+          if (!cpuSignAt(L, T, pos)) T.roster.push(filler(pos));
         }
       }
+    }
+    if (isUser) {
+      // over the roster limit or the cap: release the least valuable backups
+      const backups = () => T.roster.filter((p) => T.roster.filter((x) => x.pos === p.pos).length > MIN_AT_POS[p.pos])
+        .sort((a, b) => overall(a) - overall(b) || (b.sal || 0) - (a.sal || 0));
+      while (T.roster.length > MAX_ROSTER || payroll(T) > SALARY_CAP) {
+        const list = backups();
+        if (!list.length) break;
+        const p = payroll(T) > SALARY_CAP ? list.slice(0, 8).sort((a, b) => (b.sal || 0) - (a.sal || 0))[0] : list[0];
+        T.roster.splice(T.roster.indexOf(p), 1);
+        toFreeAgency(L, p);
+        cuts.push(p);
+      }
+    }
+    // CPU teams over the cap trim their priciest backups
+    while (!isUser && payroll(T) > SALARY_CAP) {
+      const d = depthChart(T);
+      const starters = new Set(Object.entries(MIN_AT_POS).flatMap(([pos, n]) => (d[pos] || []).slice(0, n).map((p) => p.id)));
+      const p = T.roster.filter((x) => !starters.has(x.id)).sort((a, b) => (b.sal || 0) - (a.sal || 0))[0];
+      if (!p || p.sal <= MIN_SALARY) break;
+      T.roster.splice(T.roster.indexOf(p), 1);
+      toFreeAgency(L, p);
+      const sub = filler(p.pos); giveContract(sub, MIN_SALARY, 1); T.roster.push(sub);
     }
     for (const p of T.roster) { delete p.rookie; delete p.retire; }
     renumber(T.roster, rng);
   }
-  for (const p of cuts) addNews(L, `Released ${p.pos} ${fullName(p)}.`, "info");
+  refreshFreeAgents(L, rng);
+  for (const p of cuts) addNews(L, `Released ${p.pos} ${fullName(p)} to get under the roster and cap limits.`, "info");
   L.year++;
   L.week = 0;
   L.phase = "regular";
