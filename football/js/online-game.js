@@ -8,6 +8,7 @@ import { OFF_PLAY_BY_ID, DEF_PLAY_BY_ID } from "./engine/playbook.js";
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
+const r1 = (v) => Math.round(v * 10) / 10;
 // how far behind the host the guest starts out showing the game (seconds): room for
 // packets that arrive unevenly. It then adapts to how evenly they really arrive.
 export const DELAY = { direct: 0.06, relay: 0.2 };
@@ -33,8 +34,8 @@ export function packState(m, guest, events, ack = 0) {
   const P = m.play;
   const B = m.ball;
   const bodies = m.bodies.map((b) => [
-    rosterIndex(m, b), b.slot, b.key, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vz), r3(b.face), b.state, b.anim || "",
-    (b.hasBall ? 1 : 0) | (b.sprinting ? 2 : 0) | (b.engaged ? 4 : 0), b.jukeSide || 0, Math.round(b.rp ? m.energy.get(b.rp.id) ?? 100 : 100), r2(b.stT || 0),
+    rosterIndex(m, b), b.slot, b.key, r2(b.x), r2(b.y), r2(b.z), r1(b.vx), r1(b.vz), r2(b.face), b.state, b.anim || "",
+    (b.hasBall ? 1 : 0) | (b.sprinting ? 2 : 0) | (b.engaged ? 4 : 0), b.jukeSide || 0, Math.round(b.rp ? m.energy.get(b.rp.id) ?? 100 : 100), r1(b.stT || 0),
   ]);
   const pass = B.pass ? { kind: B.pass.kind, lateral: !!B.pass.lateral, tx: B.pass.tx, tz: B.pass.tz } : null;
   const ball = [B.st, r2(B.x), r2(B.y), r2(B.z), r2(B.vx), r2(B.vy), r2(B.vz), B.spin || 0, bodyRef(m, B.holder), B.lastTeam];
@@ -64,10 +65,75 @@ export function packState(m, guest, events, ack = 0) {
 
 // Team stats and the like change only now and then: sent when they do.
 export function packStats(m) {
-  return {
+  // A copy, not the live objects: the sender keeps it as the base for the next
+  // delta, and the game keeps changing the originals.
+  return JSON.parse(JSON.stringify({
     t: "st",
     teams: m.teams.map((t) => ({ stats: t.stats, qScores: t.qScores })),
     pstats: Object.fromEntries(m.pstats), flags: [...m.achievementFlags], maxDeficit: m.maxDeficit,
+  }));
+}
+
+// ---------------------------------------------------------------- deltas (the reliable path)
+// Packets on the reliable path arrive in order, so after a full one only what
+// changed is sent: the fields that differ and the bodies that moved. The
+// database fallback carries every packet this way, so this is most of what it
+// downloads. bT names the packet a delta builds on.
+const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+export function diffState(base, st) {
+  const out = { t: "s", dlt: 1, bT: base.T };
+  for (const k of Object.keys(st)) {
+    if (k === "t" || k === "ev") continue;
+    if (k === "b") {
+      // each changed player: [index, field, value, field, value, ...]
+      const bd = [];
+      st.b.forEach((a, i) => {
+        const p = base.b[i];
+        if (same(a, p)) return;
+        const row = [i];
+        a.forEach((v, j) => { if (!p || v !== p[j]) row.push(j, v); });
+        bd.push(row);
+      });
+      if (bd.length) out.bd = bd;
+      if (st.b.length !== base.b.length) out.nb = st.b.length;
+    } else if (!same(st[k], base[k])) out[k] = st[k];
+  }
+  if (st.ev?.length) out.ev = st.ev;
+  return out;
+}
+
+export function mergeState(base, d) {
+  const full = { ...base, ev: d.ev || [] };
+  for (const [k, v] of Object.entries(d)) if (k !== "dlt" && k !== "bT" && k !== "bd" && k !== "nb" && k !== "ev") full[k] = v;
+  if (d.bd) {
+    full.b = base.b.slice(0, d.nb ?? base.b.length);
+    for (const row of d.bd) {
+      const a = (full.b[row[0]] || []).slice();
+      for (let j = 1; j < row.length; j += 2) a[row[j]] = row[j + 1];
+      full.b[row[0]] = a;
+    }
+  }
+  return full;
+}
+
+// Stats too: only the players whose numbers changed.
+export function diffStats(base, st) {
+  const out = { t: "st", dlt: 1 };
+  if (!same(base.teams, st.teams)) out.teams = st.teams;
+  if (!same(base.flags, st.flags)) out.flags = st.flags;
+  if (!same(base.maxDeficit, st.maxDeficit)) out.maxDeficit = st.maxDeficit;
+  const ps = {};
+  for (const [id, v] of Object.entries(st.pstats)) if (!same(v, base.pstats[id])) ps[id] = v;
+  if (Object.keys(ps).length) out.pstats = ps;
+  return out;
+}
+
+export function mergeStats(base, d) {
+  return {
+    t: "st", teams: d.teams || base.teams, flags: d.flags || base.flags,
+    maxDeficit: "maxDeficit" in d ? d.maxDeficit : base.maxDeficit,
+    pstats: { ...base.pstats, ...(d.pstats || {}) },
   };
 }
 

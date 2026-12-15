@@ -18,7 +18,7 @@ import { h, toast } from "./ui/dom.js";
 import { svg } from "./ui/icons.js";
 import { Tutorial, LESSONS } from "./tutorial.js";
 import { quickMatch, createPrivate, joinCode, cleanCode } from "./online.js";
-import { packState, packStats, unpackInput, packInput, Mirror, Predictor, DELAY } from "./online-game.js";
+import { packState, packStats, unpackInput, packInput, Mirror, Predictor, DELAY, diffState, mergeState, diffStats, mergeStats } from "./online-game.js";
 
 const PAD_TO_KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", action: "Enter", pause: "Escape", switch: "KeyE", cycle: "KeyQ", spin: "Escape" };
 const REPLAY_MAX = 60 * 14;
@@ -27,7 +27,9 @@ const REPLAY_MAX = 60 * 14;
 const LIVE_SAVE_EVERY = 5000;
 // online games: how often the host sends the game (ms) while a play is on, and between plays
 const SEND_LIVE = { direct: 1000 / 60, relay: 1000 / 15 };
-const SEND_IDLE = 200;
+const SEND_IDLE = { direct: 200, relay: 400 };
+// a full packet at least this often on the reliable path (ms), in case a delta can't be used
+const KEYFRAME_EVERY = 3000;
 // commands a guest's prompts can send to the host
 const GUEST_CMDS = new Set(["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime"]);
 
@@ -757,11 +759,23 @@ class App {
       case "start":
         if (!this.room?.isHost && this.mode !== "game") this.startOnlineMatch({ ...msg, home: cleanOnlineTeam(msg.home, "HOM"), away: cleanOnlineTeam(msg.away, "AWY") }, false);
         break;
-      case "s":
-        if (o?.guest) o.mirror.push(msg, performance.now());
+      case "s": {
+        if (!o?.guest) break;
+        let full = msg;
+        if (msg.dlt) {
+          // a delta on the reliable path: build the whole packet from the one it changes
+          if (!o.relBase || o.relBase.T !== msg.bT) { if (msg.ev?.length) o.mirror.lateEv.push(...msg.ev); break; }
+          full = mergeState(o.relBase, msg);
+        }
+        if (!msg.f) o.relBase = { ...full, ev: [] };
+        o.mirror.push(full, performance.now());
         break;
+      }
       case "st":
-        if (o?.guest) o.mirror.applyStats(msg);
+        if (o?.guest) {
+          const full = msg.dlt ? (o.statsBase ? mergeStats(o.statsBase, msg) : null) : msg;
+          if (full) { o.statsBase = full; o.mirror.applyStats(full); }
+        }
         break;
       case "in":
         if (o?.host) {
@@ -859,7 +873,7 @@ class App {
     if (!room) return;
     o.pendingEv.push(...events);
     const busy = m.phase === "live" || m.phase === "presnap" || m.phase === "whistle" || m.phase === "final";
-    const every = busy ? SEND_LIVE[room.linkKind] : SEND_IDLE;
+    const every = busy ? SEND_LIVE[room.linkKind] : SEND_IDLE[room.linkKind];
     if (now - o.sendAt < every && !(o.pendingEv.length && now - o.sendAt > SEND_LIVE.relay)) return;
     o.sendAt = now;
     if (now - o.pingAt > 2000) { o.pingAt = now; room.send({ t: "pg", c: now }); }
@@ -868,11 +882,22 @@ class App {
       o.statsAt = now;
       const st = packStats(m);
       const key = JSON.stringify(st);
-      if (key !== o.statsKey) { o.statsKey = key; room.send(st); }
+      if (key !== o.statsKey) {
+        o.statsKey = key;
+        room.send(o.statsBase ? diffStats(o.statsBase, st) : st);
+        o.statsBase = st;
+      }
     }
     // events must arrive: those packets go the reliable way, the rest the fast way
     const st = packState(m, o.opp, o.pendingEv, o.remoteN);
-    if (o.pendingEv.length || m.phase === "final") room.send(st); else room.sendFast(st);
+    if (room.hasFast && !o.pendingEv.length && m.phase !== "final") room.sendFast(st);
+    else {
+      // reliable path (and the whole database fallback): only what changed
+      const full = !o.relBase || now - o.keyAt > KEYFRAME_EVERY;
+      if (full) o.keyAt = now;
+      room.send(full ? st : diffState(o.relBase, st));
+      o.relBase = JSON.parse(JSON.stringify({ ...st, ev: [] }));
+    }
     o.pendingEv = [];
   }
 
