@@ -11,7 +11,7 @@ import { authRoutes, authPreflight } from "./shared-session.js";
 import { leaderboardRoutes, adminLeaderboardRoutes, adminPreflight } from "./leaderboard.js";
 import { cloudinaryRoutes } from "./cloudinary.js";
 import { xpRoutes } from "./xp.js";
-import { logoCheckRoutes } from "./logo-check.js";
+import { pictureCheckRoutes } from "./picture-check.js";
 import { contactRoutes } from "./contact.js";
 
 const routes = {
@@ -21,7 +21,7 @@ const routes = {
   ...adminLeaderboardRoutes,
   ...cloudinaryRoutes,
   ...xpRoutes,
-  ...logoCheckRoutes,
+  ...pictureCheckRoutes,
   ...contactRoutes,
 };
 

@@ -1,0 +1,39 @@
+// Word filter shared by usernames (/auth/username.js) and Carzzy Football
+// custom team and player names (football/js/engine/names.js), so nothing rude,
+// hateful or adult shows up on the site.
+// The word lists are ROT13-encoded so they aren't readable in the page source.
+
+const ANYWHERE = "shpx shx spx cuhpx fuvg fulg phag avtt avttn avtn avte sntt snttbg sntbg ovgpu ovngpu olgpu juber fyhg nffubyr nefrubyr onfgneq obyybpx jnaxre gjng qvyqb wvmm cbea cravf intvan chffl oybjwbo unaqwbo obare betnfz znfgheo rerpgvba grfgvpyr fpebghz uragnv anmv uvgyre fjnfgvxn xxx xyhk juvgrcbjre fvrturvy wvunq greebevf ergneq puvax xvxr jrgonpx ornare enturnq gbjryurnq genaal furznyr pbpxfhpx zbgures qhzonff wnpxnff fznegnff onqnff qbhpur fxnax ubbxre fgevccre pbpnvar znevwhnan ahgfnpx onyyfnpx fcrez zbyrfg crqbcuvy vaprfg orfgvnyvgl arpebcuvy trabpvqr fynirel ylapuvat";
+const WORDS = "nff nefr nany nahf ohgg ohggf pbpx pbpxf qvpx qvpxf qvx cevpx phz phzf gvg gvgf gvggl obbo obbof ahqr ahqrf anxrq frk frkl ubeal ubr ubrf ub snt sntf tnl tnlf ubzb ubzbf dhrre qlxr qlxrf pbba pbbaf fcvp fcvpf tbbx tbbxf cnxv cnxvf wnc wncf arteb artebf anmvf encr encrq encrf encvfg encvfgf zheqre zheqrere zheqreref fhvpvqr penc qnza uryy cvff cvffrq cbbc cbb crr sneg snegf gheq gheqf jgs fgsh qeht qehtf obbmr orre ibqxn juvfxrl qehax qehaxf penpxurnq whaxvr penpx zrgu jrrq vfvf crqb crqbf frzra fchax jnax jnaxf urebva fgbare fgbaref guht guhtf fynir fynirf tnatfgn";
+
+const rot13 = (s) => s.replace(/[a-z]/g, (c) => String.fromCharCode((c.charCodeAt(0) - 84) % 26 + 97));
+const ANY = ANYWHERE.split(" ").map(rot13);
+const WHOLE = new Set(WORDS.split(" ").map(rot13));
+
+const LEET = { 0: "o", 1: "i", 2: "z", 3: "e", 4: "a", 5: "s", 6: "g", 7: "t", 8: "b", 9: "g", "@": "a", $: "s", "!": "i", "|": "l", "+": "t" };
+
+function letters(s) {
+  return String(s).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/[0-9@$!|+]/g, (c) => LEET[c] || c);
+}
+const squeeze = (s) => s.replace(/(.)\1+/g, "$1");
+
+// True if the text (or several pieces of text read together) contains something inappropriate.
+export function isInappropriate(...parts) {
+  const text = letters(parts.join(" "));
+  const joined = text.replace(/[^a-z]/g, "");
+  const variants = [joined, squeeze(joined)];
+  for (const v of variants) for (const w of ANY) if (v.includes(w)) return true;
+  // whole words, also with single letters spelled out ("s e x") joined back up
+  const tokens = text.split(/[^a-z]+/).filter(Boolean);
+  const words = new Set();
+  for (const t of tokens) { words.add(t); words.add(squeeze(t)); if (t.endsWith("s")) words.add(t.slice(0, -1)); }
+  let run = "";
+  for (const t of [...tokens, " "]) {
+    if (t.length === 1 && t !== " ") run += t;
+    else { if (run.length > 1) words.add(run); run = ""; }
+  }
+  words.add(joined);
+  for (const w of words) if (WHOLE.has(w)) return true;
+  return false;
+}

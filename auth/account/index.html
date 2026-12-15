@@ -204,7 +204,7 @@ layout: null
           <!-- Profile picture -->
           <section class="acct-card acct-panel" role="tabpanel" id="panel-picture" aria-labelledby="tab-picture" hidden>
             <h2>Profile picture</h2>
-            <p class="acct-lead">Shown in the menu at the top of the site.</p>
+            <p class="acct-lead">Shown in the menu at the top of the site and on leaderboards. Pictures are checked before they upload, and anything adult, hateful or rude (including words) is turned away.</p>
             <div class="acct-narrow">
               <div class="pic-row">
                 <div class="acct-avatar" data-avatar aria-hidden="true"></div>
@@ -372,15 +372,15 @@ layout: null
       EmailAuthProvider, GoogleAuthProvider, updateProfile, updateEmail, unlink, linkWithPopup
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, doc, deleteDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-    import { claimUsername, getProfile, setUseGooglePhoto, setUploadedPhoto, publishProfilePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=8";
+    import { claimUsername, getProfile, setUseGooglePhoto, setUploadedPhoto, publishProfilePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=9";
     import { syncLeaderboards } from "/auth/leaderboards.js?v=1";
     import { attachPasswordChecklist, PASSWORD_RULES_MESSAGE } from "/auth/password-rules.js?v=1";
-    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=13";
+    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=14";
 
     const app = initializeApp({ apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4", authDomain: "www.carzzyapps.com", projectId: "carzzy-apps" });
     const auth = getAuth(app);
     const db = getFirestore(app);
-    const cloudName = "u5bvfdsm", uploadPreset = "Carzzy-Apps-Profile-Pictures";
+    const cloudName = "u5bvfdsm";
 
     const $ = (id) => document.getElementById(id);
     let user = null;
@@ -671,15 +671,42 @@ layout: null
       showCropper(originalPhoto || uploadedPhoto);
     });
 
-    // Uploads a JPEG to Cloudinary and returns its URL.
+    // Sends a JPEG to the Worker (worker/picture-check.js), which checks it
+    // for adult, hateful or rude content (the same check as Carzzy Football
+    // logos) and uploads it to Cloudinary. Returns its URL.
     async function uploadToCloudinary(blob) {
       const formData = new FormData();
-      formData.append("file", blob, "profile.jpg");
-      formData.append("upload_preset", uploadPreset);
-      formData.append("context", "uid=" + user.uid);   // lets the Worker check who owns it before deleting
-      const resp = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: "POST", body: formData });
-      if (!resp.ok) throw new Error("Upload failed: " + resp.status);
-      return (await resp.json()).secure_url;
+      formData.append("idToken", await user.getIdToken());
+      formData.append("photo", blob, "profile.jpg");
+      const check = await checkBlob(blob);
+      if (check) formData.append("check", check, "check.jpg");
+      let resp;
+      try { resp = await fetch("/api/profile/photo", { method: "POST", body: formData }); }
+      catch { throw new PictureError("Upload failed. Check your connection and try again."); }
+      const data = await resp.json().catch(() => ({}));
+      if (data.error === "not-allowed") throw new PictureError("That picture isn't allowed. Please choose one that's fine for everyone, with no rude words or hateful symbols.");
+      if (data.error === "check-failed") throw new PictureError("The picture check isn't working right now. Please try again in a moment.");
+      if (!resp.ok || typeof data.url !== "string" || !data.url.startsWith(`https://res.cloudinary.com/${cloudName}/`)) throw new Error("Upload failed: " + resp.status);
+      return data.url;
+    }
+
+    // An upload error whose message can be shown as it is.
+    class PictureError extends Error {}
+
+    // A copy at most 768 pixels on its longest side for the check, or null
+    // if the picture is already that small.
+    async function checkBlob(blob) {
+      const bitmap = await createImageBitmap(blob);
+      const scale = 768 / Math.max(bitmap.width, bitmap.height);
+      if (scale >= 1) { bitmap.close(); return null; }
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      return new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
     }
 
     // The new file, at most 1600 pixels on its longest side, kept so the
@@ -700,7 +727,7 @@ layout: null
     $("crop-save").addEventListener("click", async () => {
       if (!cropper) return;
       const btn = $("crop-save");
-      setBusy(btn, true, cropFile ? "Uploading…" : "Saving…");
+      setBusy(btn, true, "Checking picture…");
       try {
         const blob = await new Promise((res) => cropper.getCroppedCanvas({ width: 200, height: 200, imageSmoothingQuality: "high" }).toBlob(res, "image/jpeg", 0.9));
         if (!blob) throw new Error("Could not crop the image");
@@ -708,8 +735,12 @@ layout: null
         const oldOriginal = originalPhoto;
         // Cropping again keeps the same original (an older upload without
         // one becomes its own original).
+        // Both are checked: the full-size original is public too. If the
+        // cropped picture is turned away, the new original is deleted again.
         const newOriginal = cropFile ? await uploadToCloudinary(await originalBlob(cropFile)) : (originalPhoto || uploadedPhoto);
-        const newPhoto = await uploadToCloudinary(blob);
+        let newPhoto;
+        try { newPhoto = await uploadToCloudinary(blob); }
+        catch (err) { if (cropFile) await deleteFromCloudinary(newOriginal); throw err; }
         await updateProfile(user, { photoURL: newPhoto });
         uploadedPhoto = newPhoto;
         originalPhoto = newOriginal;
@@ -726,7 +757,7 @@ layout: null
         }
       } catch (err) {
         console.error(err);
-        showMsg("picture-msg", "Upload failed. Please try again.", "error");
+        showMsg("picture-msg", err instanceof PictureError ? err.message : "Upload failed. Please try again.", "error");
       } finally {
         setBusy(btn, false);
       }

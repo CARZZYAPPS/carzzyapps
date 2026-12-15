@@ -6,8 +6,11 @@
 - The repo moved to `https://github.com/CARZZYAPPS/carzzyapps.git`. If `origin` still points to the old `carzzyapps.github.io` URL, update it: `git remote set-url origin https://github.com/CARZZYAPPS/carzzyapps.git`.
 
 ## Shared auth scripts
-- Pages import `/auth/google.js`, `/auth/username.js`, `/auth/password-rules.js` and `/auth/leaderboards.js` with a version tag (e.g. `/auth/google.js?v=2`) so browsers don't use a stale cached copy. When you change one of these files, bump the `?v=` number everywhere it's imported (including inside `google.js`).
+- Pages import `/auth/google.js`, `/auth/username.js`, `/auth/password-rules.js`, `/auth/leaderboards.js` and `/auth/name-filter.js` with a version tag (e.g. `/auth/google.js?v=2`) so browsers don't use a stale cached copy. When you change one of these files, bump the `?v=` number everywhere it's imported (including inside `google.js`).
 - To remove a name or photo from a Firebase profile, use `clearProfileFields` in `/auth/google.js`. `updateProfile(user, { displayName: null })` does not remove anything: the server treats null as "unchanged".
+
+## Filtering names and pictures
+- Usernames and Football team/player names use the same word filter, `isInappropriate` in `/auth/name-filter.js`. Uploaded profile pictures (`POST /api/profile/photo`) and Football logos (`POST /api/football/logo`) are checked by the same Workers AI picture check in `worker/picture-check.js` before they're uploaded to Cloudinary; add any new picture upload there too.
 
 ## Leaderboards
 - Each game's top 100 is one Firestore document (`leaderboards/rhythmRunner`), so a leaderboard page loads with one read. Only the Worker writes it (`worker/leaderboard.js`, `POST /api/leaderboard/sync`). Pages call `syncLeaderboards(user)` from `/auth/leaderboards.js` after a new best score, a username or picture change, or deleting player data; don't read player docs one by one on leaderboard pages.

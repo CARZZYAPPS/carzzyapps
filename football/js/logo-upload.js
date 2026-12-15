@@ -2,7 +2,7 @@
 //
 // A player crops their picture to a square (ui/crop.js), which becomes a
 // 512 x 512 PNG (transparent parts stay transparent). It's sent to
-// the Worker (worker/logo-check.js), which checks it for adult, hateful or rude
+// the Worker (worker/picture-check.js), which checks it for adult, hateful or rude
 // content and words, then uploads it to Cloudinary with the uploader's UID, so
 // /api/profile/delete-photo (worker/cloudinary.js) can delete it when it's
 // replaced or the season is deleted.
