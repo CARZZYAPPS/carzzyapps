@@ -18,7 +18,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const SIZE = 512;
 const TYPES = ["image/png", "image/jpeg", "image/webp"];
 
-export const LOGO_UPLOAD_HELP = "PNG, JPG or WebP, up to 10 MB. A square picture with a transparent background looks best.";
+export const LOGO_UPLOAD_HELP = "PNG, JPG or WebP, up to 10 MB. A square picture looks best; you can remove its background before it uploads.";
 
 export { isUploadedLogoUrl };
 

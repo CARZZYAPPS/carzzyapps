@@ -266,6 +266,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cropdlg .cropbox { height: min(360px, 55vh); background: #0b0d10; border-radius: 8px; overflow: hidden; }
 .cropdlg .cropper-line, .cropdlg .cropper-point, .cropdlg .cropper-point.point-se::before { background-color: #ffd23f; }
 .cropdlg .cropper-view-box { outline: 2px solid #ffd23f; outline-color: #ffd23f; }
+.cropdlg input[type=checkbox] { accent-color: var(--gold); width: 18px; height: 18px; margin: 0; }
 
 /* Tutorial lessons: checklist card in the top-left corner of the game */
 .tut-card { position: absolute; z-index: 5; top: 14px; left: 14px; width: 330px; max-width: calc(100vw - 28px); background: rgba(8,12,18,0.88); border: 1px solid rgba(255,210,63,0.45); border-radius: 6px; padding: 12px 14px; font-size: 13px; line-height: 1.5; color: var(--ink); }
