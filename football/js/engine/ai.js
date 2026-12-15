@@ -613,6 +613,30 @@ export const AI = {
     if (!b.engaged && dq < 1.8 && b.state === "ok" && qb && qb.hasBall && this.rng() < dt * 3 && !b.ctrl) this.startMove(b, "dive");
   },
 
+  // The passer is taking off: still behind the line, but heading upfield with the ball.
+  qbRunning() {
+    const P = this.play;
+    const q = P.passer;
+    if (!q || !q.hasBall || P.thrown || P.crossedLOS || P.kind !== "scrimmage" || P.offPlay?.type !== "pass") return null;
+    const fwd = q.vz * this.origin.f;
+    const d = this.depthOf(q.z);
+    // stepping up in the pocket is slow; taking off is fast (from shotgun depth too)
+    if (d > -11 && fwd > 3.2) return q;
+    if (q.role?.scrambling && fwd > 1.5) return q;
+    return null;
+  },
+
+  // Is a safety or corner playing deep? Then a linebacker can pass a vertical route off to him.
+  hasDeepHelp() {
+    return this.teamBodies(this.play.def).some((d) => d.role?.type === "zone" && ZONES[d.role.zone]?.deep);
+  },
+
+  // Rally to a running QB instead of carrying a man or a zone up the field.
+  chaseQB(b, r) {
+    const delay = (0.12 + (100 - b.r("awr")) * 0.005) * this.diff.react;
+    b.role = { type: "pursue", react: this.play.t + delay, prev: r };
+  },
+
   brainMan(b, r, dt) {
     const P = this.play;
     const tgt = this.bodies[r.target];
@@ -620,6 +644,10 @@ export const AI = {
     if (r.biteUntil && P.t < r.biteUntil) { this.seek(b, b.x, this.origin.z + f * 2.5, 0.6, 0.5); return; }
     if (!tgt) { b.role = { type: "zone", zone: "mid" }; return; }
     if (this.ball.st === "air" && this.ball.pass?.kind === "pass" && P.t > (P.throwT ?? 99) + (r.react || 0.2)) { this.playBall(b, tgt); return; }
+    // linebackers and safeties whose man is far downfield come up for a scrambling QB
+    if (!b.ctrl && !/^CB/.test(b.slot) && this.qbRunning() && this.depthOf(tgt.z) > 12) return this.chaseQB(b, r);
+    // a linebacker carries a vertical route to the safety, then sits underneath to spy the QB
+    if (!b.ctrl && /^LB/.test(b.slot) && this.depthOf(tgt.z) > 11 && this.hasDeepHelp()) { b.role = { type: "zone", zone: "mid" }; return; }
     const tr = tgt.role?.type;
     if (P.t > 0.9 && (tr === "pblock" || tr === "rblock") && !r.switched) {
       r.switched = true;
@@ -656,6 +684,8 @@ export const AI = {
     const scale = r.prevent ? 1.35 : 1;
     const cDepth = Z.c[1] * scale;
     const qb = P.passer;
+    // underneath defenders attack a QB who takes off
+    if (!Z.deep && !b.ctrl && this.qbRunning()) return this.chaseQB(b, r);
     // QB's eyes pull underneath defenders
     let shift = 0;
     if (qb && !Z.deep && qb.hasBall) shift = clamp(this.latOf(qb.x + Math.sin(qb.face) * 10) - this.latOf(qb.x), -4, 4) * 0.4;
@@ -680,6 +710,10 @@ export const AI = {
       const ol = this.latOf(threat.x), od = this.depthOf(threat.z);
       if (Z.deep) { tLat = lerp(Z.c[0], ol, 0.65); tDepth = Math.max(od + 3.5, cDepth * 0.7); }
       else { tLat = lerp(ol, Z.c[0], 0.25); tDepth = clamp(od - 0.5, 1, cDepth + 4); }
+    } else if (!Z.deep && qb && qb.hasBall && !P.thrown && P.t > 1.6) {
+      // nothing in my zone once the routes are out (four verticals, Hail Mary): spy the QB
+      tLat = lerp(Z.c[0], this.latOf(qb.x), 0.6);
+      tDepth = Math.min(cDepth, 5.5);
     }
     const p = this.rel(tLat, tDepth);
     this.seek(b, p.x, p.z, threat ? 0.95 : 0.85, 0.8);

@@ -59,6 +59,7 @@ export class Hud {
     E["sb-s1"].textContent = m.teams[1].score;
     E["sb-q"].textContent = m.quarter > 4 ? "OT" : ordinal(m.quarter).toUpperCase();
     E["sb-clock"].textContent = fmtClock(m.clock);
+    if (this.pc) this.updatePlaycallScore();
     for (const i of [0, 1]) {
       const tos = E[`sb-to${i}`].children;
       for (let k = 0; k < 3; k++) tos[k].className = k < m.teams[i].timeouts ? "" : "used";
@@ -286,17 +287,27 @@ export class Hud {
       if (s.y >= 96 && m.down < 4) group = "goalline";
     } else if (suggestion && DEF_PLAY_BY_ID[suggestion]) group = state.defGroup || DEF_PLAY_BY_ID[suggestion].form;
     const wrap = h("div", { class: "playcall" });
-    const sitText = isPAT ? `Two-point conversion · ${m.yardLineText(m.poss, m.los)}` :
-      `${m.downText()} at ${m.yardLineText(m.poss, m.los)} · ${m.teams[0].abbr} ${m.teams[0].score} – ${m.teams[1].abbr} ${m.teams[1].score} · ${m.quarter > 4 ? "OT" : "Q" + m.quarter} ${fmtClock(m.clock)}`;
+    const sitText = isPAT ? `Two-point conversion · ${m.yardLineText(m.poss, m.los)}` : `${m.downText()} at ${m.yardLineText(m.poss, m.los)}`;
+    // the scorebug sits under the play-call panel, so the panel carries its own score and clock
+    const T = (i) => m.teams[i].def;
+    const sbRefs = {};
+    const sbTeam = (i) => h("div", { class: "sb-team", style: { background: T(i).primary, color: contrastText(T(i).primary) } },
+      h("span", { class: "ab" }, T(i).abbr), sbRefs[`s${i}`] = h("span", { class: "sc" }, String(m.teams[i].score)),
+      sbRefs[`to${i}`] = h("div", { class: "tos" }, h("i"), h("i"), h("i")),
+      h("div", { class: "poss", style: { visibility: m.poss === i ? "visible" : "hidden" } }, icon("diamond")));
+    const score = h("div", { class: "scorebug pc-score" }, sbTeam(1), sbTeam(0),
+      h("div", { class: "sb-mid" }, sbRefs.q = h("span", { class: "q" }, ""), sbRefs.clock = h("span", null, "")));
     const head = h("div", { class: "pc-head" },
-      h("div", null, h("div", { class: "pc-title" }, kind === "offense" ? "OFFENSE — CALL A PLAY" : "DEFENSE — CALL A PLAY"), h("div", { class: "pc-sit" }, sitText)));
+      h("div", null, h("div", { class: "pc-title" }, kind === "offense" ? "OFFENSE — CALL A PLAY" : "DEFENSE — CALL A PLAY"), h("div", { class: "pc-sit" }, sitText)),
+      score);
     const groupBar = h("div", { class: "pc-groups" });
     const cards = h("div", { class: "pc-cards" });
     const foot = h("div", { class: "pc-foot" });
     wrap.append(head, groupBar, cards, foot);
     this.overlay.appendChild(wrap);
-    const pc = { kind, group, sel: 0, list: [], cardEls: [], state, wrap };
+    const pc = { kind, group, sel: 0, list: [], cardEls: [], state, wrap, sb: sbRefs };
     this.pc = pc;
+    this.updatePlaycallScore();
     const profile = this.app.profile;
     const renderGroups = () => {
       clear(groupBar);
@@ -352,6 +363,19 @@ export class Hud {
     };
     renderGroups(); renderCards(); renderFoot();
     pc.renderFoot = renderFoot;
+  }
+
+  updatePlaycallScore() {
+    const m = this.m, R = this.pc?.sb;
+    if (!m || !R) return;
+    R.s0.textContent = m.teams[0].score;
+    R.s1.textContent = m.teams[1].score;
+    R.q.textContent = m.quarter > 4 ? "OT" : ordinal(m.quarter).toUpperCase();
+    R.clock.textContent = fmtClock(m.clock);
+    for (const i of [0, 1]) {
+      const tos = R[`to${i}`].children;
+      for (let k = 0; k < 3; k++) tos[k].className = k < m.teams[i].timeouts ? "" : "used";
+    }
   }
 
   pickPlay(id) {

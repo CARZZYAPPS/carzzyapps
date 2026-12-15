@@ -98,7 +98,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05070b; col
 .seg button.on { background: var(--gold); color: #111; border-color: var(--gold); font-weight: 700; }
 .seg button:disabled { opacity: 0.35; cursor: not-allowed; }
 input[type=range] { width: 200px; accent-color: var(--gold); }
-input[type=text] { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); padding: 8px; font-size: 14px; border-radius: 3px; }
+input[type=text], input[type=number], select { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); padding: 8px; font-size: 14px; border-radius: 3px; }
 
 /* tables */
 table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -194,6 +194,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .pc-head { display: flex; align-items: flex-end; gap: 18px; margin-bottom: 10px; }
 .pc-title { font-family: var(--head); font-size: 28px; }
 .pc-sit { color: var(--dim); font-size: 14px; }
+.pc-score { position: static; transform: none; margin-left: auto; flex-shrink: 0; }
+@media (max-width: 700px) { .pc-head { flex-wrap: wrap; } .pc-score { margin-left: 0; } }
 .pc-groups { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; }
 .pc-groups button { padding: 8px 14px; background: rgba(255,255,255,0.06); border: 1px solid var(--line); color: var(--dim); font-weight: 700; cursor: pointer; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; }
 .pc-groups button.on { background: var(--gold); color: #111; border-color: var(--gold); }

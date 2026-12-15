@@ -52,7 +52,7 @@ export const ATTR_NAMES = {
 };
 
 // Mean ratings by position (the generator adds noise and team quality).
-const BASE = {
+export const BASE = {
   QB: { spd: 62, acc: 68, agi: 66, str: 52, awr: 74, cth: 45, car: 62, thp: 84, tha: 79, blk: 20, tak: 22, cov: 20, kpw: 30, kac: 30, sta: 84 },
   RB: { spd: 87, acc: 88, agi: 86, str: 66, awr: 66, cth: 64, car: 80, thp: 35, tha: 30, blk: 48, tak: 30, cov: 25, kpw: 25, kac: 25, sta: 80 },
   WR: { spd: 89, acc: 88, agi: 85, str: 52, awr: 68, cth: 81, car: 66, thp: 30, tha: 25, blk: 40, tak: 28, cov: 30, kpw: 25, kac: 25, sta: 82 },
@@ -211,10 +211,10 @@ export function fullName(p) { return `${p.first} ${p.last}`; }
 export function shortName(p) { return `${p.first[0]}. ${p.last}`; }
 
 export const DIFFICULTIES = [
-  { id: 0, name: "Rookie", cpu: -8, user: 6, react: 1.35, qbIQ: 0.55, desc: "Forgiving CPU, bigger catch windows, open-receiver hints." },
-  { id: 1, name: "Pro", cpu: -2, user: 2, react: 1.12, qbIQ: 0.75, desc: "Balanced. A fair fight for most players." },
-  { id: 2, name: "All-Pro", cpu: 2, user: 0, react: 0.95, qbIQ: 0.9, desc: "Smart CPU reads, tight coverage, punishing turnovers." },
-  { id: 3, name: "Legend", cpu: 6, user: -2, react: 0.8, qbIQ: 1.0, desc: "Elite CPU. Every mistake gets punished." },
+  { id: 0, name: "Rookie", cpu: -6, user: 5, react: 1.25, qbIQ: 0.62, desc: "Forgiving CPU, bigger catch windows, open-receiver hints." },
+  { id: 1, name: "Pro", cpu: 0, user: 1, react: 1.04, qbIQ: 0.8, desc: "Balanced. A fair fight for most players." },
+  { id: 2, name: "All-Pro", cpu: 4, user: -1, react: 0.88, qbIQ: 0.94, desc: "Smart CPU reads, tight coverage, punishing turnovers." },
+  { id: 3, name: "Legend", cpu: 8, user: -3, react: 0.74, qbIQ: 1.0, desc: "Elite CPU. Every mistake gets punished." },
 ];
 
 export const WEATHERS = [

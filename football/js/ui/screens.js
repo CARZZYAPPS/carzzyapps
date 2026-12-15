@@ -1,6 +1,6 @@
 // Menu screens: main menu, quick game setup, season (setup, hub, draft), postgame, profile, settings, help.
 import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal, shareCodeModal } from "./dom.js";
-import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS } from "../engine/data.js";
+import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS, POSITIONS } from "../engine/data.js";
 import { makeLogoDataURL } from "../render/textures.js";
 import { SHAPES, EMBLEMS, logoOf, logoImageReady, loadLogoImage } from "../render/logos.js";
 import { LESSONS } from "../tutorial.js";
@@ -861,9 +861,60 @@ export class Screens {
         h("td", null, r.p.pos), h("td", null, r.p.num), h("td", null, fullName(r.p)), h("td", { class: "num" }, r.p.age), h("td", { class: "num" }, ovrBadge(r.ovr)),
         h("td", null, h("div", { class: "xpbar", style: { width: "60px" } }, h("div", { style: { width: `${S.playerLevelInfo(r.p).pct * 100}%` } }))),
         h("td", null, r.starter ? h("span", { class: "tag st" }, "STARTER") : null, r.p.inj ? h("span", { class: "tag inj", style: { marginLeft: "4px" } }, `INJ ${r.p.inj}w`) : null)))));
+    const T = S.teamById(L, L.userTeam);
+    const full = T.roster.length >= S.MAX_ROSTER;
+    const bar = h("div", { class: "row", style: { marginBottom: "8px", gap: "10px" } },
+      h("button", { class: "btn small primary", disabled: full, on: { click: () => this.playerForm(L, null, rerender) } }, icon("plus"), " Create player"),
+      h("span", { class: "small muted" }, full ? `Roster full (${S.MAX_ROSTER} players).` : `${T.roster.length}/${S.MAX_ROSTER} players. A new player's talent is random.`));
     return h("div", { class: "grid2", style: { gridTemplateColumns: "1.25fr 1fr" } },
-      h("div", { class: "panel", style: { maxHeight: "68vh", overflow: "auto" } }, table),
+      h("div", { class: "panel", style: { maxHeight: "68vh", overflow: "auto" } }, bar, table),
       this.playerCard(L, sel, rerender));
+  }
+
+  // Make a player from scratch (p = null: random talent) or edit one (he keeps his talent).
+  playerForm(L, p, rerender) {
+    const prevFocus = document.activeElement;
+    const close = () => { window.removeEventListener("keydown", onKey, true); bg.remove(); prevFocus?.focus?.(); };
+    const field = (label, el) => h("div", { class: "opt" }, h("label", null, label), el);
+    const text = (value, label) => h("input", { type: "text", value: value || "", maxlength: String(S.PLAYER_NAME_MAX), "aria-label": label, autocomplete: "off", spellcheck: "false", style: { width: "200px" } });
+    const first = text(p?.first, "First name"), last = text(p?.last, "Last name");
+    const pos = h("select", { "aria-label": "Position" }, POSITIONS.map((x) => h("option", { value: x, selected: (p?.pos || "QB") === x }, x)));
+    const num = h("input", { type: "number", min: "0", max: "99", step: "1", value: p ? String(p.num) : "", "aria-label": "Jersey number", style: { width: "80px" } });
+    const age = h("input", { type: "number", min: "20", max: "38", step: "1", value: "22", "aria-label": "Age", style: { width: "80px" } });
+    const err = h("p", { class: "center small", role: "alert", style: { color: "var(--red)", minHeight: "1.4em", margin: "6px 0 0" } });
+    const note = p
+      ? `Changing his position keeps his overall (${overall(p)} OVR) and moves his ratings to fit the new spot.`
+      : "His ratings are random: he could be a backup or a star.";
+    const save = () => {
+      const fields = { first: first.value, last: last.value, pos: pos.value, num: num.value === "" ? NaN : Number(num.value), age: Number(age.value) };
+      const res = p ? S.editPlayer(L, p.id, fields) : S.createPlayer(L, fields);
+      if (res.error) { err.textContent = res.error; this.audio.ui("back"); return; }
+      this.audio.ui("confirm");
+      this.selPlayer = res.player.id;
+      this.app.saveLeague();
+      close();
+      if (!p) toast(`Signed ${res.player.pos} ${fullName(res.player)} · ${overall(res.player)} OVR`, "good");
+      rerender();
+    };
+    const okBtn = h("button", { class: "btn primary", on: { click: save } }, p ? "Save" : "Create player");
+    const cancelBtn = h("button", { class: "btn", on: { click: close } }, "Cancel");
+    const title = p ? "EDIT PLAYER" : "CREATE PLAYER";
+    const bg = h("div", { class: "modal-bg", style: { position: "fixed", zIndex: "1000" }, role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("div", { class: "modal", style: { maxWidth: "480px" } },
+        h("h2", null, title),
+        field("First name", first), field("Last name", last), field("Position", pos), field("Number", num),
+        p ? null : field("Age", age),
+        h("p", { class: "center small muted" }, note), err,
+        h("div", { class: "choices" }, cancelBtn, okBtn)));
+    bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
+    const onKey = (e) => {
+      if (e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
+      if (e.code === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); e.stopImmediatePropagation(); save(); return; }
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    document.body.appendChild(bg);
+    first.focus();
   }
 
   playerCard(L, row, rerender) {
@@ -897,6 +948,12 @@ export class Screens {
       h("div", { class: "row" }, h("div", { style: { fontFamily: "var(--head)", fontSize: "40px", color: "#ffd23f", width: "64px" } }, `#${p.num}`),
         h("div", { class: "grow" }, h("h2", { style: { marginBottom: "2px" } }, fullName(p)), h("div", { class: "muted" }, `${p.pos} · Age ${p.age} · Potential ${potGrade}${p.draftedYear ? ` · Drafted Y${p.draftedYear}` : ""}`)),
         h("div", { class: "center" }, h("div", { class: "small muted" }, "OVR"), h("div", { style: { fontFamily: "var(--head)", fontSize: "34px", color: ovrColor(ovr) } }, ovr))),
+      h("div", { class: "row", style: { gap: "8px", marginTop: "8px" } },
+        h("button", { class: "btn small", on: { click: () => this.playerForm(L, p, rerender) } }, "Edit player"),
+        p.custom ? h("button", { class: "btn small danger", on: { click: async () => {
+          if (!(await confirmModal("Release this player?", `${fullName(p)} leaves your team for good.`, { ok: "Release", danger: true }))) return;
+          if (S.releasePlayer(L, p.id)) { this.audio.ui("back"); this.app.saveLeague(); rerender(); }
+        } } }, "Release") : null),
       p.inj ? h("div", { class: "tag inj", style: { margin: "8px 0" } }, `Injured · out ${p.inj} week(s)`) : null,
       h("div", { class: "small muted", style: { margin: "8px 0 4px" } }, `Progress to next level-up: ${S.playerLevelInfo(p).xp}/100 XP`),
       h("div", { class: "xpbar" }, h("div", { style: { width: `${S.playerLevelInfo(p).pct * 100}%` } })),

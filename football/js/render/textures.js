@@ -137,8 +137,12 @@ export function makeFieldTexture({ home, away, style = "classic", snow = false, 
       g.restore();
     }
   }
-  // midfield logo
-  drawLogo(g, X(0), Z(0), 5.2 * PX_PER_YD, home, style === "neon");
+  // midfield logo: turned to read from the sideline, like a real field
+  g.save();
+  g.translate(X(0), Z(0));
+  g.rotate(-Math.PI / 2);
+  drawLogo(g, 0, 0, 5.2 * PX_PER_YD, home, style === "neon");
+  g.restore();
   if (snow) {
     g.globalAlpha = 0.45;
     for (let i = 0; i < 6000; i++) {

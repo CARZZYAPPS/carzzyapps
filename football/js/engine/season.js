@@ -2,8 +2,9 @@
 // injuries, offseason aging and the draft. Pure data: the league is a JSON-serialisable object.
 import {
   TEAMS, makeTeam, makePlayer, overall, teamRatings, depthChart, ATTRS, ATTR_NAMES, KEY_ATTRS,
-  POSITIONS, ROSTER_COUNTS, renumber, shortName, fullName, IDENTITY_KEYS, refreshTeamIdentity,
+  POSITIONS, ROSTER_COUNTS, renumber, shortName, fullName, IDENTITY_KEYS, refreshTeamIdentity, BASE,
 } from "./data.js";
+import { isInappropriate, tidyName } from "./names.js";
 import { mulberry32, gauss, clamp, pick, shuffle, randInt, weightedPick } from "./util.js";
 
 export const SEASON_LENGTHS = { short: 6, full: 11 };
@@ -451,6 +452,81 @@ export function upgradePlayer(L, pid, attr) {
   return true;
 }
 
+// ------------------------------------------------------------------ custom players
+// Your team can sign players you make from scratch (their talent is random)
+// and you can edit any of your players (they keep how good they are).
+export const MAX_ROSTER = 53;
+export const PLAYER_NAME_MAX = 14;
+
+function cleanPlayerFields(T, f, pid) {
+  const first = tidyName(f.first), last = tidyName(f.last);
+  const okName = (n) => n.length >= 1 && n.length <= PLAYER_NAME_MAX && /^[A-Za-z][A-Za-z' .-]*$/.test(n);
+  if (!okName(first) || !okName(last)) return { error: `Names use letters only (up to ${PLAYER_NAME_MAX} each).` };
+  if (isInappropriate(first, last) || isInappropriate(first + last)) return { error: "Please pick a different name." };
+  if (!POSITIONS.includes(f.pos)) return { error: "Pick a position." };
+  const num = Number(f.num);
+  if (!Number.isInteger(num) || num < 0 || num > 99) return { error: "Jersey numbers go from 0 to 99." };
+  const taken = T.roster.find((p) => p.id !== pid && p.num === num);
+  if (taken) return { error: `#${num} is already worn by ${fullName(taken)}.` };
+  return { first, last, pos: f.pos, num };
+}
+
+// Ratings for a new position at the same overall: a QB turned receiver stays as good as he was.
+function convertPosition(p, pos) {
+  const target = overall(p);
+  const r = {};
+  for (const a of ATTRS) r[a] = BASE[pos][a];
+  const q = { pos, r };
+  const shift = target - overall(q);
+  for (const a of ATTRS) r[a] = Math.round(clamp(BASE[pos][a] + shift * (KEY_ATTRS[pos][a] ? 1 : 0.6) + (p.r[a] - BASE[p.pos][a]) * 0.3, 20, 99));
+  r.sta = p.r.sta;
+  const keys = Object.keys(KEY_ATTRS[pos]);
+  for (let i = 0; i < 200 && overall(q) !== target; i++) {
+    const up = overall(q) < target;
+    const k = keys[i % keys.length];
+    r[k] = clamp(r[k] + (up ? 1 : -1), 20, 99);
+  }
+  p.r = r;
+  p.pos = pos;
+}
+
+export function createPlayer(L, fields) {
+  const T = teamById(L, L.userTeam);
+  if (!T) return { error: "No team." };
+  if (T.roster.length >= MAX_ROSTER) return { error: `Your roster is full (${MAX_ROSTER} players).` };
+  const f = cleanPlayerFields(T, fields, null);
+  if (f.error) return f;
+  const age = clamp(Math.round(Number(fields.age) || 22), 20, 38);
+  // how good he is: random, from a backup to a star
+  const tier = -9 + Math.random() * 18;
+  const p = makePlayer(Math.random, f.pos, 0, { tier, age });
+  Object.assign(p, { first: f.first, last: f.last, num: f.num, custom: true });
+  T.roster.push(p);
+  addNews(L, `Signed ${p.pos} ${fullName(p)} (${overall(p)} OVR).`, "info");
+  return { player: p };
+}
+
+export function editPlayer(L, pid, fields) {
+  const T = teamById(L, L.userTeam);
+  const p = T?.roster.find((x) => x.id === pid);
+  if (!p) return { error: "Player not found." };
+  const f = cleanPlayerFields(T, fields, pid);
+  if (f.error) return f;
+  if (f.pos !== p.pos) convertPosition(p, f.pos);
+  Object.assign(p, { first: f.first, last: f.last, num: f.num });
+  return { player: p };
+}
+
+// Only players you made can be released, so the roster never runs short.
+export function releasePlayer(L, pid) {
+  const T = teamById(L, L.userTeam);
+  const i = T ? T.roster.findIndex((x) => x.id === pid && x.custom) : -1;
+  if (i < 0) return false;
+  const [p] = T.roster.splice(i, 1);
+  addNews(L, `Released ${p.pos} ${fullName(p)}.`, "info");
+  return true;
+}
+
 // ------------------------------------------------------------------ week flow
 // Advance once every game of the week has been played. Returns a report for the UI.
 export function advanceWeek(L) {
@@ -702,8 +778,9 @@ export function startNewSeason(L) {
   const cuts = [];
   for (const T of L.teams) {
     for (const pos of POSITIONS) {
-      const at = T.roster.filter((p) => p.pos === pos).sort((a, b) => overall(b) + (b.rookie ? 3 : 0) - (overall(a) + (a.rookie ? 3 : 0)));
-      const need = ROSTER_COUNTS[pos];
+      // players you made yourself are never cut
+      const at = T.roster.filter((p) => p.pos === pos && !p.custom).sort((a, b) => overall(b) + (b.rookie ? 3 : 0) - (overall(a) + (a.rookie ? 3 : 0)));
+      const need = Math.max(0, ROSTER_COUNTS[pos] - T.roster.filter((p) => p.pos === pos && p.custom).length);
       if (at.length > need) {
         for (const p of at.slice(need)) { T.roster.splice(T.roster.indexOf(p), 1); if (T.id === L.userTeam) cuts.push(p); }
       } else {
