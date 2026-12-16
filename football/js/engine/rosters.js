@@ -17,7 +17,7 @@ export const FIXED_ROSTERS = {
     players: [
       { first: "AJ", last: "Yudewitz", num: 11, pos: "QB", captain: "Offense",
         r: { spd: 97, tha: 95, bsk: 92, thp: 92, awr: 90 } },
-      { first: "Shua", last: "Yachnes", num: 13, pos: "QB", alt: ["WR"], skin: 1,
+      { first: "Shua", last: "Yachnes", num: 13, pos: "QB", alt: ["WR", "LB"], skin: 1,
         r: { spd: 88, tha: 87, bsk: 86, thp: 87, awr: 85, cth: 86, btk: 84, juk: 86, agi: 92 } },
       { first: "Daniel", last: "Kamienny", num: 19, pos: "RB", alt: ["WR"],
         r: { spd: 99, cth: 84, btk: 81, juk: 85, agi: 93 } },
@@ -50,7 +50,7 @@ export const FIXED_ROSTERS = {
       { first: "Chaim", last: "Weisz", num: 12, pos: "CB",
         r: { spd: 95, cth: 94, cov: 97, zcv: 93, fnm: 85 } },
     ],
-    fill: { RB: 1, OL: 4, DL: 2, LB: 3, CB: 3, S: 3, K: 1, P: 1 },
+    fill: { RB: 1, OL: 4, DL: 2, LB: 2, CB: 3, S: 3, K: 1, P: 1 },
     start: { OL: 2, LB: 1, CB: 1, S: 2, K: 1, P: 1 },
   },
 };
