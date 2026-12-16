@@ -17,7 +17,7 @@ import { getAuth, onAuthStateChanged, signInAnonymously } from "https://www.gsta
 import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   getDatabase, ref, push, set, get, update, remove, query, orderByChild, equalTo, limitToFirst,
-  runTransaction, onDisconnect, onValue, onChildAdded, serverTimestamp,
+  runTransaction, onDisconnect, onValue, onChildAdded, serverTimestamp, goOnline, goOffline,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 const ROOMS = "footballRooms";
@@ -35,6 +35,18 @@ function firebase() {
   const app = getApps().length ? getApp() : initializeApp(window.CARZZY_FIREBASE_CONFIG);
   fb = { app, auth: getAuth(app), db: getDatabase(app, DB_URL), fs: getFirestore(app) };
   return fb;
+}
+
+// The Realtime Database connection is only open while this page is looking for a
+// game or is in a room (inUse counts them), so idle players don't use up the
+// database's connections.
+let inUse = 0;
+function disconnectIfIdle() { if (inUse === 0 && fb) goOffline(fb.db); }
+// Runs a matchmaking step with the connection open.
+async function connected(fn) {
+  inUse++;
+  goOnline(firebase().db);
+  try { return await fn(); } finally { inUse--; disconnectIfIdle(); }
 }
 
 // The signed-in player, or a guest (anonymous) account if no one is signed in.
@@ -74,7 +86,11 @@ export const cleanCode = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]
 // ---------------------------------------------------------------- matchmaking
 // Each returns a Room once this player is in one.
 
-export async function quickMatch() {
+export const quickMatch = () => connected(findOrCreate);
+export const createPrivate = () => connected(makePrivate);
+export const joinCode = (code) => connected(() => joinWithCode(code));
+
+async function findOrCreate() {
   const user = await ensureUser();
   const name = await playerName(user);
   const { db } = firebase();
@@ -91,14 +107,14 @@ export async function quickMatch() {
   return createRoom(user, name, "wait");
 }
 
-export async function createPrivate() {
+async function makePrivate() {
   const user = await ensureUser();
   const name = await playerName(user);
   return createRoom(user, name, "code-" + newCode());
 }
 
 // Resolves to a Room, or null if there's no open game with that code.
-export async function joinCode(code) {
+async function joinWithCode(code) {
   code = cleanCode(code);
   if (code.length !== 5) return null;
   const user = await ensureUser();
@@ -170,6 +186,7 @@ export class Room {
     this.dc = null;
     this.fast = null;
     this.direct = false;
+    inUse++;
     const { db } = firebase();
     this.db = db;
     this.path = `${ROOMS}/${id}`;
@@ -373,8 +390,9 @@ export class Room {
     this.unsubs = [];
     try { this.dc?.close(); this.fast?.close(); this.pc?.close(); } catch { /* already closed */ }
     const r = this.isHost ? ref(this.db, this.path) : ref(this.db, `${this.path}/players/${this.uid}`);
-    remove(r).catch(() => {});
-    onDisconnect(r).cancel().catch(() => {});
+    inUse--;
+    // close the connection once these last writes have gone out
+    Promise.allSettled([remove(r), onDisconnect(r).cancel()]).then(disconnectIfIdle);
     this.listeners.clear();
   }
 }

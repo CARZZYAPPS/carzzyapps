@@ -62,6 +62,13 @@ class App {
     window.addEventListener("keydown", wake);
     window.addEventListener("resize", () => this.renderer.resize());
     document.addEventListener("visibilitychange", () => { if (document.hidden && this.mode === "game" && !this.paused && !this.online) this.pause(); });
+    // Closing or leaving the page: leave the online room right away, so a host's empty
+    // room is deleted and the other player is told at once (not 10 minutes later).
+    window.addEventListener("pagehide", () => {
+      if (!this.room) return;
+      if (this.online) this.room.send({ t: "bye" });
+      this.leaveOnline();
+    });
     // clubs' picture logos: menus that show them are redrawn once they've loaded
     for (const url of BUILTIN_LOGO_URLS) loadLogoImage(url).then((ok) => {
       if (!ok) return;

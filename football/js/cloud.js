@@ -9,11 +9,26 @@
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, deleteField, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import LZ from "https://cdn.jsdelivr.net/npm/lz-string@1.5.0/+esm";
 
 const COLLECTION = "footballSaves";
 const FIELDS = { "carzzyFootball.profile.v1": "profile", "carzzyFootball.season.v1": "season", "carzzyFootball.live.v1": "live" };
 const MAX_SIZE = 900000; // matches firestore.rules
 const WRITE_DELAY = 1500;
+// The season game in progress changes after every play; it's sent at most this often
+// (and at once when the page is hidden or closed), to keep Firestore writes down.
+const LIVE_KEY = "carzzyFootball.live.v1";
+const LIVE_WRITE_DELAY = 20000;
+// Saves are stored compressed (about a third of the size). Compression is synchronous,
+// so it still finishes while the page is closing. Older saves are plain JSON.
+const PACKED = "lz1:";
+const pack = (v) => PACKED + LZ.compressToBase64(v);
+function unpack(v) {
+  if (!v.startsWith(PACKED)) return v;
+  const out = LZ.decompressFromBase64(v.slice(PACKED.length));
+  if (typeof out !== "string" || !out) throw new Error("Could not read a compressed save.");
+  return out;
+}
 
 const mem = new Map();
 let db = null;
@@ -21,16 +36,19 @@ let uid = null;
 let authUser = null;
 let pending = new Set();
 let timer = null;
+let timerDue = 0;
 let onError = () => {};
 
 function flush() {
+  if (timer) clearTimeout(timer);
   timer = null;
   if (!db || !uid || !pending.size) return;
   const data = { updatedAt: serverTimestamp() };
   for (const key of pending) {
     const field = FIELDS[key];
     if (!field) continue;
-    const v = mem.get(key);
+    const raw = mem.get(key);
+    const v = raw == null ? null : pack(raw);
     if (v != null && v.length > MAX_SIZE) { onError("too-big"); continue; }
     data[field] = v == null ? deleteField() : v;
   }
@@ -43,7 +61,12 @@ function flush() {
 
 function queue(key) {
   pending.add(key);
-  if (!timer) timer = setTimeout(flush, WRITE_DELAY);
+  // the soonest any pending save wants to go (the live game alone can wait longer)
+  const due = Date.now() + (key === LIVE_KEY ? LIVE_WRITE_DELAY : WRITE_DELAY);
+  if (timer && timerDue <= due) return;
+  if (timer) clearTimeout(timer);
+  timerDue = due;
+  timer = setTimeout(flush, due - Date.now());
 }
 
 export const cloudStore = {
@@ -81,7 +104,7 @@ export function loadCloudSave() {
           try {
             const snap = await getDoc(doc(db, COLLECTION, id));
             const d = snap.exists() ? snap.data() : {};
-            for (const [key, field] of Object.entries(FIELDS)) if (typeof d[field] === "string") mem.set(key, d[field]);
+            for (const [key, field] of Object.entries(FIELDS)) if (typeof d[field] === "string") mem.set(key, unpack(d[field]));
             uid = id;
           } catch (err) {
             // Don't save over a save we couldn't read.
