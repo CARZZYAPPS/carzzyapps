@@ -1,6 +1,6 @@
 // Menu screens: main menu, quick game setup, season (setup, hub, draft), postgame, profile, settings, help.
 import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal, shareCodeModal } from "./dom.js";
-import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, makePlayer, renumber, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS, POSITIONS, XFACTORS, xfactorFor } from "../engine/data.js";
+import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, makePlayer, renumber, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS, POSITIONS, positionsOf, posLabel, XFACTORS, xfactorFor } from "../engine/data.js";
 import { makeLogoDataURL } from "../render/textures.js";
 import { SHAPES, EMBLEMS, logoOf, logoImageReady, loadLogoImage } from "../render/logos.js";
 import { LESSONS } from "../tutorial.js";
@@ -15,7 +15,7 @@ import { fmtClock } from "../engine/util.js";
 import { icon } from "./icons.js";
 import { cleanCode } from "../online.js";
 import {
-  customChoices, buildCustomTeam, teamsClash, newSavedKey, MAX_SAVED_TEAMS, CUSTOM_PREFIX, onlineIdentity, lookOfPick, checkIdentity,
+  customChoices, buildCustomTeam, clubTeam, teamsClash, newSavedKey, MAX_SAVED_TEAMS, CUSTOM_PREFIX, onlineIdentity, lookOfPick, checkIdentity,
 } from "../custom-teams.js";
 
 const logoCache = new Map();
@@ -140,14 +140,15 @@ export class Screens {
     const st = this.profile.settings;
     const q = this.quick || (this.quick = { user: "LV", opp: "BOS", home: true, difficulty: st.difficulty ?? 1, qtr: st.quarterMin ?? 4, weather: "random", time: "random" });
     const P = this.profile;
-    const choices = customChoices(P, this.app.league || loadSeason());
+    const league = this.app.league || loadSeason();
+    const choices = customChoices(P, league);
     const ids = [...TEAMS.map((t) => t.id), ...choices.map((c) => c.key)];
     const choiceOf = (key) => choices.find((c) => c.key === key);
     const teams = new Map();
     const team = (key) => {
       if (!teams.has(key)) {
         const c = choiceOf(key);
-        teams.set(key, c ? buildCustomTeam(c) : makeTeam(TEAMS.find((t) => t.id === key)));
+        teams.set(key, c ? buildCustomTeam(c) : clubTeam(key, league));
       }
       return teams.get(key);
     };
@@ -246,7 +247,8 @@ export class Screens {
       const weather = q.weather === "random" ? pickWeather() : q.weather;
       const time = q.time === "random" ? ["day", "day", "dusk", "night"][Math.floor(Math.random() * 4)] : q.time;
       // each side gets its own team copy; two custom teams get different ids
-      const make = (key, id) => { const c = choiceOf(key); return c ? buildCustomTeam(c, id) : makeTeam(TEAMS.find((t) => t.id === key)); };
+      // clubs play with their season rosters when there's a season
+      const make = (key, id) => { const c = choiceOf(key); return c ? buildCustomTeam(c, id) : clubTeam(key, league); };
       const me = make(q.user, "CUS"), them = make(q.opp, "CU2");
       self.app.startMatch({
         mode: "quick", home: q.home ? me : them, away: q.home ? them : me, user: q.home ? 0 : 1,
@@ -599,10 +601,10 @@ export class Screens {
   // ---------------------------------------------------------------- season setup
   scr_seasonNew() {
     const st = this.profile.settings;
-    const cfg = this.seasonCfg || (this.seasonCfg = { team: "NSH", difficulty: st.difficulty ?? 1, qtr: st.quarterMin ?? 4, length: "short", identity: null, customDiv: "East", useCustom: false });
+    const cfg = this.seasonCfg || (this.seasonCfg = { team: "NSH", difficulty: st.difficulty ?? 1, qtr: st.quarterMin ?? 4, identity: null, customDiv: "East", useCustom: false });
     const grid = h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "10px" } });
     const prev = new Map();
-    // A custom team is an extra team in the league (S.createLeague's `custom`).
+    // A custom team takes the place of the newest club in its division (S.createLeague's `custom`).
     // Creating or editing it has its own box, first in the list.
     const custom = h("div", { class: "card", style: { display: "flex", flexDirection: "column", gap: "6px", justifyContent: "center", borderStyle: "dashed" } });
     let customCard = null;
@@ -647,7 +649,7 @@ export class Screens {
         h("button", { class: "btn", style: { alignSelf: "flex-start" }, on: { click: edit } }, icon("gear"), ident ? " Edit custom team" : " Create custom team"),
         ident ? h("div", { class: "opt" }, h("label", null, "Division"), seg([{ id: "East", name: "East" }, { id: "West", name: "West" }], cfg.customDiv, (v) => { cfg.customDiv = v; renderCustom(); }, { audio: this.audio })) : null,
         ident ? h("button", { class: "btn", style: { alignSelf: "flex-start" }, on: { click: () => { deleteLogos(uploadedLogoOf(cfg.identity)); cfg.identity = null; this.audio.ui("back"); renderCustom(); } } }, "Remove custom team")
-          : h("span", { class: "small muted" }, "Optional: add your own team to the league. It starts as an average-to-weak team, and you build it up with training and the draft."));
+          : h("span", { class: "small muted" }, "Optional: put your own team in the league, in place of the Atlanta Blaze (East) or the San Diego Monarchs (West). It starts as an average-to-weak team, and you build it up with training, trades and the draft."));
     };
     const cards = TEAMS.map((d) => {
       const T = makeTeam(d);
@@ -670,15 +672,14 @@ export class Screens {
       h("div", { class: "panel", style: { marginTop: "16px", maxWidth: "760px" } },
         h("div", { class: "opt" }, h("label", null, "Difficulty"), seg(diffOpts, cfg.difficulty, (v) => { cfg.difficulty = v; }, { audio: this.audio })),
         h("div", { class: "opt" }, h("label", null, "Quarter length"), seg(QTRS, cfg.qtr, (v) => { cfg.qtr = v; }, { audio: this.audio })),
-        h("div", { class: "opt" }, h("label", null, "Season length"), seg([{ id: "short", name: `Short · ${S.SEASON_LENGTHS.short} games` }, { id: "full", name: `Full · ${S.SEASON_LENGTHS.full} games` }], cfg.length, (v) => { cfg.length = v; }, { audio: this.audio })),
-        h("div", { class: "small muted" }, "Top 2 division winners + 2 wildcards make the playoffs. Win games to earn coach points, train your roster, manage your payroll under the salary cap, sign free agents and rebuild through the draft.")),
+        h("div", { class: "small muted" }, `Every season is ${S.SEASON_GAMES} games. Top 2 division winners + 2 wildcards make the playoffs. Win games to earn coach points, train your roster, manage your payroll under the salary cap, sign free agents, make trades and rebuild through the draft.`)),
       h("div", { class: "row", style: { marginTop: "16px" } },
         h("button", { class: "btn primary", style: { fontSize: "18px", padding: "14px 34px" }, on: { click: async () => {
           if (saved && !(await confirmModal("Start a new season?", "Starting a new season replaces your current save.", { ok: "Start season", danger: true }))) return;
           this.audio.ui("confirm");
           const oldLogo = saved ? uploadedLogoOf(S.teamById(saved, saved.userTeam)) : null;
           if (oldLogo && oldLogo !== uploadedLogoOf(cfg.identity)) deleteLogos(oldLogo);
-          const L = S.createLeague({ userTeam: cfg.team, difficulty: cfg.difficulty, qtrMin: cfg.qtr, length: cfg.length, custom: cfg.useCustom && cfg.identity ? { identity: cfg.identity, div: cfg.customDiv } : null });
+          const L = S.createLeague({ userTeam: cfg.team, difficulty: cfg.difficulty, qtrMin: cfg.qtr, custom: cfg.useCustom && cfg.identity ? { identity: cfg.identity, div: cfg.customDiv } : null });
           if (!cfg.useCustom) deleteLogos(uploadedLogoOf(cfg.identity));
           this.seasonCfg = null;
           this.app.openSeason(L, true);
@@ -853,7 +854,7 @@ export class Screens {
     if (L.phase === "draft") { this.show("draft"); return; }
     const T = S.teamById(L, L.userTeam);
     const R = teamRatings(T);
-    const tabs = [["overview", "Overview"], ["schedule", "Schedule"], ["standings", "Standings"], ["roster", "Roster"], ["freeagents", "Free Agents"], ["training", "Training"], ["leaders", "Leaders"], ["history", "History"]];
+    const tabs = [["overview", "Overview"], ["schedule", "Schedule"], ["standings", "Standings"], ["roster", "Roster"], ["trades", "Trades"], ["freeagents", "Free Agents"], ["training", "Training"], ["leaders", "Leaders"], ["history", "History"]];
     const body = h("div");
     const tabBar = h("div", { class: "tabs" });
     // coach points and cap space change from inside the tabs, so they're redrawn with them
@@ -1034,7 +1035,7 @@ export class Screens {
     const table = h("table", { class: "tbl" },
       h("thead", null, h("tr", null, h("th", null, "Pos"), h("th", null, "#"), h("th", null, "Name"), h("th", { class: "num" }, "Age"), h("th", { class: "num" }, "OVR"), h("th", { class: "num" }, "Salary"), h("th", { class: "num" }, "Yrs"), h("th", null, "XP"), h("th", null, ""))),
       h("tbody", null, rows.map((r) => h("tr", { class: "click" + (r.p.id === this.selPlayer ? " me" : ""), on: { click: () => { this.selPlayer = r.p.id; this.audio.ui("click"); rerender(); } } },
-        h("td", null, r.p.pos), h("td", null, r.p.num), h("td", null, fullName(r.p)), h("td", { class: "num" }, r.p.age), h("td", { class: "num" }, ovrBadge(r.ovr)),
+        h("td", null, posLabel(r.p)), h("td", null, r.p.num), h("td", null, fullName(r.p), r.p.captain ? h("span", { class: "tag st", style: { marginLeft: "6px" }, title: `${r.p.captain} captain` }, "C") : null), h("td", { class: "num" }, r.p.age), h("td", { class: "num" }, ovrBadge(r.ovr)),
         h("td", { class: "num small" }, S.fmtMoney(r.p.sal || 0)), h("td", { class: "num small", style: { color: r.p.yrs <= 1 ? "#ffd23f" : "" }, title: r.p.yrs <= 1 ? "Final season of his contract" : "" }, r.p.yrs || 1),
         h("td", null, h("div", { class: "xpbar", style: { width: "60px" } }, h("div", { style: { width: `${S.playerLevelInfo(r.p).pct * 100}%` } }))),
         h("td", null, r.starter ? h("span", { class: "tag st" }, "STARTER") : null, r.p.inj ? h("span", { class: "tag inj", style: { marginLeft: "4px" } }, `INJ ${r.p.inj}w`) : null)))));
@@ -1056,6 +1057,10 @@ export class Screens {
     const text = (value, label) => h("input", { type: "text", value: value || "", maxlength: String(S.PLAYER_NAME_MAX), "aria-label": label, autocomplete: "off", spellcheck: "false", style: { width: "200px" } });
     const first = text(p?.first, "First name"), last = text(p?.last, "Last name");
     const pos = h("select", { "aria-label": "Position" }, POSITIONS.map((x) => h("option", { value: x, selected: (p?.pos || "QB") === x }, x)));
+    // other positions he can also play (one spot on each side of the ball at a time in a game)
+    const altBoxes = POSITIONS.map((x) => h("input", { type: "checkbox", value: x, checked: !!p?.alt?.includes(x), "aria-label": `Also plays ${x}` }));
+    const alts = h("div", { style: { display: "flex", flexWrap: "wrap", gap: "4px 10px", maxWidth: "260px" } },
+      altBoxes.map((cb) => h("label", { class: "small", style: { whiteSpace: "nowrap", cursor: "pointer" } }, cb, " ", cb.value)));
     const num = h("input", { type: "number", min: "0", max: "99", step: "1", value: p ? String(p.num) : "", "aria-label": "Jersey number", style: { width: "80px" } });
     const age = h("input", { type: "number", min: "20", max: "38", step: "1", value: "22", "aria-label": "Age", style: { width: "80px" } });
     const err = h("p", { class: "center small", role: "alert", style: { color: "var(--red)", minHeight: "1.4em", margin: "6px 0 0" } });
@@ -1063,7 +1068,7 @@ export class Screens {
       ? `Changing his position keeps his overall (${overall(p)} OVR) and moves his ratings to fit the new spot.`
       : "His ratings are random: he could be a backup or a star.";
     const save = () => {
-      const fields = { first: first.value, last: last.value, pos: pos.value, num: num.value === "" ? NaN : Number(num.value), age: Number(age.value) };
+      const fields = { first: first.value, last: last.value, pos: pos.value, alt: altBoxes.filter((cb) => cb.checked).map((cb) => cb.value), num: num.value === "" ? NaN : Number(num.value), age: Number(age.value) };
       const res = p ? S.editPlayer(L, p.id, fields) : S.createPlayer(L, fields);
       if (res.error) { err.textContent = res.error; this.audio.ui("back"); return; }
       this.audio.ui("confirm");
@@ -1079,7 +1084,7 @@ export class Screens {
     const bg = h("div", { class: "modal-bg", style: { position: "fixed", zIndex: "1000" }, role: "dialog", "aria-modal": "true", "aria-label": title },
       h("div", { class: "modal", style: { maxWidth: "480px" } },
         h("h2", null, title),
-        field("First name", first), field("Last name", last), field("Position", pos), field("Number", num),
+        field("First name", first), field("Last name", last), field("Position", pos), field("Also plays", alts), field("Number", num),
         p ? null : field("Age", age),
         h("p", { class: "center small muted" }, note), err,
         h("div", { class: "choices" }, cancelBtn, okBtn)));
@@ -1097,7 +1102,9 @@ export class Screens {
   playerCard(L, row, rerender) {
     const p = row.p;
     const keys = Object.keys(KEY_ATTRS[p.pos]).sort((a, b) => KEY_ATTRS[p.pos][b] - KEY_ATTRS[p.pos][a]);
-    const others = ["spd", "acc", "agi", "str", "awr", "sta"].filter((k) => !keys.includes(k));
+    // then what matters at his other positions, then the basics
+    const altKeys = [...new Set(positionsOf(p).slice(1).flatMap((pos) => Object.keys(KEY_ATTRS[pos]).sort((a, b) => KEY_ATTRS[pos][b] - KEY_ATTRS[pos][a])))].filter((k) => !keys.includes(k));
+    const others = ["spd", "acc", "agi", "str", "awr", "sta"].filter((k) => !keys.includes(k) && !altKeys.includes(k));
     const attr = (k, key) => {
       const v = p.r[k];
       const can = S.canUpgrade(L, p, k);
@@ -1123,7 +1130,9 @@ export class Screens {
     const potGrade = p.pot >= 88 ? "A+" : p.pot >= 82 ? "A" : p.pot >= 77 ? "B+" : p.pot >= 72 ? "B" : p.pot >= 66 ? "C+" : p.pot >= 60 ? "C" : "D";
     return h("div", { class: "panel" },
       h("div", { class: "row" }, h("div", { style: { fontFamily: "var(--head)", fontSize: "40px", color: "#ffd23f", width: "64px" } }, `#${p.num}`),
-        h("div", { class: "grow" }, h("h2", { style: { marginBottom: "2px" } }, fullName(p)), h("div", { class: "muted" }, `${p.pos} · Age ${p.age} · Potential ${potGrade}${p.draftedYear ? ` · Drafted Y${p.draftedYear}` : ""}`)),
+        h("div", { class: "grow" }, h("h2", { style: { marginBottom: "2px" } }, fullName(p)), h("div", { class: "muted" }, `${posLabel(p)} · Age ${p.age} · Potential ${potGrade}${p.draftedYear ? ` · Drafted Y${p.draftedYear}` : ""}`),
+          p.captain ? h("div", { class: "small gold" }, `${p.captain} captain`) : null,
+          p.alt?.length ? h("div", { class: "small muted" }, "Overall by position: ", positionsOf(p).map((x) => `${x} ${overall(p, x)}`).join(" · ")) : null),
         h("div", { class: "center" }, h("div", { class: "small muted" }, "OVR"), h("div", { style: { fontFamily: "var(--head)", fontSize: "34px", color: ovrColor(ovr) } }, ovr))),
       h("div", { class: "row", style: { gap: "8px", marginTop: "8px" } },
         h("button", { class: "btn small", on: { click: () => this.playerForm(L, p, rerender) } }, "Edit player"),
@@ -1136,7 +1145,7 @@ export class Screens {
       h("div", { class: "small muted", style: { margin: "8px 0 4px" } }, `Progress to next level-up: ${S.playerLevelInfo(p).xp}/100 XP`),
       h("div", { class: "xpbar" }, h("div", { style: { width: `${S.playerLevelInfo(p).pct * 100}%` } })),
       h("h3", { style: { marginTop: "12px" } }, "Attributes"),
-      h("div", { class: "attrs" }, keys.map((k) => attr(k, true)), others.map((k) => attr(k, false))),
+      h("div", { class: "attrs" }, keys.map((k) => attr(k, true)), altKeys.map((k) => attr(k, false)), others.map((k) => attr(k, false))),
       h("div", { class: "small muted", style: { marginTop: "8px" } }, icon("star"), ` marks a key attribute for ${p.pos}. Spend coach points (${L.points} available) with the plus buttons. Players train weekly and level up from game stats.`),
       statBits.length ? h("div", null, h("h3", { style: { marginTop: "12px" } }, "Season stats"), statBits.map((t) => h("div", { class: "small" }, t))) : null);
   }
@@ -1151,6 +1160,66 @@ export class Screens {
           if (S.resignPlayer(L, p.id)) { this.audio.ui("confirm"); toast(`Re-signed ${fullName(p)}`, "good"); this.app.saveLeague(); rerender(); }
         } } }, `Re-sign: ${R.yrs} yr${R.yrs > 1 ? "s" : ""} at ${S.fmtMoney(R.sal)}`),
         h("span", { class: "muted" }, R.why || "Otherwise he becomes a free agent when next season starts.")) : null);
+  }
+
+  // Trade players with another club: pick theirs and yours, then propose.
+  hub_trades(L, rerender) {
+    const T = S.teamById(L, L.userTeam);
+    const others = L.teams.filter((t) => t.id !== L.userTeam);
+    const tr = this.trade && others.some((t) => t.id === this.trade.team) ? this.trade : (this.trade = { team: others[0].id, give: [], get: [] });
+    const O = S.teamById(L, tr.team);
+    tr.give = tr.give.filter((id) => T.roster.some((p) => p.id === id));
+    tr.get = tr.get.filter((id) => O.roster.some((p) => p.id === id));
+    const open = S.canTradeNow(L);
+    const ev = S.evaluateTrade(L, tr.team, tr.give, tr.get);
+    const teamSel = h("select", { "aria-label": "Team to trade with", on: { change: (e) => { this.trade = { team: e.target.value, give: [], get: [] }; this.audio.ui("click"); rerender(); } } },
+      others.map((t) => h("option", { value: t.id, selected: t.id === tr.team }, `${t.city} ${t.name} (${teamRatings(t).ovr} OVR)`)));
+    const list = (team, picked, label) => {
+      const rows = team.roster.slice().sort((a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos) || overall(b) - overall(a));
+      return h("div", { class: "panel", style: { maxHeight: "56vh", overflow: "auto" } },
+        h("h3", null, label, h("span", { class: "small muted" }, ` · ${picked.length}/${S.TRADE_MAX} picked`)),
+        h("table", { class: "tbl" },
+          h("thead", null, h("tr", null, h("th"), h("th", null, "Pos"), h("th", null, "Name"), h("th", { class: "num" }, "Age"), h("th", { class: "num" }, "OVR"), h("th", { class: "num" }, "Salary"), h("th", { class: "num" }, "Value"))),
+          h("tbody", null, rows.map((p) => {
+            const on = picked.includes(p.id);
+            const toggle = () => {
+              if (on) picked.splice(picked.indexOf(p.id), 1);
+              else if (picked.length < S.TRADE_MAX) picked.push(p.id);
+              else { toast(`Up to ${S.TRADE_MAX} players on each side.`, "bad"); return; }
+              this.audio.ui("click"); rerender();
+            };
+            return h("tr", { class: "click" + (on ? " me" : ""), on: { click: toggle } },
+              h("td", null, h("input", { type: "checkbox", checked: on, "aria-label": `Trade ${fullName(p)}`, on: { click: (e) => { e.stopPropagation(); toggle(); } } })),
+              h("td", null, posLabel(p)), h("td", null, fullName(p), p.inj ? h("span", { class: "tag inj", style: { marginLeft: "4px" } }, "INJ") : null),
+              h("td", { class: "num" }, p.age), h("td", { class: "num" }, ovrBadge(overall(p))), h("td", { class: "num small" }, S.fmtMoney(p.sal || 0)), h("td", { class: "num small" }, S.tradeValue(p)));
+          }))));
+    };
+    const pct = ev.getValue > 0 ? Math.min(100, Math.round((ev.giveValue / (ev.getValue * 1.1 + 0.3)) * 100)) : ev.giveValue > 0 ? 100 : 0;
+    const verdict = !open ? "Trades are closed during the playoffs and the draft."
+      : !tr.give.length && !tr.get.length ? `Pick players from both teams. The ${O.name} accept a trade when what they get is worth a little more than what they give.`
+      : ev.ok && ev.accept ? `The ${O.name} would accept this trade.` : ev.why;
+    const propose = async () => {
+      if (!(await confirmModal("Make this trade?", [`You send: ${tr.give.map((id) => fullName(T.roster.find((p) => p.id === id))).join(", ") || "nothing"}`, `You get: ${tr.get.map((id) => fullName(O.roster.find((p) => p.id === id))).join(", ") || "nothing"}`], { ok: "Make trade" }))) return;
+      const res = S.makeTrade(L, tr.team, tr.give, tr.get);
+      if (res.error) { toast(res.error, "bad"); this.audio.ui("back"); return; }
+      this.audio.ui("confirm");
+      toast(`Trade done with the ${O.name}!`, "good");
+      this.trade = { team: tr.team, give: [], get: [] };
+      this.app.saveLeague();
+      rerender();
+    };
+    return h("div", null,
+      h("div", { class: "row", style: { gap: "10px", marginBottom: "10px", alignItems: "center", flexWrap: "wrap" } },
+        h("label", { class: "small muted" }, "Trade with "), teamSel,
+        h("span", { class: "small muted" }, `Your roster ${T.roster.length}/${S.MAX_ROSTER} · cap space ${S.fmtMoney(S.capSpace(L))}`)),
+      h("div", { class: "grid2" }, list(T, tr.give, "You give"), list(O, tr.get, `You get from the ${O.name}`)),
+      h("div", { class: "panel", style: { marginTop: "10px" } },
+        h("div", { class: "row", style: { gap: "12px", alignItems: "center", flexWrap: "wrap" } },
+          h("span", null, "Value you give ", h("b", null, ev.giveValue), " · you get ", h("b", null, ev.getValue)),
+          h("div", { class: "xpbar", style: { width: "160px" }, title: "How close the offer is to what they'd accept" }, h("div", { style: { width: `${pct}%`, background: ev.accept ? "#4cd685" : "#ffd23f" } })),
+          h("button", { class: "btn primary", disabled: !(open && ev.ok && ev.accept), on: { click: propose } }, "Propose trade"),
+          tr.give.length || tr.get.length ? h("button", { class: "btn small", on: { click: () => { this.trade = { team: tr.team, give: [], get: [] }; this.audio.ui("back"); rerender(); } } }, "Clear") : null),
+        h("div", { class: "small", style: { marginTop: "6px", color: ev.ok && ev.accept ? "#4cd685" : "" } }, verdict)));
   }
 
   hub_freeagents(L, rerender) {

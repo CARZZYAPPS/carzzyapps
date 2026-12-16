@@ -1,6 +1,11 @@
-// League data: the twelve (fictional) clubs, name pools and roster generation.
+// League data: the sixteen clubs, name pools and roster generation.
 import { clamp, gauss, mulberry32, pick, randInt, hashString } from "./util.js";
+import { FIXED_ROSTERS } from "./rosters.js";
 
+// `fixed`: a club with a real, hand-made roster (see rosters.js). `minOvr`: the
+// club is boosted until its team overall reaches this when it's made.
+// `newClub`: one of the four clubs added later; older leagues get them at their
+// next new season (see season.js addMissingClubs).
 export const TEAMS = [
   { id: "BOS", city: "Boston", name: "Admirals", primary: "#0d2a4f", secondary: "#ece4cc", accent: "#c9a227", div: "East", style: { pass: 0.56, aggr: 0.45, blitz: 0.28 }, quality: 3 },
   { id: "CHI", city: "Chicago", name: "Hounds", primary: "#1b2a4a", secondary: "#e6e9ef", accent: "#c8102e", div: "East", style: { pass: 0.48, aggr: 0.55, blitz: 0.38 }, quality: 1 },
@@ -9,11 +14,15 @@ export const TEAMS = [
   { id: "MIA", city: "Miami", name: "Barracudas", primary: "#00838f", secondary: "#ff7b5c", accent: "#ffffff", div: "East", style: { pass: 0.64, aggr: 0.62, blitz: 0.34 }, quality: 2 },
   { id: "HOU", city: "Houston", name: "Drillers", primary: "#a3141c", secondary: "#f2f2f2", accent: "#1a1a1a", div: "East", style: { pass: 0.44, aggr: 0.48, blitz: 0.42 }, quality: -1 },
   { id: "DEN", city: "Denver", name: "Summits", primary: "#3d2c6e", secondary: "#eef2f7", accent: "#f2b705", div: "West", style: { pass: 0.52, aggr: 0.5, blitz: 0.33 }, quality: 1 },
-  { id: "LV", city: "Las Vegas", name: "Comets", primary: "#141414", secondary: "#d4af37", accent: "#7a4fd6", div: "West", style: { pass: 0.66, aggr: 0.7, blitz: 0.45 }, quality: 4 },
+  { id: "LV", city: "Las Vegas", name: "Comets", primary: "#141414", secondary: "#d4af37", accent: "#7a4fd6", div: "West", style: { pass: 0.66, aggr: 0.7, blitz: 0.45 }, quality: 4, minOvr: 90 },
   { id: "POR", city: "Portland", name: "Grizzlies", primary: "#1f5f3a", secondary: "#f4ecd8", accent: "#a9743c", div: "West", style: { pass: 0.4, aggr: 0.42, blitz: 0.22 }, quality: -3 },
   { id: "SA", city: "San Antonio", name: "Rattlers", primary: "#7a1f2b", secondary: "#d9b77e", accent: "#1c1c1c", div: "West", style: { pass: 0.5, aggr: 0.52, blitz: 0.36 }, quality: 0 },
   { id: "SEA", city: "Seattle", name: "Orcas", primary: "#0f2230", secondary: "#e8f1f5", accent: "#2fb7c9", div: "West", style: { pass: 0.58, aggr: 0.46, blitz: 0.3 }, quality: 2 },
   { id: "PHX", city: "Phoenix", name: "Scorpions", primary: "#c8402a", secondary: "#fbd14b", accent: "#2b1a12", div: "West", style: { pass: 0.6, aggr: 0.58, blitz: 0.4 }, quality: -1 },
+  { id: "TWI", city: "Boca", name: "Twisters", primary: "#2340c8", secondary: "#ffffff", accent: "#0b1a4a", div: "East", style: { pass: 0.62, aggr: 0.62, blitz: 0.36 }, quality: 6, minOvr: 90, fixed: "TWI", newClub: true },
+  { id: "ATL", city: "Atlanta", name: "Blaze", primary: "#b3261e", secondary: "#ffb020", accent: "#1a1a1a", div: "East", style: { pass: 0.55, aggr: 0.6, blitz: 0.38 }, quality: 1, newClub: true },
+  { id: "KC", city: "Kansas City", name: "Thunder", primary: "#2b2d42", secondary: "#ffd60a", accent: "#00b4d8", div: "West", style: { pass: 0.5, aggr: 0.55, blitz: 0.34 }, quality: 6, minOvr: 90, newClub: true },
+  { id: "SD", city: "San Diego", name: "Monarchs", primary: "#5b2a86", secondary: "#f2c14e", accent: "#ffffff", div: "West", style: { pass: 0.58, aggr: 0.48, blitz: 0.3 }, quality: 0, newClub: true },
 ];
 
 export const FIRST_NAMES = [
@@ -44,47 +53,85 @@ export const LAST_NAMES = [
 
 export const POSITIONS = ["QB", "RB", "WR", "TE", "OL", "DL", "LB", "CB", "S", "K", "P"];
 export const ROSTER_COUNTS = { QB: 2, RB: 3, WR: 5, TE: 2, OL: 7, DL: 6, LB: 5, CB: 4, S: 3, K: 1, P: 1 };
-export const ATTRS = ["spd", "acc", "agi", "str", "awr", "cth", "car", "thp", "tha", "blk", "tak", "cov", "kpw", "kac", "sta"];
+export const ATTRS = ["spd", "acc", "agi", "str", "awr", "cth", "car", "btk", "juk", "thp", "tha", "bsk", "blk", "snp", "tak", "pwm", "fnm", "shd", "tip", "cov", "zcv", "kpw", "kac", "sta"];
 export const ATTR_NAMES = {
-  spd: "Speed", acc: "Acceleration", agi: "Agility", str: "Strength", awr: "Awareness", cth: "Catching",
-  car: "Carrying", thp: "Throw Power", tha: "Throw Accuracy", blk: "Blocking", tak: "Tackling", cov: "Coverage",
-  kpw: "Kick Power", kac: "Kick Accuracy", sta: "Stamina",
+  spd: "Speed", acc: "Acceleration", agi: "Change of Direction", str: "Strength", awr: "Awareness", cth: "Catching",
+  car: "Carrying", btk: "Break Tackle", juk: "Juke Moves", thp: "Arm Strength", tha: "Throw Accuracy", bsk: "Break Sack",
+  blk: "Blocking", snp: "Snapping", tak: "Tackling", pwm: "Power Moves", fnm: "Finesse Moves", shd: "Block Shedding",
+  tip: "Tip Ball", cov: "Man Coverage", zcv: "Zone Coverage", kpw: "Kick Power", kac: "Kick Accuracy", sta: "Stamina",
 };
 
 // Mean ratings by position (the generator adds noise and team quality).
 export const BASE = {
-  QB: { spd: 62, acc: 68, agi: 66, str: 52, awr: 74, cth: 45, car: 62, thp: 84, tha: 79, blk: 20, tak: 22, cov: 20, kpw: 30, kac: 30, sta: 84 },
-  RB: { spd: 87, acc: 88, agi: 86, str: 66, awr: 66, cth: 64, car: 80, thp: 35, tha: 30, blk: 48, tak: 30, cov: 25, kpw: 25, kac: 25, sta: 80 },
-  WR: { spd: 89, acc: 88, agi: 85, str: 52, awr: 68, cth: 81, car: 66, thp: 30, tha: 25, blk: 40, tak: 28, cov: 30, kpw: 25, kac: 25, sta: 82 },
-  TE: { spd: 76, acc: 77, agi: 70, str: 72, awr: 68, cth: 72, car: 66, thp: 25, tha: 25, blk: 68, tak: 35, cov: 30, kpw: 25, kac: 25, sta: 82 },
-  OL: { spd: 52, acc: 62, agi: 54, str: 84, awr: 70, cth: 22, car: 30, thp: 20, tha: 20, blk: 80, tak: 30, cov: 15, kpw: 20, kac: 20, sta: 85 },
-  DL: { spd: 66, acc: 74, agi: 68, str: 83, awr: 68, cth: 28, car: 30, thp: 20, tha: 20, blk: 30, tak: 77, cov: 28, kpw: 20, kac: 20, sta: 80 },
-  LB: { spd: 78, acc: 80, agi: 75, str: 73, awr: 71, cth: 52, car: 40, thp: 20, tha: 20, blk: 35, tak: 80, cov: 62, kpw: 20, kac: 20, sta: 84 },
-  CB: { spd: 90, acc: 90, agi: 88, str: 52, awr: 70, cth: 62, car: 50, thp: 20, tha: 20, blk: 30, tak: 62, cov: 82, kpw: 20, kac: 20, sta: 84 },
-  S: { spd: 86, acc: 86, agi: 82, str: 62, awr: 74, cth: 62, car: 50, thp: 20, tha: 20, blk: 32, tak: 74, cov: 77, kpw: 20, kac: 20, sta: 85 },
-  K: { spd: 55, acc: 58, agi: 55, str: 45, awr: 60, cth: 40, car: 30, thp: 40, tha: 35, blk: 15, tak: 25, cov: 15, kpw: 85, kac: 80, sta: 75 },
-  P: { spd: 55, acc: 58, agi: 55, str: 45, awr: 60, cth: 45, car: 30, thp: 45, tha: 40, blk: 15, tak: 25, cov: 15, kpw: 84, kac: 76, sta: 75 },
+  QB: { spd: 62, acc: 68, agi: 66, str: 52, awr: 74, cth: 45, car: 62, btk: 45, juk: 55, thp: 84, tha: 79, bsk: 64, blk: 20, snp: 30, tak: 22, pwm: 20, fnm: 20, shd: 20, tip: 20, cov: 20, zcv: 20, kpw: 30, kac: 30, sta: 84 },
+  RB: { spd: 87, acc: 88, agi: 86, str: 66, awr: 66, cth: 64, car: 80, btk: 78, juk: 80, thp: 35, tha: 30, bsk: 40, blk: 48, snp: 30, tak: 30, pwm: 25, fnm: 25, shd: 25, tip: 20, cov: 25, zcv: 25, kpw: 25, kac: 25, sta: 80 },
+  WR: { spd: 89, acc: 88, agi: 85, str: 52, awr: 68, cth: 81, car: 66, btk: 60, juk: 78, thp: 30, tha: 25, bsk: 30, blk: 40, snp: 30, tak: 28, pwm: 25, fnm: 28, shd: 25, tip: 20, cov: 30, zcv: 30, kpw: 25, kac: 25, sta: 82 },
+  TE: { spd: 76, acc: 77, agi: 70, str: 72, awr: 68, cth: 72, car: 66, btk: 74, juk: 60, thp: 25, tha: 25, bsk: 30, blk: 68, snp: 40, tak: 35, pwm: 30, fnm: 25, shd: 35, tip: 25, cov: 30, zcv: 30, kpw: 25, kac: 25, sta: 82 },
+  OL: { spd: 52, acc: 62, agi: 54, str: 84, awr: 70, cth: 22, car: 30, btk: 40, juk: 30, thp: 20, tha: 20, bsk: 25, blk: 80, snp: 55, tak: 30, pwm: 35, fnm: 30, shd: 45, tip: 25, cov: 15, zcv: 15, kpw: 20, kac: 20, sta: 85 },
+  DL: { spd: 66, acc: 74, agi: 68, str: 83, awr: 68, cth: 28, car: 30, btk: 40, juk: 30, thp: 20, tha: 20, bsk: 25, blk: 30, snp: 30, tak: 77, pwm: 78, fnm: 74, shd: 76, tip: 62, cov: 28, zcv: 28, kpw: 20, kac: 20, sta: 80 },
+  LB: { spd: 78, acc: 80, agi: 75, str: 73, awr: 71, cth: 52, car: 40, btk: 45, juk: 40, thp: 20, tha: 20, bsk: 30, blk: 35, snp: 30, tak: 80, pwm: 66, fnm: 64, shd: 70, tip: 45, cov: 62, zcv: 64, kpw: 20, kac: 20, sta: 84 },
+  CB: { spd: 90, acc: 90, agi: 88, str: 52, awr: 70, cth: 62, car: 50, btk: 40, juk: 45, thp: 20, tha: 20, bsk: 25, blk: 30, snp: 25, tak: 62, pwm: 30, fnm: 40, shd: 40, tip: 30, cov: 82, zcv: 80, kpw: 20, kac: 20, sta: 84 },
+  S: { spd: 86, acc: 86, agi: 82, str: 62, awr: 74, cth: 62, car: 50, btk: 45, juk: 45, thp: 20, tha: 20, bsk: 25, blk: 32, snp: 25, tak: 74, pwm: 35, fnm: 40, shd: 50, tip: 30, cov: 77, zcv: 80, kpw: 20, kac: 20, sta: 85 },
+  K: { spd: 55, acc: 58, agi: 55, str: 45, awr: 60, cth: 40, car: 30, btk: 25, juk: 25, thp: 40, tha: 35, bsk: 20, blk: 15, snp: 30, tak: 25, pwm: 20, fnm: 20, shd: 20, tip: 20, cov: 15, zcv: 15, kpw: 85, kac: 80, sta: 75 },
+  P: { spd: 55, acc: 58, agi: 55, str: 45, awr: 60, cth: 45, car: 30, btk: 25, juk: 25, thp: 45, tha: 40, bsk: 20, blk: 15, snp: 30, tak: 25, pwm: 20, fnm: 20, shd: 20, tip: 20, cov: 15, zcv: 15, kpw: 84, kac: 76, sta: 75 },
 };
 
 // Attributes that matter for each position: used for overall and for progression.
 export const KEY_ATTRS = {
-  QB: { tha: 0.32, thp: 0.22, awr: 0.22, spd: 0.07, agi: 0.06, acc: 0.05, car: 0.06 },
-  RB: { spd: 0.22, acc: 0.15, agi: 0.18, car: 0.14, str: 0.08, cth: 0.1, awr: 0.08, blk: 0.05 },
-  WR: { spd: 0.24, acc: 0.12, agi: 0.14, cth: 0.28, awr: 0.1, str: 0.04, car: 0.08 },
-  TE: { cth: 0.22, blk: 0.25, str: 0.12, spd: 0.15, awr: 0.1, agi: 0.06, car: 0.05, acc: 0.05 },
+  QB: { tha: 0.3, thp: 0.2, awr: 0.22, bsk: 0.07, spd: 0.06, agi: 0.05, acc: 0.04, car: 0.03, juk: 0.03 },
+  RB: { spd: 0.2, acc: 0.12, agi: 0.14, juk: 0.14, btk: 0.12, car: 0.1, cth: 0.08, awr: 0.06, blk: 0.04 },
+  WR: { spd: 0.22, acc: 0.1, agi: 0.12, cth: 0.3, juk: 0.08, btk: 0.06, awr: 0.08, car: 0.04 },
+  TE: { cth: 0.22, blk: 0.24, str: 0.1, spd: 0.14, btk: 0.1, awr: 0.08, agi: 0.06, juk: 0.03, car: 0.03 },
   OL: { blk: 0.46, str: 0.3, awr: 0.12, acc: 0.06, agi: 0.06 },
-  DL: { str: 0.3, tak: 0.22, acc: 0.14, agi: 0.14, awr: 0.1, spd: 0.1 },
-  LB: { tak: 0.26, awr: 0.18, spd: 0.16, str: 0.12, cov: 0.14, acc: 0.08, agi: 0.06 },
-  CB: { cov: 0.32, spd: 0.24, agi: 0.12, acc: 0.1, awr: 0.1, cth: 0.06, tak: 0.06 },
-  S: { cov: 0.24, tak: 0.18, spd: 0.2, awr: 0.16, acc: 0.08, agi: 0.06, cth: 0.08 },
+  DL: { pwm: 0.2, fnm: 0.18, str: 0.16, shd: 0.16, tak: 0.14, acc: 0.06, awr: 0.06, tip: 0.04 },
+  LB: { tak: 0.24, awr: 0.14, spd: 0.14, shd: 0.1, cov: 0.1, zcv: 0.1, str: 0.06, pwm: 0.04, fnm: 0.04, acc: 0.04 },
+  CB: { cov: 0.26, zcv: 0.16, spd: 0.22, agi: 0.1, acc: 0.08, awr: 0.08, cth: 0.06, tak: 0.04 },
+  S: { zcv: 0.2, cov: 0.1, tak: 0.16, spd: 0.18, awr: 0.14, acc: 0.08, agi: 0.06, cth: 0.08 },
   K: { kpw: 0.5, kac: 0.5 },
   P: { kpw: 0.55, kac: 0.45 },
 };
 
-export function overall(p) {
-  const w = KEY_ATTRS[p.pos];
+// Offense and defense: a player can line up at one position on each side
+// (a receiver who also plays cornerback), but only one spot per side at a time.
+export const SIDE_OF = { QB: "o", RB: "o", WR: "o", TE: "o", OL: "o", DL: "d", LB: "d", CB: "d", S: "d", K: "k", P: "k" };
+// Starters at each position (for the depth chart and team ratings).
+export const STARTERS = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 2, S: 2, K: 1, P: 1 };
+
+// Every position a player can play: his main one first.
+export function positionsOf(p) {
+  const out = [p.pos];
+  for (const a of p.alt || []) if (POSITIONS.includes(a) && !out.includes(a)) out.push(a);
+  return out;
+}
+export function posLabel(p) { return positionsOf(p).join("/"); }
+
+// Players saved before an attribute existed get one that fits how good they are.
+export function ensureAttrs(p) {
+  if (!p || !p.r) return p;
+  const base = BASE[p.pos] || BASE.WR;
+  let missing = false;
+  for (const a of ATTRS) if (typeof p.r[a] !== "number") { missing = true; break; }
+  if (!missing) return p;
+  const keys = Object.keys(KEY_ATTRS[p.pos] || {}).filter((a) => typeof p.r[a] === "number");
+  const talent = keys.length ? keys.reduce((s, a) => s + p.r[a] - base[a], 0) / keys.length : 0;
+  // the new attributes mostly split old ones: keep each close to the one it came from
+  const from = { btk: "str", juk: "agi", bsk: "str", pwm: "str", fnm: "agi", shd: "str", zcv: "cov" };
+  for (const a of ATTRS) {
+    if (typeof p.r[a] === "number") continue;
+    const src = from[a];
+    const v = src && typeof p.r[src] === "number"
+      ? base[a] + (p.r[src] - base[src]) * 0.6 + talent * 0.4
+      : base[a] + talent * (KEY_ATTRS[p.pos]?.[a] ? 1 : 0.6);
+    p.r[a] = Math.round(clamp(v, 20, 99));
+  }
+  return p;
+}
+
+// Overall at a position (his main one unless another is given).
+export function overall(p, pos = p.pos) {
+  const w = KEY_ATTRS[pos] || KEY_ATTRS[p.pos];
   let s = 0;
-  for (const k in w) s += p.r[k] * w[k];
+  for (const k in w) s += (p.r[k] ?? 50) * w[k];
   return Math.round(clamp(s, 25, 99));
 }
 
@@ -104,6 +151,8 @@ function pickNumber(rng, pos, used) {
   return 0;
 }
 
+const TWO_WAY = { WR: "CB", CB: "WR", RB: "LB", LB: "TE", TE: "DL", DL: "OL", OL: "DL", S: "RB" };
+
 let playerSerial = 1;
 export function setPlayerSerial(n) { playerSerial = Math.max(playerSerial, n); }
 
@@ -116,11 +165,13 @@ export function makePlayer(rng, pos, quality, opts = {}) {
     r[a] = Math.round(clamp(base[a] + talent * key + gauss(rng) * 4.5, 20, 99));
   }
   const age = opts.age ?? randInt(rng, 22, 32);
+  // a few generated players can also play a second spot on the other side of the ball
+  const alt = opts.alt ?? (rng() < 0.05 ? TWO_WAY[pos] : null);
   return {
     id: "p" + (playerSerial++).toString(36) + Math.floor(rng() * 1e6).toString(36),
     first: pick(rng, FIRST_NAMES),
     last: pick(rng, LAST_NAMES),
-    pos, num: 0, age, r,
+    pos, ...(alt ? { alt: [alt] } : {}), num: 0, age, r,
     pot: Math.round(clamp(60 + gauss(rng) * 12 + (32 - age) * 1.2, 45, 99)),
     xp: 0, inj: 0,
   };
@@ -145,21 +196,89 @@ export function generateRoster(teamId, seedExtra = 0, qualityOverride) {
   return roster;
 }
 
+// Gives every player without a number (0, except a real player's own #0) or with a taken one a free number.
 export function renumber(roster, rng) {
-  const used = new Set();
+  const used = new Set(), keep = new Set();
   for (const p of roster) {
-    if (p.num && !used.has(p.num)) used.add(p.num);
-    else p.num = 0;
+    if ((p.num || (p.real && p.num === 0)) && !used.has(p.num)) { used.add(p.num); keep.add(p); }
   }
-  for (const p of roster) if (!p.num) p.num = pickNumber(rng, p.pos, used);
+  for (const p of roster) if (!keep.has(p)) p.num = pickNumber(rng, p.pos, used);
+}
+
+// A number nobody on `roster` wears, in the usual range for `pos`.
+export function freeNumber(roster, pos, rng) {
+  return pickNumber(rng, pos, new Set(roster.map((p) => p.num)));
 }
 
 export function makeTeam(def, seedExtra = 0) {
-  return {
+  const T = {
     id: def.id, city: def.city, name: def.name, abbr: def.id,
     primary: def.primary, secondary: def.secondary, accent: def.accent,
     div: def.div, style: { ...def.style },
-    roster: generateRoster(def.id, seedExtra, def.quality),
+    roster: def.fixed && FIXED_ROSTERS[def.fixed] ? fixedRoster(def, seedExtra) : generateRoster(def.id, seedExtra, def.quality),
+  };
+  if (def.minOvr) boostTo(T, def.minOvr);
+  return T;
+}
+
+// Raises a team's generated players (never the real ones) until its overall
+// reaches `target`, starting with the weakest starters.
+function boostTo(T, target) {
+  for (let i = 0; i < 400 && teamRatings(T).ovr < target; i++) {
+    const d = depthChart(T);
+    let worst = null, worstPos = null;
+    for (const pos of POSITIONS) for (const p of (d[pos] || []).slice(0, STARTERS[pos])) {
+      if (p.real) continue;
+      if (!worst || overall(p, pos) < overall(worst, worstPos)) { worst = p; worstPos = pos; }
+    }
+    if (!worst) break;
+    for (const a in KEY_ATTRS[worstPos]) worst.r[a] = Math.min(99, worst.r[a] + 1);
+  }
+}
+
+// A club with real players (rosters.js). Real players can play several
+// positions; generated players fill the rest of the roster.
+function fixedRoster(def, seedExtra) {
+  const rng = mulberry32(hashString(def.id) + seedExtra * 7919);
+  const used = new Set();
+  const roster = FIXED_ROSTERS[def.fixed].players.map((x, i) => {
+    const p = realPlayer(x, def.quality);
+    p.id = `${def.id.toLowerCase()}${i}_${(playerSerial++).toString(36)}`;
+    used.add(p.num);
+    return p;
+  });
+  // generated players fill out the roster: `fill` per position, the first `start` of them good enough to start
+  const { fill = {}, start = {} } = FIXED_ROSTERS[def.fixed];
+  for (const pos of POSITIONS) {
+    for (let i = 0; i < (fill[pos] || 0); i++) {
+      const tier = i < (start[pos] || 0) ? 2.5 : -8 - i * 1.5;
+      const p = makePlayer(rng, pos, def.quality, { tier, alt: false });
+      p.num = pickNumber(rng, pos, used);
+      roster.push(p);
+    }
+  }
+  return roster;
+}
+
+// x: { first, last, num, pos, alt, r: { given ratings }, skin, captain, age }
+function realPlayer(x, quality) {
+  const base = BASE[x.pos];
+  const keys = Object.keys(KEY_ATTRS[x.pos]).filter((a) => x.r[a] != null);
+  const talent = keys.length ? keys.reduce((s, a) => s + x.r[a] - base[a], 0) / keys.length : quality;
+  const r = {};
+  for (const a of ATTRS) {
+    if (x.r[a] != null) { r[a] = x.r[a]; continue; }
+    // ratings that weren't given fit the rest of his game
+    let v = base[a] + talent * (KEY_ATTRS[x.pos][a] ? 0.8 : 0.5);
+    if (a === "acc" && x.r.spd != null) v = x.r.spd - 2;
+    if (a === "car" && x.r.btk != null) v = Math.max(v, x.r.btk);
+    if (a === "sta") v = 88;
+    r[a] = Math.round(clamp(v, 20, a === "acc" ? 99 : 94));
+  }
+  return {
+    id: "", first: x.first, last: x.last, pos: x.pos, ...(x.alt?.length ? { alt: x.alt.slice() } : {}),
+    num: x.num, age: x.age ?? 23, r, pot: 95, xp: 0, inj: 0, real: true,
+    ...(x.skin != null ? { skin: x.skin } : {}), ...(x.captain ? { captain: x.captain } : {}),
   };
 }
 
@@ -175,12 +294,27 @@ export function refreshTeamIdentity(team) {
   delete team.logo;
 }
 
-// Depth chart: healthy players at each position, best first.
+// Depth chart: healthy players at each position, best first. A player who
+// also plays another position is listed there too, unless he already starts
+// at his main position on that side of the ball (then he's the last resort).
 export function depthChart(team) {
   const d = {};
   for (const pos of POSITIONS) d[pos] = [];
-  for (const p of team.roster) if (!p.inj) d[p.pos].push(p);
-  for (const pos of POSITIONS) d[pos].sort((a, b) => overall(b) - overall(a));
+  const healthy = team.roster.filter((p) => !p.inj);
+  for (const p of healthy) (d[p.pos] || (d[p.pos] = [])).push(p);
+  for (const pos of POSITIONS) d[pos].sort((a, b) => overall(b, pos) - overall(a, pos));
+  const starting = new Set();
+  for (const pos of POSITIONS) for (const p of d[pos].slice(0, STARTERS[pos])) starting.add(p.id + SIDE_OF[pos]);
+  const extra = {};
+  for (const p of healthy) for (const pos of positionsOf(p).slice(1)) {
+    const busy = starting.has(p.id + SIDE_OF[pos]);
+    (extra[pos] || (extra[pos] = [])).push({ p, s: overall(p, pos) - (busy ? 1000 : 0) });
+  }
+  for (const pos in extra) {
+    const list = d[pos].map((p) => ({ p, s: overall(p, pos) })).concat(extra[pos]);
+    list.sort((a, b) => b.s - a.s);
+    d[pos] = list.map((x) => x.p);
+  }
   // Never leave a position empty: borrow the closest fits.
   const fallback = { QB: ["RB", "WR"], RB: ["WR", "CB"], WR: ["TE", "RB", "CB"], TE: ["OL", "WR"], OL: ["DL", "TE"],
     DL: ["LB", "OL"], LB: ["S", "DL"], CB: ["S", "WR"], S: ["CB", "LB"], K: ["P"], P: ["K"] };
@@ -194,12 +328,14 @@ export function depthChart(team) {
 
 export function teamRatings(team) {
   const d = depthChart(team);
+  let pos = "";
   const avg = (arr, n) => {
     const s = arr.slice(0, n);
-    return s.length ? s.reduce((a, p) => a + overall(p), 0) / s.length : 50;
+    return s.length ? s.reduce((a, p) => a + overall(p, pos), 0) / s.length : 50;
   };
-  const qb = avg(d.QB, 1), rb = avg(d.RB, 1), wr = avg(d.WR, 3), te = avg(d.TE, 1), ol = avg(d.OL, 5);
-  const dl = avg(d.DL, 4), lb = avg(d.LB, 3), cb = avg(d.CB, 3), s = avg(d.S, 2), k = avg(d.K, 1), p = avg(d.P, 1);
+  const at = (q, n) => { pos = q; return avg(d[q], n); };
+  const qb = at("QB", 1), rb = at("RB", 1), wr = at("WR", 3), te = at("TE", 1), ol = at("OL", 5);
+  const dl = at("DL", 4), lb = at("LB", 3), cb = at("CB", 3), s = at("S", 2), k = at("K", 1), p = at("P", 1);
   const off = qb * 0.3 + rb * 0.12 + wr * 0.24 + te * 0.08 + ol * 0.26;
   const def = dl * 0.3 + lb * 0.25 + cb * 0.27 + s * 0.18;
   const st = (k + p) / 2;

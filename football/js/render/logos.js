@@ -364,6 +364,11 @@ export const DEFAULT_LOGOS = {
   SA: { shape: "none", emblem: "snake" },
   SEA: { shape: "seal", emblem: "orca" },
   PHX: { shape: "none", emblem: "scorpion" },
+  // a picture logo that ships with the game (see BUILTIN_PREFIX)
+  TWI: { shape: "none", emblem: "upload", url: "/football/img/boca-twisters.png" },
+  ATL: { shape: "shield", emblem: "flame" },
+  KC: { shape: "circle", emblem: "bolt" },
+  SD: { shape: "seal", emblem: "crown" },
 };
 
 // ------------------------------------------------------------------ uploaded logos
@@ -372,10 +377,15 @@ const UPLOAD_PREFIX = "https://res.cloudinary.com/u5bvfdsm/image/upload/";
 export function isUploadedLogoUrl(url) {
   return typeof url === "string" && url.length < 400 && url.startsWith(UPLOAD_PREFIX) && !/[\s"'<>\\]/.test(url);
 }
+// Clubs' own picture logos, served with the game.
+const BUILTIN_PREFIX = "/football/img/";
+export const isBuiltinLogoUrl = (url) => typeof url === "string" && url.startsWith(BUILTIN_PREFIX) && /^[\w/.-]+\.png$/.test(url);
+export const BUILTIN_LOGO_URLS = Object.values(DEFAULT_LOGOS).filter((l) => isBuiltinLogoUrl(l.url)).map((l) => l.url);
+
 const images = new Map(); // url -> { img, ready, promise }
-// Starts loading an uploaded logo; resolves (true if it loaded) when done.
+// Starts loading an uploaded (or built-in) logo; resolves (true if it loaded) when done.
 export function loadLogoImage(url) {
-  if (!isUploadedLogoUrl(url)) return Promise.resolve(false);
+  if (!isUploadedLogoUrl(url) && !isBuiltinLogoUrl(url)) return Promise.resolve(false);
   let e = images.get(url);
   if (!e) {
     const img = new Image();
@@ -395,7 +405,7 @@ export const logoImageReady = (url) => !!images.get(url)?.ready;
 export function logoOf(team) {
   const l = team.logo || DEFAULT_LOGOS[team.id] || {};
   const shape = SHAPES.some((s) => s.id === l.shape) ? l.shape : "circle";
-  if (l.emblem === "upload" && isUploadedLogoUrl(l.url)) return { shape, emblem: "upload", url: l.url };
+  if (l.emblem === "upload" && (isUploadedLogoUrl(l.url) || (!team.logo && isBuiltinLogoUrl(l.url)))) return { shape, emblem: "upload", url: l.url };
   return { shape, emblem: EMBLEM_BY_ID[l.emblem] ? l.emblem : "letters" };
 }
 

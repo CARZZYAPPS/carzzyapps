@@ -108,7 +108,7 @@ export class Hud {
     this.ptKey = key;
     const e = m.energy.get(c.rp.id) ?? 100;
     const X = xf ? XFACTORS[xf.id] : null;
-    mount(el, h("div", null, h("b", null, `#${c.rp.num} ${shortName(c.rp)}`), ` · ${c.rp.pos}`, m.pro ? h("span", { class: "gold" }, " · PRO") : null),
+    mount(el, h("div", null, h("b", null, `#${c.rp.num} ${shortName(c.rp)}`), ` · ${c.pos || c.rp.pos}`, m.pro ? h("span", { class: "gold" }, " · PRO") : null),
       h("div", { class: "small muted" }, `OVR ${overall(c.rp)} · SPD ${c.rp.r.spd} · ${c.slot} · Energy ${Math.round(e)}%`),
       X ? h("div", { class: "small", style: { color: xf.on ? "#ffd23f" : "#9aa4b2" } }, `X-Factor ${X.name}: ${xf.on ? "IN THE ZONE" : `${xf.prog}/${XF_NEED} big plays to get in the zone`}`) : null);
   }

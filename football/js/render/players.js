@@ -1,7 +1,8 @@
 // Low-poly animated football players built from primitives. Local +z is the facing direction.
 import * as THREE from "three";
-import { numberTexture, contrastText, makeLogoTexture } from "./textures.js";
+import { numberTexture, jerseyBackTexture, contrastText, makeLogoTexture } from "./textures.js";
 
+// Skin tones. A player can set his own (rp.skin: 0 light, 1 tan, 2 dark tan, ...); otherwise it's picked from his id.
 const SKIN = ["#f1c9a5", "#e0ac83", "#c68e63", "#a46b45", "#7a4b2e", "#5a3a26"];
 
 // Rounded parts: capsules for limbs, a tapered torso, shoulder pads and a
@@ -67,6 +68,14 @@ export class TeamLook {
       this.numMats.set(num, new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }));
     }
     return this.numMats.get(num);
+  }
+  backMat(num, name) {
+    const k = `${num}|${name}`;
+    if (!this.numMats.has(k)) {
+      const t = jerseyBackTexture(num, name, this.jersey, this.numFg, this.numOutline);
+      this.numMats.set(k, new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }));
+    }
+    return this.numMats.get(k);
   }
 }
 
@@ -154,13 +163,14 @@ export class PlayerModel {
 
   setPlayer(rp) {
     if (!rp) return;
-    if (rp.num !== this.num) {
+    if (rp.num !== this.num || rp.last !== this.lastName) {
       this.num = rp.num;
-      const m = this.look.numberMat(rp.num);
-      this.numFront.material = m;
-      this.numBack.material = m;
+      this.lastName = rp.last;
+      this.numFront.material = this.look.numberMat(rp.num);
+      // last name over the number on the back
+      this.numBack.material = this.look.backMat(rp.num, rp.last);
     }
-    const sk = hashSkin(rp.id);
+    const sk = Number.isInteger(rp.skin) && rp.skin >= 0 && rp.skin < SKIN.length ? rp.skin : hashSkin(rp.id);
     if (sk !== this.skin) {
       this.skin = sk;
       for (const a of this.arms) a.fore.material = this.look.mSkins[sk];
