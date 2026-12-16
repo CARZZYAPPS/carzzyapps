@@ -226,6 +226,38 @@ export function numberTexture(num, bg, fg, outline) {
   return t;
 }
 
+// Back of the jersey: the player's last name over his number.
+const backCache = new Map();
+export function jerseyBackTexture(num, name, bg, fg, outline) {
+  const label = String(name || "").toUpperCase();
+  const key = `${num}|${label}|${bg}|${fg}|${outline}`;
+  if (backCache.has(key)) return backCache.get(key);
+  const c = canvas(256, 256);
+  const g = c.getContext("2d");
+  g.fillStyle = bg; g.fillRect(0, 0, 256, 256);
+  g.textAlign = "center"; g.textBaseline = "middle";
+  if (label) {
+    // the name shrinks to fit across the shoulders
+    let size = 40;
+    g.font = `900 ${size}px "Arial Black", Impact, sans-serif`;
+    const w = g.measureText(label).width;
+    if (w > 200) { size = Math.max(18, Math.floor(size * 200 / w)); g.font = `900 ${size}px "Arial Black", Impact, sans-serif`; }
+    g.lineWidth = 5; g.strokeStyle = outline;
+    g.strokeText(label, 128, 40);
+    g.fillStyle = fg;
+    g.fillText(label, 128, 40);
+  }
+  g.font = `900 ${num > 9 ? 136 : 160}px "Arial Black", Impact, sans-serif`;
+  g.lineWidth = 14; g.strokeStyle = outline;
+  g.strokeText(String(num), 128, 158);
+  g.fillStyle = fg;
+  g.fillText(String(num), 128, 158);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  backCache.set(key, t);
+  return t;
+}
+
 // Small round badge used for receiver keys and markers.
 export function badgeTexture(label, color, textColor = "#fff") {
   const c = canvas(128, 128);

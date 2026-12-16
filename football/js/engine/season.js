@@ -3,11 +3,13 @@
 import {
   TEAMS, makeTeam, makePlayer, overall, teamRatings, depthChart, ATTRS, ATTR_NAMES, KEY_ATTRS,
   POSITIONS, ROSTER_COUNTS, renumber, shortName, fullName, IDENTITY_KEYS, refreshTeamIdentity, BASE,
+  ensureAttrs, positionsOf, freeNumber,
 } from "./data.js";
 import { isInappropriate, tidyName } from "./names.js";
 import { mulberry32, gauss, clamp, pick, shuffle, randInt, weightedPick } from "./util.js";
 
-export const SEASON_LENGTHS = { short: 6, full: 11 };
+// Every season is a full 17-game regular season.
+export const SEASON_GAMES = 17;
 export const TRAINING_FOCUS = [
   { id: "balanced", name: "Balanced", desc: "Small XP boost for the whole roster.", groups: null },
   { id: "passing", name: "Passing Game", desc: "QBs, receivers and tight ends train hard.", groups: ["QB", "WR", "TE"] },
@@ -20,8 +22,8 @@ export const TRAINING_FOCUS = [
 const XP_PER_LEVEL = 100;
 
 // ------------------------------------------------------------------ creation
-// A custom team is an extra (13th) team the player builds. It joins a
-// division with an average-to-weak roster and gets better through training
+// A custom team is a team the player builds. It takes a club's place in a
+// division (see REPLACED_BY_CUSTOM) with an average-to-weak roster and gets better through training
 // and the draft like any other team.
 export const CUSTOM_TEAM_ID = "CUS";
 export const CUSTOM_TEAM_QUALITY = -1;
@@ -30,10 +32,16 @@ export function customTeamDef(identity, div) {
     div: div === "West" ? "West" : "East", style: { pass: 0.55, aggr: 0.5, blitz: 0.32 }, quality: CUSTOM_TEAM_QUALITY };
 }
 
-// custom: { identity, div } to play as an extra custom team (userTeam is then ignored).
-export function createLeague({ userTeam, difficulty = 1, qtrMin = 5, length = "short", seed, identity = null, custom = null } = {}) {
+// The league has 16 clubs, 8 in each division. A custom team takes the place
+// of the newest club in its division (Atlanta in the East, San Diego in the
+// West), so every team still plays 17 games.
+const REPLACED_BY_CUSTOM = { East: "ATL", West: "SD" };
+
+// custom: { identity, div } to play as a custom team (userTeam is then ignored).
+export function createLeague({ userTeam, difficulty = 1, qtrMin = 5, seed, identity = null, custom = null } = {}) {
   seed = seed ?? Math.floor(Math.random() * 1e9);
-  const defs = custom ? [...TEAMS, customTeamDef(custom.identity, custom.div)] : TEAMS;
+  const replaced = custom ? REPLACED_BY_CUSTOM[custom.div === "West" ? "West" : "East"] : null;
+  const defs = custom ? [...TEAMS.filter((d) => d.id !== replaced), customTeamDef(custom.identity, custom.div)] : TEAMS;
   if (custom) userTeam = CUSTOM_TEAM_ID;
   const teams = defs.map((def) => {
     const t = makeTeam(def, seed % 9973);
@@ -44,14 +52,14 @@ export function createLeague({ userTeam, difficulty = 1, qtrMin = 5, length = "s
   });
   const L = {
     v: 1, seed, year: 1, week: 0, phase: "regular",
-    userTeam, difficulty, qtrMin, length,
+    userTeam, difficulty, qtrMin, length: "full", replaced,
     teams, schedule: [], playoffs: null,
     stats: {}, history: [], news: [], training: "balanced",
     points: 4, champion: null, awards: null, draft: null, lastWeekReport: null,
     userRecordAllTime: { w: 0, l: 0, t: 0, titles: 0, seasons: 0 },
   };
   ensureContracts(L);
-  L.schedule = makeSchedule(L, SEASON_LENGTHS[length] || 6);
+  L.schedule = makeSchedule(L, SEASON_GAMES);
   addNews(L, `Welcome to Year ${L.year}! The ${teamName(L, userTeam)} open the season in Week 1.`, "info");
   return L;
 }
@@ -70,11 +78,39 @@ function applyIdentity(T, identity) {
 export function setTeamIdentity(L, id, identity) { const T = teamById(L, id); if (T) applyIdentity(T, identity); }
 export function resetTeamIdentity(L, id) { const T = teamById(L, id); if (T) { T.custom = false; refreshTeamIdentity(T); } }
 // Called when a saved league is opened.
-export function refreshLeagueTeams(L) { for (const T of L.teams) refreshTeamIdentity(T); ensureContracts(L); }
+export function refreshLeagueTeams(L) {
+  for (const T of L.teams) { refreshTeamIdentity(T); for (const p of T.roster) ensureAttrs(p); }
+  for (const p of L.fa || []) ensureAttrs(p);
+  for (const p of L.draft?.prospects || []) ensureAttrs(p);
+  ensureContracts(L);
+}
+
+// Leagues started before the newest clubs were added get them at the start of
+// their next season (a league with a custom team skips the club it replaces).
+function addMissingClubs(L) {
+  if (L.replaced === undefined) {
+    const cus = teamById(L, CUSTOM_TEAM_ID);
+    L.replaced = cus ? REPLACED_BY_CUSTOM[cus.div === "West" ? "West" : "East"] : null;
+  }
+  const added = [];
+  for (const def of TEAMS) {
+    if (def.id === L.replaced || teamById(L, def.id)) continue;
+    const t = makeTeam(def, (L.seed + L.year) % 9973);
+    t.trophies = 0;
+    L.teams.push(t);
+    added.push(t);
+  }
+  if (added.length) {
+    ensureContracts(L);
+    addNews(L, `New to the league this year: ${added.map((t) => `the ${t.city} ${t.name}`).join(", ")}.`, "league");
+  }
+}
 export function teamName(L, id) { const t = teamById(L, id); return t ? `${t.city} ${t.name}` : id; }
 
 const BYE = "_bye";
-// Circle-method round robin. Each round every team plays once. Division rivals meet first.
+// Circle-method round robin. Each round every team plays once. With more weeks
+// than one round robin has, the extra weeks are rematches with home and away
+// swapped, division rivals first.
 function makeSchedule(L, weeks) {
   const rng = rngFor(L, 1);
   const ids = L.teams.map((t) => t.id);
@@ -93,11 +129,16 @@ function makeSchedule(L, weeks) {
     rounds.push(games);
     arr.splice(1, 0, arr.pop());
   }
-  // in short seasons prefer rounds with more division games
   const divOf = (id) => teamById(L, id).div;
-  const scored = rounds.map((g, i) => ({ g, i, d: g.filter((x) => divOf(x.home) === divOf(x.away)).length + rng() * 0.5 }));
-  if (weeks < n - 1) scored.sort((a, b) => b.d - a.d);
-  const chosen = scored.slice(0, weeks).map((s) => s.g);
+  const byDivision = (list) => list.map((g, i) => ({ g, i, d: g.filter((x) => divOf(x.home) === divOf(x.away)).length + rng() * 0.5 }))
+    .sort((a, b) => b.d - a.d).map((x) => x.g);
+  let chosen;
+  if (weeks <= rounds.length) chosen = byDivision(rounds).slice(0, weeks);
+  else {
+    chosen = rounds.slice();
+    const swapped = rounds.map((g) => g.map((x) => ({ home: x.away, away: x.home })));
+    while (chosen.length < weeks) chosen.push(...byDivision(swapped).slice(0, weeks - chosen.length));
+  }
   shuffle(rng, chosen);
   return chosen.map((games, w) => games.map((g, i) => ({
     id: `y${L.year}w${w}g${i}`, week: w, home: g.home, away: g.away, played: false, hs: 0, as: 0, ot: false, summary: null,
@@ -548,7 +589,8 @@ export function signFreeAgent(L, pid) {
 export function canRelease(L, p) {
   const T = teamById(L, L.userTeam);
   if (!T || !p) return false;
-  return T.roster.filter((x) => x.pos === p.pos).length > MIN_AT_POS[p.pos];
+  // every position he plays must still have enough players without him
+  return positionsOf(p).every((pos) => T.roster.filter((x) => x !== p && positionsOf(x).includes(pos)).length >= MIN_AT_POS[pos]);
 }
 
 export function releasePlayer(L, pid) {
@@ -592,7 +634,8 @@ function rolloverContracts(L, rng) {
       p.yrs = (p.yrs || 1) - 1;
       if (p.yrs > 0) continue;
       const v = marketValue(p);
-      const keep = !isUser && overall(p) >= 60 && rng() < 0.7 && payroll(T) - (p.sal || 0) + v <= SALARY_CAP - 8;
+      // CPU clubs keep their real players (rosters.js); other players re-sign if they're good and there's room
+      const keep = !isUser && (p.real || (overall(p) >= 60 && rng() < 0.7 && payroll(T) - (p.sal || 0) + v <= SALARY_CAP - 8));
       if (keep) { giveContract(p, v, contractLength(p)); continue; }
       T.roster.splice(T.roster.indexOf(p), 1);
       if (isUser) left.push(p);
@@ -621,6 +664,79 @@ function cpuSignAt(L, T, pos) {
   return p;
 }
 
+// ------------------------------------------------------------------ trades
+// You can trade players with any club during the regular season and the
+// offseason (not during the playoffs or the draft). A CPU club accepts when
+// what it gets is worth a little more than what it gives, both rosters stay
+// within the roster limit and the salary cap, and both keep a full lineup.
+export const TRADE_MAX = 5;
+
+// What a player is worth in a trade: how good he is (at his best position), his age and health.
+export function tradeValue(p) {
+  const ovr = Math.max(...positionsOf(p).map((pos) => overall(p, pos)));
+  let v = Math.pow(Math.max(0, ovr - 45) / 10, 2.4);
+  v *= p.age <= 25 ? 1.15 : p.age <= 28 ? 1 : p.age <= 31 ? 0.8 : 0.55;
+  if (p.inj) v *= 0.85;
+  // a player who also starts at a second position is worth more
+  if ((p.alt || []).length) v *= 1.1;
+  return round1(v);
+}
+
+export function canTradeNow(L) { return L.phase === "regular" || L.phase === "champion" || L.phase === "offseason"; }
+
+// Returns { ok, accept, why, giveValue, getValue } for giving `giveIds` (yours) for `getIds` (theirs).
+export function evaluateTrade(L, otherId, giveIds, getIds) {
+  const me = teamById(L, L.userTeam), them = teamById(L, otherId);
+  const res = { ok: false, accept: false, why: "", giveValue: 0, getValue: 0 };
+  if (!me || !them || them.id === me.id) { res.why = "Pick a team to trade with."; return res; }
+  if (!canTradeNow(L)) { res.why = "Trades are closed during the playoffs and the draft."; return res; }
+  const give = giveIds.map((id) => me.roster.find((p) => p.id === id)).filter(Boolean);
+  const get = getIds.map((id) => them.roster.find((p) => p.id === id)).filter(Boolean);
+  res.giveValue = round1(give.reduce((a, p) => a + tradeValue(p), 0));
+  res.getValue = round1(get.reduce((a, p) => a + tradeValue(p), 0));
+  if (!give.length && !get.length) { res.why = "Pick players to trade."; return res; }
+  if (give.length > TRADE_MAX || get.length > TRADE_MAX) { res.why = `Up to ${TRADE_MAX} players on each side.`; return res; }
+  const myAfter = me.roster.length - give.length + get.length, theirAfter = them.roster.length - get.length + give.length;
+  if (myAfter > MAX_ROSTER) { res.why = `Your roster would have ${myAfter} players (the limit is ${MAX_ROSTER}).`; return res; }
+  if (theirAfter > MAX_ROSTER) { res.why = `The ${them.name} would have too many players. Ask for more of theirs.`; return res; }
+  const pay = (list) => list.reduce((a, p) => a + (p.sal || 0), 0);
+  const myPay = payroll(me) - pay(give) + pay(get), theirPay = payroll(them) - pay(get) + pay(give);
+  if (myPay > SALARY_CAP && myPay > payroll(me)) { res.why = `You'd be over the salary cap (${fmtMoney(myPay)} of ${fmtMoney(SALARY_CAP)}).`; return res; }
+  if (theirPay > SALARY_CAP && theirPay > payroll(them)) { res.why = `The ${them.name} can't fit the salary (${fmtMoney(theirPay)} of ${fmtMoney(SALARY_CAP)}).`; return res; }
+  const plays = (pos) => (p) => positionsOf(p).includes(pos);
+  for (const pos of POSITIONS) {
+    const mine = me.roster.filter(plays(pos)).length - give.filter(plays(pos)).length + get.filter(plays(pos)).length;
+    if (mine < MIN_AT_POS[pos]) { res.why = `You'd have ${mine} ${pos}. You need at least ${MIN_AT_POS[pos]}.`; return res; }
+    const theirs = them.roster.filter(plays(pos)).length - get.filter(plays(pos)).length + give.filter(plays(pos)).length;
+    if (theirs < MIN_AT_POS[pos]) { res.why = `The ${them.name} need at least ${MIN_AT_POS[pos]} ${pos}. Send one back or ask for someone else.`; return res; }
+  }
+  res.ok = true;
+  // CPU clubs want a bit more than they give, and never trade for nothing
+  res.accept = res.giveValue > 0 && res.giveValue >= res.getValue * 1.1 + 0.3;
+  if (!res.accept) res.why = `The ${them.name} want more value back.`;
+  return res;
+}
+
+export function makeTrade(L, otherId, giveIds, getIds) {
+  const ev = evaluateTrade(L, otherId, giveIds, getIds);
+  if (!ev.ok || !ev.accept) return { error: ev.why || "Trade declined." };
+  const me = teamById(L, L.userTeam), them = teamById(L, otherId);
+  const give = giveIds.map((id) => me.roster.find((p) => p.id === id)).filter(Boolean);
+  const get = getIds.map((id) => them.roster.find((p) => p.id === id)).filter(Boolean);
+  const move = (p, from, to) => {
+    from.roster.splice(from.roster.indexOf(p), 1);
+    // a new team: keep his number unless someone there already wears it
+    if (to.roster.some((x) => x.num === p.num)) p.num = freeNumber(to.roster, p.pos, rngFor(L, 71));
+    to.roster.push(p);
+    if (L.stats[p.id]) L.stats[p.id].team = to.id;
+  };
+  for (const p of give) move(p, me, them);
+  for (const p of get) move(p, them, me);
+  const names = (list) => list.length ? list.map((p) => `${p.pos} ${fullName(p)}`).join(", ") : "nothing";
+  addNews(L, `Trade with the ${them.name}: you sent ${names(give)} for ${names(get)}.`, "info");
+  return { ok: true, give, get };
+}
+
 // ------------------------------------------------------------------ custom players
 // Your team can sign players you make from scratch (their talent is random)
 // and you can edit any of your players (they keep how good they are).
@@ -637,8 +753,11 @@ function cleanPlayerFields(T, f, pid) {
   if (!Number.isInteger(num) || num < 0 || num > 99) return { error: "Jersey numbers go from 0 to 99." };
   const taken = T.roster.find((p) => p.id !== pid && p.num === num);
   if (taken) return { error: `#${num} is already worn by ${fullName(taken)}.` };
-  return { first, last, pos: f.pos, num };
+  // other positions he can play (up to 3)
+  const alt = [...new Set((Array.isArray(f.alt) ? f.alt : []).filter((x) => POSITIONS.includes(x) && x !== f.pos))].slice(0, 3);
+  return { first, last, pos: f.pos, num, alt };
 }
+function setAlt(p, alt) { if (alt.length) p.alt = alt; else delete p.alt; }
 
 // Ratings for a new position at the same overall: a QB turned receiver stays as good as he was.
 function convertPosition(p, pos) {
@@ -670,6 +789,7 @@ export function createPlayer(L, fields) {
   const tier = -9 + Math.random() * 18;
   const p = makePlayer(Math.random, f.pos, 0, { tier, age });
   Object.assign(p, { first: f.first, last: f.last, num: f.num, custom: true });
+  setAlt(p, f.alt);
   // his talent is a surprise, so his deal is the league minimum
   giveContract(p, MIN_SALARY, contractLength(p));
   if (p.sal > capSpace(L)) return { error: `Not enough cap space (${fmtMoney(capSpace(L))} left).` };
@@ -686,6 +806,7 @@ export function editPlayer(L, pid, fields) {
   if (f.error) return f;
   if (f.pos !== p.pos) convertPosition(p, f.pos);
   Object.assign(p, { first: f.first, last: f.last, num: f.num });
+  setAlt(p, f.alt);
   return { player: p };
 }
 
@@ -973,7 +1094,7 @@ export function startNewSeason(L) {
     for (const pos of POSITIONS) {
       if (isUser) {
         // your roster is yours to manage: only fill empty starting spots
-        const have = T.roster.filter((p) => p.pos === pos).length;
+        const have = T.roster.filter((p) => positionsOf(p).includes(pos)).length;
         for (let i = have; i < MIN_AT_POS[pos]; i++) {
           const p = cpuSignAt(L, T, pos) || filler(pos);
           if (!T.roster.includes(p)) T.roster.push(p);
@@ -981,10 +1102,10 @@ export function startNewSeason(L) {
         }
         continue;
       }
-      const at = T.roster.filter((p) => p.pos === pos).sort((a, b) => overall(b) + (b.rookie ? 3 : 0) - (overall(a) + (a.rookie ? 3 : 0)));
+      const at = T.roster.filter((p) => p.pos === pos).sort((a, b) => overall(b) + (b.rookie ? 3 : 0) + (b.real ? 50 : 0) - (overall(a) + (a.rookie ? 3 : 0) + (a.real ? 50 : 0)));
       const need = ROSTER_COUNTS[pos];
       if (at.length > need) {
-        for (const p of at.slice(need)) { T.roster.splice(T.roster.indexOf(p), 1); toFreeAgency(L, p); }
+        for (const p of at.slice(need)) { if (p.real) continue; T.roster.splice(T.roster.indexOf(p), 1); toFreeAgency(L, p); }
       } else {
         for (let i = at.length; i < need; i++) {
           if (!cpuSignAt(L, T, pos)) T.roster.push(filler(pos));
@@ -1008,7 +1129,7 @@ export function startNewSeason(L) {
     while (!isUser && payroll(T) > SALARY_CAP) {
       const d = depthChart(T);
       const starters = new Set(Object.entries(MIN_AT_POS).flatMap(([pos, n]) => (d[pos] || []).slice(0, n).map((p) => p.id)));
-      const p = T.roster.filter((x) => !starters.has(x.id)).sort((a, b) => (b.sal || 0) - (a.sal || 0))[0];
+      const p = T.roster.filter((x) => !starters.has(x.id) && !x.real).sort((a, b) => (b.sal || 0) - (a.sal || 0))[0];
       if (!p || p.sal <= MIN_SALARY) break;
       T.roster.splice(T.roster.indexOf(p), 1);
       toFreeAgency(L, p);
@@ -1028,7 +1149,9 @@ export function startNewSeason(L) {
   L.draft = null;
   L.stats = {};
   L.points += 3;
-  L.schedule = makeSchedule(L, SEASON_LENGTHS[L.length] || 6);
+  addMissingClubs(L);
+  L.length = "full";
+  L.schedule = makeSchedule(L, SEASON_GAMES);
   addNews(L, `Year ${L.year} kicks off! Your team rating: ${teamRatings(teamById(L, L.userTeam)).ovr} OVR.`, "info");
   return true;
 }

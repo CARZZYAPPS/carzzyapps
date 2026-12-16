@@ -86,6 +86,21 @@ export function teamsClash(a, b) {
   return a.abbr === b.abbr || a.name.toLowerCase() === b.name.toLowerCase();
 }
 
+// A league club for a quick game. With a season saved, the club plays with
+// the players it has in that season (trades, signings, the draft); otherwise
+// with its default roster.
+export function clubTeam(id, league) {
+  const def = TEAMS.find((t) => t.id === id);
+  if (!def) return null;
+  const T = makeTeam(def);
+  const S = league?.teams?.find((t) => t.id === id);
+  if (S?.roster?.length) {
+    // fresh ids, so they can't match players made this session; healthy for a one-off game
+    T.roster = JSON.parse(JSON.stringify(S.roster)).map((p) => ({ ...p, id: "q" + p.id, inj: 0 }));
+  }
+  return T;
+}
+
 // An online pick turned into a team for the game (null if it isn't usable).
 export function teamFromPick(pick, id) {
   if (typeof pick === "string") { const d = TEAMS.find((t) => t.id === pick); return d ? makeTeam(d) : null; }

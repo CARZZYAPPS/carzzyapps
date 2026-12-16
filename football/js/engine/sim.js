@@ -75,15 +75,18 @@ export const SIM = {
     const C = this.offBody("C"), Pn = this.offBody("P");
     P.passer = Pn;
     this.teams[P.off].stats.plays++;
-    this.transferBall(C, Pn, 0.7, 0.3);
+    this.transferBall(C, Pn, 0.7 * this.snapSpeed(C), 0.3);
   },
 
   startFG() {
     const P = this.play;
     const C = this.offBody("C"), H = this.offBody("H");
     P.passer = H;
-    this.transferBall(C, H, 0.55, 0.2);
+    this.transferBall(C, H, 0.55 * this.snapSpeed(C), 0.2);
   },
+
+  // A good long snapper gets the ball back faster on punts and field goals (1 = average).
+  snapSpeed(C) { return C ? clamp(1 + (78 - C.r("snp")) * 0.008, 0.85, 1.35) : 1; },
 
   // ============================================================ scripted events per play type
   scriptEvents(dt) {
@@ -303,7 +306,7 @@ export const SIM = {
       // otherwise side is relative to the runner (+1 = his right, which is (-hz, hx) on screen).
       let sx, sz;
       if (vec) { sx = vec.x; sz = vec.z; } else { sx = -hz * side; sz = hx * side; }
-      const sp = b.maxSpd * (0.75 + b.r("agi") * 0.003);
+      const sp = b.maxSpd * (0.75 + (b.r("agi") + b.r("juk")) * 0.0015);
       b.vx = sx * sp * 0.9 + hx * sp * 0.35;
       b.vz = sz * sp * 0.9 + hz * sp * 0.35;
       b.state = "juke"; b.stT = 0.32; b.moveCd = 0.9; b.jukeSide = side;
@@ -478,8 +481,8 @@ export const SIM = {
       es.forEach((e, i) => { blkPow += (e.o.r("blk") * 0.65 + e.o.r("str") * 0.35) * (i === 0 ? 1 : 0.6); e.t += dt; });
       const mode = es[0].mode;
       const defPow = mode === "pass"
-        ? d.r("str") * 0.42 + d.r("agi") * 0.23 + d.r("awr") * 0.15 + d.r("tak") * 0.2
-        : d.r("str") * 0.5 + d.r("tak") * 0.25 + d.r("awr") * 0.25;
+        ? d.r("str") * 0.2 + d.r("pwm") * 0.27 + d.r("fnm") * 0.23 + d.r("awr") * 0.15 + d.r("agi") * 0.05 + d.r("tak") * 0.1
+        : d.r("str") * 0.3 + d.r("shd") * 0.35 + d.r("tak") * 0.15 + d.r("awr") * 0.2;
       const wob = Math.sin(this.time * 1.7 + d.idx) * 3;
       const net = clamp((defPow + wob - blkPow) / 25, -1.2, 1.2);
       let gx = d.desX, gz = d.desZ;
@@ -685,7 +688,7 @@ export const SIM = {
       if (dl.state === "down" || !(dl.pos === "DL" || dl.pos === "LB")) continue;
       const ex = dl.x - qb.x, ez = dl.z - qb.z;
       const along = ex * fx + ez * fz, perp = Math.abs(ex * fz - ez * fx);
-      if (along > 0.3 && along < 2.2 && perp < 0.8 && bullet > 0.4 && this.rng() < 0.3) {
+      if (along > 0.3 && along < 2.2 && perp < 0.8 && bullet > 0.4 && this.rng() < 0.12 + dl.r("tip") * 0.0035) {
         B.vx *= 0.15; B.vz *= 0.15; B.vy = 3 + this.rng() * 2;
         B.pass.target = null; B.pass.batted = true;
         this.ps(dl.rp).pd++;
@@ -897,6 +900,9 @@ export const SIM = {
     }
   },
 
+  // Man coverage or zone coverage, for the coverage he's playing.
+  coverRating(b) { return b.role?.type === "zone" ? b.r("zcv") : b.r("cov"); },
+
   nearestOpponent(b) {
     let best = null, bd = 1e9;
     for (const o of this.teamBodies(this.other(b.team))) {
@@ -932,14 +938,17 @@ export const SIM = {
       let p = 0.62 + b.r("cth") * 0.0036;
       p -= rel * 0.12;
       const opp = this.nearestOpponent(b);
-      if (opp.d < 1.7 && opp.b) p -= 0.36 * (opp.b.r("cov") / 80) * Math.pow((1.7 - opp.d) / 1.7, 0.8);
+      if (opp.d < 1.7 && opp.b) p -= 0.36 * (this.coverRating(opp.b) / 80) * Math.pow((1.7 - opp.d) / 1.7, 0.8);
       const sp = Math.hypot(B.vx, B.vz);
       if (sp > 22 && dist(b.x, b.z, pass.thrower.x, pass.thrower.z) < 11) p -= 0.08;
       if (b.state === "dive") p -= 0.1;
       if (b !== pass.target) p -= 0.1;
       p += userBoost * 0.012;
       if (pass.batted) p -= 0.15;
-      if (this.rng() < clamp(p, 0.05, 0.98)) { this.catchPass(b); return; }
+      // An easy catch (open, thrown right to him, no diving) is almost never dropped, whatever his hands.
+      const open = !opp.b || opp.d > 2.2;
+      if (open && b === pass.target && b.state !== "dive" && !pass.batted && !pass.tipped && rel < 0.75) p = Math.max(p, 0.94 + (1 - rel) * 0.06);
+      if (this.rng() < clamp(p, 0.05, 0.99)) { this.catchPass(b); return; }
       // drop or tip
       if (this.rng() < 0.22) {
         B.vx = B.vx * 0.2 + gauss(this.rng) * 1.5; B.vz = B.vz * 0.2 + gauss(this.rng) * 1.5; B.vy = 2.5 + this.rng() * 2;
@@ -957,7 +966,7 @@ export const SIM = {
     const bl = Math.hypot(B.vx, B.vz) || 1;
     const facing = clamp(0.55 - (fx * B.vx + fz * B.vz) / bl * 0.45, 0.25, 1);
     let pInt = clamp(0.035 + (b.r("cth") - 45) * 0.0042 + (b.r("awr") - 60) * 0.0015, 0.02, 0.34) * facing * (1 - rel * 0.5);
-    let pDef = clamp(0.3 + (b.r("cov") - 55) * 0.007, 0.12, 0.65) * (1 - rel * 0.3);
+    let pDef = clamp(0.3 + (this.coverRating(b) - 55) * 0.007, 0.12, 0.65) * (1 - rel * 0.3);
     if (b.ctrl && b.state === "jump") { pInt += 0.12; pDef += 0.1; }
     if (pass.tipped) pInt += 0.1;
     pInt *= 1 + userBoost * 0.03;
@@ -1296,19 +1305,19 @@ export const SIM = {
     c.tackleLog = (c.tackleLog || []).filter((t) => now - t < 0.9);
     const gang = c.tackleLog.length;
     c.tackleLog.push(now);
-    let p = 0.76 + (d.r("tak") - 70) * 0.009 - (c.r("agi") - 70) * 0.0035 - (c.r("str") - 70) * 0.004;
+    let p = 0.76 + (d.r("tak") - 70) * 0.009 - (c.r("agi") - 70) * 0.002 - (c.r("btk") - 70) * 0.006 - (c.r("str") - 70) * 0.002;
     const f = this.dir[c.team];
     // arm tackles from behind on a faster runner are weaker
     const behind = (d.z - c.z) * f < -0.3;
     if (behind && c.speed > d.speed + 1) p -= 0.08;
-    if (c.state === "juke" && !behind) p -= 0.27 * (c.r("agi") / 90);
-    if (c.state === "spin") p -= 0.25 * (c.r("agi") / 90);
-    if (c.state === "stiff" && !behind) p -= 0.25 * (c.r("str") / Math.max(50, d.r("str")));
+    if (c.state === "juke" && !behind) p -= 0.27 * (c.r("juk") / 90);
+    if (c.state === "spin") p -= 0.25 * (c.r("juk") / 90);
+    if (c.state === "stiff" && !behind) p -= 0.25 * ((c.r("str") + c.r("btk")) / 2 / Math.max(50, d.r("str")));
     if (c.ctrl && (c.state === "juke" || c.state === "spin" || c.state === "stiff")) p -= 0.06; // reward well-timed user moves
     if (d.state === "dive") p += 0.06;
     if (d.hitStick) p += 0.04;
     p += 0.15 * gang;
-    if (c === P.passer && !P.thrown) p += 0.12;
+    if (c === P.passer && !P.thrown) p += 0.12 - (c.r("bsk") - 64) * 0.005; // break sack
     if (c.state === "dive") p += 0.3;
     if (this.userTeam >= 0) {
       if (this.isUser(c.team)) p -= this.diff.user * 0.012 + (this.diff.cpu > 0 ? 0 : 0.02);

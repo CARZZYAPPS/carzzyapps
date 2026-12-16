@@ -11,8 +11,8 @@ import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, lo
 import { loadCloudSave, cloudStore, setCloudErrorHandler, setBeforeHide, isSignedIn } from "./cloud.js";
 import { Hud } from "./ui/hud.js";
 import { deleteLogos, uploadedLogoOf } from "./logo-upload.js";
-import { loadLogoImage } from "./render/logos.js";
-import { teamFromPick, lookOfPick, teamsClash, cleanOnlineTeam } from "./custom-teams.js";
+import { loadLogoImage, BUILTIN_LOGO_URLS } from "./render/logos.js";
+import { teamFromPick, lookOfPick, teamsClash, cleanOnlineTeam, clubTeam } from "./custom-teams.js";
 import { Screens } from "./ui/screens.js";
 import { h, toast } from "./ui/dom.js";
 import { svg } from "./ui/icons.js";
@@ -62,6 +62,13 @@ class App {
     window.addEventListener("keydown", wake);
     window.addEventListener("resize", () => this.renderer.resize());
     document.addEventListener("visibilitychange", () => { if (document.hidden && this.mode === "game" && !this.paused && !this.online) this.pause(); });
+    // clubs' picture logos: menus that show them are redrawn once they've loaded
+    for (const url of BUILTIN_LOGO_URLS) loadLogoImage(url).then((ok) => {
+      if (!ok) return;
+      if (["quick", "seasonNew", "hub"].includes(this.screens.cur)) this.screens.show(this.screens.cur);
+      // the stadium behind the menus was built before the picture was ready
+      if (this.mode === "menu" && this.match?.teams.some((t) => t.def.id === "TWI")) this.startAttract();
+    });
     this.startAttract();
     this.screens.show("main");
     this.tick = this.tick.bind(this);
@@ -178,7 +185,7 @@ class App {
     const c = this.gameCfg;
     if (!c) return;
     // fresh copies of the teams so energy and injuries reset
-    const fresh = (t) => { const d = TEAMS.find((x) => x.id === t.id); return d ? makeTeam(d) : t; };
+    const fresh = (t) => { const d = TEAMS.find((x) => x.id === t.id); return d ? (c.mode === "quick" ? clubTeam(d.id, this.league || loadSeason()) : makeTeam(d)) : t; };
     this.startMatch({ ...c, home: fresh(c.home), away: fresh(c.away) });
   }
 

@@ -1,7 +1,7 @@
 // The match engine: rules, clock, downs, play setup, CPU play calling and stats.
 // It has no rendering code, so it also runs headless (tests and simulations).
 import { clamp, lerp, dist, gauss, mulberry32, pick, weightedPick, chance, fmtClock, ordinal } from "./util.js";
-import { overall, depthChart, DIFFICULTIES, shortName } from "./data.js";
+import { overall, depthChart, DIFFICULTIES, shortName, ensureAttrs, positionsOf, SIDE_OF, STARTERS } from "./data.js";
 import {
   FORMATIONS, OFF_PLAY_BY_ID, DEF_PLAY_BY_ID, OFF_PLAYS, DEF_PLAYS, ROUTES, ZONES, COVERAGES,
   SLOT_PERSONNEL, DEF_FORMATIONS, defPersonnel, underneathZones, OL_SLOTS,
@@ -236,6 +236,7 @@ export class Match {
 
   // ---------------- ratings & personnel
   ratingsFor(rp, team) {
+    ensureAttrs(rp);
     const R = { ...rp.r };
     let mod = 0;
     if (this.userTeam >= 0) mod = team === this.userTeam ? this.diff.user : this.diff.cpu;
@@ -256,10 +257,12 @@ export class Match {
     // fatigue-aware order: tired starters rotate out
     const scored = list.map((p, i) => {
       const en = this.energy.get(p.id) ?? 100;
-      return { p, s: overall(p) - (en < 72 ? (72 - en) * 0.9 : 0) - i * 0.01 };
+      // depth order first (a player whose main spot is elsewhere on this side is listed last), then overall and energy
+      return { p, s: overall(p, pos) - (en < 72 ? (72 - en) * 0.9 : 0) - i * 0.01 - (p.pos !== pos && this.startsElsewhere(team, p, pos) ? 1000 : 0) };
     }).sort((a, b) => b.s - a.s).map((o) => o.p);
     const avail = scored.filter((p) => !used.has(p.id));
-    let rp = avail[Math.min(idx, avail.length - 1)] || null;
+    // the idx-th best at the position, or the best one left if he's already on the field
+    let rp = scored[idx] && !used.has(scored[idx].id) ? scored[idx] : avail[0] || null;
     if (pos === "K" || pos === "P") rp = list.find((p) => !used.has(p.id)) || rp;
     if (!rp) {
       const roster = this.teams[team].def.roster.filter((p) => !used.has(p.id) && !this.injured.has(p.id));
@@ -269,8 +272,26 @@ export class Match {
     return rp;
   }
 
-  assignBody(b, rp, slot) {
-    b.rp = rp; b.slot = slot; b.pos = rp.pos; b.num = rp.num;
+  // A two-position player who starts at his main position on this side of the ball (from the depth chart order).
+  startsElsewhere(team, p, pos) {
+    const depth = this.teams[team].depth;
+    const main = depth[p.pos] || [];
+    const i = main.indexOf(p);
+    return i >= 0 && i < (STARTERS[p.pos] || 1) && SIDE_OF[p.pos] === SIDE_OF[pos];
+  }
+
+  // The best long snapper for punts and field goals (snapping rating), not the kicker, punter or holder.
+  pickSnapper(team, used) {
+    const pool = this.teams[team].def.roster.filter((p) => !this.injured.has(p.id) && !used.has(p.id) && !["K", "P", "QB"].includes(p.pos));
+    pool.sort((a, b) => (ensureAttrs(b).r.snp + (b.pos === "OL" ? 2 : 0)) - (ensureAttrs(a).r.snp + (a.pos === "OL" ? 2 : 0)));
+    const rp = pool[0] || this.pickPersonnel(team, "C", used);
+    used.add(rp.id);
+    return rp;
+  }
+
+  // pos: the position he plays in this slot (a two-position player plays it, not his main one).
+  assignBody(b, rp, slot, pos) {
+    b.rp = rp; b.slot = slot; b.pos = pos && positionsOf(rp).includes(pos) ? pos : rp.pos; b.num = rp.num;
     b.R = this.ratingsFor(rp, b.team);
     b.maxSpd = (5.45 + b.R.spd * 0.048) * (this.weather === "snow" ? 0.95 : 1);
     b.accel = (8.5 + b.R.acc * 0.11) * (this.weather === "snow" ? 0.85 : this.weather === "rain" ? 0.93 : 1);
@@ -604,7 +625,8 @@ export class Match {
     for (let i = 0; i < 11; i++) {
       const slot = slots[i];
       const b = bodies[i];
-      this.assignBody(b, this.pickPersonnel(off, slot, used), slot);
+      const rp = form.snapTo && slot === "C" ? this.pickSnapper(off, used) : this.pickPersonnel(off, slot, used);
+      this.assignBody(b, rp, slot, (SLOT_PERSONNEL[slot] || [])[0]);
       const [lat, depth] = form.slots[slot];
       this.place(b, lat * flip, depth);
       this.faceDir(b, this.dir[off]);
@@ -641,7 +663,8 @@ export class Match {
     for (let i = 0; i < 11; i++) {
       const slot = slots[i];
       const b = bodies[i];
-      this.assignBody(b, this.pickPersonnel(def, slot, used, defPersonnel(formId, slot)), slot);
+      const per = defPersonnel(formId, slot);
+      this.assignBody(b, this.pickPersonnel(def, slot, used, per), slot, (per || SLOT_PERSONNEL[slot] || [])[0]);
       const [lat, depth] = form.slots[slot];
       this.place(b, lat, depth);
       this.faceDir(b, -this.dir[this.poss]);

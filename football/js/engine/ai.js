@@ -389,12 +389,12 @@ export const AI = {
         const dd = dist(d.x, d.z, b.x, b.z);
         if (dd < nd && (d.z - b.z) * f > -0.4) { nd = dd; near = d; }
       }
-      if (near && this.rng() < dt * (0.3 + b.r("agi") / 100 * 0.7)) {
+      if (near && this.rng() < dt * (0.3 + b.r("juk") / 100 * 0.7)) {
         const hx = Math.sin(b.face), hz = Math.cos(b.face);
         const side = ((near.x - b.x) * hz - (near.z - b.z) * hx) > 0 ? -1 : 1;
         const roll = this.rng();
-        if (b.r("str") > 75 && roll < 0.35) this.startMove(b, "stiff");
-        else if (roll < 0.75 && b.r("agi") > 60) this.startMove(b, "juke", side);
+        if ((b.r("str") + b.r("btk")) / 2 > 75 && roll < 0.35) this.startMove(b, "stiff");
+        else if (roll < 0.75 && b.r("juk") > 60) this.startMove(b, "juke", side);
         else this.startMove(b, "spin");
       }
     }

@@ -106,7 +106,7 @@ export class Hud {
     if (key === this.ptKey) return;
     this.ptKey = key;
     const e = m.energy.get(c.rp.id) ?? 100;
-    mount(el, h("div", null, h("b", null, `#${c.rp.num} ${shortName(c.rp)}`), ` · ${c.rp.pos}`),
+    mount(el, h("div", null, h("b", null, `#${c.rp.num} ${shortName(c.rp)}`), ` · ${c.pos || c.rp.pos}`),
       h("div", { class: "small muted" }, `OVR ${overall(c.rp)} · SPD ${c.rp.r.spd} · ${c.slot} · Energy ${Math.round(e)}%`));
   }
 
