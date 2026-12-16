@@ -162,16 +162,16 @@ export const SIM = {
     const pr = inp.pressed;
     const defending = this.ballTeam() !== this.userTeam;
     // switch to the defender nearest the ball
-    if ((pr.has("switch") || pr.has("cycle")) && defending) { this.switchToBall(); return; }
+    if ((pr.has("switch") || pr.has("cycle")) && defending && !this.pro) { this.switchToBall(); return; }
     // mouse: click one of your players to take him over
     const ms = inp.mouse;
-    if (ms?.clicked && defending) {
+    if (ms?.clicked && defending && !this.pro) {
       const mine = this.clickedPlayer(ms, this.userTeam);
       if (mine && mine !== c) { this.setControl(mine); this.emit({ t: "switch" }); return; }
     }
     if (!c) return;
     // auto-switch: your defender is stuck on a blocker
-    if (this.autoSwitch && defending && c.engaged && this.ball.holder) {
+    if (this.autoSwitch && defending && c.engaged && this.ball.holder && !this.pro) {
       c.stuckT = (c.stuckT || 0) + dt;
       if (c.stuckT > 0.8) { c.stuckT = 0; this.switchToBall(); return; }
     } else c.stuckT = 0;
@@ -205,6 +205,19 @@ export const SIM = {
           return;
         }
       }
+      // G (or R): pump fake toward the receiver you're steering at
+      if ((pr.has("pump") || pr.has("spin")) && P.t > 0.3 && c.moveCd <= 0 && c.state !== "throw") {
+        let best = null, bs = -1e9;
+        const has = Math.hypot(inp.mx, inp.mz) > 0.2;
+        for (const r of P.receivers) {
+          if (r.state === "down") continue;
+          const dx = r.x - c.x, dz = r.z - c.z, d = Math.hypot(dx, dz) || 1;
+          const s = has ? (dx * inp.mx + dz * inp.mz) / d : (dx * Math.sin(c.face) + dz * Math.cos(c.face)) / d;
+          if (s > bs) { bs = s; best = r; }
+        }
+        this.pumpFake(c, best);
+        return;
+      }
       // SPACE: throw to whoever is most open right now
       if (pr.has("action") && P.t > 0.3) {
         let best = null, bo = -1e9;
@@ -232,11 +245,16 @@ export const SIM = {
     // defense or receiver without the ball
     // SPACE does the obvious thing: jump for a pass in the air, dive at a
     // runner who's close, or switch to the defender nearest the ball
+    // SPACE on a punt or field goal: leap to block the kick
+    if (pr.has("action") && c.state === "ok" && (P.kind === "fg" || P.kind === "punt") && c.team === P.def && !P.blocked && (!P.kicked || P.t - P.kickT < 0.5)) {
+      this.startMove(c, "jump");
+      return;
+    }
     if (pr.has("action") && c.state === "ok") {
       const h = this.ball.holder;
       if (this.ball.st === "air" && this.ball.pass?.kind === "pass") this.startMove(c, "jump");
       else if (h && h.team !== c.team) {
-        if (dist(c.x, c.z, h.x, h.z) < 3.5) this.startMove(c, "dive");
+        if (dist(c.x, c.z, h.x, h.z) < 3.5 || this.pro) this.startMove(c, "dive");
         else this.switchToBall();
       }
     }
@@ -248,6 +266,7 @@ export const SIM = {
 
   // Give the user the defender best placed to get to the ball.
   switchToBall() {
+    if (this.pro) return;
     const c = this.controlled;
     const target = this.ball.holder || this.ball;
     let best = null, bd = 1e9;
@@ -495,7 +514,7 @@ export const SIM = {
         let ddx = d.x - o.x, ddz = d.z - o.z;
         const dl = Math.hypot(ddx, ddz) || 1;
         ddx /= dl; ddz /= dl;
-        const s = clamp(0.45 - net * 1.5, -1.4, 2.4);
+        const s = clamp(0.25 - net * 1.5, -1.4, 2.0);
         vx = ddx * s + gx * Math.max(0, net) * 0.9;
         vz = ddz * s + gz * Math.max(0, net) * 0.9;
       }
@@ -513,7 +532,7 @@ export const SIM = {
       }
       d.face = Math.atan2(o.x - d.x, o.z - d.z);
       // shedding
-      let rate = (mode === "pass" ? 1 / 2.25 : 1 / 2.3) * clamp(1 + (defPow - blkPow) / 26, 0.25, 2.4);
+      let rate = (mode === "pass" ? 1 / 2.25 : 1 / 1.75) * clamp(1 + (defPow - blkPow) / 26, 0.25, 2.4);
       if (es.length > 1) rate *= 0.45;
       // pass protection wears down the longer the QB holds the ball
       if (mode === "pass") rate *= 1 + Math.max(0, es[0].t - 1.6) * 0.8;
@@ -716,6 +735,32 @@ export const SIM = {
     return { x, z };
   },
 
+  // Pump fake: the QB shows a throw without letting go. Defenders near where
+  // it was headed may jump the route, and rushers close to him leave their feet.
+  pumpFake(qb, rec) {
+    const P = this.play;
+    qb.state = "throw"; qb.stT = 0.3; qb.moveCd = 0.6;
+    P.pumps = (P.pumps || 0) + 1;
+    const spot = rec ? this.predictReceiver(rec, 0.7) : { x: qb.x + Math.sin(qb.face) * 14, z: qb.z + Math.cos(qb.face) * 14 };
+    if (rec) qb.face = Math.atan2(spot.x - qb.x, spot.z - qb.z);
+    // each fake in the same play fools fewer people
+    const fresh = P.pumps === 1 ? 1 : P.pumps === 2 ? 0.55 : 0.25;
+    for (const d of this.teamBodies(this.other(qb.team))) {
+      if (d.ctrl || d.state !== "ok" || d.engaged) continue;
+      const t = d.role?.type;
+      const react = this.isUser(d.team) ? 1 : this.diff.react;
+      if (t === "rush" || t === "pursue") {
+        if (dist(d.x, d.z, qb.x, qb.z) < 3.2 && this.rng() < 0.6 * fresh * react) this.startMove(d, "jump");
+        continue;
+      }
+      if (t !== "man" && t !== "zone") continue;
+      if (dist(d.x, d.z, spot.x, spot.z) > 15) continue;
+      const bite = clamp(0.85 - d.r("awr") / 160, 0.15, 0.7) * fresh * react;
+      if (this.rng() < bite) d.pumpBite = { x: spot.x, z: spot.z, until: P.t + 0.4 + this.rng() * 0.35 };
+    }
+    this.emit({ t: "move", kind: "pump" });
+  },
+
   throwAway(qb) {
     const f = this.dir[qb.team];
     const side = Math.sign(qb.x || 1);
@@ -785,18 +830,19 @@ export const SIM = {
     return { x, z, t };
   },
 
-  blockedKick(k, rusher) {
+  blockedKick(k, rusher, inAir = false) {
     const P = this.play;
     const B = this.ball;
     P.blocked = true;
+    P.kicked = false;
     B.st = "loose"; B.holder = null; k.hasBall = false;
     const f = this.dir[k.team];
-    B.x = k.x + Math.sin(k.face) * 0.6; B.z = k.z + Math.cos(k.face) * 0.6; B.y = 0.8;
+    if (!inAir) { B.x = k.x + Math.sin(k.face) * 0.6; B.z = k.z + Math.cos(k.face) * 0.6; B.y = 0.8; }
     B.vx = gauss(this.rng) * 3; B.vz = -f * (2 + this.rng() * 4); B.vy = 3 + this.rng() * 2;
     B.pass = null;
     P.looseT = P.t;
     this.ps(rusher.rp).pd++;
-    this.banner("BLOCKED!", "", "turnover", 1.8);
+    this.banner("BLOCKED!", `#${rusher.num} ${shortName(rusher.rp)} gets a hand on it`, "turnover", 1.8);
     this.emit({ t: "deflect" });
     this.emit({ t: "crowd", level: 1 });
     this.onLooseBall();
@@ -815,6 +861,7 @@ export const SIM = {
     B.x += B.vx * dt; B.y += B.vy * dt; B.z += B.vz * dt;
     if (B.st === "air") {
       const pk = B.pass.kind;
+      if ((pk === "fg" || pk === "punt") && !P.blocked && P.t - B.pass.t0 < 0.6) { this.checkKickBlock(); if (B.st !== "air") return; }
       if (pk === "fg") this.checkGoalPosts(prevZ);
       if (P.ended) return;
       this.checkCatches();
@@ -838,6 +885,24 @@ export const SIM = {
       }
       if (P.pendingRes) return; // dead ball (e.g. a kick that already went through/missed)
       this.checkLooseBall();
+    }
+  },
+
+  // A rusher who got close (and jumped) can get a hand on a kick as it leaves the foot.
+  checkKickBlock() {
+    const B = this.ball;
+    const P = this.play;
+    const pass = B.pass;
+    pass.blockTried = pass.blockTried || new Set();
+    for (const d of this.teamBodies(P.def)) {
+      if (d.state === "down" || pass.blockTried.has(d)) continue;
+      const hd = Math.hypot(B.x - d.x, B.z - d.z);
+      const top = d.state === "jump" ? 3.5 : 2.5;
+      if (hd > 1.0 || B.y > top) continue;
+      pass.blockTried.add(d);
+      // a well-timed leap by the player you control is the best shot at it
+      let p = (d.state === "jump" ? (d.ctrl ? 0.6 : 0.2) : 0.05) + (d.r("agi") + d.r("str") - 140) * 0.002;
+      if (this.rng() < clamp(p, 0.04, 0.75)) { this.blockedKick(pass.kicker, d, true); return; }
     }
   },
 
@@ -874,6 +939,8 @@ export const SIM = {
     for (const b of this.bodies) {
       if (b.state === "down" || pass.attempted.has(b)) continue;
       if (b === pass.thrower && P.t - pass.t0 < 0.6) continue;
+      // a player who just tipped it needs a moment before he can grab it again
+      if (pass.tipBy === b && P.t - pass.tipT < 0.3) continue;
       if (pass.kind === "pass" && b.team === pass.thrower.team && (b.pos === "OL" || b === pass.thrower) && !pass.batted) continue;
       if (pass.kind !== "pass") {
         // kicks: only receivers try to catch in the air
@@ -883,7 +950,7 @@ export const SIM = {
         if (b.role.letBounce) continue;
       }
       const hd = Math.hypot(B.x - b.x, B.z - b.z);
-      let reach = 0.72 + (b.state === "jump" ? 0.35 : 0) + (b === pass.target ? 0.25 : 0) + (b.state === "dive" ? 0.5 : 0);
+      let reach = 0.72 + (b.state === "jump" ? 0.35 : 0) + (b === pass.target ? 0.25 : 0) + (b.state === "dive" ? 0.5 : 0) + (pass.tipped ? 0.3 : 0);
       if (pass.kind !== "pass") reach = 1.1;
       const top = b.state === "jump" ? 3.25 : 2.6;
       if (hd < reach && B.y < top && B.y > 0.25) cands.push({ b, hd, rel: hd / reach });
@@ -939,12 +1006,12 @@ export const SIM = {
       if (b !== pass.target) p -= 0.1;
       p += userBoost * 0.012;
       if (pass.batted) p -= 0.15;
+      if (pass.tipped) p += 0.08; // a floating tip is easier to grab than a bullet
       if (this.rng() < clamp(p, 0.05, 0.98)) { this.catchPass(b); return; }
       // drop or tip
-      if (this.rng() < 0.22) {
+      if (this.rng() < 0.3) {
         B.vx = B.vx * 0.2 + gauss(this.rng) * 1.5; B.vz = B.vz * 0.2 + gauss(this.rng) * 1.5; B.vy = 2.5 + this.rng() * 2;
-        pass.tipped = true;
-        this.emit({ t: "deflect" });
+        this.tipBall(b);
       } else {
         B.vx *= 0.35; B.vz *= 0.35; B.vy = Math.min(B.vy, 0.5);
         this.emit({ t: "drop" });
@@ -965,12 +1032,23 @@ export const SIM = {
     if (r < pInt) { this.interceptPass(b); return; }
     if (r < pInt + pDef) {
       B.vx = B.vx * 0.25 + gauss(this.rng) * 1.6; B.vz = B.vz * 0.25 + gauss(this.rng) * 1.6; B.vy = 1.5 + this.rng() * 2.5;
-      pass.tipped = true;
+      this.tipBall(b);
       this.ps(b.rp).pd++;
       this.emit({ t: "deflect" });
       if (this.humans) this.emit({ t: "banner", text: "PASS BROKEN UP", sub: "", kind: "info", dur: 1, only: b.team });
       else if (this.isUser(b.team)) this.banner("PASS BROKEN UP", "", "info", 1);
     }
+  },
+
+  // The ball pops up off someone's hands: it's live, and anyone around can catch it.
+  tipBall(b) {
+    const pass = this.ball.pass;
+    pass.tipped = true;
+    pass.tipBy = b;
+    pass.tipT = this.play.t;
+    pass.attempted = new Set();
+    this.emit({ t: "deflect" });
+    this.emit({ t: "tip" });
   },
 
   catchPass(b) {
@@ -992,15 +1070,19 @@ export const SIM = {
     this.ps(P.passer.rp).pCmp++;
     this.ps(b.rp).rec++;
     this.emit({ t: "catch", b });
-    this.catchCallout(b);
+    this.catchCallout(b, B.pass?.tipped);
     this.onNewCarrier(b, "catch");
   },
 
   // Big "CAUGHT!" callout naming the catcher. For your own catches it also
   // says you now control him.
-  catchCallout(b) {
+  catchCallout(b, tipped = false) {
     if (this.userTeam < 0) return;
     const who = `#${b.num} ${shortName(b.rp)}`;
+    if (tipped) {
+      this.banner("CAUGHT OFF THE TIP!", `${who}, ${this.teams[b.team].abbr}`, b.team === this.userTeam ? "catch" : "catchOpp", 1.6);
+      return;
+    }
     if (this.humans) {
       // each player gets his own callout
       this.emit({ t: "banner", text: "CAUGHT!", sub: `${who} has the ball. You control him now.`, kind: "catch", dur: 1.4, only: b.team });
@@ -1018,7 +1100,7 @@ export const SIM = {
     this.ps(P.passer.rp).pInt++;
     this.ps(b.rp).ints++;
     if (this.yfog(b.team, b.z) <= 0) P.gainedInEndzone = true;
-    this.banner("INTERCEPTED!", `${shortName(b.rp)}`, "turnover", 2);
+    this.banner("INTERCEPTED!", `${shortName(b.rp)}${this.ball.pass?.tipped ? " picks off the tip" : ""}`, "turnover", 2);
     this.emit({ t: "int" });
     this.emit({ t: "crowd", level: 1 });
     this.onNewCarrier(b, "int");
@@ -1310,6 +1392,8 @@ export const SIM = {
     p += 0.15 * gang;
     if (c === P.passer && !P.thrown) p += 0.12;
     if (c.state === "dive") p += 0.3;
+    // runs between the tackles: tacklers in the box wrap up more often
+    if (P.kind === "scrimmage" && !P.completion && !P.interception && this.depthOfTeam(c.team, c.z) < 4) p += 0.06;
     if (this.userTeam >= 0) {
       if (this.isUser(c.team)) p -= this.diff.user * 0.012 + (this.diff.cpu > 0 ? 0 : 0.02);
       else p -= this.diff.cpu * 0.01;

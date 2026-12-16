@@ -81,84 +81,10 @@ layout: null
 
         <!-- HERO -->
         <header class="hero">
-            <!-- FOOTBALL LAUNCH COUNTDOWN: reads the published launchCountdowns doc, so
-                 changing the date on the Launch Countdowns admin updates it. -->
-            <a class="fb-launch" id="fb-launch" href="/launch-countdowns/?id=qVU89TpFZ3EW9DEmWMTn" hidden>
-                <style>
-                    .fb-launch,.fb-launch *{box-sizing:border-box}
-                    .fb-launch{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:28px;margin:0 0 40px;padding:28px 32px;border:1.5px solid var(--accent);border-radius:20px;overflow:hidden;color:var(--text);text-decoration:none;isolation:isolate;
-                        background:linear-gradient(100deg,rgba(10,10,10,.96) 0%,rgba(10,10,10,.85) 45%,rgba(10,10,10,.55) 100%),url("/images/football.jpg?v=2") center/cover;
-                        box-shadow:0 0 0 0 rgba(0,209,178,.5),0 0 40px rgba(0,209,178,.18);animation:fbPulse 2.6s ease-in-out infinite;transition:transform .2s}
-                    .fb-launch[hidden]{display:none}
-                    .fb-launch:hover{transform:translateY(-3px)}
-                    .fb-launch::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,transparent 30%,rgba(0,209,178,.16) 50%,transparent 70%);background-size:250% 100%;animation:fbShine 4s linear infinite}
-                    @keyframes fbPulse{0%,100%{box-shadow:0 0 0 0 rgba(0,209,178,.45),0 0 40px rgba(0,209,178,.18)}50%{box-shadow:0 0 0 8px rgba(0,209,178,0),0 0 60px rgba(0,209,178,.32)}}
-                    @keyframes fbShine{from{background-position:150% 0}to{background-position:-100% 0}}
-                    .fb-tag{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:var(--accent);color:#0a0a0a;font-size:12px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase}
-                    .fb-tag::before{content:"";width:8px;height:8px;border-radius:50%;background:#0a0a0a;animation:fbBlink 1s steps(2,start) infinite}
-                    @keyframes fbBlink{to{visibility:hidden}}
-                    .fb-title{margin:12px 0 6px;font:700 clamp(1.9rem,4.4vw,3rem)/1 "Bricolage Grotesque",sans-serif;letter-spacing:-.02em}
-                    .fb-title span{color:var(--accent);text-shadow:0 0 30px rgba(0,209,178,.45)}
-                    .fb-sub{margin:0 0 16px;color:#ddd;font-size:1.02rem;line-height:1.5;max-width:460px}
-                    .fb-cta{display:inline-flex;align-items:center;gap:8px;color:var(--accent);font-weight:700}
-                    .fb-timer{display:grid;grid-template-columns:repeat(4,minmax(78px,1fr));gap:10px}
-                    .fb-unit{padding:16px 8px 12px;border:1px solid var(--accent-line);border-radius:14px;background:rgba(0,0,0,.6);text-align:center;backdrop-filter:blur(4px)}
-                    .fb-unit b{display:block;color:var(--accent);font:700 clamp(2rem,4.2vw,3.1rem)/1 "Bricolage Grotesque",sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 0 24px rgba(0,209,178,.4)}
-                    .fb-unit small{display:block;margin-top:8px;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase}
-                    .fb-date{grid-column:2;margin:-16px 0 0;color:var(--muted);font-size:13px;text-align:center}
-                    @media (max-width:860px){.fb-launch{grid-template-columns:1fr;padding:24px 20px;gap:18px}.fb-date{grid-column:1;margin:0}.fb-timer{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.fb-unit{padding:12px 4px 10px}.fb-unit small{font-size:10px;letter-spacing:.6px}}
-                    @media (prefers-reduced-motion:reduce){.fb-launch,.fb-launch::after,.fb-tag::before{animation:none}}
-                </style>
-                <div>
-                    <span class="fb-tag" id="fb-tag">Coming soon</span>
-                    <h2 class="fb-title">Carzzy <span>Football</span></h2>
-                    <p class="fb-sub">Call plays, run, pass and kick in 3D, then lead your own team through a CFL season and try to win the Carzzy Cup.</p>
-                    <span class="fb-cta" id="fb-cta">View the countdown <span aria-hidden="true"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
-                </div>
-                <div class="fb-timer" id="fb-timer" role="timer" aria-label="Time until Carzzy Football launches">
-                    <div class="fb-unit"><b>0</b><small>Days</small></div>
-                    <div class="fb-unit"><b>00</b><small>Hours</small></div>
-                    <div class="fb-unit"><b>00</b><small>Minutes</small></div>
-                    <div class="fb-unit"><b>00</b><small>Seconds</small></div>
-                </div>
-                <p class="fb-date" id="fb-date"></p>
-            </a>
-            <script>
-            (function () {
-                var banner = document.getElementById('fb-launch');
-                var url = 'https://firestore.googleapis.com/v1/projects/ca-feedback-89122/databases/(default)/documents/launchCountdowns/qVU89TpFZ3EW9DEmWMTn?key=AIzaSyC-p2GVENAFsrrRU7owYuLcxXx5dlpYUp4';
-                fetch(url).then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
-                    var f = data && data.fields;
-                    if (!f || !f.status || f.status.stringValue !== 'published') return;
-                    var target = new Date(f.targetAt && f.targetAt.timestampValue);
-                    if (isNaN(target.getTime())) return;
-                    // Stop showing the banner a week after launch.
-                    if (Date.now() - target.getTime() > 7 * 86400000) return;
-                    var values = banner.querySelectorAll('.fb-unit b');
-                    document.getElementById('fb-date').textContent = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(target);
-                    function launched() {
-                        document.getElementById('fb-tag').textContent = 'Out now';
-                        document.getElementById('fb-timer').hidden = true;
-                        document.getElementById('fb-date').hidden = true;
-                        var cta = document.getElementById('fb-cta');
-                        cta.firstChild.nodeValue = 'Play now ';
-                        banner.href = '/football/';
-                    }
-                    function tick() {
-                        var left = target.getTime() - Date.now();
-                        if (left <= 0) { clearInterval(timer); launched(); return; }
-                        var parts = [Math.floor(left / 86400000), Math.floor(left % 86400000 / 3600000), Math.floor(left % 3600000 / 60000), Math.floor(left % 60000 / 1000)];
-                        for (var i = 0; i < 4; i++) {
-                            var text = i ? String(parts[i]).padStart(2, '0') : String(parts[i]);
-                            if (values[i].textContent !== text) values[i].textContent = text;
-                        }
-                    }
-                    var timer = setInterval(tick, 1000);
-                    tick();
-                    banner.hidden = false;
-                }).catch(function (error) { console.warn('Could not load the Football countdown.', error); });
-            })();
-            </script>
+            <!-- LAUNCH BANNERS: one for each upcoming countdown published on the
+                 Launch Countdowns admin (see /launch-banner.js). -->
+            <div class="launch-banners" id="launch-banners"></div>
+            <script src="/launch-banner.js?v=1" defer></script>
             <div class="hero-grid">
                 <div>
                     <h1 class="hero-title"><span class="accent-text">Carzzy Apps</span></h1>
@@ -175,18 +101,8 @@ layout: null
                     </div>
                 </div>
 
-                <a class="feature" href="/Rhythm-Runner/" data-cover="games" style="--glow: 70%">
-                    <span class="cz-cover has-img">
-                        <img class="cz-shot" src="/images/rhythm-runner.jpg?v=2" alt="Rhythm Runner screenshot">
-                        <span class="cz-badges"><span>Games</span><span>Music</span><span class="new">New</span></span>
-                    </span>
-                    <span class="feature-body">
-                        <span class="label">Featured</span>
-                        <h3>Rhythm Runner</h3>
-                        <p>Ride a pulse of light through a 3D tunnel and play the soundtrack as you go. Switch colors to pass gates, collect the melody note by note and build the track layer by layer.</p>
-                        <span class="cz-play">Play now <span aria-hidden="true"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
-                    </span>
-                </a>
+                <!-- Featured project: the one marked featured: true in /catalog/catalog.js -->
+                <a class="feature" data-cz="feature" href="/games/" data-cover="games" style="--glow: 70%"></a>
             </div>
         </header>
 
@@ -344,7 +260,7 @@ layout: null
 
 {% include site-footer.html %}
 
-    <script src="/catalog/catalog.js"></script>
+    <script src="/catalog/catalog.js?v=2"></script>
 
 
 </body>

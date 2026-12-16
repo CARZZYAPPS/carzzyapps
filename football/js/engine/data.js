@@ -211,11 +211,40 @@ export function fullName(p) { return `${p.first} ${p.last}`; }
 export function shortName(p) { return `${p.first[0]}. ${p.last}`; }
 
 export const DIFFICULTIES = [
-  { id: 0, name: "Rookie", cpu: -6, user: 5, react: 1.25, qbIQ: 0.62, desc: "Forgiving CPU, bigger catch windows, open-receiver hints." },
-  { id: 1, name: "Pro", cpu: 0, user: 1, react: 1.04, qbIQ: 0.8, desc: "Balanced. A fair fight for most players." },
-  { id: 2, name: "All-Pro", cpu: 4, user: -1, react: 0.88, qbIQ: 0.94, desc: "Smart CPU reads, tight coverage, punishing turnovers." },
-  { id: 3, name: "Legend", cpu: 8, user: -3, react: 0.74, qbIQ: 1.0, desc: "Elite CPU. Every mistake gets punished." },
+  { id: 0, name: "Rookie", cpu: -4, user: 4, react: 1.16, qbIQ: 0.68, desc: "Forgiving CPU, bigger catch windows, open-receiver hints." },
+  { id: 1, name: "Pro", cpu: 2, user: 0, react: 0.97, qbIQ: 0.85, desc: "Balanced, with a CPU that makes you earn it." },
+  { id: 2, name: "All-Pro", cpu: 6, user: -2, react: 0.82, qbIQ: 0.96, desc: "Smart CPU reads, tight coverage, punishing turnovers." },
+  { id: 3, name: "Legend", cpu: 10, user: -4, react: 0.68, qbIQ: 1.0, desc: "Elite CPU. Every mistake gets punished." },
 ];
+
+// X-Factors: a team's best players have one. Two big plays put him "in the zone"
+// (the boost below for the rest of the game) until a bad play knocks him out of it.
+export const XFACTORS = {
+  bazooka: { name: "Bazooka", pos: ["QB"], desc: "Throws farther and harder", boost: { thp: 10, tha: 4 } },
+  dime: { name: "Dime Dropper", pos: ["QB"], desc: "Pinpoint accuracy", boost: { tha: 10, awr: 6 } },
+  freight: { name: "Freight Train", pos: ["RB", "TE"], desc: "Runs through arm tackles", boost: { str: 12, car: 10, agi: 4 } },
+  speed: { name: "Speed Demon", pos: ["RB", "WR"], desc: "Extra burst and top speed", boost: { spd: 7, acc: 8 } },
+  glue: { name: "Glue Hands", pos: ["WR", "TE"], desc: "Catches anything near him", boost: { cth: 12, awr: 4 } },
+  wall: { name: "The Wall", pos: ["OL"], desc: "Holds every block", boost: { blk: 12, str: 8 } },
+  unstoppable: { name: "Unstoppable", pos: ["DL"], desc: "Sheds blocks fast", boost: { str: 10, agi: 6, tak: 4 } },
+  enforcer: { name: "Enforcer", pos: ["LB", "S"], desc: "Big hits and sure tackles", boost: { tak: 12, str: 6 } },
+  lockdown: { name: "Lockdown", pos: ["CB", "S"], desc: "Sticks to his man", boost: { cov: 12, spd: 3 } },
+  hawk: { name: "Ball Hawk", pos: ["CB", "S", "LB"], desc: "Turns tips into picks", boost: { cth: 12, awr: 8 } },
+  leg: { name: "Big Leg", pos: ["K", "P"], desc: "More power, steadier aim", boost: { kpw: 8, kac: 8 } },
+};
+export const XF_NEED = 2;
+
+// The X-Factor a player gets (the same one every game, picked from his id).
+export function xfactorFor(p) {
+  const ids = Object.keys(XFACTORS).filter((k) => XFACTORS[k].pos.includes(p.pos));
+  if (!ids.length) return null;
+  return ids[hashString(String(p.id)) % ids.length];
+}
+
+// The players on a team with an X-Factor: its three best, if they're good enough.
+export function xfactorPlayers(team) {
+  return [...team.roster].filter((p) => !p.inj).sort((a, b) => overall(b) - overall(a)).slice(0, 3).filter((p) => overall(p) >= 76);
+}
 
 export const WEATHERS = [
   { id: "clear", name: "Clear" },

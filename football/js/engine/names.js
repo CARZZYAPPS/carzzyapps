@@ -36,3 +36,15 @@ export function validateTeamIdentity({ city, name, abbr, primary, secondary, acc
   }
   return "";
 }
+
+export const PLAYER_NAME_MAX = 14;
+
+// Returns an error message, or "" if a created player's name is fine (Be a Pro).
+export function validatePlayerName(first, last) {
+  if (!first) return "Enter a first name.";
+  if (!last) return "Enter a last name.";
+  if (first.length > PLAYER_NAME_MAX || last.length > PLAYER_NAME_MAX) return `Names can be at most ${PLAYER_NAME_MAX} characters.`;
+  if (!NAME_RE.test(first) || !NAME_RE.test(last)) return "Use letters, spaces, hyphens, apostrophes and periods only.";
+  if (isInappropriate(first) || isInappropriate(last) || isInappropriate(first, last) || isInappropriate(first + last)) return "That name isn't allowed. Please pick something else.";
+  return "";
+}

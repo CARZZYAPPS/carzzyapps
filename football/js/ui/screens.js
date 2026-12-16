@@ -1,12 +1,12 @@
 // Menu screens: main menu, quick game setup, season (setup, hub, draft), postgame, profile, settings, help.
 import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal, shareCodeModal } from "./dom.js";
-import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS, POSITIONS } from "../engine/data.js";
+import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, makePlayer, renumber, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS, POSITIONS, XFACTORS, xfactorFor } from "../engine/data.js";
 import { makeLogoDataURL } from "../render/textures.js";
 import { SHAPES, EMBLEMS, logoOf, logoImageReady, loadLogoImage } from "../render/logos.js";
 import { LESSONS } from "../tutorial.js";
 import { uploadLogo, deleteLogos, canUploadLogos, uploadedLogoOf, checkLogoFile, LOGO_UPLOAD_HELP } from "../logo-upload.js";
 import { cropLogo } from "./crop.js";
-import { validateTeamIdentity, tidyName, LIMITS } from "../engine/names.js";
+import { validateTeamIdentity, validatePlayerName, tidyName, LIMITS, PLAYER_NAME_MAX } from "../engine/names.js";
 import {
   ACHIEVEMENTS, UNLOCKS, FIELD_STYLES, isUnlocked, levelProgress, xpForLevel, resetProfile, saveProfile, DEFAULT_SETTINGS, loadSeason, deleteSeason,
 } from "../engine/progress.js";
@@ -107,6 +107,7 @@ export class Screens {
     const seasonSub = saved ? `Continue: Year ${saved.year} · ${S.teamName(saved, saved.userTeam)} (${S.recordOf(saved, saved.userTeam)})` : "Lead a franchise through a season, playoffs and the draft";
     const buttons = [
       mb("ball", "Quick Game", "Pick two teams and play a single game", () => this.show("quick")),
+      mb("star", "Be a Pro", "Pick a player or create your own, and play only as him", () => this.show("pro")),
       mb("globe", "Online Multiplayer", "Play a friend or a random opponent online", () => this.show("online")),
       mb("trophy", saved ? "Continue CFL Season" : "CFL Season", seasonSub, () => (saved ? this.app.openSeason(saved) : this.show("seasonNew"))),
       saved ? mb("plus", "New Season", "Start a new franchise (replaces your save)", () => this.show("seasonNew")) : null,
@@ -260,6 +261,174 @@ export class Screens {
       if (code === "Escape") { this.show("main"); return true; }
       return false;
     };
+  }
+
+  // ---------------------------------------------------------------- be a pro
+  // Play a game as one player only: one from a club's roster, or one you create.
+  // The CPU calls the plays (unless your pro is the quarterback) and runs everyone else.
+  scr_pro() {
+    const st = this.profile.settings;
+    const P = this.profile;
+    const q = this.proQ || (this.proQ = { user: "LV", opp: "BOS", home: true, difficulty: st.difficulty ?? 1, qtr: st.quarterMin ?? 4, weather: "random", time: "random", how: "pick", pos: "QB", idx: null, saved: null });
+    const pros = () => P.pros || (P.pros = []);
+    if (q.saved && !pros().some((x) => x.key === q.saved)) q.saved = null;
+    const ids = TEAMS.map((t) => t.id);
+    const teams = new Map();
+    const team = (id) => { if (!teams.has(id)) teams.set(id, makeTeam(TEAMS.find((t) => t.id === id))); return teams.get(id); };
+    const picker = (key, label) => {
+      const box = h("div", { class: "teampick" });
+      const render = () => {
+        const T = team(q[key]);
+        const R = teamRatings(T);
+        mount(box,
+          h("button", { class: "arrow", "aria-label": "Previous team", on: { click: () => cycle(-1) } }, icon("chevL")),
+          logo(T, 78),
+          h("div", { class: "grow" }, h("div", { class: "muted small" }, label),
+            h("div", { class: "tname" }, T.city, h("br"), T.name),
+            h("div", { class: "ratings" }, h("span", null, "OVR ", h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr)), h("span", null, "OFF ", h("b", null, R.off)), h("span", null, "DEF ", h("b", null, R.def)))),
+          h("button", { class: "arrow", "aria-label": "Next team", on: { click: () => cycle(1) } }, icon("chevR")));
+      };
+      const cycle = (d) => {
+        const other = q[key === "user" ? "opp" : "user"];
+        let i = ids.indexOf(q[key]);
+        do { i = (i + d + ids.length) % ids.length; } while (ids[i] === other);
+        q[key] = ids[i];
+        if (key === "user") q.idx = null;
+        this.audio.ui("move");
+        render();
+        renderPlayer();
+      };
+      render();
+      box.cycle = cycle;
+      return box;
+    };
+    const pu = picker("user", "YOUR PRO'S TEAM"), po = picker("opp", "OPPONENT");
+    const playerBox = h("div", { class: "panel", style: { marginTop: "14px", maxWidth: "760px" } });
+    const xfLine = (p) => {
+      const id = xfactorFor(p);
+      return id ? h("div", { class: "small", style: { marginTop: "6px" } }, h("span", { class: "gold" }, `X-Factor: ${XFACTORS[id].name}`), ` · ${XFACTORS[id].desc}. Make two big plays to get in the zone.`) : null;
+    };
+    const renderPlayer = () => {
+      const howSeg = seg([{ id: "pick", name: "Pick a player" }, { id: "create", name: "Create your own" }], q.how, (v) => { q.how = v; renderPlayer(); }, { audio: this.audio });
+      if (q.how === "pick") {
+        const T = team(q.user);
+        const list = T.roster.map((p, i) => ({ p, i })).filter((x) => x.p.pos === q.pos).sort((a, b) => overall(b.p) - overall(a.p));
+        if (q.idx == null || T.roster[q.idx]?.pos !== q.pos) q.idx = list[0]?.i ?? null;
+        const posSeg = seg(POSITIONS.map((x) => ({ id: x, name: x })), q.pos, (v) => { q.pos = v; q.idx = null; renderPlayer(); }, { audio: this.audio });
+        const rows = list.map(({ p, i }) => h("tr", { class: `click${i === q.idx ? " me" : ""}`, tabindex: "0", "aria-selected": String(i === q.idx),
+          on: { click: () => { q.idx = i; this.audio.ui("click"); renderPlayer(); }, keydown: (e) => { if (e.code === "Enter" || e.code === "Space") { e.preventDefault(); e.stopPropagation(); q.idx = i; renderPlayer(); } } } },
+          h("td", null, `#${p.num}`), h("td", null, fullName(p)), h("td", { class: "num" }, p.age), h("td", { class: "num" }, ovrBadge(overall(p)))));
+        const sel = T.roster[q.idx];
+        mount(playerBox,
+          h("div", { class: "opt" }, h("label", null, "Your pro"), howSeg),
+          h("div", { class: "opt" }, h("label", null, "Position"), posSeg),
+          h("table", { class: "tbl", style: { marginTop: "8px" } },
+            h("thead", null, h("tr", null, h("th", null, "No."), h("th", null, "Player"), h("th", { class: "num" }, "Age"), h("th", { class: "num" }, "OVR"))),
+            h("tbody", null, rows)),
+          sel ? xfLine(sel) : null);
+      } else {
+        const saved = pros();
+        const cur = saved.find((x) => x.key === q.saved);
+        const card = (c) => h("button", { class: `pcard${c === cur ? " sel" : ""}`, style: { textAlign: "left", padding: "10px 12px", minWidth: "170px" }, on: { click: () => { q.saved = c.key; this.audio.ui("click"); renderPlayer(); } } },
+          h("div", null, h("b", null, `#${c.num} ${c.first} ${c.last}`)), h("div", { class: "small muted" }, `${c.pos} · ${overall(c)} OVR`));
+        mount(playerBox,
+          h("div", { class: "opt" }, h("label", null, "Your pro"), howSeg),
+          saved.length ? h("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", marginTop: "8px" } }, saved.map(card))
+            : h("div", { class: "small muted", style: { marginTop: "8px" } }, "You haven't made a player yet. Create one: he joins the team you pick and plays every snap at his position."),
+          h("div", { class: "row", style: { marginTop: "10px", flexWrap: "wrap" } },
+            h("button", { class: "btn", disabled: saved.length >= 6, title: saved.length >= 6 ? "You can keep up to 6 players. Delete one to make another." : null, on: { click: () => this.proForm(null, (c) => { q.saved = c.key; renderPlayer(); }) } }, icon("plus"), " Create player"),
+            cur ? h("button", { class: "btn", on: { click: () => this.proForm(cur, () => renderPlayer()) } }, icon("gear"), ` Edit ${cur.first}`) : null,
+            cur ? h("button", { class: "btn danger", on: { click: async () => {
+              if (!(await confirmModal(`Delete ${cur.first} ${cur.last}?`, "This player will be gone for good.", { ok: "Delete player", danger: true }))) return;
+              P.pros = saved.filter((x) => x !== cur);
+              q.saved = null;
+              saveProfile(P);
+              renderPlayer();
+            } } }, icon("trash"), " Delete") : null),
+          cur ? xfLine({ ...cur, id: "pro_" + cur.key }) : null);
+      }
+    };
+    renderPlayer();
+    const diffOpts = DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, disabled: d.id === 3 && !isUnlocked(this.profile, "legend"), title: d.id === 3 && !isUnlocked(this.profile, "legend") ? "Unlocks at coach level 4" : d.desc }));
+    const err = h("p", { class: "small", role: "alert", style: { color: "var(--red)", minHeight: "1.2em", margin: "8px 0 0" } });
+    const el = h("div", { class: "screen dim" },
+      h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "Be a Pro")),
+      h("div", { class: "small muted", style: { maxWidth: "760px", marginBottom: "10px" } }, "Play a whole game as one player. You control only him; the CPU calls the plays (unless he's your quarterback) and plays everyone else. When he's off the field, you watch."),
+      h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } }, pu, h("div", { class: "vs" }, "VS"), po),
+      playerBox,
+      h("div", { class: "panel", style: { marginTop: "14px", maxWidth: "760px" } },
+        h("div", { class: "opt" }, h("label", null, "Venue"), seg([{ id: true, name: "Home" }, { id: false, name: "Away" }], q.home, (v) => { q.home = v; }, { audio: this.audio })),
+        h("div", { class: "opt" }, h("label", null, "Difficulty"), seg(diffOpts, q.difficulty, (v) => { q.difficulty = v; }, { audio: this.audio })),
+        h("div", { class: "opt" }, h("label", null, "Quarter length"), seg(QTRS, q.qtr, (v) => { q.qtr = v; }, { audio: this.audio })),
+        h("div", { class: "opt" }, h("label", null, "Weather"), seg([{ id: "random", name: "Random" }, ...WEATHERS], q.weather, (v) => { q.weather = v; }, { audio: this.audio })),
+        h("div", { class: "opt" }, h("label", null, "Kickoff time"), seg([{ id: "random", name: "Random" }, ...TIMES], q.time, (v) => { q.time = v; }, { audio: this.audio }))),
+      h("div", { class: "row", style: { marginTop: "18px", alignItems: "center" } },
+        h("button", { class: "btn primary", style: { fontSize: "18px", padding: "14px 34px" }, on: { click: () => go() } }, "KICK OFF ", icon("play")),
+        err));
+    const go = () => {
+      const created = q.how === "create" ? pros().find((x) => x.key === q.saved) : null;
+      if (q.how === "create" && !created) { err.textContent = "Create a player first, or pick one from a roster."; this.audio.ui("back"); return; }
+      if (q.how === "pick" && q.idx == null) { err.textContent = "Pick a player."; this.audio.ui("back"); return; }
+      this.audio.ui("confirm");
+      const pick = { user: q.user, opp: q.opp, home: q.home, idx: q.idx, created: created ? { ...created } : null };
+      const weather = q.weather === "random" ? pickWeather() : q.weather;
+      const time = q.time === "random" ? ["day", "day", "dusk", "night"][Math.floor(Math.random() * 4)] : q.time;
+      this.app.startMatch({ mode: "pro", ...buildProGame(pick), build: () => buildProGame(pick), difficulty: q.difficulty, qtrMin: q.qtr, weather, time, playoff: true });
+    };
+    this.root.appendChild(el);
+    this.keyHandler = (code) => {
+      if (code === "Escape") { this.show("main"); return true; }
+      return false;
+    };
+  }
+
+  // Create or edit a Be a Pro player (saved on the profile).
+  proForm(c, done) {
+    const P = this.profile;
+    const prevFocus = document.activeElement;
+    const close = () => { window.removeEventListener("keydown", onKey, true); bg.remove(); prevFocus?.focus?.(); };
+    const field = (label, el) => h("div", { class: "opt" }, h("label", null, label), el);
+    const text = (value, label) => h("input", { type: "text", value: value || "", maxlength: String(PLAYER_NAME_MAX), "aria-label": label, autocomplete: "off", spellcheck: "false", style: { width: "200px" } });
+    const first = text(c?.first, "First name"), last = text(c?.last, "Last name");
+    const pos = h("select", { "aria-label": "Position" }, POSITIONS.map((x) => h("option", { value: x, selected: (c?.pos || "QB") === x }, x)));
+    const num = h("input", { type: "number", min: "0", max: "99", step: "1", value: c ? String(c.num) : "", "aria-label": "Jersey number", style: { width: "80px" } });
+    const err = h("p", { class: "center small", role: "alert", style: { color: "var(--red)", minHeight: "1.4em", margin: "6px 0 0" } });
+    const save = () => {
+      const f = tidyName(first.value), l = tidyName(last.value);
+      const bad = validatePlayerName(f, l);
+      const n = num.value === "" ? NaN : Number(num.value);
+      const e = bad || (!Number.isInteger(n) || n < 0 || n > 99 ? "Jersey numbers go from 0 to 99." : "");
+      if (e) { err.textContent = e; this.audio.ui("back"); return; }
+      let entry = c;
+      if (!entry || entry.pos !== pos.value) {
+        // new ratings for a new player or a new position: a starter-level rookie
+        const made = makePlayer(Math.random, pos.value, 0, { tier: 3, age: 22 });
+        if (!entry) { entry = { key: Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36) }; (P.pros || (P.pros = [])).push(entry); }
+        Object.assign(entry, { pos: pos.value, r: made.r, age: made.age, pot: made.pot });
+      }
+      Object.assign(entry, { first: f, last: l, num: n });
+      saveProfile(P);
+      this.audio.ui("confirm");
+      close();
+      toast(`${entry.pos} ${f} ${l} is ready · ${overall(entry)} OVR`, "good");
+      done(entry);
+    };
+    const title = c ? "EDIT YOUR PRO" : "CREATE YOUR PRO";
+    const bg = h("div", { class: "modal-bg", style: { position: "fixed", zIndex: "1000" }, role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("div", { class: "modal", style: { maxWidth: "480px" } },
+        h("h2", null, title),
+        field("First name", first), field("Last name", last), field("Position", pos), field("Number", num),
+        h("p", { class: "center small muted" }, c ? "Changing his position gives him new ratings for that spot." : "He starts as a 22-year-old starter. He joins whichever team you pick and plays every snap at his position."), err,
+        h("div", { class: "choices" }, h("button", { class: "btn", on: { click: close } }, "Cancel"), h("button", { class: "btn primary", on: { click: save } }, c ? "Save" : "Create player"))));
+    bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
+    const onKey = (e) => {
+      if (e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
+      if (e.code === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); e.stopImmediatePropagation(); save(); return; }
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    document.body.appendChild(bg);
+    first.focus();
   }
 
   // ---------------------------------------------------------------- online multiplayer
@@ -936,7 +1105,7 @@ export class Screens {
         h("span", { class: "n" }, ATTR_NAMES[k], key ? h("span", { class: "gold" }, " ", icon("star")) : null),
         h("div", { class: "b" }, h("div", { style: { width: `${v}%`, background: ovrColor(v) } })),
         h("span", { class: "v" }, v),
-        h("button", { class: "plus", disabled: !can, "aria-label": `Upgrade ${ATTR_NAMES[k]}`, title: can ? `Upgrade for ${S.upgradeCost(p, k)} coach point(s)` : "Not enough coach points or at potential", on: { click: () => {
+        h("button", { class: "plus", disabled: !can, "aria-label": `Upgrade ${ATTR_NAMES[k]}`, title: can ? `Upgrade for ${S.upgradeCost(p, k)} coach point(s)` : (v >= 99 ? "Already maxed out" : "Not enough coach points"), on: { click: () => {
           if (S.upgradePlayer(L, p.id, k)) { this.audio.ui("level"); this.app.saveLeague(); rerender(); }
         } } }, icon("plus")));
     };
@@ -968,7 +1137,6 @@ export class Screens {
       h("div", { class: "xpbar" }, h("div", { style: { width: `${S.playerLevelInfo(p).pct * 100}%` } })),
       h("h3", { style: { marginTop: "12px" } }, "Attributes"),
       h("div", { class: "attrs" }, keys.map((k) => attr(k, true)), others.map((k) => attr(k, false))),
-      overall(p) >= p.pot + 4 ? h("div", { class: "small gold", style: { marginTop: "8px" } }, "At potential: coach points can't raise this player any further. Upgrade a younger player instead.") : null,
       h("div", { class: "small muted", style: { marginTop: "8px" } }, icon("star"), ` marks a key attribute for ${p.pos}. Spend coach points (${L.points} available) with the plus buttons. Players train weekly and level up from game stats.`),
       statBits.length ? h("div", null, h("h3", { style: { marginTop: "12px" } }, "Season stats"), statBits.map((t) => h("div", { class: "small" }, t))) : null);
   }
@@ -1137,6 +1305,27 @@ export class Screens {
       if (s.fgA) perf.push({ v: s.fgM * 2.5, t: `K ${shortName(p)} (${abbr}): ${s.fgM}/${s.fgA} FG${s.fgLong ? `, long ${s.fgLong}` : ""}` });
     }
     perf.sort((a, b) => b.v - a.v);
+    // Be a Pro: your player's line
+    const me = m.pro ? m.proPlayer() : null;
+    let proPanel = null;
+    if (me) {
+      const s0 = m.pstats.get(me.id);
+      const bits = [];
+      if (s0) {
+        if (s0.pAtt) bits.push(`${s0.pCmp}/${s0.pAtt} passing, ${s0.pYds} yds, ${s0.pTD} TD, ${s0.pInt} INT`);
+        if (s0.rAtt) bits.push(`${s0.rAtt} carries, ${s0.rYds} yds, ${s0.rTD} TD`);
+        if (s0.rec || s0.tgt) bits.push(`${s0.rec} catches on ${s0.tgt} targets, ${s0.recYds} yds, ${s0.recTD} TD`);
+        if (s0.tkl || s0.sacks || s0.ints || s0.pd) bits.push(`${s0.tkl} tackles, ${s0.sacks} sacks, ${s0.ints} INT, ${s0.pd} passes defended`);
+        if (s0.fgA || s0.xpA) bits.push(`FG ${s0.fgM}/${s0.fgA}, XP ${s0.xpM}/${s0.xpA}`);
+        if (s0.punts) bits.push(`${s0.punts} punts, ${s0.puntYds} yds`);
+        if (s0.kr || s0.pr) bits.push(`${s0.kr + s0.pr} returns, ${s0.krYds + s0.prYds} yds`);
+      }
+      const xf = m.xfState?.[me.id];
+      proPanel = h("div", { class: "panel", style: { maxWidth: "760px", margin: "12px auto 0" } },
+        h("h3", null, `Your pro: ${me.pos} #${me.num} ${me.first} ${me.last}`),
+        bits.length ? bits.map((b) => h("div", { class: "small" }, b)) : h("div", { class: "small muted" }, "A quiet game: no stats this time."),
+        xf ? h("div", { class: "small", style: { marginTop: "6px" } }, h("span", { class: "gold" }, `X-Factor ${XFACTORS[xf.id].name}`), xf.on ? ": finished the game in the zone." : ": not in the zone at the final whistle.") : null);
+    }
     const R = info.rewards;
     const xpPanel = R ? h("div", { class: "panel" }, h("h3", null, "Coach XP"),
       R.items.map((it) => h("div", { class: "xpline" }, h("span", null, it.label), h("b", { class: it.xp >= 0 ? "gold" : "red" }, `${it.xp >= 0 ? "+" : ""}${it.xp}`))),
@@ -1150,6 +1339,10 @@ export class Screens {
     else if (info.mode === "online") {
       if (this.app.room) buttons.push(h("button", { class: "btn primary", on: { click: () => this.app.backToLobby() } }, "PLAY AGAIN"));
       buttons.push(h("button", { class: "btn", on: { click: () => { this.app.leaveOnline(); this.app.startAttract(); this.show("main"); } } }, "Main menu"));
+    } else if (info.mode === "pro") {
+      buttons.push(h("button", { class: "btn primary", on: { click: () => this.app.rematch() } }, "PLAY AGAIN"));
+      buttons.push(h("button", { class: "btn", on: { click: () => this.show("pro") } }, "New Be a Pro game"));
+      buttons.push(h("button", { class: "btn", on: { click: () => this.show("main") } }, "Main menu"));
     } else {
       buttons.push(h("button", { class: "btn primary", on: { click: () => this.app.rematch() } }, "REMATCH"));
       buttons.push(h("button", { class: "btn", on: { click: () => this.show("quick") } }, "New quick game"));
@@ -1160,6 +1353,7 @@ export class Screens {
         info.subtitle ? h("div", { class: "muted" }, info.subtitle) : null),
       h("div", { class: "finalscore" }, sc(T1, 1), h("div", { class: "vs" }, m.ot ? "OT" : "FINAL"), sc(T0, 0)),
       qTable,
+      proPanel,
       h("div", { class: "grid3", style: { marginTop: "16px", gridTemplateColumns: "1.1fr 1fr 1fr" } },
         h("div", { class: "panel" }, statTable),
         h("div", { class: "panel" }, h("h3", null, "Top performers"), perf.slice(0, 7).map((p) => h("div", { class: "small", style: { padding: "4px 0", borderBottom: "1px solid rgba(255,255,255,.05)" } }, p.t))),
@@ -1282,19 +1476,27 @@ export class Screens {
           row([K("SPACE")], "Snap the ball (offense)"),
           row([K("1"), "–", K("5"), " then ", K("W"), K("A"), K("S"), K("D"), K("B")], "Hot route: W go, S curl/stop, A/D in/out, B block"),
           row([K("TAB"), K("C")], "Switch defender (defense)"),
-          row([K("T")], "Timeout"),
+          row([K("T")], "Timeout. Called at the line, it sends both teams back to the huddle to pick a new play"),
           row([K("V")], "Change camera (Behind, Broadcast, All-22, Custom). Set up Custom in Settings"))),
         h("h3", { style: { marginTop: "12px" } }, "Passing"),
         h("table", null, h("tbody", null,
           row([K("SPACE")], "Throw to the most open receiver (his number pulses)"),
           row([K("1"), "–", K("5")], "Throw to that receiver: tap = bullet, hold = lob over coverage"),
+          row([K("G")], "Pump fake toward the receiver you're steering at (or facing). Defenders may bite"),
           row([K("X")], "Throw the ball away"),
           row([K("W"), K("A"), K("S"), K("D")], "Move in the pocket / scramble"))),
         h("h3", { style: { marginTop: "12px" } }, "Kicking"),
         h("table", null, h("tbody", null,
           row([K("A"), K("D")], "Aim (the arrow on the field shows where)"),
           row([K("SPACE")], "Hold to build power, let go to kick. Power drops again if you hold too long. Or tap once to start and tap again to kick."),
-          row([K("O")], "Toggle onside kick (kickoffs)")))),
+          row([K("O")], "Toggle onside kick (kickoffs)"),
+          row([K("SPACE")], "On defense against a punt or field goal: jump to block the kick. Get close to the kicker first"))),
+        h("h3", { style: { marginTop: "12px" } }, "X-Factors"),
+        h("table", null, h("tbody", null,
+          row([], "Each team's stars have an X-Factor. Two big plays put a star in the zone and boost his ratings; a bad play (a sack, a pick, a fumble, a miss) knocks him out of it"))),
+        h("h3", { style: { marginTop: "12px" } }, "Be a Pro"),
+        h("table", null, h("tbody", null,
+          row([], "Pick a player from any club, or create your own, and play the whole game as him. The CPU plays everyone else and calls the plays unless he's the quarterback")))),
       h("div", null,
         h("h3", null, "Ball carrier"),
         h("table", null, h("tbody", null,
@@ -1309,6 +1511,7 @@ export class Screens {
         h("table", null, h("tbody", null,
           row([], "When you throw, you take over the receiver and he runs to the ball on his own. Steer him if you want."),
           row([K("SPACE")], "Jump for the ball while it's in the air"),
+          row([], "A tipped pass is still live: get under it and anyone can catch it, offense or defense"),
           row([], "A green \"CAUGHT!\" and a green ring mean your player has it; he keeps running upfield until you steer."))),
         h("h3", { style: { marginTop: "12px" } }, "Defense"),
         h("table", null, h("tbody", null,
@@ -1329,7 +1532,7 @@ export class Screens {
           row([K("ESC"), K("P")], "Pause"),
           row([K("Y")], "Instant replay of the last play"),
           row([K("H")], "This help"))),
-        h("div", { class: "small muted", style: { marginTop: "10px" } }, "Gamepad: left stick move, A action/snap, B spin, X slide/throw-away, Y stiff-arm, RB switch, RT sprint, right stick jukes. When passing A/B/X/Y/RB throw to receivers 1-5.")));
+        h("div", { class: "small muted", style: { marginTop: "10px" } }, "Gamepad: left stick move, A action/snap, B spin, X slide/throw-away, Y stiff-arm, RB switch, RT sprint, right stick jukes. When passing A/B/X/Y/RB throw to receivers 1-5, L3 pump fakes.")));
   }
 
   // ---------------------------------------------------------------- tutorial lessons
@@ -1396,4 +1599,23 @@ function resumeLabel(live) {
   const q = sn.quarter > 4 ? "OT" : `Q${sn.quarter}`;
   const clock = `${Math.floor(sn.clock / 60)}:${String(Math.floor(sn.clock % 60)).padStart(2, "0")}`;
   return `RESUME GAME · ${q} ${clock} · ${live.home} ${sn.teams[0].score}, ${live.away} ${sn.teams[1].score} `;
+}
+
+// The teams for a Be a Pro game. pick: { user, opp, home, idx (a roster spot) or created (a saved pro) }.
+// Called again for a rematch, so the pro gets fresh teams too.
+export function buildProGame(pick) {
+  const me = makeTeam(TEAMS.find((t) => t.id === pick.user));
+  const them = makeTeam(TEAMS.find((t) => t.id === pick.opp));
+  let pro;
+  if (pick.created) {
+    const c = pick.created;
+    pro = { id: "pro_" + c.key, first: c.first, last: c.last, pos: c.pos, num: c.num, age: c.age ?? 22, r: { ...c.r }, pot: c.pot ?? 80, xp: 0, inj: 0 };
+    // he takes the roster spot of the weakest player at his position
+    const same = me.roster.filter((x) => x.pos === pro.pos).sort((a, b) => overall(a) - overall(b));
+    if (same.length) me.roster.splice(me.roster.indexOf(same[0]), 1);
+    for (const x of me.roster) if (x.num === pro.num) x.num = 0;
+    me.roster.push(pro);
+    renumber(me.roster, Math.random);
+  } else pro = me.roster[pick.idx] || me.roster[0];
+  return { home: pick.home ? me : them, away: pick.home ? them : me, user: pick.home ? 0 : 1, pro: { id: pro.id } };
 }

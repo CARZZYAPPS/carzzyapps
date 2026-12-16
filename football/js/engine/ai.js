@@ -12,6 +12,12 @@ export const AI = {
     const r = b.role;
     if (!r || b.state === "down") { b.desX = 0; b.desZ = 0; return; }
     if (b.engaged && b.eng) { /* blocker: engagement moves him */ }
+    // bit on a pump fake: break toward where the throw looked like it was going
+    if (b.pumpBite) {
+      if (!b.ctrl && this.play.t < b.pumpBite.until && !this.play.thrown) { this.seek(b, b.pumpBite.x, b.pumpBite.z, 1, 0.3); return; }
+      b.pumpBite = null;
+    }
+    if (this.chaseTip(b)) return;
     // second-level defenders read run keys (OL firing out) and fill
     if ((r.type === "zone" || r.type === "man") && !b.ctrl && this.play.runRead && !this.play.thrown && /^(LB|SS|S3|NB)/.test(b.slot)) {
       if (r.readT == null) r.readT = (0.42 + (100 - b.r("awr")) * 0.008 + (b.pos === "LB" ? 0 : 0.3)) * this.diff.react;
@@ -54,6 +60,22 @@ export const AI = {
         b.desX *= 0.9; b.desZ *= 0.9;
         if (Math.hypot(b.desX, b.desZ) < 0.3) { b.desX = 0; b.desZ = 0; }
     }
+  },
+
+  // A tipped pass is up for grabs: anyone who can get under it goes for it.
+  chaseTip(b) {
+    const B = this.ball;
+    const pass = B.pass;
+    if (B.st !== "air" || !pass || pass.kind !== "pass" || !pass.tipped || b.ctrl || b.state !== "ok") return false;
+    if (b.pos === "OL" || b === pass.thrower || b.engaged) return false;
+    if (this._tipT !== this.time) { this._tipT = this.time; this._tipL = this.predictLanding(1.4); }
+    const L = this._tipL;
+    const d = dist(b.x, b.z, L.x, L.z);
+    if (d > 9 || d - b.maxSpd * L.t > 1.5) return false;
+    this.seek(b, L.x, L.z, 1, 0.25);
+    b.look = { x: B.x, z: B.z };
+    if (Math.hypot(B.x - b.x, B.z - b.z) < 1.4 && B.y > 2.2 && B.y < 3.6 && B.vy < 0) this.startMove(b, "jump");
+    return true;
   },
 
   // ------------------------------------------------------------------ helpers
@@ -168,6 +190,12 @@ export const AI = {
     });
     const thresh = lerp(3.0, 1.5, clamp(since / 2.6, 0, 1)) - pressure * 1.1 - (r.screen ? 3 : 0) - (r.hail ? 2 : 0);
     if (best) r.lookAt = { x: best.rec.x, z: best.rec.z };
+    // a receiver almost open: sell a pump fake to move the coverage
+    if (best && !r.pumped && since > 0.7 && pressure < 0.5 && best.o > thresh - 1.4 && best.o <= thresh && this.rng() < 0.06) {
+      r.pumped = true;
+      this.pumpFake(b, best.rec);
+      return;
+    }
     // poor decision making on lower difficulties for the CPU
     if (best && best.o > thresh && (since > 0.05 || r.screen)) {
       let rec = best.rec;
@@ -933,6 +961,9 @@ export const AI = {
     const tgt = P.kind === "fg" ? this.ball : this.offBody("P") || this.ball;
     if (r.holdUp && P.t < 1.4 && P.kind !== "fg") { this.seek(b, b.x, this.origin.z - f * 0.5, 0.6, 0.5); return; }
     this.seek(b, tgt.x, tgt.z, 1, 0);
+    // leave your feet to get a hand on the kick
+    const ready = P.kind === "fg" ? P.spotted : P.t > 1.55;
+    if (!b.ctrl && ready && !P.kicked && b.state === "ok" && !b.engaged && dist(b.x, b.z, tgt.x, tgt.z) < 2.4 && this.rng() < dt * 2.5) this.startMove(b, "jump");
   },
 
   brainPunter(b, r, dt) {

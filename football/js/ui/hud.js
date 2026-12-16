@@ -3,7 +3,7 @@ import { h, mount, clear } from "./dom.js";
 import { drawOffensePlay, drawDefensePlay } from "./diagram.js";
 import { OFF_GROUPS, playsInGroup, OFF_PLAY_BY_ID, DEF_GROUPS, defPlaysInGroup, DEF_PLAY_BY_ID, ROUTE_LABELS } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
-import { shortName, overall } from "../engine/data.js";
+import { shortName, overall, XFACTORS, XF_NEED } from "../engine/data.js";
 import { contrastText } from "../render/textures.js";
 import { playUnlocked } from "../engine/progress.js";
 import { icon, svg } from "./icons.js";
@@ -101,13 +101,16 @@ export class Hud {
     const c = m.controlled;
     const el = this.els.ptag;
     if (!c || !c.rp || ctx.user < 0 || c.team !== ctx.user || !(m.phase === "presnap" || m.phase === "live")) { el.classList.add("hidden"); return; }
-    const key = `${c.rp.id}|${m.phase}`;
+    const xf = m.xfState?.[c.rp.id];
+    const key = `${c.rp.id}|${m.phase}|${xf ? xf.prog + ":" + xf.on : ""}`;
     el.classList.remove("hidden");
     if (key === this.ptKey) return;
     this.ptKey = key;
     const e = m.energy.get(c.rp.id) ?? 100;
-    mount(el, h("div", null, h("b", null, `#${c.rp.num} ${shortName(c.rp)}`), ` · ${c.rp.pos}`),
-      h("div", { class: "small muted" }, `OVR ${overall(c.rp)} · SPD ${c.rp.r.spd} · ${c.slot} · Energy ${Math.round(e)}%`));
+    const X = xf ? XFACTORS[xf.id] : null;
+    mount(el, h("div", null, h("b", null, `#${c.rp.num} ${shortName(c.rp)}`), ` · ${c.rp.pos}`, m.pro ? h("span", { class: "gold" }, " · PRO") : null),
+      h("div", { class: "small muted" }, `OVR ${overall(c.rp)} · SPD ${c.rp.r.spd} · ${c.slot} · Energy ${Math.round(e)}%`),
+      X ? h("div", { class: "small", style: { color: xf.on ? "#ffd23f" : "#9aa4b2" } }, `X-Factor ${X.name}: ${xf.on ? "IN THE ZONE" : `${xf.prog}/${XF_NEED} big plays to get in the zone`}`) : null);
   }
 
   updateHint(ctx) {
@@ -123,19 +126,26 @@ export class Hud {
         const ph = m.kickMeter.phase;
         lines.push(ph === "aim" ? `${K("A")}${K("D")} aim · hold ${K("SPACE")} for power, let go to kick` : m.kickMeter.tap ? `${K("SPACE")} kick now` : `Let go of ${K("SPACE")} to kick`);
         if (P.kind === "kickoff") lines.push(`${K("O")} onside kick ${P.onside ? "<b class='gold'>ON</b>" : "off"}`);
+      } else if (m.pro && !m.controlled) {
+        lines.push(`Be a Pro: ${m.proPlayer() ? `#${m.proPlayer().num} ${shortName(m.proPlayer())}` : "your player"} is on the sideline for this play`);
+      } else if (m.pro && !(P.off === u && P.kind === "scrimmage" && m.userSnaps(u))) {
+        lines.push(P.def === u && (P.kind === "fg" || P.kind === "punt") ? `${K("SPACE")} jump to block the kick` : `Be a Pro: you play only as #${m.controlled.num}. The CPU runs everyone else.`);
+        if (P.def === u && P.kind === "scrimmage") lines.push(`${K("WASD")} to shift before the snap · don't cross the line!`);
       } else if (P.off === u && P.kind === "scrimmage") {
         lines.push(`${K("SPACE")} or click the field to snap${P.offPlay?.type === "pass" ? ` · ${K("1")}-${K("5")} then ${K("W")}${K("S")}${K("A")}${K("D")}/${K("B")} hot route` : ""}`);
         lines.push(`${K("T")} timeout · ${K("V")} camera · ${K("ESC")} pause`);
       } else if (P.def === u && P.kind === "scrimmage") {
         lines.push(`${K("TAB")} or click a player to switch · ${K("WASD")} or hold the mouse to move him`);
         lines.push(`Don't cross the line before the snap!`);
+      } else if (P.def === u && (P.kind === "fg" || P.kind === "punt")) {
+        lines.push(`${K("SPACE")} jump to block the kick · ${K("TAB")} switch player`);
       } else if (P.def === u) lines.push("Get ready to return the kick…");
     } else if (m.phase === "live") {
       const c = m.controlled;
       const B = m.ball;
       if (c && c.team === u) {
         if (P.off === u && c === P.passer && c.hasBall && !P.thrown && P.kind === "scrimmage" && !P.crossedLOS) {
-          lines.push(`${K("SPACE")} throw to the open man (pulsing number) · ${K("1")}-${K("5")} pick a receiver (tap = bullet, hold = lob) · ${K("X")} throw away`);
+          lines.push(`${K("SPACE")} throw to the open man (pulsing number) · ${K("1")}-${K("5")} pick a receiver (tap = bullet, hold = lob) · ${K("G")} pump fake · ${K("X")} throw away`);
           lines.push(`Mouse: click a receiver to throw (quick click = bullet, hold = lob) · ${K("WASD")} or hold the mouse to move · cross the line to run`);
         } else if (c.hasBall) {
           lines.push(`${K("SHIFT")} sprint · ${K("Q")}/${K("E")} juke · ${K("R")} spin · ${K("F")} stiff-arm`);
@@ -143,7 +153,9 @@ export class Hud {
         } else if (B.st === "air" && B.pass?.kind === "pass" && B.pass.target === c) {
           lines.push(`<b class='gold'>Ball's coming to you!</b> He runs to it on his own · ${K("SPACE")} jump for it`);
         } else if (B.st === "air" && B.pass?.kind === "pass") {
-          lines.push(`${K("SPACE")} jump / dive for the ball · ${K("TAB")} switch`);
+          lines.push(`${B.pass.tipped ? "<b class='gold'>Tipped!</b> Get under it · " : ""}${K("SPACE")} jump for the ball${m.pro ? "" : ` · ${K("TAB")} switch`}`);
+        } else if ((P.kind === "fg" || P.kind === "punt") && P.def === u && !P.kicked && !P.blocked) {
+          lines.push(`${K("SPACE")} jump to block the kick`);
         } else if ((P.kind === "punt" || P.kind === "kickoff") && B.st === "air" && P.def === u) {
           lines.push(`Your returner moves under the ball on his own${P.kind === "punt" ? ` · ${K("X")} fair catch` : ""}`);
         } else if (B.holder && B.holder.team !== u) {

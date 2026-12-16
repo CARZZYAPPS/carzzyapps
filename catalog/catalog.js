@@ -9,6 +9,8 @@
     kind:  the short label under the title.
     titleHtml: optional markup for the visible title (e.g. an SVG icon); title stays plain text for alt text.
     isNew: shows a "New" badge.
+    featured: true on ONE project makes it the big "Featured" card on the home page.
+    featureDesc: optional longer description for that card (falls back to desc).
     soon:  shows a "Coming soon" badge (for projects still under construction).
     img:   the card picture (a 16:9 screenshot works best, e.g. /images/my-game.jpg).
            Leave it out and the card shows a teal pattern instead.
@@ -25,7 +27,7 @@ var PROJECTS = [
     {
         id: 'rhythm-runner', img: '/images/rhythm-runner.jpg?v=2',
         title: 'Rhythm Runner', url: '/Rhythm-Runner/',
-        cats: ['games', 'music'], kind: 'Endless runner', featured: true, isNew: true,
+        cats: ['games', 'music'], kind: 'Endless runner', isNew: true,
         desc: 'Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates and collect the melody note by note.',
         tags: ['3D', 'Built-in music', 'Mobile friendly']
     },
@@ -39,8 +41,9 @@ var PROJECTS = [
     {
         id: 'football', img: '/images/football.jpg?v=2',
         title: 'Football', url: '/football/',
-        cats: ['games'], kind: 'Sports', isNew: true,
+        cats: ['games'], kind: 'Sports', featured: true, isNew: true,
         desc: 'A 3D football game. Call plays, then lead your team through a season of the CFL, the Carzzy Football League.',
+        featureDesc: 'Call plays, run, pass and kick in 3D. Play a quick game, play online with a friend, become a pro as one player, or lead your own team through a CFL season and try to win the Carzzy Cup.',
         tags: ['3D', 'Sports']
     },
     {
@@ -183,6 +186,24 @@ var PROJECTS = [
             '</a>';
     }
 
+    // The big hero card on the home page: the project marked featured: true.
+    function featureHTML(p) {
+        var badges = p.cats.map(function (id) { var c = catById(id); return c ? '<span>' + esc(c.name) + '</span>' : ''; }).join('') +
+            (p.isNew ? '<span class="new">New</span>' : '') + (p.soon ? '<span class="soon">Coming soon</span>' : '');
+        var cta = p.cats[0] === 'games' ? 'Play now' : 'Open';
+        return '' +
+            '<span class="cz-cover' + (p.img ? ' has-img' : '') + '">' +
+                (p.img ? '<img class="cz-shot" src="' + esc(p.img) + '" alt="' + esc(p.title) + ' screenshot">' : '') +
+                '<span class="cz-badges">' + badges + '</span>' +
+            '</span>' +
+            '<span class="feature-body">' +
+                '<span class="label">Featured</span>' +
+                '<h3>' + (p.titleHtml || esc(p.title)) + '</h3>' +
+                '<p>' + esc(p.featureDesc || p.desc) + '</p>' +
+                '<span class="cz-play">' + cta + ' <span aria-hidden="true"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>' +
+            '</span>';
+    }
+
     function catTileHTML(c, current) {
         var n = inCat(c.id).length;
         return '' +
@@ -198,6 +219,7 @@ var PROJECTS = [
     // <div data-cz="grid" data-cat="games"></div>   all projects in a category
     // <div data-cz="shelf" data-cat="games"></div>  scrolling row of a category
     // <div data-cz="cats" data-current="games"></div> category tiles
+    // <a data-cz="feature"></a>                 the featured project's hero card
     // <span data-cz="count" data-cat="games"></span> number of projects (no data-cat = all)
     function render() {
         document.querySelectorAll('[data-cz]').forEach(function (el) {
@@ -208,6 +230,11 @@ var PROJECTS = [
             } else if (type === 'cats') {
                 var cur = el.getAttribute('data-current');
                 el.innerHTML = CATEGORIES.map(function (c) { return catTileHTML(c, cur); }).join('');
+            } else if (type === 'feature') {
+                var f = PROJECTS.filter(function (p) { return p.featured; })[0] || PROJECTS[0];
+                el.href = f.url;
+                el.setAttribute('data-cover', f.cats[0]);
+                el.innerHTML = featureHTML(f);
             } else if (type === 'count') {
                 el.textContent = cat ? inCat(cat).length : PROJECTS.length;
             } else if (type === 'year') {

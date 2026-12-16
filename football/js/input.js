@@ -5,7 +5,7 @@ const KEYMAP = {
   Space: "action", Enter: "snap",
   Digit1: "p1", Digit2: "p2", Digit3: "p3", Digit4: "p4", Digit5: "p5",
   Numpad1: "p1", Numpad2: "p2", Numpad3: "p3", Numpad4: "p4", Numpad5: "p5",
-  KeyQ: "jukeL", KeyE: "jukeR", KeyR: "spin", KeyF: "stiff", KeyX: "giveup",
+  KeyQ: "jukeL", KeyE: "jukeR", KeyR: "spin", KeyF: "stiff", KeyX: "giveup", KeyG: "pump",
   Tab: "switch", KeyC: "cycle", KeyZ: "cycleBack", KeyO: "onside", KeyB: "block",
   KeyT: "timeout", KeyP: "pause", Escape: "pause", KeyV: "camera", KeyH: "help", KeyY: "replay",
 };
@@ -89,6 +89,8 @@ export class Input {
         : { 0: "action", 1: "spin", 2: "giveup", 3: "stiff", 5: "switch" };
       for (const [i, a] of Object.entries(map)) { if (edge(+i)) pressed.add(a); if (btn(+i)) held.add(a); }
       if (edge(4)) pressed.add(ctx?.passMode ? "giveup" : "cycle");
+      // L3: pump fake while passing
+      if (edge(10) && ctx?.passMode) pressed.add("pump");
       if (btn(7) || btn(6)) sprint = true;
       if (edge(9)) pressed.add("pause");
       if (edge(8)) pressed.add("timeout");

@@ -1,7 +1,7 @@
 // The match engine: rules, clock, downs, play setup, CPU play calling and stats.
 // It has no rendering code, so it also runs headless (tests and simulations).
 import { clamp, lerp, dist, gauss, mulberry32, pick, weightedPick, chance, fmtClock, ordinal } from "./util.js";
-import { overall, depthChart, DIFFICULTIES, shortName } from "./data.js";
+import { overall, depthChart, DIFFICULTIES, shortName, XFACTORS, XF_NEED, xfactorFor, xfactorPlayers } from "./data.js";
 import {
   FORMATIONS, OFF_PLAY_BY_ID, DEF_PLAY_BY_ID, OFF_PLAYS, DEF_PLAYS, ROUTES, ZONES, COVERAGES,
   SLOT_PERSONNEL, DEF_FORMATIONS, defPersonnel, underneathZones, OL_SLOTS,
@@ -85,7 +85,7 @@ const RECORDED_CALLS = ["submitPlay", "callTimeout", "coinToss", "coinChoice", "
 const SIDE_KEYS = ["userTeam", "controlled", "input", "hotRouteSel", "userDefSlot", "mouseThrow", "throwKey", "pendingAutoSwitch", "autoSwitch"];
 const PERSONAL_EVENTS = new Set(["hot", "hotsel", "switch", "meter", "onside", "fair"]);
 const CK_KEYS = ["quarter", "clock", "poss", "down", "los", "fdYfog", "ballX", "dir", "ot", "momentum", "twoMinDone", "openingReceiver",
-  "userDefSlot", "tempo", "patPending", "wind", "records", "maxDeficit", "drive", "drives", "highlights"];
+  "userDefSlot", "tempo", "patPending", "wind", "records", "maxDeficit", "drive", "drives", "highlights", "xfState"];
 
 export class Match {
   constructor(opts) {
@@ -109,6 +109,18 @@ export class Match {
       def, abbr: def.abbr || def.id, score: 0, timeouts: 3, depth: depthChart(def),
       stats: NEW_TSTATS(), qScores: [0, 0, 0, 0, 0],
     }));
+    // Be a Pro: the user plays as this one player only ({ id }: a player on the user's team)
+    this.pro = !this.humans && opts.pro && this.userTeam >= 0 ? { id: opts.pro.id } : null;
+    // X-Factors: player id -> { id: ability, team, prog: big plays so far, on: in the zone }
+    this.xfState = {};
+    this.teams.forEach((t, i) => {
+      const list = xfactorPlayers(t.def);
+      if (this.pro && i === this.userTeam) {
+        const me = t.def.roster.find((p) => p.id === this.pro.id);
+        if (me && !list.includes(me)) list.push(me);
+      }
+      for (const p of list) { const id = xfactorFor(p); if (id) this.xfState[p.id] = { id, team: i, prog: 0, on: false }; }
+    });
     this.energy = new Map();
     for (const t of this.teams) for (const p of t.def.roster) this.energy.set(p.id, 100);
     this.injured = new Set();
@@ -215,6 +227,22 @@ export class Match {
   depthOf(z) { return (z - this.origin.z) * this.origin.f; }
   teamBodies(t) { return t === 0 ? this.bodies.slice(0, 11) : this.bodies.slice(11); }
   isUser(team) { return this.humans ? team === 0 || team === 1 : this.userTeam === team; }
+  // ---------------- Be a Pro
+  proPlayer() { return this.pro ? this.teams[this.userTeam].def.roster.find((p) => p.id === this.pro.id) || null : null; }
+  proPos() { return this.proPlayer()?.pos || ""; }
+  // the pro's body, while he's on the field
+  proBody() { return this.pro ? this.teamBodies(this.userTeam).find((b) => b.rp && b.rp.id === this.pro.id) || null : null; }
+  // Does the user call this team's plays? (A pro only calls them as the quarterback.)
+  userCalls(team) { return this.isUser(team) && (!this.pro || (team === this.poss && this.proPos() === "QB")); }
+  // Does the user snap the ball for this team?
+  userSnaps(team) { return this.isUser(team) && (!this.pro || (this.play?.kind === "scrimmage" && this.proPos() === "QB" && !!this.proBody())); }
+  // Does the user kick for this team? (kind: kickoff, punt or fg)
+  userKicks(team, kind) {
+    if (!this.isUser(team)) return false;
+    if (!this.pro) return true;
+    const pos = this.proPos();
+    return kind === "punt" ? pos === "P" : pos === "K";
+  }
   emit(ev) {
     // two players: events only one player should notice say whose they are
     if (this.humans && PERSONAL_EVENTS.has(ev.t) && ev.side == null) ev.side = this.sideNow;
@@ -242,6 +270,8 @@ export class Match {
     const en = this.energy.get(rp.id) ?? 100;
     const fat = en < 75 ? (75 - en) * 0.12 : 0;
     for (const k in R) R[k] = clamp(R[k] + mod - (k === "spd" || k === "acc" || k === "agi" ? fat : fat * 0.4), 20, 99);
+    const xf = this.xfState?.[rp.id];
+    if (xf?.on) { const boost = XFACTORS[xf.id].boost; for (const k in boost) R[k] = Math.min(105, R[k] + boost[k]); }
     if (this.weather === "rain") { R.cth -= 5; R.car -= 4; R.tha -= 3; }
     if (this.weather === "snow") { R.spd -= 3; R.acc -= 5; R.agi -= 6; R.cth -= 3; R.car -= 3; }
     return R;
@@ -261,6 +291,11 @@ export class Match {
     const avail = scored.filter((p) => !used.has(p.id));
     let rp = avail[Math.min(idx, avail.length - 1)] || null;
     if (pos === "K" || pos === "P") rp = list.find((p) => !used.has(p.id)) || rp;
+    // Be a Pro: your player takes the first spot at his position
+    if (this.pro && team === this.userTeam) {
+      const me = list.find((p) => p.id === this.pro.id);
+      if (me && !used.has(me.id)) rp = me;
+    }
     if (!rp) {
       const roster = this.teams[team].def.roster.filter((p) => !used.has(p.id) && !this.injured.has(p.id));
       rp = roster[0] || this.teams[team].def.roster[0];
@@ -272,14 +307,14 @@ export class Match {
   assignBody(b, rp, slot) {
     b.rp = rp; b.slot = slot; b.pos = rp.pos; b.num = rp.num;
     b.R = this.ratingsFor(rp, b.team);
-    b.maxSpd = (5.45 + b.R.spd * 0.048) * (this.weather === "snow" ? 0.95 : 1);
-    b.accel = (8.5 + b.R.acc * 0.11) * (this.weather === "snow" ? 0.85 : this.weather === "rain" ? 0.93 : 1);
+    b.maxSpd = (6.0 + b.R.spd * 0.05) * (this.weather === "snow" ? 0.95 : 1);
+    b.accel = (9.6 + b.R.acc * 0.12) * (this.weather === "snow" ? 0.85 : this.weather === "rain" ? 0.93 : 1);
     b.vx = 0; b.vz = 0; b.y = 0;
     b.state = "ok"; b.stT = 0; b.eng = null; b.engBy = []; b.beatT = 0; b.immuneT = 0; b.tackleCd = 0; b.moveCd = 0;
     b.hasBall = false; b.secureT = 0; b.key = 0; b.look = null; b.ctrl = false; b.burst = 1; b.distRun = 0; b.role = { type: "idle" };
     b.leftField = false; b.anim = ""; b.desX = 0; b.desZ = 0; b.sprinting = false;
     b.userDriven = false; b.autoRun = false; b.inputThisFrame = false; b.hitStick = false; b.tackleLog = []; b.shed = 0;
-    b.blockTarget = null; b.jukeSide = 0; b.downOn = null; b.stuckT = 0; b.fall = 1;
+    b.blockTarget = null; b.jukeSide = 0; b.downOn = null; b.stuckT = 0; b.fall = 1; b.pumpBite = null;
   }
 
   place(b, lat, depth) {
@@ -331,7 +366,7 @@ export class Match {
         if (this.phaseT > (this.breakDur || 2.5)) this.continueAfterBreak();
         break;
       case "pat":
-        if (!this.isUser(this.patTeam) && this.phaseT > 0.6) this.choosePAT(this.cpuPATChoice(this.patTeam));
+        if (!this.userCalls(this.patTeam) && this.phaseT > 0.6) this.choosePAT(this.cpuPATChoice(this.patTeam));
         break;
       case "final":
         this.stepFinal(dt);
@@ -419,9 +454,9 @@ export class Match {
     this.ball.lastTeam = kickTeam;
     this.clockRunning = false;
     this.setControl();
-    this.kickMeter = this.isUser(kickTeam) ? { phase: "aim", aim: 0, power: 0, acc: 0, t: 0, kind: "kickoff" } : null;
+    this.kickMeter = this.userKicks(kickTeam, "kickoff") ? { phase: "aim", aim: 0, power: 0, acc: 0, t: 0, kind: "kickoff" } : null;
     this.cpuSnapAt = 1.4 + this.rng() * 0.6;
-    if (!this.isUser(kickTeam)) {
+    if (!this.userKicks(kickTeam, "kickoff")) {
       const sd = this.teams[kickTeam].score - this.teams[recv].score;
       const late = this.quarter >= 4 && this.clock < 200;
       if (!opts.free && late && sd < 0 && sd >= -16) this.play.onside = this.rng() < 0.75;
@@ -474,7 +509,7 @@ export class Match {
   stepPlaycall(dt) {
     this.stepIdle(dt);
     const off = this.poss, def = this.other(off);
-    if (!this.calls.off && !this.isUser(off)) {
+    if (!this.calls.off && !this.userCalls(off)) {
       this.calls.off = this.cpuCallOffense(off);
     }
     if (this.calls.off && (!this.calls.def || this.humans)) {
@@ -482,7 +517,7 @@ export class Match {
       const op = OFF_PLAY_BY_ID[this.calls.off.id];
       if (op.type === "punt" || op.form === "punt") this.calls.def = { id: "punt_ret", flip: 1 };
       else if (op.type === "fg") this.calls.def = { id: "fg_block", flip: 1 };
-      else if (!this.calls.def && !this.isUser(def)) this.calls.def = this.cpuCallDefense(def);
+      else if (!this.calls.def && !this.userCalls(def)) this.calls.def = this.cpuCallDefense(def);
     }
     if (!this.calls.def && !this.isUser(def) && !this.calls.off) {
       // wait for the user's offense call first (keeps CPU defense honest)
@@ -509,12 +544,12 @@ export class Match {
       }
       return;
     }
-    if (this.isUser(off) && !this.calls.off) {
+    if (this.userCalls(off) && !this.calls.off) {
       const p = OFF_PLAY_BY_ID[id];
       if (!p) return;
       this.calls.off = { id, flip, tempo };
       this.tempo = tempo;
-    } else if (this.isUser(this.other(off)) && !this.calls.def) {
+    } else if (this.userCalls(this.other(off)) && !this.calls.def) {
       if (!DEF_PLAY_BY_ID[id]) return;
       this.calls.def = { id, flip };
     }
@@ -528,8 +563,8 @@ export class Match {
       if (team === off) return this.calls.off ? null : "offense";
       return this.calls.def ? null : "defense";
     }
-    if (this.isUser(off) && !this.calls.off) return "offense";
-    if (this.isUser(this.other(off)) && !this.calls.def && this.calls.off) return "defense";
+    if (this.userCalls(off) && !this.calls.off) return "offense";
+    if (this.userCalls(this.other(off)) && !this.calls.def && this.calls.off) return "defense";
     return null;
   }
 
@@ -586,7 +621,7 @@ export class Match {
     this.setControl();
     this.playClock = 25;
     this.eachHuman(() => { this.hotRouteSel = null; });
-    const cpuOff = !this.isUser(off);
+    const cpuOff = !this.userSnaps(off);
     this.cpuSnapAt = cpuOff ? (offCall.tempo === "hurry" ? 0.7 : offCall.tempo === "chew" ? 4 + this.rng() * 3 : 1.4 + this.rng() * 1.6) : 0;
     if (cpuOff && this.userTeam >= 0) this.cpuSnapAt += 0.8;
     // CPU offense: occasional false start
@@ -799,7 +834,7 @@ export class Match {
     this.ball.st = "placed"; this.ball.holder = null; this.ball.x = this.origin.x; this.ball.z = losZ; this.ball.y = 0.15;
     this.ball.lastTeam = off;
     this.setControl();
-    this.kickMeter = this.isUser(off) ? { phase: "aim", aim: 0, power: 0, acc: 0, t: 0, kind: "punt" } : null;
+    this.kickMeter = this.userKicks(off, "punt") ? { phase: "aim", aim: 0, power: 0, acc: 0, t: 0, kind: "punt" } : null;
     this.cpuSnapAt = 1.5 + this.rng();
     this.playClock = 25;
     this.setPhase("presnap");
@@ -826,7 +861,7 @@ export class Match {
     this.ball.st = "placed"; this.ball.holder = null; this.ball.x = this.origin.x; this.ball.z = losZ; this.ball.y = 0.15;
     this.ball.lastTeam = off;
     this.setControl();
-    this.kickMeter = this.isUser(off) ? { phase: "aim", aim: 0, power: 0, acc: 0, t: 0, kind: "fg" } : null;
+    this.kickMeter = this.userKicks(off, "fg") ? { phase: "aim", aim: 0, power: 0, acc: 0, t: 0, kind: "fg" } : null;
     this.cpuSnapAt = 1.3 + this.rng() * 0.8;
     this.playClock = 25;
     P.fgDist = Math.round(100 - this.los + 17);
@@ -849,6 +884,12 @@ export class Match {
     for (const x of this.bodies) if (!this.humans || x.team === this.userTeam) x.ctrl = false;
     this.controlled = null;
     if (this.userTeam < 0) return;
+    // Be a Pro: only ever your player (nobody while he's off the field)
+    if (this.pro) {
+      const me = this.proBody();
+      if (me) { me.ctrl = true; this.controlled = me; }
+      return;
+    }
     const P = this.play;
     if (!b) {
       const ut = this.userTeam;
@@ -871,7 +912,7 @@ export class Match {
   }
 
   cycleDefender(dirn = 1) {
-    if (this.userTeam < 0 || this.poss === this.userTeam) return;
+    if (this.userTeam < 0 || this.poss === this.userTeam || this.pro) return;
     const mine = this.teamBodies(this.userTeam);
     const i = mine.indexOf(this.controlled);
     const order = [...mine].sort((a, b) => this.latOf(a.x) - this.latOf(b.x));
@@ -896,8 +937,8 @@ export class Match {
     if (P.kind !== "kickoff") this.playClock -= dt;
     // keep everyone set
     for (const b of this.bodies) { b.vx = 0; b.vz = 0; }
-    const userOff = this.isUser(P.off);
-    const userDef = this.humans ? true : this.userTeam >= 0 && !userOff;
+    const userOff = this.userSnaps(P.off);
+    const userDef = this.humans ? true : this.userTeam >= 0 && !this.isUser(P.off);
     // user defender can move before the snap
     if (userDef && P.kind === "scrimmage") this.asSide(P.def, () => this.presnapDefender(dt));
     // the rest is the offense's (and its kicker's) input
@@ -948,7 +989,7 @@ export class Match {
       if (this.preSnapFoul && this.phaseT > this.preSnapFoul.at) { this.falseStart(); return; }
       if (this.phaseT > this.cpuSnapAt || this.playClock < 3) { this.snap(); return; }
     }
-    if (P.kind === "kickoff" && this.isUser(P.off) && inp.pressed.has("onside")) {
+    if (P.kind === "kickoff" && this.kickMeter && this.isUser(P.off) && inp.pressed.has("onside")) {
       P.onside = !P.onside;
       this.emit({ t: "onside", on: P.onside });
     }
@@ -1256,8 +1297,60 @@ export class Match {
     for (const b of this.bodies) { if (b.eng) this.breakEng(b.eng); }
     this.whistleDur = res.kind === "td" ? 3.2 : res.kind === "fg" ? 2.6 : 2.1;
     if (this.userTeam < 0) this.whistleDur = 0.4;
+    this.updateXFactors(res);
     this.resolvePlay(res);
     if (this.phase !== "final") this.setPhase("whistle");
+  }
+
+  // ---------------- X-Factors
+  // Big plays fill a star's zone meter; at XF_NEED he's in the zone (ratings boost from
+  // the next play on) until a bad play knocks him out.
+  updateXFactors(res) {
+    const P = this.play;
+    if (!P || P.isPAT) return;
+    const good = new Set(), bad = new Set();
+    const add = (set, b) => { if (b?.rp && this.xfState[b.rp.id]) set.add(b); };
+    if (P.kind === "scrimmage") {
+      const off = P.off;
+      const turnover = (res.team ?? P.possTeam) !== off;
+      const gain = res.kind === "td" && res.team === off ? 99 : res.z != null ? this.gain(off, P.losZ, res.z) : 0;
+      const ol = this.teamBodies(off).filter((b) => b.pos === "OL");
+      if (P.interception) { add(good, P.intercepter); add(bad, P.passer); }
+      else if (turnover && P.fumbleBy) { add(bad, P.fumbleBy); add(good, P.fumbleRecoverer); add(good, P.lastTackler); }
+      else if (P.sack) { add(good, P.lastTackler); add(bad, P.passer); for (const b of ol) add(bad, b); }
+      else if (P.completion && !turnover) {
+        if (gain >= 15) { add(good, P.passer); add(good, P.completion.receiver); for (const b of ol) add(good, b); }
+      } else if (!turnover && P.carrier && res.kind !== "incomplete") {
+        if (gain >= 10) { add(good, P.carrier); for (const b of ol) add(good, b); }
+        else if (gain < 0) { add(good, P.lastTackler); add(bad, P.carrier); }
+      }
+      if (res.kind === "incomplete" && P.passTarget && P.thrown && !P.throwAway) {
+        // a pass broken up: the closest defender wins that one
+        const t = P.passTarget, d = this.nearestOpponent(t);
+        if (d.b && d.d < 2) add(good, d.b);
+      }
+    } else if (P.kind === "fg") {
+      const k = this.offBody("K");
+      if (res.kind === "fg_good" && (P.fgDist || 0) >= 40) add(good, k);
+      else if (res.kind !== "fg_good") add(bad, k);
+    } else if (P.kind === "punt" || P.kind === "kickoff") {
+      if (res.kind === "td" && P.returner) add(good, P.returner);
+    }
+    for (const b of bad) {
+      const x = this.xfState[b.rp.id];
+      x.prog = 0;
+      if (x.on) { x.on = false; this.emit({ t: "xf", on: false, team: x.team, text: `${shortName(b.rp)} is out of the zone (${XFACTORS[x.id].name}).` }); }
+    }
+    for (const b of good) {
+      if (bad.has(b)) continue;
+      const x = this.xfState[b.rp.id];
+      if (x.on) continue;
+      x.prog++;
+      if (x.prog >= XF_NEED) {
+        x.on = true;
+        this.emit({ t: "xf", on: true, team: x.team, text: `X-Factor: ${shortName(b.rp)} is in the zone! ${XFACTORS[x.id].name}: ${XFACTORS[x.id].desc.toLowerCase()}.` });
+      }
+    }
   }
 
   // yards gained in the frame of team t from losZ to z
@@ -1723,7 +1816,7 @@ export class Match {
   cpuTimeouts() {
     if (this.clock <= 0 || !this.clockRunning) return;
     for (const t of [0, 1]) {
-      if (this.isUser(t) || this.teams[t].timeouts <= 0) continue;
+      if ((this.isUser(t) && !this.pro) || this.teams[t].timeouts <= 0) continue;
       const diffS = this.teams[t].score - this.teams[this.other(t)].score;
       const q = this.quarter;
       const hasBall = this.pendingNext?.type === "playcall" && this.poss === t;
@@ -1745,6 +1838,12 @@ export class Match {
     this.banner("TIMEOUT", `${T.def.city} ${T.def.name} (${T.timeouts} left)`, "info", 1.6);
     this.logPlay(`Timeout ${T.abbr}.`);
     this.emit({ t: "timeout", team });
+    // A timeout at the line sends both teams back to the huddle, so either side can change its play.
+    const P = this.play;
+    if (this.phase === "presnap" && P && !P.snapped && !this.patPending && (P.kind === "scrimmage" || P.kind === "punt" || P.kind === "fg")) {
+      this.toPlaycall();
+      this.emit({ t: "recall", team });
+    }
     return true;
   }
 

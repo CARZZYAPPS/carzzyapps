@@ -439,9 +439,9 @@ export function upgradeCost(p, attr) {
   const v = p.r[attr];
   return v >= 90 ? 3 : v >= 80 ? 2 : 1;
 }
+// Any player can be upgraded, whatever their age or potential: only 99 is the limit.
 export function canUpgrade(L, p, attr) {
   if (!p || !(attr in p.r) || p.r[attr] >= 99) return false;
-  if (overall(p) >= p.pot + 4) return false;
   return L.points >= upgradeCost(p, attr);
 }
 export function upgradePlayer(L, pid, attr) {
