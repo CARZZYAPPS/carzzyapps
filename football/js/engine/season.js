@@ -10,6 +10,7 @@ import { mulberry32, gauss, clamp, pick, shuffle, randInt, weightedPick } from "
 
 // Every season is a full 17-game regular season.
 export const SEASON_GAMES = 17;
+const ROSTER_RATINGS_VERSION = 1;
 export const TRAINING_FOCUS = [
   { id: "balanced", name: "Balanced", desc: "Small XP boost for the whole roster.", groups: null },
   { id: "passing", name: "Passing Game", desc: "QBs, receivers and tight ends train hard.", groups: ["QB", "WR", "TE"] },
@@ -51,7 +52,7 @@ export function createLeague({ userTeam, difficulty = 1, qtrMin = 5, seed, ident
     return t;
   });
   const L = {
-    v: 1, seed, year: 1, week: 0, phase: "regular",
+    v: 1, rosterRatingsVersion: ROSTER_RATINGS_VERSION, seed, year: 1, week: 0, phase: "regular",
     userTeam, difficulty, qtrMin, length: "full", replaced,
     teams, schedule: [], playoffs: null,
     stats: {}, history: [], news: [], training: "balanced",
@@ -80,6 +81,17 @@ export function resetTeamIdentity(L, id) { const T = teamById(L, id); if (T) { T
 // Called when a saved league is opened.
 export function refreshLeagueTeams(L) {
   for (const T of L.teams) { refreshTeamIdentity(T); for (const p of T.roster) ensureAttrs(p); }
+  if ((L.rosterRatingsVersion || 0) < ROSTER_RATINGS_VERSION) {
+    const twisters = teamById(L, "TWI");
+    const players = L.teams.flatMap((T) => T.roster).concat(L.fa || []);
+    // Saves created just before this marker was added already have the adjusted roster.
+    const hasCurrentRoster = players.some((p) => p.first === "Ephraim" && p.last === "Sugerman")
+      && players.some((p) => p.first === "Meir" && p.last === "Morgan");
+    if (twisters && !hasCurrentRoster) {
+      for (const p of twisters.roster) for (const a of ATTRS) p.r[a] = Math.max(20, p.r[a] - 2);
+    }
+    L.rosterRatingsVersion = ROSTER_RATINGS_VERSION;
+  }
   for (const p of L.fa || []) ensureAttrs(p);
   for (const p of L.draft?.prospects || []) ensureAttrs(p);
   ensureContracts(L);
