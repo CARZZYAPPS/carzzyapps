@@ -32,7 +32,8 @@ const VIEW_BEATS = 20;
 const MAX_LIVES = 3;
 const MAX_LEVEL = 4;
 const LEVEL_PTS = 20; // groove points per level
-const PRISM_BEATS = 24; // the last 4 beats of the solo, the 8-beat build and the start of the next zone
+const PRISM_S = 8; // seconds a prism lasts
+const SECTION = 16; // beats between changes of the track (bend, walls and scenery)
 const GRACE_S = 0.1; // seconds after a gate in which a late move or shift still counts
 const LOOK_S = 0.07; // seconds before a note or gate at which its sound is scheduled
 const SWIPE_PX = 24; // how far a finger moves before it counts as a swipe
@@ -124,6 +125,52 @@ const PATTERNS = [
     { id: 'holeRun', zone: 3, min: 1, w: 3, make: (r, g, gAt) => [0, 1, 2].map((o) => ({ o, cells: scatter(r, gAt(o), 'H', 5) })) },
 ];
 
+// ---------- Track sections ----------
+// Every SECTION beats the track changes: which way it bends, how its walls look
+// and what's outside. The order is shuffled for every run. A bend only moves
+// what's drawn (see bendable), never the faces or the timing.
+// bend(p) returns [sideways, up] for p from 0 to 1 through the section.
+const BENDS = {
+    straight: () => [0, 0],
+    left: () => [-1, 0],
+    right: () => [1, 0],
+    climb: () => [0, 0.9],
+    dive: () => [0, -0.6],
+    snake: (p) => [Math.sin(p * Math.PI * 4), 0],
+    hills: (p) => [0, Math.sin(p * Math.PI * 4) * 0.65],
+    corkscrew: (p) => [Math.sin(p * Math.PI * 2), 0.15 + 0.6 * Math.cos(p * Math.PI * 2)],
+};
+const BEND_NAMES = Object.keys(BENDS).filter((n) => n !== 'straight');
+const BEND_SIZE = 0.0045;
+const BEND_GLSL = 'mvPosition.xy += uBend * pow(max(0.0, -mvPosition.z - 8.0), 2.0);';
+const bendUniform = { value: new THREE.Vector2() };
+// Makes a built-in material follow the bend of the track.
+function bendable(mat) {
+    if (mat.isShaderMaterial || mat.userData.bends) return;
+    mat.userData.bends = true;
+    mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uBend = bendUniform;
+        const project = 'gl_Position = projectionMatrix * mvPosition;';
+        const vs = sh.vertexShader;
+        // sprites work out their position themselves; everything else uses the chunk
+        sh.vertexShader = 'uniform vec2 uBend;\n' + (vs.includes('#include <project_vertex>')
+            ? vs.replace('#include <project_vertex>', `#include <project_vertex>\n${BEND_GLSL}\n${project}`)
+            : vs.replace(project, `${BEND_GLSL}\n${project}`));
+    };
+}
+const bendAll = (root) => root.traverse((o) => { if (o.material) bendable(o.material); });
+
+// Turns a color's hue without making it look brighter (green and cyan look much
+// brighter than purple, and would wash the screen out through the glow).
+const luma = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+function shiftHue(c, by) {
+    if (!by) return c;
+    const before = luma(c);
+    c.offsetHSL(by, 0, 0);
+    const after = luma(c);
+    return after > before ? c.multiplyScalar(Math.max(0.45, before / after)) : c;
+}
+
 const smooth = (x) => x * x * (3 - 2 * x);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const hash = (n) => {
@@ -137,18 +184,21 @@ const faceAngle = (f) => f * STEP - Math.PI / 2;
 // ---------- Shaders ----------
 const TUNNEL_VS = `
 attribute float face;
+uniform vec2 uBend;
 varying float vU, vZ, vFace, vDepth;
 void main() {
     vU = uv.x;
     vZ = position.z;
     vFace = face;
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    vDepth = -mv.z;
-    gl_Position = projectionMatrix * mv;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    ${BEND_GLSL}
+    vDepth = -mvPosition.z;
+    gl_Position = projectionMatrix * mvPosition;
 }`;
 
 const TUNNEL_FS = `
-uniform float uDist, uPulse, uFogNear, uFogFar, uFace, uOpacity, uBar;
+uniform float uDist, uPulse, uFogNear, uFogFar, uFace, uOpacity, uBar, uSection;
+uniform vec3 uWalls;
 uniform vec3 uColor, uColor2, uFog, uBase, uPhase;
 varying float vU, vZ, vFace, vDepth;
 float ln(float d, float w) {
@@ -169,8 +219,20 @@ void main() {
     col += uColor * (edge * 1.1 * p + beatLine * 0.2 * p);
     col += uColor2 * barLine * (0.7 + uBar) * p;
     col += uPhase * mine * (0.05 + center * 0.05 + beatLine * 0.35 + edge * 0.3);
+    // The walls' look in this section and the next two.
+    float sec = floor(zb / ${SECTION.toFixed(1)}) - uSection;
+    float wall = sec < 0.5 ? uWalls.x : sec < 1.5 ? uWalls.y : uWalls.z;
+    float opacity = uOpacity;
+    if (wall > 2.5) { // arrows pointing ahead
+        float d = abs(fract(zb * 0.5 + abs(vU - 0.5) * 0.8) - 0.5) * 2.0;
+        col += uColor2 * smoothstep(0.62, 0.7, d) * 0.13 * p;
+    } else if (wall > 1.5) { // tiles
+        col += uColor * mod(floor(zb) + vFace, 2.0) * 0.12 * p;
+    } else if (wall > 0.5) { // glass
+        opacity = 0.3;
+    }
     float f = smoothstep(uFogNear, uFogFar, vDepth);
-    float a = mix(uOpacity, 1.0, max(edge, barLine));
+    float a = mix(opacity, 1.0, max(edge, barLine));
     gl_FragColor = vec4(mix(col, uFog, f), a);
     #include <colorspace_fragment>
 }`;
@@ -233,19 +295,23 @@ void main() {
 // ---------- Geometry helpers ----------
 function tunnelGeometry(zNear, zFar) {
     const rc = R / Math.cos(STEP / 2);
+    const SEGS = 72; // along its length, so it can bend
     const pos = [], uv = [], face = [], index = [];
     for (let f = 0; f < SIDES; f++) {
         const a0 = faceAngle(f) - STEP / 2;
         const a1 = a0 + STEP;
         const base = pos.length / 3;
         for (const [a, u] of [[a0, 0], [a1, 1]]) {
-            for (const z of [zNear, zFar]) {
-                pos.push(rc * Math.cos(a), rc * Math.sin(a), z);
+            for (let i = 0; i <= SEGS; i++) {
+                pos.push(rc * Math.cos(a), rc * Math.sin(a), zNear + (zFar - zNear) * i / SEGS);
                 uv.push(u, 0);
                 face.push(f);
             }
         }
-        index.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+        for (let i = 0; i < SEGS; i++) {
+            const a = base + i, b = a + SEGS + 1;
+            index.push(a, a + 1, b, b, a + 1, b + 1);
+        }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -523,6 +589,7 @@ export class RhythmRunner {
         this.tunnelMat = new THREE.ShaderMaterial({
             uniforms: {
                 uDist: { value: 0 }, uPulse: { value: 0 }, uBar: { value: 0 }, uFogNear: { value: 30 }, uFogFar: { value: 160 },
+                uBend: bendUniform, uSection: { value: 0 }, uWalls: { value: new THREE.Vector3() },
                 uFace: { value: 0 }, uOpacity: { value: 0.86 },
                 uColor: { value: new THREE.Color() }, uColor2: { value: new THREE.Color() },
                 uFog: { value: new THREE.Color() }, uBase: { value: new THREE.Color(0x04030a) }, uPhase: { value: new THREE.Color() },
@@ -552,10 +619,12 @@ export class RhythmRunner {
         this.initOutside();
         this.initParticles();
         this.initSpeedLines();
+        bendAll(this.world);
+        bendAll(this.speedLines);
     }
 
     // Outside the tunnel: rings of bars that move with the music, a different
-    // shape in each zone, and a frame at every bar line.
+    // shape in each section, and a frame at every bar line.
     initOutside() {
         const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
         const frame = frameGeometry(1, 1, 1, 0.03);
@@ -579,7 +648,7 @@ export class RhythmRunner {
             solid.frustumCulled = glow.frustumCulled = false;
             solid.count = glow.count = 0;
             this.world.add(solid, glow);
-            return { solid, glow, glowMat, base: THEMES[i].bars.clone().multiplyScalar(0.9) };
+            return { solid, glow, glowMat };
         });
 
         const rc = R / Math.cos(STEP / 2);
@@ -595,7 +664,7 @@ export class RhythmRunner {
             m.frustumCulled = false;
             m.count = 0;
             this.world.add(m);
-            return { mesh: m, mat, base: THEMES[i].line2.clone() };
+            return { mesh: m, mat };
         });
     }
 
@@ -831,6 +900,7 @@ export class RhythmRunner {
             g.userData.ring = ringMesh;
         }
         g.userData.type = type;
+        bendAll(g);
         return g;
     }
 
@@ -869,6 +939,8 @@ export class RhythmRunner {
         this.guides = new Map();
         this.guideEnd = 0;
         this.genZone = 0;
+        this.sections = new Map();
+        this.hues = new Map();
         this.rng = mulberry32((Math.random() * 1e9) >>> 0);
     }
 
@@ -880,6 +952,48 @@ export class RhythmRunner {
         if (!g) return mod8(this.guideEnd);
         const st = clamp(Math.floor((b - z * BEATS_PER_ZONE) * 4 + 1e-6), 0, 255);
         return mod8(g[st]);
+    }
+
+    // How the track looks in section i (see BENDS). It never repeats the bend or
+    // walls of the section before; the run starts straight, and each zone opens
+    // with its own scenery.
+    sectionAt(i) {
+        if (i <= 0) return { bend: 'straight', wall: 0, scenery: 0 };
+        let s = this.sections.get(i);
+        if (!s) {
+            const prev = this.sections.get(i - 1) || { bend: 'straight', wall: 0, scenery: 0 };
+            const pick = (list) => list[Math.floor(Math.random() * list.length)];
+            const perZone = BEATS_PER_ZONE / SECTION;
+            s = {
+                bend: pick(BEND_NAMES.filter((n) => n !== prev.bend)),
+                // 0 solid, 1 glass, 2 tiles, 3 arrows (TUNNEL_FS draws them)
+                wall: pick([0, 1, 2, 3].filter((n) => n !== prev.wall)),
+                scenery: i % perZone === 0 ? (i / perZone) % 4 : pick([0, 1, 2, 3].filter((n) => n !== prev.scenery)),
+            };
+            this.sections.set(i, s);
+        }
+        return s;
+    }
+
+    // Colors shift halfway through each zone, and again on every loop.
+    hueAt(half) {
+        if (half < 8 && half % 2 === 0) return 0;
+        if (!this.hues.has(half)) this.hues.set(half, (Math.random() < 0.5 ? -1 : 1) * (0.1 + Math.random() * 0.15));
+        return this.hues.get(half);
+    }
+
+    updateTrack(beat) {
+        const i = Math.max(0, Math.floor(beat / SECTION));
+        const local = Math.max(0, beat - i * SECTION);
+        const from = BENDS[this.sectionAt(i - 1).bend](1);
+        const to = BENDS[this.sectionAt(i).bend](local / SECTION);
+        const t = smooth(clamp(local / 5, 0, 1));
+        const size = BEND_SIZE * (this.reducedMotion ? 0.3 : 1);
+        bendUniform.value.set((from[0] + (to[0] - from[0]) * t) * size, (from[1] + (to[1] - from[1]) * t) * size);
+        const u = this.tunnelMat.uniforms;
+        u.uSection.value = i;
+        u.uWalls.value.set(this.sectionAt(i).wall, this.sectionAt(i + 1).wall, this.sectionAt(i + 2).wall);
+        for (const k of this.sections.keys()) if (k < i - 2) this.sections.delete(k);
     }
 
     generate(until) {
@@ -1098,7 +1212,7 @@ export class RhythmRunner {
         }
         if (on) {
             const bar = this.ui.powers.querySelector('b');
-            if (bar) bar.style.transform = `scaleX(${clamp((this.prismUntil - beat) / PRISM_BEATS, 0, 1)})`;
+            if (bar) bar.style.transform = `scaleX(${clamp((this.prismUntil - beat) / this.prismSpan, 0, 1)})`;
         }
     }
 
@@ -1678,7 +1792,8 @@ export class RhythmRunner {
             if (p.face !== this.face) continue;
             p.taken = true;
             if (p.type === 'prism') {
-                this.prismUntil = Math.ceil(beat + PRISM_BEATS);
+                this.prismUntil = this.music.beatAt(this.music.timeAtBeat(beat) + PRISM_S);
+                this.prismSpan = this.prismUntil - beat;
                 this.prismFreeze(beat);
             } else {
                 this.music.powerup();
@@ -1796,7 +1911,17 @@ export class RhythmRunner {
         const from = z > 0 ? THEMES[(z - 1) % THEMES.length] : to;
         const t = smooth(clamp(local / 3, 0, 1));
         const c = this.cur;
-        for (const k of COLOR_KEYS) c[k].copy(from[k]).lerp(to[k], t);
+        const second = local >= BEATS_PER_ZONE / 2;
+        const half = z * 2 + (second ? 1 : 0);
+        const hueTo = this.hueAt(half);
+        const hueFrom = half > 0 ? this.hueAt(half - 1) : 0;
+        const ht = smooth(clamp((local - (second ? BEATS_PER_ZONE / 2 : 0)) / 3, 0, 1));
+        // A new zone blends from the old one's shifted colors; the second half turns the hue.
+        const a = this.tmpC || (this.tmpC = new THREE.Color());
+        for (const k of COLOR_KEYS) {
+            if (second) shiftHue(c[k].copy(to[k]), hueFrom + (hueTo - hueFrom) * ht);
+            else shiftHue(c[k].copy(from[k]), hueFrom).lerp(shiftHue(a.copy(to[k]), hueTo), t);
+        }
         c.stripes = from.stripes + (to.stripes - from.stripes) * t;
         c.ring = from.ring + (to.ring - from.ring) * t;
         c.stars = from.stars + (to.stars - from.stars) * t;
@@ -1836,6 +1961,7 @@ export class RhythmRunner {
         this.world.rotation.z = -this.viewAngle;
 
         this.applyTheme(beat);
+        this.updateTrack(beat);
         const tu = this.tunnelMat.uniforms;
         tu.uDist.value = beat * U;
         tu.uPulse.value = pulse * (0.45 + this.level * 0.08);
@@ -1943,7 +2069,7 @@ export class RhythmRunner {
         const rc = R / Math.cos(STEP / 2);
         for (let k = k0; k < k0 + this.SLOTS; k++) {
             const slotBeat = k * D / U;
-            const type = this.zoneAt(slotBeat) % 4;
+            const type = this.sectionAt(Math.floor(slotBeat / SECTION)).scenery;
             const zPos = -(k * D - dist);
             for (let j = 0; j < this.PER_RING; j++) {
                 const n = k * this.PER_RING + j;
@@ -1986,7 +2112,7 @@ export class RhythmRunner {
             t.solid.count = t.glow.count = counts[i];
             t.solid.instanceMatrix.needsUpdate = true;
             t.glow.instanceMatrix.needsUpdate = true;
-            t.glowMat.color.copy(t.base).multiplyScalar(0.8 + pulse * 0.6);
+            t.glowMat.color.copy(this.cur.bars).multiplyScalar(0.72 + pulse * 0.54);
         });
 
         // A frame around the tunnel at every bar line
@@ -1996,7 +2122,7 @@ export class RhythmRunner {
             const gb = m * 4;
             const zPos = -(gb - beat) * U;
             if (zPos > 12 || zPos < -175) continue;
-            const type = this.zoneAt(gb) % 4;
+            const type = this.sectionAt(Math.floor(gb / SECTION)).scenery;
             V.set(0, 0, zPos);
             Q.setFromAxisAngle(this.zAxis, type === 0 || type === 3 ? 0 : gb * 0.05);
             S.set(1, 1, 1);
@@ -2006,7 +2132,7 @@ export class RhythmRunner {
         this.frames.forEach((g, i) => {
             g.mesh.count = gc[i];
             g.mesh.instanceMatrix.needsUpdate = true;
-            g.mat.color.copy(g.base).multiplyScalar(1 + barPulse * 1.2);
+            g.mat.color.copy(this.cur.line2).multiplyScalar(1 + barPulse * 1.2);
         });
     }
 
