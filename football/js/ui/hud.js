@@ -67,7 +67,10 @@ export class Hud {
     }
     const P = m.play;
     let dd = "";
-    if (m.phase === "pat" || m.patPending) dd = "PAT";
+    // after a touchdown: "PAT" until going for two is chosen, then "2PT" until the kickoff
+    if (m.phase === "pat") dd = "PAT";
+    else if (P?.isTwoPt || (m.patPending && !P?.isPAT)) dd = "2PT";
+    else if (m.patPending) dd = "PAT";
     else if (P?.kind === "kickoff") dd = "KICKOFF";
     else if (P && m.origin) dd = `${m.downText()} · ${m.yardLineText(m.poss, m.los)}`;
     E["sb-dd"].textContent = dd;
