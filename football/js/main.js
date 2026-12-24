@@ -1,6 +1,7 @@
 // Football: app shell. Owns the game loop and wires the engine, renderer, audio, input and UI together.
 import { GameRenderer } from "./render/renderer.js";
 import { Input } from "./input.js";
+import { TouchControls } from "./touch.js";
 import { Audio } from "./audio.js";
 import { Match, STEP, EMPTY_INPUT } from "./engine/match.js";
 import { TEAMS, makeTeam, setPlayerSerial } from "./engine/data.js";
@@ -42,6 +43,7 @@ class App {
     this.audio = new Audio();
     this.hud = new Hud(this);
     this.screens = new Screens(this);
+    this.touch = new TouchControls(this);
     this.league = null;
     this.match = null;
     this.mode = "menu";
@@ -61,7 +63,11 @@ class App {
     const wake = () => this.audio.ensure();
     window.addEventListener("pointerdown", wake);
     window.addEventListener("keydown", wake);
+    // phones only allow sound from the end of a touch
+    window.addEventListener("pointerup", wake);
     window.addEventListener("resize", () => this.renderer.resize());
+    // the field also changes size without the window doing so (the navbar hides during a game on short screens)
+    if (window.ResizeObserver) new ResizeObserver(() => this.renderer.resize()).observe(document.getElementById("gp-app"));
     document.addEventListener("visibilitychange", () => { if (document.hidden && this.mode === "game" && !this.paused && !this.online) this.pause(); });
     // Closing or leaving the page: leave the online room right away, so a host's empty
     // room is deleted and the other player is told at once (not 10 minutes later).
@@ -140,6 +146,7 @@ class App {
     this.renderer.setCameraMode(st.camera);
     this.renderer.lockCamera(this.match, cfg.user);
     this.screens.hide();
+    this.hud.closeOverlay(); // a box from the last game, like "Lesson complete"
     this.hud.build(this.match);
     this.hud.pcState = null;
     this.mode = "game";
@@ -518,7 +525,7 @@ class App {
     if (this.online) { toast("Replays aren't available in online games."); return; }
     if (!this.replayBuf.length || !["playcall", "whistle", "break", "pat", "halftime"].includes(m.phase)) { toast("No replay available right now."); return; }
     this.replay = { f: 0, speed: 0.55 };
-    this.replayEl = h("div", { class: "replaytag" }, h("span", { html: svg("replay") }), " REPLAY", h("small", null, "any key to skip"));
+    this.replayEl = h("div", { class: "replaytag" }, h("span", { html: svg("replay") }), " REPLAY", h("small", null, this.input.touchMode ? "tap to skip" : "any key to skip"));
     document.getElementById("hud").appendChild(this.replayEl);
     this.overlayWasHidden = this.hud.overlay.style.display;
     this.hud.overlay.style.display = "none";
@@ -1037,6 +1044,7 @@ class App {
     const basis = this.renderer.cameraBasis();
     const P = m?.play;
     const passMode = this.mode === "game" && P && m.phase === "live" && P.passer && P.passer.team === m.userTeam && P.passer.hasBall && !P.thrown && !P.crossedLOS;
+    this.touch.update();
     const inp = this.input.poll({ basis, passMode });
     if (inp.mouse) {
       const g = this.renderer.groundPoint(inp.mouse.sx, inp.mouse.sy);
@@ -1116,7 +1124,7 @@ class App {
     };
     if (this.replay && this.replayFrame) { view.replay = true; view.bodies = this.replayFrame.bodies; view.ball = this.replayFrame.ball; }
     if (this.mode === "game") {
-      this.hud.update(dt, { user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.fwd, pad: this.input.usingPad });
+      this.hud.update(dt, { user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.fwd, pad: this.input.usingPad, touch: this.input.touchMode });
     }
     this.renderer.frame(dt, view);
     this.audio.update(dt);

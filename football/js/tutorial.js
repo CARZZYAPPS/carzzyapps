@@ -20,6 +20,35 @@ const FULL_POWER = 0.85;
 
 const say = (...parts) => parts;
 
+// The prompts on a touch screen (see touch.js), by prompt key. Anything not
+// listed (like "Wait for the handoff...") reads the same everywhere.
+const TOUCH_PROMPTS = {
+  aim: () => say("Slide the stick left or right to aim. Watch the arrow on the field."),
+  hold: () => say("Hold ", K("KICK"), " to build power"),
+  tap: () => say("Tap ", K("KICK"), " again to kick"),
+  now: () => say("Let go of ", K("KICK"), " now!"),
+  build: () => say("Keep holding ", K("KICK"), ". Let go when the meter is almost full"),
+  tackle: () => say("Tap ", K("TACKLE"), "!"),
+  chase: () => say("Chase the ball with the stick. Push it all the way to sprint. ", K("SWITCH"), " changes player"),
+  snap: () => say("Tap ", K("SNAP"), " to start the play"),
+  throw: () => say("Tap ", K("THROW"), " for the open man, or tap a receiver's number"),
+  air: () => say("The receiver runs to the ball. Tap ", K("JUMP"), " to go up for it"),
+  run: () => say("Push the stick up to run, all the way to sprint"),
+  juke: () => say("Tap ", K("JUKE"), " to cut left or right"),
+  power: () => say("Tap ", K("SPIN"), " or ", K("STIFF ARM")),
+  dive: () => say("Tap ", K("DIVE"), " for extra yards"),
+  switch: () => say("Tap ", K("SWITCH"), " or one of your defenders to take him over"),
+};
+
+// Goals and tips name keys; on a touch screen they name the buttons instead.
+const touchWords = (text) => text
+  .replace("Sprint with SHIFT", "Sprint: push the stick all the way")
+  .replace("Switch players with TAB", "Switch players")
+  .replace("Hold SPACE to build power", "Hold KICK to build power")
+  .replace("Hold SHIFT and keep moving after the catch to sprint", "Push the stick all the way after the catch to sprint")
+  .replace("Let go of SPACE", "Let go of KICK")
+  .replace("press SPACE", "tap TACKLE");
+
 // the kick meter (kickoffs, field goals, punts): aim, hold, let go
 function kickPrompt(T, ctx) {
   const Km = ctx.m.kickMeter;
@@ -46,7 +75,7 @@ function chasePrompt(ctx) {
   return { key: "chase", parts: say("Chase the ball: ", K("W"), K("A"), K("S"), K("D"), " to move, hold ", K("SHIFT"), " to sprint, ", K("TAB"), " switches player"), mouse: "Hold the left button to run toward the pointer. Click a teammate to take him over" };
 }
 
-const callPrompt = (what) => ({ key: "call", parts: say("Use the ", K("ARROW KEYS"), ` to pick ${what}, then press `, K("ENTER")), mouse: "Click a play card" });
+const callPrompt = (what) => ({ key: "call", parts: say("Use the ", K("ARROW KEYS"), ` to pick ${what}, then press `, K("ENTER")), mouse: "Click a play card", touch: [`Tap ${what}`] });
 
 export const LESSONS = [
   {
@@ -409,7 +438,8 @@ export class Tutorial {
 
   // the big instruction on the field: what to press right now
   showPrompt(pr, top = false) {
-    const key = pr ? `${pr.key}|${top}` : "";
+    const touch = this.app.input.touchMode;
+    const key = pr ? `${pr.key}|${top}|${touch}` : "";
     if (key === this.promptKey) return;
     this.promptKey = key;
     if (!this.promptEl || !this.promptEl.isConnected) {
@@ -418,7 +448,8 @@ export class Tutorial {
     }
     const el = this.promptEl;
     el.className = "tut-prompt" + (top ? " top" : "") + (pr?.hot ? " hot" : "") + (pr?.bad ? " bad" : "") + (pr ? "" : " gone");
-    if (pr) mount(el, h("span", null, pr.parts), pr.mouse ? h("div", { class: "tut-mouse" }, icon("mouse"), " Mouse: ", pr.mouse) : null);
+    const parts = pr && (touch ? pr.touch || TOUCH_PROMPTS[pr.key]?.() || pr.parts.map((p) => (typeof p === "string" ? touchWords(p) : p)) : pr.parts);
+    if (pr) mount(el, h("span", null, parts), pr.mouse && !touch ? h("div", { class: "tut-mouse" }, icon("mouse"), " Mouse: ", pr.mouse) : null);
   }
 
   // hidden while paused or watching a replay
@@ -433,12 +464,13 @@ export class Tutorial {
       document.getElementById("ui").appendChild(this.el);
     }
     const next = this.nextGoal();
+    const words = (t) => (this.app.input.touchMode ? touchWords(t) : t);
     mount(this.el,
       h("div", { class: "tut-head" }, h("span", null, "TUTORIAL · ", L.title.toUpperCase()), h("span", { class: "tut-count" }, `${this.done.size}/${L.goals.length}`)),
-      h("div", { class: "tut-now" }, next ? ["Next goal: ", h("b", null, next.text)] : h("b", { class: "gold" }, "Lesson complete!")),
-      this.msg ? h("div", { class: "tut-msg" }, this.msg) : null,
+      h("div", { class: "tut-now" }, next ? ["Next goal: ", h("b", null, words(next.text))] : h("b", { class: "gold" }, "Lesson complete!")),
+      this.msg ? h("div", { class: "tut-msg" }, words(this.msg)) : null,
       h("ul", { class: "tut-list" }, L.goals.map((g) => h("li", { class: (this.done.has(g.id) ? "done" : g === next ? "cur" : "") + (g.id === justDone ? " pop" : "") },
-        h("span", { class: "tut-box" }, this.done.has(g.id) ? icon("check") : null), g.text))));
+        h("span", { class: "tut-box" }, this.done.has(g.id) ? icon("check") : null), words(g.text)))));
   }
 
   destroy() {

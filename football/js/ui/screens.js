@@ -128,8 +128,8 @@ export class Screens {
       h("div", { class: "tagline" }, "Carzzy Football League · Call it. Run it. Win it."),
       h("div", { class: "menu" }, buttons),
       h("div", { class: "spacer" }),
-      h("div", { class: "small muted" }, "Keyboard or gamepad · ", h("span", { class: "gold" }, "H"), " for controls in-game"),
-      touchOnly() ? h("div", { class: "touchnote" }, "Football is played with a keyboard or a gamepad. Connect one to this device, or play on a computer.") : null,
+      h("div", { class: "small muted keyhint" }, "Keyboard or gamepad · ", h("span", { class: "gold" }, "H"), " for controls in-game"),
+      h("div", { class: "touchnote touch-only" }, "Stick on the left, buttons on the right. Turn your phone sideways to see more of the field."),
       coach);
     this.root.appendChild(el);
     this.menuNav(buttons);
@@ -1537,7 +1537,20 @@ export class Screens {
     const K = (k) => h("kbd", null, k);
     const KI = (n) => h("kbd", { "aria-label": `${n} arrow` }, icon(n));
     const row = (keys, text) => h("tr", null, h("td", null, keys), h("td", null, text));
-    return h("div", { class: "help grid2" },
+    const touch = h("div", { class: "help touch-only" },
+      h("h3", null, "Touch controls"),
+      h("table", null, h("tbody", null,
+        row([K("Stick")], "Put your left thumb anywhere on the left half of the field and slide to run. Push all the way out to sprint"),
+        row([K("Snap")], "Start the play. On a pass play, tap a receiver's number first to change his route"),
+        row([K("Throw")], "Throw to the most open receiver"),
+        row([K("1"), "–", K("5")], "Throw to that receiver, or tap him on the field. Tap for a bullet, hold and let go for a lob"),
+        row([K("Pump")], "Fake a throw. Throw away gets rid of the ball"),
+        row([K("Juke")], "Cut left or right with the ball. Spin, stiff arm and dive also shake tacklers; slide gives yourself up safely"),
+        row([K("Tackle")], "Dive at the runner when he's close; when he's far, take over the defender nearest the ball"),
+        row([K("Switch")], "Take over another defender, or tap one of your players"),
+        row([K("Kick")], "Aim with the stick, hold to build power, let go to kick"),
+        row([K("Jump")], "Go up for a pass in the air, or to block a kick"))));
+    return h("div", null, touch, h("div", { class: "help grid2 keyhelp" },
       h("div", null,
         h("h3", null, "Before the snap"),
         h("table", null, h("tbody", null,
@@ -1602,7 +1615,7 @@ export class Screens {
           row([K("ESC"), K("P")], "Pause"),
           row([K("Y")], "Instant replay of the last play"),
           row([K("H")], "This help"))),
-        h("div", { class: "small muted", style: { marginTop: "10px" } }, "Gamepad: left stick move, A action/snap, B spin, X slide/throw-away, Y stiff-arm, RB switch, RT sprint, right stick jukes. When passing A/B/X/Y/RB throw to receivers 1-5, L3 pump fakes.")));
+        h("div", { class: "small muted", style: { marginTop: "10px" } }, "Gamepad: left stick move, A action/snap, B spin, X slide/throw-away, Y stiff-arm, RB switch, RT sprint, right stick jukes. When passing A/B/X/Y/RB throw to receivers 1-5, L3 pump fakes."))));
   }
 
   // ---------------------------------------------------------------- tutorial lessons
@@ -1614,7 +1627,7 @@ export class Screens {
     const el = h("div", { class: "screen dim" },
       h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "Tutorial")),
       h("div", { class: "small muted", style: { maxWidth: "560px", marginBottom: "16px", lineHeight: 1.6 } },
-        "Each lesson puts you on the field with a checklist. Do each thing in a real play and the game checks it off. Finish every goal to complete the lesson. Big instructions on the field show what to press, on the keyboard or with the mouse. Press ESC any time to pause or quit."),
+        "Each lesson puts you on the field with a checklist. Do each thing in a real play and the game checks it off. Finish every goal to complete the lesson. Big instructions on the field show what to press."),
       h("div", { class: "menu" }, buttons));
     this.root.appendChild(el);
     this.menuNav(buttons);
@@ -1651,12 +1664,6 @@ function pickWeather() {
 }
 
 export { xpForLevel };
-
-// phones and tablets with no keyboard or mouse attached
-function touchOnly() {
-  const mq = (q) => typeof matchMedia === "function" && matchMedia(q).matches;
-  return mq("(pointer: coarse)") && !mq("(any-pointer: fine)");
-}
 
 function trophies(n) {
   return h("span", { class: "gold" }, Array.from({ length: n }, () => icon("trophy")));

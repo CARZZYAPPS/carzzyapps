@@ -190,7 +190,7 @@ export class Hud {
       this.meterEls = { fill, pneedle, label, dist };
     }
     const E = this.meterEls;
-    E.label.textContent = K.phase === "aim" ? "Aim, then hold SPACE" : K.phase === "power" ? (K.tap ? "Power: SPACE to kick" : "Power: let go to kick") : "Kick!";
+    E.label.textContent = K.phase === "aim" ? (ctx.touch ? "Aim with the stick, then hold KICK" : "Aim, then hold SPACE") : K.phase === "power" ? (K.tap ? `Power: ${ctx.touch ? "KICK" : "SPACE"} to kick` : "Power: let go to kick") : "Kick!";
     const P = m.play;
     if (P.kind === "fg") E.dist.textContent = `${P.fgDist ?? Math.round(100 - m.los + 17)} yd attempt`;
     else if (P.kind === "punt") E.dist.textContent = "Punt";
@@ -329,7 +329,7 @@ export class Hud {
       }
       if (suggestion) {
         const sp = (kind === "offense" ? OFF_PLAY_BY_ID : DEF_PLAY_BY_ID)[suggestion];
-        if (sp) groupBar.appendChild(h("button", { style: { marginLeft: "auto", borderColor: "#ffd23f", color: "#ffd23f" }, on: { click: () => this.pickPlay(suggestion) } }, icon("star"), ` Coach: ${sp.name} (G)`));
+        if (sp) groupBar.appendChild(h("button", { style: { marginLeft: "auto", borderColor: "#ffd23f", color: "#ffd23f" }, on: { click: () => this.pickPlay(suggestion) } }, icon("star"), ` Coach: ${sp.name}`, h("span", { class: "keyhint" }, " (G)")));
       }
     };
     const renderCards = () => {
@@ -346,7 +346,7 @@ export class Hud {
         else drawDefensePlay(cv, p, "#ffffff");
         const locked = kind === "offense" && !playUnlocked(profile, p);
         const typeText = kind === "offense" ? (p.type === "pass" ? `Pass · ${p.tags.filter((t) => ["quick", "short", "medium", "deep", "playaction", "screen"].includes(t)).join(" · ") || "pass"}` : p.type === "run" ? "Run" : p.type.toUpperCase()) : (p.tags.includes("blitz") ? "Blitz" : "Coverage") + ` · ${p.form.toUpperCase()}`;
-        const el = h("div", { class: "pcard" + (i === pc.sel ? " sel" : ""), on: { click: () => { if (locked) { this.app.audio.ui("back"); return; } pc.sel = i; this.pickPlay(p.id); }, mouseenter: () => { pc.sel = i; highlight(); } } },
+        const el = h("div", { class: "pcard" + (i === pc.sel ? " sel" : ""), on: { click: () => { if (locked) { this.app.audio.ui("back"); return; } pc.sel = i; this.pickPlay(p.id); }, mouseenter: () => { if (this.app.input.touchMode) return; pc.sel = i; highlight(); } } },
           cv, h("div", { class: "pn" }, p.name), h("div", { class: "pt" }, typeText),
           p.id === suggestion ? h("div", { class: "coach" }, "COACH") : null,
           locked ? h("div", { class: "lock" }, icon("lock"), ` Coach level ${p.unlock}`) : null);
@@ -363,15 +363,17 @@ export class Hud {
     const renderFoot = () => {
       clear(foot);
       if (kind === "offense") {
-        foot.appendChild(h("button", { class: "btn" + (state.flip < 0 ? " on" : ""), on: { click: () => { state.flip *= -1; renderFoot(); renderCards(); } } }, icon("flip"), " Flip (F)"));
+        foot.appendChild(h("button", { class: "btn" + (state.flip < 0 ? " on" : ""), on: { click: () => { state.flip *= -1; renderFoot(); renderCards(); } } }, icon("flip"), " Flip", h("span", { class: "keyhint" }, " (F)")));
         const tempos = [{ id: "normal", name: "Normal" }, { id: "hurry", name: "Hurry-up" }, { id: "chew", name: "Chew clock" }];
         const sg = h("div", { class: "seg" });
         for (const t of tempos) sg.appendChild(h("button", { class: state.tempo === t.id ? "on" : "", on: { click: () => { state.tempo = t.id; renderFoot(); } } }, t.name));
-        foot.append(h("span", { class: "muted small" }, "TEMPO (R)"), sg);
+        foot.append(h("span", { class: "muted small" }, "TEMPO", h("span", { class: "keyhint" }, " (R)")), sg);
       }
       const to = m.teams[u].timeouts;
-      foot.appendChild(h("button", { class: "btn", disabled: to <= 0, on: { click: () => this.app.callTimeout() } }, `Timeout (T) · ${to} left`));
-      foot.appendChild(h("span", { class: "muted small", style: { marginLeft: "auto" } }, "Arrow keys browse · Enter selects · Q/E formation"));
+      foot.appendChild(h("button", { class: "btn", disabled: to <= 0, on: { click: () => this.app.callTimeout() } }, "Timeout", h("span", { class: "keyhint" }, " (T)"), ` · ${to} left`));
+      foot.appendChild(h("button", { class: "btn touch-only", on: { click: () => this.app.startReplay() } }, icon("replay"), " Replay"));
+      foot.appendChild(h("button", { class: "btn touch-only", on: { click: () => this.app.pause() } }, icon("pause"), " Pause"));
+      foot.appendChild(h("span", { class: "muted small keyhint", style: { marginLeft: "auto" } }, "Arrow keys browse · Enter selects · Q/E formation"));
     };
     renderGroups(); renderCards(); renderFoot();
     pc.renderFoot = renderFoot;
