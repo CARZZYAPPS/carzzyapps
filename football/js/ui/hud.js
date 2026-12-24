@@ -37,14 +37,18 @@ export class Hud {
       h("div", { class: "result hidden", id: "result" }),
       h("div", { class: "hint", id: "hint" }),
       h("div", { class: "ptag hidden", id: "ptag" }),
+      h("div", { class: "prostat hidden", id: "prostat", role: "status" }),
+      h("div", { class: "proedge hidden", id: "proedge", "aria-hidden": "true" }, h("span", { html: svg("up") }), h("b", null, "YOU")),
       h("div", { class: "wind hidden", id: "wind" }),
       h("div", { id: "meterBox" }),
       this.mini);
-    for (const id of ["sb-s0", "sb-s1", "sb-q", "sb-clock", "sb-dd", "sb-pc", "sb-to0", "sb-to1", "sb-p0", "sb-p1", "bannerBox", "result", "hint", "ptag", "wind", "meterBox"]) this.els[id] = document.getElementById(id);
+    for (const id of ["sb-s0", "sb-s1", "sb-q", "sb-clock", "sb-dd", "sb-pc", "sb-to0", "sb-to1", "sb-p0", "sb-p1", "bannerBox", "result", "hint", "ptag", "prostat", "proedge", "wind", "meterBox"]) this.els[id] = document.getElementById(id);
     if (m.wind && m.wind.mph >= 4 && m.weather !== "clear") {
       this.els.wind.classList.remove("hidden");
     }
     this.hintKey = "";
+    this.ptKey = ""; this.proKey = "";
+    this.root.classList.toggle("pro", !!m.pro);
     this.root.classList.remove("hidden");
   }
 
@@ -96,6 +100,7 @@ export class Hud {
     this.updateHint(ctx);
     this.updateMeter(ctx);
     this.updatePlayerTag(ctx);
+    this.updateProStatus(ctx);
     this.drawMinimap(ctx);
   }
 
@@ -116,6 +121,44 @@ export class Hud {
       X ? h("div", { class: "small", style: { color: xf.on ? "#ffd23f" : "#9aa4b2" } }, `X-Factor ${X.name}: ${xf.on ? "IN THE ZONE" : `${xf.prog}/${XF_NEED} big plays to get in the zone`}`) : null);
   }
 
+  // Be a Pro: is he on the field or on the sideline (and why)? When he's on the field but
+  // out of the picture, an arrow at the edge of the screen points to him.
+  updateProStatus(ctx) {
+    const m = this.m;
+    if (!m.pro) return;
+    const el = this.els.prostat, edge = this.els.proedge;
+    const p = m.proPlayer(), P = m.play, u = ctx.user;
+    if (!p || m.phase === "final") { el.classList.add("hidden"); edge.classList.add("hidden"); return; }
+    const b = m.proBody();
+    const why = b ? `#${p.num} ${shortName(p)} · ${b.pos || p.pos}`
+      : m.injured.has(p.id) ? "Injured: out for the rest of the game"
+      : p.inj ? `Injured: out ${p.inj} week${p.inj > 1 ? "s" : ""}`
+      : !P ? "Waiting for the kickoff"
+      : P.kind !== "scrimmage" ? "Special teams are on the field"
+      : P.off === u ? "Your offense is on the field" : "Your defense is on the field";
+    const key = `${!!b}|${why}`;
+    if (key !== this.proKey) {
+      const flip = this.proKey && this.proKey.startsWith("true") !== !!b;
+      this.proKey = key;
+      el.className = `prostat ${b ? "on" : "off"}`;
+      mount(el, h("i"), h("b", null, b ? "ON THE FIELD" : "ON THE SIDELINE"), h("span", null, why));
+      if (flip) { void el.offsetWidth; el.classList.add("flip"); }
+    }
+    let show = false;
+    if (b && ctx.project && (m.phase === "presnap" || m.phase === "live")) {
+      const s = ctx.project(b.x, 1, b.z), W = this.root.clientWidth, H = this.root.clientHeight, pad = 34;
+      let dx = s.x - W / 2, dy = s.y - H / 2;
+      if (!s.vis) { dx = -dx; dy = Math.abs(dy) + H; } // behind the camera
+      if (!s.vis || s.x < 0 || s.x > W || s.y < 0 || s.y > H) {
+        show = true;
+        const k = Math.min((W / 2 - pad) / Math.max(1, Math.abs(dx)), (H / 2 - pad) / Math.max(1, Math.abs(dy)));
+        edge.style.transform = `translate(${W / 2 + dx * k}px, ${H / 2 + dy * k}px) translate(-50%, -50%)`;
+        edge.firstChild.style.transform = `rotate(${Math.atan2(dx, -dy)}rad)`;
+      }
+    }
+    edge.classList.toggle("hidden", !show);
+  }
+
   updateHint(ctx) {
     const m = this.m;
     const P = m.play;
@@ -130,7 +173,7 @@ export class Hud {
         lines.push(ph === "aim" ? `${K("A")}${K("D")} aim · hold ${K("SPACE")} for power, let go to kick` : m.kickMeter.tap ? `${K("SPACE")} kick now` : `Let go of ${K("SPACE")} to kick`);
         if (P.kind === "kickoff") lines.push(`${K("O")} onside kick ${P.onside ? "<b class='gold'>ON</b>" : "off"}`);
       } else if (m.pro && !m.controlled) {
-        lines.push(`Be a Pro: ${m.proPlayer() ? `#${m.proPlayer().num} ${shortName(m.proPlayer())}` : "your player"} is on the sideline for this play`);
+        // he's on the sideline: the status box says so
       } else if (m.pro && !(P.off === u && P.kind === "scrimmage" && m.userSnaps(u))) {
         lines.push(P.def === u && (P.kind === "fg" || P.kind === "punt") ? `${K("SPACE")} jump to block the kick` : `Be a Pro: you play only as #${m.controlled.num}. The CPU runs everyone else.`);
         if (P.def === u && P.kind === "scrimmage") lines.push(`${K("WASD")} to shift before the snap · don't cross the line!`);
@@ -162,10 +205,10 @@ export class Hud {
         } else if ((P.kind === "punt" || P.kind === "kickoff") && B.st === "air" && P.def === u) {
           lines.push(`Your returner moves under the ball on his own${P.kind === "punt" ? ` · ${K("X")} fair catch` : ""}`);
         } else if (B.holder && B.holder.team !== u) {
-          lines.push(`Your defender plays on his own until you move him · ${K("SPACE")} tackle (switches player if you're far away)`);
-          lines.push(`${K("WASD")} or hold the mouse to run at the pointer · click a player to switch · ${K("SHIFT")} sprint`);
+          lines.push(`Your defender plays on his own until you move him · ${K("SPACE")} tackle${m.pro ? "" : " (switches player if you're far away)"}`);
+          lines.push(`${K("WASD")} or hold the mouse to run at the pointer${m.pro ? "" : " · click a player to switch"} · ${K("SHIFT")} sprint`);
         } else {
-          lines.push(`${K("SHIFT")} sprint · ${K("TAB")} switch player`);
+          lines.push(`${K("SHIFT")} sprint${m.pro ? "" : ` · ${K("TAB")} switch player`}`);
         }
       }
     }
@@ -235,7 +278,9 @@ export class Hud {
       g.fillStyle = b.team === 1 ? "#f4f4f4" : col;
       g.strokeStyle = b.team === 1 ? col : "#fff";
       g.lineWidth = 1.5;
-      g.beginPath(); g.arc(X(b.x), Y(b.z), b === m.controlled && b.team === ctx.user ? 4.5 : 3.2, 0, Math.PI * 2); g.fill(); g.stroke();
+      const pro = m.pro && b.rp.id === m.pro.id;
+      if (pro) { g.fillStyle = "#ffd23f"; g.strokeStyle = "#111"; }
+      g.beginPath(); g.arc(X(b.x), Y(b.z), pro ? 6 : b === m.controlled && b.team === ctx.user ? 4.5 : 3.2, 0, Math.PI * 2); g.fill(); g.stroke();
     }
     g.fillStyle = "#8b4a1e";
     g.beginPath(); g.arc(X(B.x), Y(B.z), 2.6, 0, Math.PI * 2); g.fill();

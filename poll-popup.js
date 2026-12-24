@@ -13,9 +13,9 @@
     It never interrupts: if they've already clicked or pressed a key on the
     page, it waits for the next time they open the home page.
 
-    Answers are anonymous: only the choice (or text) and the time are sent, with
-    no account, name or visitor ID. Visitors must never be signed in to the
-    ca-feedback-89122 project, where every account is an admin.
+    Each answer is sent with the visitor's username if they're signed in, or
+    "Guest" if not. Never sign visitors in to the ca-feedback-89122 project,
+    where every account is an admin.
     A poll can have several questions, shown one at a time and sent together.
     The rules for answers are in firestore.rules in the admin repo.
 */
@@ -110,15 +110,24 @@
     return polls;
   }
 
+  // nav-bar.js sets czNavFirebaseUser once Firebase has answered (null when
+  // signed out); until then, use the name it saved on the last page.
+  function visitorName() {
+    const user = window.czNavFirebaseUser;
+    const name = user === undefined ? read(localStorage, "czNavUser", null)?.name : user?.displayName;
+    return String(name || "").trim().slice(0, 60) || "Guest";
+  }
+
   // All in one commit, so either every answer is saved or none is. Each gets
   // its own random ID.
   function sendAnswers(poll, answers) {
+    const name = { stringValue: visitorName() };
     return post("commit", { writes: poll.questions.map(({ type }, number) => {
       const answer = answers[number];
       const id = Array.from(crypto.getRandomValues(new Uint8Array(15)), (byte) => byte.toString(16).padStart(2, "0")).join("");
       const fields = type === "text"
-        ? { text: { stringValue: answer } }
-        : { choices: { arrayValue: { values: answer.map((index) => ({ integerValue: String(index) })) } } };
+        ? { name, text: { stringValue: answer } }
+        : { name, choices: { arrayValue: { values: answer.map((index) => ({ integerValue: String(index) })) } } };
       const votes = number ? `questions/${number}/votes` : "votes";
       return {
         update: { name: `${DOCUMENTS}/polls/${poll.id}/${votes}/${id}`, fields },
@@ -156,6 +165,7 @@
     #poll-popup button { width: auto; margin: 0; font-family: inherit; letter-spacing: normal; text-transform: none; cursor: pointer; }
     #poll-popup .pp-send { flex: none; min-height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: #00d1b2; color: #07110f; font-size: 15px; font-weight: 700; }
     #poll-popup .pp-send:disabled { opacity: .6; cursor: wait; }
+    #poll-popup .pp-sender { flex: 1; min-width: 0; font-size: 12.5px; }
     #poll-popup .pp-buttons { display: flex; flex: none; gap: 8px; }
     #poll-popup .pp-back { min-height: 42px; padding: 0 16px; border: 1px solid #34403c; border-radius: 999px; background: transparent; color: #edf2ef; font-size: 15px; font-weight: 700; }
     #poll-popup .pp-back:hover { border-color: #00d1b2; }
@@ -253,7 +263,17 @@
     const buttons = el("div", "pp-buttons");
     buttons.append(back, send);
     const foot = el("div", "pp-foot");
-    foot.append(buttons);
+    // Tells signed-in visitors that their username goes with the answer.
+    const sender = el("p", "pp-sender");
+    function showSender() {
+      const name = visitorName();
+      sender.textContent = `Sending as ${name}`;
+      sender.hidden = name === "Guest";
+    }
+    showSender();
+    // The navbar's sign-in check can finish after the popup opens.
+    window.addEventListener("cz-nav-user", showSender);
+    foot.append(sender, buttons);
     dialog.append(tag, title, intro, multiHint, ...answers.map(({ node }) => node), error, foot, close);
 
     function showStep(next) {
@@ -283,6 +303,7 @@
       if (!done) mark(SNOOZED_KEY, poll.id);
       overlay.remove();
       document.removeEventListener("keydown", onKeydown, true);
+      window.removeEventListener("cz-nav-user", showSender);
       document.documentElement.style.overflow = previousOverflow;
       previousFocus?.focus?.({ preventScroll: true });
     }

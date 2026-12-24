@@ -5,6 +5,7 @@ import { TeamLook, PlayerModel } from "./players.js";
 import { makeReflections } from "./outfit.js";
 import { RefCrew } from "./refs.js";
 import { Coaches } from "./coaches.js";
+import { Sideline, ProSpotlight } from "./sideline.js";
 import { buildCrowd, makeStepsGeometry } from "./crowd.js";
 import { ROUTES, OFF_PLAY_BY_ID } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
@@ -144,6 +145,7 @@ export class GameRenderer {
     }
     this.refs = new RefCrew(root, { shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
     this.coaches = new Coaches(root, { home, away, shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
+    this.sideline = null; this.spotlight = null; // Be a Pro: built when they're first needed
     this.buildBall(root, ballFx);
     this.setQuality({ shadows, quality: this.quality || "high" });
   }
@@ -494,6 +496,7 @@ export class GameRenderer {
     }
     if (this.refs) this.refs.update(dt, m, view, bodies, B, this.camera, this.shadows);
     if (this.coaches) this.coaches.update(dt, m, view, B, this.shadows);
+    this.updatePro(dt, m, view, bodies, B);
     this.updateBall(dt, B, m);
     this.updateMarkers(dt, m, view, bodies, B);
     this.updateWeather(dt);
@@ -509,6 +512,31 @@ export class GameRenderer {
     this.updateCamera(dt, m, view, B);
     if (this.crowd) this.crowd.update(this.time, Math.min(1, this.excite), this.camera);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  // Be a Pro: a spotlight on your player while he's on the field; while he's off it, he
+  // stands on his sideline with a few teammates and the camera watches from behind him.
+  updatePro(dt, m, view, bodies, B) {
+    this.onSideline = false;
+    if (!m.pro || view.user < 0) {
+      if (this.sideline) this.sideline.hide();
+      if (this.spotlight) this.spotlight.hide();
+      return;
+    }
+    if (!this.sideline) {
+      const team = m.userTeam;
+      this.sideline = new Sideline(this.root, { look: this.looks[team], shadows: this.shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
+      this.spotlight = new ProSpotlight(this.root, m.proPlayer());
+    }
+    const me = bodies.find((b) => b.rp && b.rp.id === m.pro.id);
+    if (me) {
+      this.sideline.hide();
+      this.spotlight.show(me.x, me.y || 0, me.z, this.time, me.state !== "down");
+    } else {
+      this.sideline.update(dt, m, B, this.shadows);
+      this.spotlight.tagOnly(this.sideline.me.b.x, this.sideline.me.b.z);
+      this.onSideline = m.phase !== "final" && !view.orbit;
+    }
   }
 
   updateBall(dt, B, m) {
@@ -604,7 +632,7 @@ export class GameRenderer {
       this.carrierRing.position.set(holder.x, 0.035, holder.z);
       this.carrierGlow.position.set(holder.x, 0.032, holder.z);
       // above the control arrow when it's your player
-      const over = this.ctrlArrow.visible && c === holder ? 3.45 : 2.95;
+      const over = this.ctrlArrow.visible && c === holder ? (m.pro ? 4.1 : 3.45) : 2.95;
       this.carrierIcon.position.set(holder.x, over + (holder.y || 0) + Math.sin(this.time * 4) * 0.06, holder.z);
       this.carrierRing.visible = this.carrierGlow.visible = this.carrierIcon.visible = true;
     } else this.carrierRing.visible = this.carrierGlow.visible = this.carrierIcon.visible = false;
@@ -836,11 +864,15 @@ export class GameRenderer {
   focusPoint(m, B, view) {
     const P = m.play;
     const p = V(B.x, 0, B.z);
+    const upright = m.pro && this.camera.aspect < 1; // a phone held upright shows little of the width: stay closer to your pro
     // the Gatorade shower: look at the winning coach
     if (m.phase === "final" && m.gatorade && !view.replay) return V(m.gatorade.x - m.gatorade.side * 4, 0, m.gatorade.z);
     if (!P || view.replay) return p;
     if (m.phase === "presnap" || m.phase === "playcall") {
       const f = this.cam.fwd;
+      const pro = m.pro && m.controlled;
+      // Be a Pro: lean toward your player, so a wide receiver is in the picture too
+      if (pro && m.origin && P.kind === "scrimmage") return V(lerpN(m.origin.x * 0.6, pro.x, upright ? 1 : 0.45), 0, m.origin.z - f * 1);
       // kicks: center on the kicker so he stays in view while you aim
       if (P.kind === "kickoff") return V(B.x, 0, B.z + f * 3);
       if (m.origin && view.user === P.off && (P.kind === "punt" || P.kind === "fg")) return V(m.origin.x * 0.6, 0, m.origin.z - f * (P.kind === "punt" ? 13 : 6));
@@ -850,9 +882,9 @@ export class GameRenderer {
       if (B.pass.kind === "pass" && B.pass.tx != null) return V(lerpN(B.x, B.pass.tx, 0.55), 0, lerpN(B.z, B.pass.tz, 0.55));
       if (P.landPred) return V(lerpN(B.x, P.landPred.x, 0.6), 0, lerpN(B.z, P.landPred.z, 0.6));
     }
-    if (view.user >= 0 && m.controlled && m.controlled.team === view.user && m.phase === "live" && B.holder?.team !== view.user) {
-      if (this.cam.chase && P.thrown && P.kind === "scrimmage") return p;
-      return V(lerpN(B.x, m.controlled.x, 0.35), 0, lerpN(B.z, m.controlled.z, 0.35));
+    if (view.user >= 0 && m.controlled && m.controlled.team === view.user && m.phase === "live" && (m.pro ? B.holder !== m.controlled : B.holder?.team !== view.user)) {
+      if (this.cam.chase && P.thrown && P.kind === "scrimmage" && !(m.pro && P.off === view.user)) return p; // (a pro on offense stays in the picture)
+      return V(lerpN(B.x, m.controlled.x, upright ? 0.75 : m.pro ? 0.5 : 0.35), 0, lerpN(B.z, m.controlled.z, 0.35));
     }
     return p;
   }
@@ -881,7 +913,14 @@ export class GameRenderer {
     let pos, look;
     const f = C.fwd;
     const z = C.zoom;
-    if (view.orbit) {
+    const side = this.onSideline;
+    if (side !== !!C.side) { C.side = side; C.sideCut = true; }
+    if (side) {
+      // over his shoulder, watching the ball
+      const b = this.sideline.me.b, s = Math.sign(b.x);
+      pos = V(b.x + s * 6.2, 3.7, b.z - clampN((B.z - b.z) * 0.12, -2.5, 2.5) - 1.5);
+      look = V(clampN(B.x, -HALF_W, HALF_W) * 0.8, -2.2, lerpN(b.z, B.z, 0.85));
+    } else if (view.orbit) {
       C.orbit += dt * 0.08;
       const r = 70;
       pos = V(Math.sin(C.orbit) * r, 32, Math.cos(C.orbit) * r * 1.2);
@@ -927,6 +966,17 @@ export class GameRenderer {
       const ahead = pre ? 5 : 7;
       pos = V(focus.x * (pass ? 0.9 : 0.75) - F.x * back, h, focus.z - F.z * back);
       look = V(focus.x * 0.92 + F.x * ahead, 1.2, focus.z + F.z * ahead);
+      // Be a Pro: drop back and up when he's nearer than the ball (a cornerback running deep), and
+      // slide over when he's out wide, just enough to keep him in the picture
+      if (m.pro && live && !view.replay && c?.team === view.user && B.holder !== c) {
+        const more = clampN(17 - (c.z - pos.z) * F.z, 0, 32);
+        pos.z -= F.z * more; pos.y += more * 0.25;
+        const depth = Math.max(10, (c.z - pos.z) * F.z);
+        const room = depth * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect * 0.62;
+        const off = c.x - lerpN(pos.x, look.x, Math.min(1, depth / Math.max(1, (look.z - pos.z) * F.z)));
+        const dx = off - clampN(off, -room, room);
+        pos.x += dx; look.x += dx;
+      }
       // stay in front of the goalposts: slide up instead of back past the end line
       const lim = END - 2.5;
       if (Math.abs(pos.z) > lim) {
@@ -935,7 +985,7 @@ export class GameRenderer {
         pos.y += over * 0.6;
       }
     }
-    if (cut) { C.pos.copy(pos); C.look.copy(look); }
+    if (cut || C.sideCut) { C.sideCut = false; C.pos.copy(pos); C.look.copy(look); }
     const k = live ? 4.2 : 3.2;
     C.pos.x = damp(C.pos.x, pos.x, k, dt); C.pos.y = damp(C.pos.y, pos.y, k, dt); C.pos.z = damp(C.pos.z, pos.z, k * 1.1, dt);
     C.look.x = damp(C.look.x, look.x, k * 1.3, dt); C.look.y = damp(C.look.y, look.y, k, dt); C.look.z = damp(C.look.z, look.z, k * 1.3, dt);

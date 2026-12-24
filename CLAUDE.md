@@ -34,6 +34,12 @@
 - Football's touch stick and buttons are in `football/js/touch.js`; they press the same actions as the keyboard (`football/js/input.js`), so a new key action needs a button there too. `html.gp-touch` is on while a touch screen is in use.
 - Rhythm Runner plays the same on phones as on computers (one leaderboard, same difficulty): only the controls differ, arrow and color buttons, plus swipes to turn and taps to switch color; holding an arrow or a swipe keeps turning (`initInput` in `Rhythm-Runner/game.js`).
 
+## Football saves
+- Be a Pro is a career over many seasons: a second league saved next to the franchise, marked by `L.pro` (`football/js/engine/season.js`). A trade request can change `L.userTeam` mid-season, so never assume it is the club he started with. Signed-in saves are fields of `footballSaves/{uid}` (`profile`, `season`, `live`, `proSeason`, `proLive`); a new field must be added to `football/js/cloud.js` and `firestore.rules`.
+
+## Rhythm Runner track
+- Every 16 beats the track changes its bend, walls and scenery at random (`BENDS`, `sectionAt`, `updateTrack` in `Rhythm-Runner/game.js`). Bends are only drawn, in the vertex shaders: any new material in the tunnel must go through `bendable`/`bendAll`, or it won't follow the track.
+
 ## Realtime Database
 - Rules live in `database.rules.json` and are deployed by `.github/workflows/staff-roles.yml` (with `firestore.rules`). Deploying replaces every Realtime Database rule, so any new path must be added there. `lobbies` is Mastermind multiplayer; `footballRooms` is Football online multiplayer (`football/js/online.js`).
 
@@ -54,7 +60,7 @@
 - Sign-in is shared across subdomains (`worker/shared-session.js` + the shared-session code in `nav-bar.js`). The navbar's name/photo go in the `cz_nav` cookie so subdomains can show them instantly. After a shared sign-in, only www pages reload; a subdomain page with its own Firebase should add `<meta name="cz-reload-on-shared-sign-in">` or listen for the `cz-shared-sign-in` event.
 
 ## Polls
-- Polls are made in the Polls workspace on `admin.carzzyapps.com` (admin repo) and stored in the `ca-feedback-89122` project. `/poll-popup.js` (loaded by `nav-bar.js`) shows open ones on the home page to returning visitors who haven't answered. Answers are anonymous: never send an account or visitor ID with them, and never sign visitors in to that project (every account there is an admin).
+- Polls are made in the Polls workspace on `admin.carzzyapps.com` (admin repo) and stored in the `ca-feedback-89122` project. `/poll-popup.js` (loaded by `nav-bar.js`) shows open ones on the home page to returning visitors who haven't answered. Each answer is saved with the visitor's username, or "Guest" if they're signed out; the popup tells signed-in visitors ("Sending as …") and the privacy policy covers it, so keep both in step. Never sign visitors in to that project (every account there is an admin).
 - A game in progress should set `data-cz-busy` on an element so the feedback and poll popups don't interrupt it.
 
 ## Dialogs

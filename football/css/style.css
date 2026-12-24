@@ -173,6 +173,22 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .hint kbd, .help kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin: 0 2px; border: 1px solid rgba(255,255,255,0.35); border-bottom-width: 2px; border-radius: 3px; font-family: var(--body); font-size: 11px; text-align: center; background: rgba(255,255,255,0.08); color: #fff; }
 .ptag { position: absolute; right: 18px; top: 18px; background: rgba(8,12,18,0.78); padding: 8px 12px; border-radius: 4px; font-size: 13px; text-align: right; }
 .ptag b { font-size: 15px; }
+/* Be a Pro: on the field (gold) or on the sideline (gray), and an arrow to him when he's out of the picture */
+.prostat { position: absolute; left: 18px; top: 18px; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 6px; font-size: 14px; font-weight: 600; box-shadow: 0 4px 18px rgba(0,0,0,0.45); }
+.prostat.hidden, .proedge.hidden { display: none; }
+.prostat i { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+.prostat b { font-family: var(--head); font-size: 18px; letter-spacing: 1px; white-space: nowrap; }
+.prostat.on { background: var(--gold); color: #111; }
+.prostat.on i { background: #12833f; box-shadow: 0 0 0 3px rgba(18,131,63,0.3); }
+.prostat.off { background: rgba(8,12,18,0.85); color: #cfd7e2; border: 1px solid rgba(255,255,255,0.25); }
+.prostat.off i { background: #8a94a3; }
+.prostat.flip { animation: proFlip .6s ease-out; }
+@keyframes proFlip { 0% { transform: scale(1); } 35% { transform: scale(1.14); } 100% { transform: scale(1); } }
+.proedge { position: absolute; z-index: 3; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; color: var(--gold); font-size: 30px; line-height: 1; text-shadow: 0 2px 6px #000; pointer-events: none; }
+.proedge span { display: inline-flex; filter: drop-shadow(0 2px 4px #000); }
+.proedge b { font-family: var(--head); font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .prostat.flip { animation: none; } }
+@media (max-width: 760px) { .ptag { top: 74px; } }
 .wind { position: absolute; right: 18px; top: 74px; background: rgba(8,12,18,0.7); padding: 6px 10px; border-radius: 4px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
 .wind .arr { display: inline-block; font-size: 16px; }
 #minimap { position: absolute; right: 18px; bottom: 64px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.15); background: rgba(10,40,18,0.65); }
@@ -358,6 +374,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .gp-touch .sb-pc { font-size: 14px; min-width: 32px; padding: 0 6px; }
 .gp-touch .result { top: 50px; bottom: auto; width: max-content; max-width: calc(100% - 24px); white-space: normal; text-align: center; font-size: 13px; }
 .gp-touch .wind { right: auto; left: 8px; top: 50px; }
+.gp-touch .prostat { left: 8px; top: 50px; padding: 5px 10px; gap: 7px; font-size: 11px; }
+.gp-touch .prostat b { font-size: 13px; }
+.gp-touch #hud.pro .wind { top: 84px; }
 .gp-touch .meter { top: 54px; width: min(320px, calc(100% - 24px)); }
 .gp-touch.gp-ingame #toasts { top: 50px; }
 .gp-touch.gp-tut #toasts { top: 150px !important; }
@@ -382,6 +401,10 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
   .gp-touch #hud .sb-dd { position: absolute; left: 0; right: 0; top: 100%; height: 22px; }
   .gp-touch .result, .gp-touch .wind, .gp-touch.gp-ingame #toasts { top: 72px; }
   .gp-touch .meter { top: 76px; }
+  .gp-touch .prostat { top: 72px; }
+  .gp-touch .prostat span { display: none; }
+  .gp-touch #hud.pro .wind { top: 106px; }
+  .gp-touch #hud.pro .result, .gp-touch #hud.pro .meter { top: 106px; }
   .gp-touch .tut-card { top: 70px; }
   .gp-touch .tut-prompt, .gp-touch .tut-prompt.top { top: 106px; }
   .gp-touch.gp-tut .meter { top: 180px; }

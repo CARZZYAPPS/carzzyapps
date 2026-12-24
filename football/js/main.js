@@ -116,6 +116,7 @@ class App {
     this.renderer.build({ home, away, weather: this.match.weather, time, fieldStyle: "classic", ballFx: "none", shadows: this.settings.shadows });
     this.renderer.setCameraMode("behind");
     this.mode = "menu";
+    this.audio.setCrowdSide("neutral");
     this.hud.hide();
   }
 
@@ -159,6 +160,8 @@ class App {
     this.acc = 0;
     this.input.clear();
     this.audio.ensure();
+    // louder in your own stadium, quieter on the road; the Carzzy Cup is neutral
+    this.audio.setCrowdSide(cfg.game?.final ? "neutral" : cfg.user === 0 ? "home" : cfg.user === 1 ? "away" : "neutral");
     this.audio.cheer(0.7);
     this.liveSavedAt = 0;
     let midPlay = false;
@@ -171,7 +174,7 @@ class App {
     }
     if (cfg.mode === "season") this.saveLive();
     const T = this.match.teams;
-    this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) : cfg.mode === "tutorial" ? "Tutorial" : cfg.mode === "online" ? `Online vs ${this.room?.opponentName || "Guest"}` : cfg.mode === "pro" ? `Be a Pro${this.match.proPlayer() ? ": #" + this.match.proPlayer().num + " " + this.match.proPlayer().first + " " + this.match.proPlayer().last : ""}` : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
+    this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) + (this.match.proPlayer() ? ` · Be a Pro: #${this.match.proPlayer().num} ${this.match.proPlayer().last}` : "") : cfg.mode === "tutorial" ? "Tutorial" : cfg.mode === "online" ? `Online vs ${this.room?.opponentName || "Guest"}` : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
     // Picking up in the middle of a play: start paused so the player can get ready.
     if (midPlay) this.pause();
   }
@@ -204,13 +207,17 @@ class App {
     const c = this.gameCfg;
     if (!c) return;
     // fresh copies of the teams so energy and injuries reset
-    const fresh = (t) => { const d = TEAMS.find((x) => x.id === t.id); return d ? (c.mode === "quick" ? clubTeam(d.id, this.league || loadSeason()) : makeTeam(d)) : t; };
-    if (c.build) { this.startMatch({ ...c, ...c.build() }); return; }
+    const fresh = (t) => { const d = TEAMS.find((x) => x.id === t.id); return d ? (c.mode === "quick" ? clubTeam(d.id, this.franchise()) : makeTeam(d)) : t; };
     this.startMatch({ ...c, home: fresh(c.home), away: fresh(c.away) });
   }
 
   // ---------------------------------------------------------------- season flow
+  // Your franchise season (never the Be a Pro one), open or saved.
+  franchise() { return this.league && !this.league.pro ? this.league : loadSeason(); }
+
   openSeason(L, isNew = false) {
+    // coming from the other kind of season: its results and tab aren't this one's
+    if (isNew || !this.league || !!this.league.pro !== !!L.pro) { this.lastResults = null; this.screens.hubTab = "overview"; }
     this.league = L;
     S.refreshLeagueTeams(L);
     // uploaded team logos: redraw the hub once they've loaded
@@ -221,17 +228,15 @@ class App {
     let n = 0;
     for (const t of L.teams) n += t.roster.length;
     setPlayerSerial(100000 + n * 7 + L.year * 1000);
-    if (isNew) { this.lastResults = null; this.screens.hubTab = "overview"; }
-    if (isNew) clearLiveGame();
+    if (isNew) clearLiveGame(!!L.pro);
     this.saveLeague();
     this.screens.show("hub");
   }
 
-  // Deletes the saved season (and any season game in progress) for good.
-  deleteLeague() {
-    const L = this.league || loadSeason();
-    if (L) deleteLogos(uploadedLogoOf(S.teamById(L, L.userTeam)));
-    deleteSeason();
+  // Deletes a saved season (and its game in progress) for good.
+  deleteLeague(L) {
+    if (!L.pro) deleteLogos(uploadedLogoOf(S.teamById(L, L.userTeam)));
+    deleteSeason(!!L.pro);
     this.league = null;
     this.lastResults = null;
     this.gameCfg = null;
@@ -253,12 +258,12 @@ class App {
     if (!snap) return;
     this.liveSavedAt = now;
     const c = this.gameCfg;
-    saveLiveGame({ year: L.year, week: L.week, home: g.home, away: g.away, weather: c.weather, time: c.time, snap });
+    saveLiveGame({ year: L.year, week: L.week, home: g.home, away: g.away, weather: c.weather, time: c.time, snap }, !!L.pro);
   }
 
   // The saved, unfinished season game for this week, if there is one.
   savedSeasonGame() {
-    const L = this.league, live = loadLiveGame();
+    const L = this.league, live = loadLiveGame(!!L?.pro);
     if (!L || !live) return null;
     const g = S.userGame(L);
     if (!g || g.played || live.year !== L.year || live.week !== L.week || g.home !== live.home || g.away !== live.away) return null;
@@ -271,10 +276,12 @@ class App {
     if (!g) return;
     const home = S.teamById(L, g.home), away = S.teamById(L, g.away);
     const live = this.savedSeasonGame();
+    // Be a Pro: the one player you play as
+    const pro = L.pro ? { id: L.pro.id } : null;
     if (live) {
       this.startMatch({
         mode: "season", home, away, user: g.home === L.userTeam ? 0 : 1, difficulty: L.difficulty, qtrMin: L.qtrMin,
-        weather: live.weather, time: live.time, playoff: L.phase === "playoffs", game: g, resume: live.snap,
+        weather: live.weather, time: live.time, playoff: L.phase === "playoffs", game: g, pro, resume: live.snap,
       });
       return;
     }
@@ -284,13 +291,13 @@ class App {
     const time = g.final ? "night" : ["day", "day", "dusk", "night"][Math.floor(Math.random() * 4)];
     this.startMatch({
       mode: "season", home, away, user: g.home === L.userTeam ? 0 : 1, difficulty: L.difficulty, qtrMin: L.qtrMin,
-      weather, time, playoff: L.phase === "playoffs", game: g,
+      weather, time, playoff: L.phase === "playoffs", game: g, pro,
     });
   }
 
   simSeasonGame() {
-    clearLiveGame();
     const L = this.league;
+    clearLiveGame(!!L.pro);
     const g = S.userGame(L);
     S.simWeek(L, true);
     if (g) {
@@ -327,6 +334,10 @@ class App {
       if (S.userInPlayoffs(L)) merge(recordSeasonEvent(this.profile, "playoffs"));
     }
     if (rep?.phaseChange === "champion" && L.champion === L.userTeam) merge(recordSeasonEvent(this.profile, "champion"));
+    if (L.pro) {
+      const offers = S.tradeOffers(L);
+      if (offers.length) toast(offers.length > 1 ? `${offers.length} clubs want to trade for you! See My Player.` : `The ${S.teamById(L, offers[0].team).name} want to trade for you! See My Player.`, "good", 4500);
+    }
     this.saveLeague();
     return out;
   }
@@ -340,7 +351,11 @@ class App {
   beginOffseason() {
     const L = this.league;
     recordSeasonEvent(this.profile, "season_done");
+    const club = L.userTeam;
     const res = S.startOffseason(L);
+    if (L.userTeam !== club) toast(`You're now with the ${S.teamName(L, L.userTeam)}!`, "good", 4500);
+    // Be a Pro: the club drafts and signs players on its own, so it's straight on to next season
+    if (L.pro) { this.startNextSeason(); return; }
     if (res?.retired?.length) toast(`${res.retired.length} of your players retired.`, "info", 4000);
     this.saveLeague();
     this.screens.show("draft");
@@ -351,7 +366,7 @@ class App {
     this.lastResults = null;
     this.screens.hubTab = "overview";
     this.saveLeague();
-    toast(`Year ${this.league.year} begins! +3 coach points`, "good");
+    toast(`Year ${this.league.year} begins! +3 ${this.league.pro ? "skill" : "coach"} points`, "good");
     this.screens.show("hub");
   }
 
@@ -364,7 +379,7 @@ class App {
     if (cfg.mode === "season") {
       const L = this.league;
       const g = cfg.game;
-      clearLiveGame();
+      clearLiveGame(!!L.pro);
       S.recordUserGame(L, g, m);
       const u = m.userTeam;
       const won = m.winner === u;
@@ -378,9 +393,6 @@ class App {
       if (!subtitle) subtitle = `${S.teamName(L, L.userTeam)} · ${S.recordOf(L, L.userTeam)}`;
     } else if (cfg.mode === "online") {
       subtitle = `Online game vs ${this.room?.opponentName || "Guest"}`;
-    } else if (cfg.mode === "pro") {
-      const p = m.proPlayer();
-      subtitle = p ? `Be a Pro · ${p.pos} #${p.num} ${p.first} ${p.last}` : "Be a Pro";
     } else {
       subtitle = "Quick Game";
     }
@@ -404,7 +416,6 @@ class App {
     this.startAttract();
     if (cfg?.mode === "season" && this.league) this.screens.show("hub");
     else if (cfg?.mode === "tutorial") this.screens.show("tutorial");
-    else if (cfg?.mode === "pro") this.screens.show("pro");
     else this.screens.show("main");
   }
 
@@ -1125,7 +1136,7 @@ class App {
     };
     if (this.replay && this.replayFrame) { view.replay = true; view.bodies = this.replayFrame.bodies; view.ball = this.replayFrame.ball; }
     if (this.mode === "game") {
-      this.hud.update(dt, { user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.viewFwd, pad: this.input.usingPad, touch: this.input.touchMode });
+      this.hud.update(dt, { user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.viewFwd, pad: this.input.usingPad, touch: this.input.touchMode, project: this.replay ? null : (x, y, z) => this.renderer.project(x, y, z) });
     }
     this.renderer.frame(dt, view);
     this.audio.update(dt);
