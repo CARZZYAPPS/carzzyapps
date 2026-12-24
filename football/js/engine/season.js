@@ -5,6 +5,7 @@ import {
   POSITIONS, ROSTER_COUNTS, renumber, shortName, fullName, IDENTITY_KEYS, refreshTeamIdentity, BASE,
   ensureAttrs, positionsOf, freeNumber, STARTERS, SIDE_OF, sameSide, fixedStarters, makeFixedPlayer,
 } from "./data.js";
+import { setLook } from "./looks.js";
 import { isInappropriate, tidyName } from "./names.js";
 import { mulberry32, gauss, clamp, pick, shuffle, randInt, weightedPick } from "./util.js";
 
@@ -76,7 +77,7 @@ export function createProLeague({ team, idx, created = null, seed, difficulty, q
   let p = T.roster[idx] || T.roster[0];
   if (created) {
     const c = created;
-    p = { id: "pro_" + c.key, first: c.first, last: c.last, pos: c.pos, num: c.num, age: c.age ?? 22, r: { ...c.r }, pot: c.pot ?? 80, xp: 0, inj: 0 };
+    p = { id: "pro_" + c.key, first: c.first, last: c.last, pos: c.pos, num: c.num, age: c.age ?? 22, r: { ...c.r }, pot: c.pot ?? 80, xp: 0, inj: 0, ...(c.look ? { skin: c.skin, look: c.look } : {}) };
     ensureAttrs(p);
     // he takes the roster spot of the weakest player at his position, and his number
     const same = T.roster.filter((x) => x.pos === p.pos).sort((a, b) => !!a.real - !!b.real || overall(a) - overall(b));
@@ -884,12 +885,21 @@ export function createPlayer(L, fields) {
   const p = makePlayer(Math.random, f.pos, 0, { tier, age });
   Object.assign(p, { first: f.first, last: f.last, num: f.num, custom: true });
   setAlt(p, f.alt);
+  if (fields.look) setLook(p, fields.look);
   // his talent is a surprise, so his deal is the league minimum
   giveContract(p, MIN_SALARY, contractLength(p));
   if (p.sal > capSpace(L)) return { error: `Not enough cap space (${fmtMoney(capSpace(L))} left).` };
   T.roster.push(p);
   addNews(L, `Signed ${p.pos} ${fullName(p)} (${overall(p)} OVR).`, "info");
   return { player: p };
+}
+
+// Height, weight, skin and face (see looks.js).
+export function setPlayerLook(L, pid, look) {
+  const p = teamById(L, L.userTeam)?.roster.find((x) => x.id === pid);
+  if (!p) return false;
+  setLook(p, look);
+  return true;
 }
 
 export function editPlayer(L, pid, fields) {
@@ -901,6 +911,7 @@ export function editPlayer(L, pid, fields) {
   if (f.pos !== p.pos) convertPosition(p, f.pos);
   Object.assign(p, { first: f.first, last: f.last, num: f.num });
   setAlt(p, f.alt);
+  if (fields.look) setLook(p, fields.look);
   return { player: p };
 }
 

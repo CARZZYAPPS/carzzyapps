@@ -27,6 +27,9 @@
 - XP is kept and awarded only by the Worker (`worker/xp.js`, `xpPlayers/{uid}`); `/carzzy-xp.js` (loaded by `nav-bar.js`) shows it in the navbar and reports play. Non-staff get 403 until it launches.
 - Games report rounds with `cz-xp-round-start` / `cz-xp-round-end` window events; add a game's id, par score, max score and minimum round length to `GAMES` in `worker/xp.js`. Only Rhythm Runner and Mastermind singleplayer report rounds; other game pages earn active-minute XP (`GAME_PAGES` there and `isGamePage` in `/carzzy-xp.js`). Autoclicker and automated-mouse checks are in `judgeActivity` there.
 
+## Football player looks
+- Height, weight, skin and face are cosmetic (never ratings): `football/js/engine/looks.js` (choices and defaults), `football/js/render/face.js` (the 3D head), `football/js/ui/look-editor.js` (the editor). Saved players hold choices as list indexes, so only add new ones at the end of a list.
+
 ## Phone controls
 - Football's touch stick and buttons are in `football/js/touch.js`; they press the same actions as the keyboard (`football/js/input.js`), so a new key action needs a button there too. `html.gp-touch` is on while a touch screen is in use.
 - Rhythm Runner plays the same on phones as on computers (one leaderboard, same difficulty): only the controls differ, arrow and color buttons, plus swipes to turn and taps to switch color; holding an arrow or a swipe keeps turning (`initInput` in `Rhythm-Runner/game.js`).

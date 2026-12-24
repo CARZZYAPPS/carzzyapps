@@ -100,6 +100,7 @@ class App {
     this.audio.setVolume(st.volume);
     this.renderer.setQuality({ shadows: st.shadows, quality: st.quality });
     if (this.mode === "game") this.renderer.setCameraMode(st.camera);
+    this.renderer.setDefenseView(st.defenseView);
     this.renderer.setCustomCamera({ h: st.camHeight, d: st.camDist, a: st.camAngle });
   }
 
