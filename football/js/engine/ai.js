@@ -647,11 +647,18 @@ export const AI = {
   qbRunning() {
     const P = this.play;
     const q = P.passer;
-    if (!q || !q.hasBall || P.thrown || P.crossedLOS || P.kind !== "scrimmage" || P.offPlay?.type !== "pass") return null;
+    if (!q || !q.hasBall || P.thrown || P.crossedLOS || P.kind !== "scrimmage") return null;
+    if (P.offPlay?.type === "run") {
+      // he was supposed to hand it off, but he's keeping it and heading outside
+      return !P.handoff && q.role?.type === "qbhand" && Math.abs(this.latOf(q.x)) > 2.8 ? q : null;
+    }
+    if (P.offPlay?.type !== "pass") return null;
     const fwd = q.vz * this.origin.f;
     const d = this.depthOf(q.z);
     // stepping up in the pocket is slow; taking off is fast (from shotgun depth too)
     if (d > -11 && fwd > 3.2) return q;
+    // rolling out past the tackles and turning up the field
+    if (Math.abs(this.latOf(q.x)) > 6 && fwd > 1.8 && d > -7) return q;
     // near the goal line, a QB rolling outside the tackles is a run threat before he turns up
     if (this.endRoom() < 22 && Math.abs(this.latOf(q.x)) > 4 && fwd > 1.2 && d > -8) return q;
     if (q.role?.scrambling && fwd > 1.5) return q;
@@ -779,9 +786,13 @@ export const AI = {
     const P = this.play;
     const B = this.ball;
     const c = B.holder && B.holder.team !== b.team ? B.holder : null;
+    // the QB kept it: leave the back without the ball alone
+    if (!b.ctrl && this.qbRunning()) return this.chaseQB(b, r);
     let runner = this.teamBodies(P.off).find((x) => x.role?.type === "runner") || c;
     if (!runner) { this.seek(b, b.x, b.z, 0); return; }
-    const T = 0.55;
+    // a run going sideways: head for where he'll be, not where he is
+    let T = 0.55;
+    if (Math.abs(runner.vx) > 2.5) T = clamp(dist(b.x, b.z, runner.x, runner.z) / b.maxSpd, 0.55, 1.5);
     const px = runner.x + runner.vx * T, pz = runner.z + runner.vz * T;
     const depth = Math.max(this.depthOf(pz), 0.8);
     const g = this.rel(this.latOf(px), depth);

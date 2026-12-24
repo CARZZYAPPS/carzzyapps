@@ -370,7 +370,7 @@ export const SIM = {
       if (c.role?.type === "qb") c.role.dropDone = true;
     } else if (c.hasBall) {
       // auto-pilot only for the drop-back and the designed run path until the user takes over
-      const auto = (c.role?.type === "qb" && !c.role.dropDone) || (c.role?.type === "runner" && !c.userDriven && P.kind === "scrimmage");
+      const auto = (c.role?.type === "qb" && !c.role.dropDone) || (c.role?.type === "qbhand" && !c.userDriven) || (c.role?.type === "runner" && !c.userDriven && P.kind === "scrimmage");
       if (c.autoRun && c.state === "ok") {
         // just caught it: keep running upfield until you steer
         c.desX = 0; c.desZ = this.dir[c.team] * c.maxSpd * 0.86;
@@ -474,6 +474,16 @@ export const SIM = {
     if (i >= 0) e.d.engBy.splice(i, 1);
   },
 
+  // Is the ball being run outside the tackles on this defender's side, still near the line?
+  wideRun(d) {
+    const P = this.play;
+    if (P.kind !== "scrimmage" || d.team !== P.def || P.thrown) return false;
+    const c = this.ball.holder;
+    if (!c || c.team !== P.off || (c === P.passer && !this.qbRunning() && !P.crossedLOS)) return false;
+    const cl = this.latOf(c.x);
+    return Math.abs(cl) > 3.5 && this.latOf(d.x) * cl > 0 && this.depthOf(c.z) < 6;
+  },
+
   processEngagements(dt) {
     const P = this.play;
     // create new engagements
@@ -544,6 +554,9 @@ export const SIM = {
       // a QB taking off: rushers near him fight off their blocks to go get him
       else if (mode === "pass" && d.team === P.def && this.qbRunning() && dist(P.passer.x, P.passer.z, d.x, d.z) < 7) rate *= 2;
       if (d.role?.type === "pursue" && carrier && dist(carrier.x, carrier.z, d.x, d.z) > 6) rate *= 0.6;
+      // edge defenders fight off their blocks when the run comes around their side
+      // (less extra on the hard difficulties, where everyone already reacts fast)
+      if (this.wideRun(d)) rate *= 1 + 1.7 * Math.min(1, this.diff.react) ** 2;
       d.shed = (d.shed || 0) + dt * rate * (0.6 + this.rng() * 0.8);
       // holding
       if (P.kind === "scrimmage" && !P.isTwoPt && !P.penalties.some((p) => !p.pre) && defPow - blkPow > 6 && this.rng() < dt * 0.006 * (1 + (defPow - blkPow) / 10)) {
@@ -805,6 +818,7 @@ export const SIM = {
     P.kicked = true; P.kickT = P.t; P.kickSpotZ = B.z;
     P.landPred = this.predictLanding(1.2);
     k.state = "kick"; k.stT = 0.5;
+    if (kind === "kickoff") this.fieldShortKick();
     // once you've kicked, take over the cover man leading the way down the field
     if ((kind === "punt" || kind === "kickoff") && this.isUser(k.team) && this.sideField(k.team, "controlled") === k) {
       let best = null, bd = 1e9;
@@ -818,6 +832,21 @@ export const SIM = {
     }
     this.emit({ t: "kick", kind });
     if (kind === "kickoff" || kind === "onside") this.emit({ t: "crowd", level: 0.6 });
+  },
+
+  // A short kickoff the return men can't get to: the closest blocker catches it instead.
+  fieldShortKick() {
+    const P = this.play;
+    const L = P.landPred;
+    const late = (b) => dist(b.x, b.z, L.x, L.z) / b.maxSpd - L.t;
+    const recv = this.teamBodies(P.def);
+    if (recv.some((b) => b.role?.type === "returner" && late(b) < -0.4)) return;
+    let best = null;
+    for (const b of recv) if (b.role?.type === "kblock" && (!best || late(b) < late(best))) best = b;
+    if (!best) return;
+    for (const b of recv) if (b.role?.type === "returner") b.role = { type: "escort" };
+    best.role = { type: "returner" };
+    if (this.isUser(P.def)) this.setControl(best);
   },
 
   predictLanding(h = 1.2) {
@@ -1230,6 +1259,13 @@ export const SIM = {
       }
       bd = d; best = b;
     }
+    // Only an onside kick can be recovered by the kicking team. On a regular kickoff, touching
+    // it before the receiving team does just ends the play: receiving team's ball there.
+    if (best && P.kind === "kickoff" && !P.onside && best.team === P.off && !P.touchedByRecv) {
+      if (this.yfog(P.def, B.z) <= 0) this.endPlay({ kind: "touchback", team: P.def, z: B.z, x: 0 });
+      else this.endPlay({ kind: "downed", team: P.def, z: B.z, x: B.x, text: "Kicking team touched it first. Receiving team's ball." });
+      return;
+    }
     if (best && this.rng() < 0.3 + best.r("awr") * 0.003) this.recoverBall(best);
   },
 
@@ -1334,7 +1370,7 @@ export const SIM = {
         if (x === P.passer && how === "catch") { x.role = { type: "idle", walk: true }; continue; }
         x.role = { type: "escort" };
       } else {
-        let delay = (how === "handoff" ? 0.15 + (100 - x.r("awr")) * 0.008 : 0.08 + (100 - x.r("awr")) * 0.004) * this.diff.react;
+        let delay = (how === "handoff" ? 0.09 + (100 - x.r("awr")) * 0.005 : 0.08 + (100 - x.r("awr")) * 0.004) * this.diff.react;
         if (x.role?.type === "fill" || x.role?.type === "rush") delay *= 0.3;
         const deep = x.role?.type === "zone" && x.role.zone && x.role.zone.startsWith("deep");
         x.role = { type: "pursue", react: P.t + delay + (deep && how === "handoff" ? 0.35 : 0), prev: x.role };
