@@ -13,6 +13,8 @@ import {
 import * as S from "../engine/season.js";
 import { fmtClock } from "../engine/util.js";
 import { icon } from "./icons.js";
+import { openLookEditor, lookEditorOpen } from "./look-editor.js";
+import { lookOf, setLook, heightLabel } from "../engine/looks.js";
 import { cleanCode } from "../online.js";
 import {
   customChoices, buildCustomTeam, clubTeam, teamsClash, newSavedKey, MAX_SAVED_TEAMS, CUSTOM_PREFIX, onlineIdentity, lookOfPick, checkIdentity,
@@ -395,6 +397,10 @@ export class Screens {
     const pos = h("select", { "aria-label": "Position" }, POSITIONS.map((x) => h("option", { value: x, selected: (c?.pos || "QB") === x }, x)));
     const num = h("input", { type: "number", min: "0", max: "99", step: "1", value: c ? String(c.num) : "", "aria-label": "Jersey number", style: { width: "80px" } });
     const err = h("p", { class: "center small", role: "alert", style: { color: "var(--red)", minHeight: "1.4em", margin: "6px 0 0" } });
+    let look = null;
+    const lookBtn = h("button", { class: "btn small", type: "button", on: { click: () => openLookEditor({
+      player: { ...c, id: c ? "pro_" + c.key : "new", pos: pos.value, num: Number(num.value) || 0, last: last.value || "Player", ...(look ? { skin: look.skin, look } : {}) },
+      team: TEAMS.find((t) => t.id === this.proQ?.user) || TEAMS[0], audio: this.audio, onSave: (v) => { look = v; lookBtn.textContent = "Change look"; } }) } }, "Customize look");
     const save = () => {
       const f = tidyName(first.value), l = tidyName(last.value);
       const bad = validatePlayerName(f, l);
@@ -409,6 +415,7 @@ export class Screens {
         Object.assign(entry, { pos: pos.value, r: made.r, age: made.age, pot: made.pot });
       }
       Object.assign(entry, { first: f, last: l, num: n });
+      if (look) setLook(entry, look);
       saveProfile(P);
       this.audio.ui("confirm");
       close();
@@ -419,11 +426,12 @@ export class Screens {
     const bg = h("div", { class: "modal-bg", style: { position: "fixed", zIndex: "1000" }, role: "dialog", "aria-modal": "true", "aria-label": title },
       h("div", { class: "modal", style: { maxWidth: "480px" } },
         h("h2", null, title),
-        field("First name", first), field("Last name", last), field("Position", pos), field("Number", num),
+        field("First name", first), field("Last name", last), field("Position", pos), field("Number", num), field("Look", lookBtn),
         h("p", { class: "center small muted" }, c ? "Changing his position gives him new ratings for that spot." : "He starts as a 22-year-old starter. He joins whichever team you pick and plays every snap at his position."), err,
         h("div", { class: "choices" }, h("button", { class: "btn", on: { click: close } }, "Cancel"), h("button", { class: "btn primary", on: { click: save } }, c ? "Save" : "Create player"))));
     bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
     const onKey = (e) => {
+      if (lookEditorOpen()) return; // the look editor is on top and handles its own keys
       if (e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
       if (e.code === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); e.stopImmediatePropagation(); save(); return; }
       e.stopImmediatePropagation();
@@ -1121,11 +1129,15 @@ export class Screens {
     const num = h("input", { type: "number", min: "0", max: "99", step: "1", value: p ? String(p.num) : "", "aria-label": "Jersey number", style: { width: "80px" } });
     const age = h("input", { type: "number", min: "20", max: "38", step: "1", value: "22", "aria-label": "Age", style: { width: "80px" } });
     const err = h("p", { class: "center small", role: "alert", style: { color: "var(--red)", minHeight: "1.4em", margin: "6px 0 0" } });
+    let look = null;
+    const lookBtn = h("button", { class: "btn small", type: "button", on: { click: () => openLookEditor({
+      player: { ...(p || { id: "new" }), pos: pos.value, num: Number(num.value) || p?.num || 0, last: last.value || "Player", ...(look ? { skin: look.skin, look } : {}) },
+      team: S.teamById(L, L.userTeam), audio: this.audio, onSave: (v) => { look = v; lookBtn.textContent = "Change look"; } }) } }, "Customize look");
     const note = p
       ? `Changing his position keeps his overall (${overall(p)} OVR) and moves his ratings to fit the new spot.`
       : "His ratings are random: he could be a backup or a star.";
     const save = () => {
-      const fields = { first: first.value, last: last.value, pos: pos.value, alt: altBoxes.filter((cb) => cb.checked).map((cb) => cb.value), num: num.value === "" ? NaN : Number(num.value), age: Number(age.value) };
+      const fields = { first: first.value, last: last.value, pos: pos.value, alt: altBoxes.filter((cb) => cb.checked).map((cb) => cb.value), num: num.value === "" ? NaN : Number(num.value), age: Number(age.value), look };
       const res = p ? S.editPlayer(L, p.id, fields) : S.createPlayer(L, fields);
       if (res.error) { err.textContent = res.error; this.audio.ui("back"); return; }
       this.audio.ui("confirm");
@@ -1141,12 +1153,13 @@ export class Screens {
     const bg = h("div", { class: "modal-bg", style: { position: "fixed", zIndex: "1000" }, role: "dialog", "aria-modal": "true", "aria-label": title },
       h("div", { class: "modal", style: { maxWidth: "480px" } },
         h("h2", null, title),
-        field("First name", first), field("Last name", last), field("Position", pos), field("Also plays", alts), field("Number", num),
+        field("First name", first), field("Last name", last), field("Position", pos), field("Also plays", alts), field("Number", num), field("Look", lookBtn),
         p ? null : field("Age", age),
         h("p", { class: "center small muted" }, note), err,
         h("div", { class: "choices" }, cancelBtn, okBtn)));
     bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
     const onKey = (e) => {
+      if (lookEditorOpen()) return; // the look editor is on top and handles its own keys
       if (e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
       if (e.code === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); e.stopImmediatePropagation(); save(); return; }
       e.stopImmediatePropagation();
@@ -1158,6 +1171,7 @@ export class Screens {
 
   playerCard(L, row, rerender) {
     const p = row.p;
+    const look = lookOf(p);
     const captain = S.captainRoles(S.teamById(L, L.userTeam), p).join(" and ").replace(" and Defense", " and defense");
     const keys = Object.keys(KEY_ATTRS[p.pos]).sort((a, b) => KEY_ATTRS[p.pos][b] - KEY_ATTRS[p.pos][a]);
     // then what matters at his other positions, then the basics
@@ -1188,12 +1202,14 @@ export class Screens {
     const potGrade = p.pot >= 88 ? "A+" : p.pot >= 82 ? "A" : p.pot >= 77 ? "B+" : p.pot >= 72 ? "B" : p.pot >= 66 ? "C+" : p.pot >= 60 ? "C" : "D";
     return h("div", { class: "panel" },
       h("div", { class: "row" }, h("div", { style: { fontFamily: "var(--head)", fontSize: "40px", color: "#ffd23f", width: "64px" } }, `#${p.num}`),
-        h("div", { class: "grow" }, h("h2", { style: { marginBottom: "2px" } }, fullName(p)), h("div", { class: "muted" }, `${posLabel(p)} · Age ${p.age} · Potential ${potGrade}${p.draftedYear ? ` · Drafted Y${p.draftedYear}` : ""}`),
+        h("div", { class: "grow" }, h("h2", { style: { marginBottom: "2px" } }, fullName(p)), h("div", { class: "muted" }, `${posLabel(p)} · ${heightLabel(look.h)}, ${look.w} lb · Age ${p.age} · Potential ${potGrade}${p.draftedYear ? ` · Drafted Y${p.draftedYear}` : ""}`),
           captain ? h("div", { class: "small gold" }, `${captain} captain`) : null,
           p.alt?.length ? h("div", { class: "small muted" }, "Overall by position: ", positionsOf(p).map((x) => `${x} ${overall(p, x)}`).join(" · ")) : null),
         h("div", { class: "center" }, h("div", { class: "small muted" }, "OVR"), h("div", { style: { fontFamily: "var(--head)", fontSize: "34px", color: ovrColor(ovr) } }, ovr))),
       h("div", { class: "row", style: { gap: "8px", marginTop: "8px" } },
         h("button", { class: "btn small", on: { click: () => this.playerForm(L, p, rerender) } }, "Edit player"),
+        h("button", { class: "btn small", on: { click: () => openLookEditor({ player: p, team: S.teamById(L, L.userTeam), audio: this.audio,
+          onSave: (v) => { if (S.setPlayerLook(L, p.id, v)) { this.app.saveLeague(); toast(`Saved ${fullName(p)}'s look`, "good"); rerender(); } } }) } }, "Customize look"),
         h("button", { class: "btn small danger", disabled: !S.canRelease(L, p), title: S.canRelease(L, p) ? "" : `You need at least ${S.MIN_AT_POS[p.pos]} ${p.pos} on your roster`, on: { click: async () => {
           if (!(await confirmModal("Release this player?", `${fullName(p)} becomes a free agent and his ${S.fmtMoney(p.sal || 0)} salary comes off your cap. Any team can sign him.`, { ok: "Release", danger: true }))) return;
           if (S.releasePlayer(L, p.id)) { this.audio.ui("back"); this.app.saveLeague(); rerender(); }
@@ -1744,7 +1760,7 @@ export function buildProGame(pick) {
   let pro;
   if (pick.created) {
     const c = pick.created;
-    pro = { id: "pro_" + c.key, first: c.first, last: c.last, pos: c.pos, num: c.num, age: c.age ?? 22, r: { ...c.r }, pot: c.pot ?? 80, xp: 0, inj: 0 };
+    pro = { id: "pro_" + c.key, first: c.first, last: c.last, pos: c.pos, num: c.num, age: c.age ?? 22, r: { ...c.r }, pot: c.pot ?? 80, xp: 0, inj: 0, ...(c.look ? { skin: c.skin, look: c.look } : {}) };
     // he takes the roster spot of the weakest player at his position
     const same = me.roster.filter((x) => x.pos === pro.pos).sort((a, b) => overall(a) - overall(b));
     if (same.length) me.roster.splice(me.roster.indexOf(same[0]), 1);

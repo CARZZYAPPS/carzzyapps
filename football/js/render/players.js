@@ -1,13 +1,28 @@
 // Low-poly animated football players built from primitives. Local +z is the facing direction.
 import * as THREE from "three";
 import { numberTexture, jerseyBackTexture, contrastText, makeLogoTexture } from "./textures.js";
-
-// Skin tones. A player can set his own (rp.skin: 0 light, 1 tan, 2 dark tan, ...); otherwise it's picked from his id.
-const SKIN = ["#f1c9a5", "#e0ac83", "#c68e63", "#a46b45", "#7a4b2e", "#5a3a26"];
+import { SKIN_TONES, lookOf, bodyScale } from "../engine/looks.js";
+import { buildFace } from "./face.js";
 
 // Rounded parts: capsules for limbs, a tapered torso, shoulder pads and a
 // helmet with a stripe, a barred facemask and the team logo on both sides.
 const cap = (r, len, seg = 8) => new THREE.CapsuleGeometry(r, len, 3, seg);
+// A sphere with an opening for the face and one for the neck.
+function helmetShell() {
+  const g = new THREE.SphereGeometry(0.18, 36, 24);
+  const cols = 36, row0 = 9, rowEnd = 20, half = 5; // the brow, the bottom edge and half the opening's width, in grid steps
+  const out = [], P = g.attributes.position, src = g.index.array;
+  const mid = (i, k) => (P.getComponent(src[i], k) + P.getComponent(src[i + 1], k) + P.getComponent(src[i + 2], k)) / 3;
+  for (let i = 0; i < src.length; i += 3) {
+    const x = mid(i, 0), y = mid(i, 1), z = mid(i, 2);
+    const row = Math.acos(Math.max(-1, Math.min(1, y / Math.hypot(x, y, z)))) / (Math.PI / 24);
+    const col = Math.abs(Math.atan2(x, z)) / (Math.PI * 2 / cols);
+    if (row > rowEnd || (row > row0 && col < half)) continue;
+    out.push(src[i], src[i + 1], src[i + 2]);
+  }
+  g.setIndex(out);
+  return g;
+}
 const geo = {
   torso: new THREE.CylinderGeometry(0.27, 0.215, 0.58, 16).scale(1, 1, 0.62),
   // number panels: the front and back of the torso, a hair bigger so they sit on top
@@ -15,7 +30,8 @@ const geo = {
   numBack: new THREE.CylinderGeometry(0.2745, 0.2185, 0.58, 10, 1, true, Math.PI - 0.85, 1.7).scale(1, 1, 0.62),
   pads: new THREE.SphereGeometry(0.5, 18, 10).scale(0.82, 0.32, 0.52),
   collar: new THREE.TorusGeometry(0.09, 0.025, 6, 14).rotateX(Math.PI / 2),
-  helmet: new THREE.SphereGeometry(0.18, 20, 14),
+  helmet: helmetShell(),
+  bareHead: new THREE.SphereGeometry(0.18, 20, 14), // officials and coaches
   stripe: new THREE.TorusGeometry(0.183, 0.024, 4, 18, Math.PI).rotateY(Math.PI / 2).rotateX(-Math.PI * 0.15), // back of the helmet, over the top, to the forehead
   maskBar: new THREE.TorusGeometry(0.205, 0.012, 4, 14, 1.9).rotateX(Math.PI / 2).rotateY(0.95 - Math.PI / 2), // curved bar across the front
   maskPost: new THREE.CylinderGeometry(0.011, 0.011, 0.12, 5),
@@ -52,15 +68,21 @@ export class TeamLook {
     this.mPants = std(home ? team.secondary : "#e9e9e9", 0.7);
     this.mPantStripe = std(home ? team.primary : team.primary, 0.7);
     this.mHelmet = std(team.primary, 0.22, 0.4);
+    this.mHelmet.side = THREE.DoubleSide; // the inside shows around the face
     const stripe = team.secondary && team.secondary.toLowerCase() !== team.primary.toLowerCase() ? team.secondary : "#ffffff";
     this.mStripe = std(stripe, 0.3, 0.2);
     this.mMask = std("#c9ced4", 0.35, 0.7);
     this.mSock = std(home ? team.primary : team.primary, 0.9);
     this.mShoe = std("#111", 0.6);
     this.mGlove = std(home ? team.secondary : team.primary, 0.7);
-    this.mSkins = SKIN.map((s) => std(s, 0.8));
+    this.mSkins = SKIN_TONES.map((s) => std(s, 0.8));
+    this.mFace = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
     this.mLogo = new THREE.MeshStandardMaterial({ map: makeLogoTexture(team, 128), roughness: 0.3, transparent: true, alphaTest: 0.2 });
     this.numMats = new Map();
+  }
+  // For a look made outside a game (the look editor); in a game the renderer frees everything.
+  dispose() {
+    for (const m of [...Object.values(this), ...this.mSkins, ...this.numMats.values()]) if (m?.isMaterial) { if (m.map && !m.map.userData?.keep) m.map.dispose(); m.dispose(); }
   }
   numberMat(num) {
     if (!this.numMats.has(num)) {
@@ -112,7 +134,7 @@ export class PlayerModel {
     head.position.y = 0.92;
     chest.add(head);
     this.head = head;
-    this.helmet = mk(geo.helmet, L.mHelmet, head, 0, 0, 0);
+    this.helmet = mk(L.mFace ? geo.helmet : geo.bareHead, L.mHelmet, head, 0, 0, 0);
     this.helmet.scale.set(1, 1.02, 1.12);
     mk(geo.stripe, L.mStripe, head, 0, 0, 0).scale.set(1, 1.02, 1.12);
     for (const y of [-0.02, -0.085]) mk(geo.maskBar, L.mMask, head, 0, y, 0.0);
@@ -122,6 +144,8 @@ export class PlayerModel {
       lg.rotation.y = side * Math.PI / 2;
       lg.castShadow = false;
     }
+    this.helmetParts = [...head.children];
+    this.helmetOn = true;
     // arms (pivot at shoulder). index 0 = left (+x), 1 = right (-x)
     this.arms = [];
     for (const side of [1, -1]) {
@@ -170,15 +194,38 @@ export class PlayerModel {
       // last name over the number on the back
       this.numBack.material = this.look.backMat(rp.num, rp.last);
     }
-    const sk = Number.isInteger(rp.skin) && rp.skin >= 0 && rp.skin < SKIN.length ? rp.skin : hashSkin(rp.id);
-    if (sk !== this.skin) {
-      this.skin = sk;
-      for (const a of this.arms) a.fore.material = this.look.mSkins[sk];
-      this.neck.material = this.look.mSkins[sk];
+    if (rp === this.rp) return;
+    this.rp = rp;
+    const look = lookOf(rp);
+    if (look.skin !== this.skin) {
+      this.skin = look.skin;
+      for (const a of this.arms) a.fore.material = this.look.mSkins[look.skin];
+      this.neck.material = this.look.mSkins[look.skin];
     }
-    // linemen are bigger
-    const big = rp.pos === "OL" || rp.pos === "DL" ? 1.12 : rp.pos === "TE" || rp.pos === "LB" ? 1.05 : rp.pos === "K" || rp.pos === "P" ? 0.94 : 1;
-    this.root.scale.set(big, 1 + (big - 1) * 0.3, big);
+    // his height and weight; the head keeps about the same size on everyone
+    const { tall, wide } = bodyScale(look);
+    this.root.scale.set(wide, tall, wide);
+    const head = 1 + (tall - 1) * 0.4 + (wide - 1) * 0.25;
+    this.head.scale.set(head / wide, head / tall, head / wide);
+    const key = JSON.stringify([look, this.helmetOn], (k, v) => (k === "h" || k === "w" ? undefined : v));
+    if (key !== this.faceKey) {
+      this.faceKey = key;
+      this.disposeFace();
+      this.faceMesh = new THREE.Mesh(buildFace(look, this.helmetOn), this.look.mFace);
+      this.head.add(this.faceMesh);
+    }
+  }
+
+  // Takes the helmet off or puts it back on (shown at the next setPlayer with a new player object).
+  setHelmet(on) {
+    this.helmetOn = on;
+    for (const m of this.helmetParts) m.visible = on;
+  }
+  disposeFace() {
+    if (!this.faceMesh) return;
+    this.head.remove(this.faceMesh);
+    this.faceMesh.geometry.dispose();
+    this.faceMesh = null;
   }
 
   // Pose the model from a body's state. dt in seconds.
@@ -364,10 +411,4 @@ export class PlayerModel {
     this.rootRoll = rootRoll;
     this.yawExtra = st === "spin" ? yawExtra : L(this.yawExtra || 0, yawExtra);
   }
-}
-
-function hashSkin(id) {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 33 + id.charCodeAt(i)) >>> 0;
-  return h % SKIN.length;
 }
