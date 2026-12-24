@@ -1617,7 +1617,7 @@ export class Screens {
           row([K("1"), "–", K("5"), " then ", K("W"), K("A"), K("S"), K("D"), K("B")], "Hot route: W go, S curl/stop, A/D in/out, B block"),
           row([K("TAB"), K("C")], "Switch defender (defense)"),
           row([K("T")], "Timeout. Called at the line, it sends both teams back to the huddle to pick a new play"),
-          row([K("V")], "Change camera (Behind, Broadcast, All-22, Custom). On defense, Behind follows your player and turns toward the ball"),
+          row([K("V")], "Change camera (Behind, Broadcast, All-22, Custom). On defense, Behind follows your player"),
           row([K("U")], "Full screen on or off (or use the button in the bottom right corner)"))),
         h("h3", { style: { marginTop: "12px" } }, "Passing"),
         h("table", null, h("tbody", null,
