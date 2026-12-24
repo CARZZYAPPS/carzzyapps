@@ -3,18 +3,20 @@ import * as THREE from "three";
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
 import { PlayerModel, TeamLook } from "../render/players.js";
+import { makeReflections } from "../render/outfit.js";
 import {
   lookOf, randomLook, heightLabel, HEIGHT, WEIGHT, LOOK_CHOICES, SKIN_TONES, SKIN_NAMES, SKIN_ORDER,
   HAIR_COLORS, HAIR_COLOR_NAMES, EYE_COLORS, EYE_COLOR_NAMES,
 } from "../engine/looks.js";
 
 // One preview renderer for the whole visit (browsers limit how many 3D canvases a page can have).
-let gl = null;
+let gl = null, env = null;
 function previewRenderer() {
   if (!gl) {
     gl = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     gl.toneMapping = THREE.ACESFilmicToneMapping;
     gl.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    env = makeReflections(gl);
   }
   return gl;
 }
@@ -34,8 +36,11 @@ export function openLookEditor({ player, team, audio, onSave }) {
   const stage = h("div", { class: "look-stage", role: "img", "aria-label": "Preview of the player" });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 30);
-  scene.add(new THREE.HemisphereLight(0xe8f0ff, 0x4a4a4a, 1.6));
-  const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(1.5, 3, 4); scene.add(key);
+  scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x3a3633, 0.95));
+  // a main light from the side, a soft one opposite and one from behind
+  for (const [color, power, x, y, z] of [[0xfff3e4, 2.6, 2.2, 2.6, 3], [0xcfe0ff, 0.7, -3, 1.2, 2.5], [0xffffff, 1.8, -1.5, 3, -3.5]]) {
+    const l = new THREE.DirectionalLight(color, power); l.position.set(x, y, z); scene.add(l);
+  }
   const body = { x: 0, z: 0, vx: 0, vz: 0, face: 0, state: "ok", anim: "", pos: player.pos, slot: "", hasBall: false };
   const apply = () => {
     model.setHelmet(helmet);
@@ -44,7 +49,7 @@ export function openLookEditor({ player, team, audio, onSave }) {
   try {
     r = previewRenderer();
     stage.appendChild(r.domElement);
-    teamLook = new TeamLook(team, true);
+    teamLook = new TeamLook(team, true, { hi: true, env, texW: 1024 });
     model = new PlayerModel(teamLook, false);
     scene.add(model.root);
     apply();
@@ -62,7 +67,7 @@ export function openLookEditor({ player, team, audio, onSave }) {
     if (view === "face") {
       model.head.getWorldPosition(target);
       target.y -= 0.02;
-      camera.position.set(0, target.y + 0.03, target.z + 1.35);
+      camera.position.set(0, target.y + 0.02, target.z + 0.95);
     } else {
       // fixed, so height and weight changes show
       target.set(0, 1.08, 0);
@@ -129,7 +134,7 @@ export function openLookEditor({ player, team, audio, onSave }) {
     cancelAnimationFrame(raf);
     window.removeEventListener("keydown", onKey, true);
     if (teamLook) teamLook.dispose();
-    model?.disposeFace();
+    model?.dispose();
     bg.remove();
     prevFocus?.focus?.();
   };

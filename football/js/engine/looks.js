@@ -91,6 +91,6 @@ export function heightLabel(h) { return `${Math.floor(h / 12)}'${h % 12}"`; }
 // How much wider and taller than the standard model he is.
 export function bodyScale({ h, w }) {
   const tall = clamp(h / 73, 0.87, 1.16);
-  const wide = clamp(Math.pow(w / h / (205 / 73), 0.42), 0.82, 1.32);
-  return { tall, wide };
+  const girth = clamp(Math.pow(w / 205 / tall ** 3, 0.62), 0.8, 1.45);
+  return { tall, girth };
 }

@@ -8,9 +8,10 @@
 // Online, a pick is a built-in club's id, or a custom team's look (no roster).
 // Custom teams play online with an average roster, so they're a fair match,
 // and with their uploaded logo picture (checked by the Worker when it was uploaded).
-import { TEAMS, makeTeam } from "./engine/data.js";
+import { TEAMS, makeTeam, overall, POSITIONS, FIRST_NAMES, LAST_NAMES } from "./engine/data.js";
+import { lookOf, setLook } from "./engine/looks.js";
 import { customTeamDef } from "./engine/season.js";
-import { validateTeamIdentity } from "./engine/names.js";
+import { validateTeamIdentity, validatePlayerName } from "./engine/names.js";
 import { logoOf, loadLogoImage, isUploadedLogoUrl } from "./render/logos.js";
 import { uploadedLogoOf } from "./logo-upload.js";
 
@@ -104,15 +105,67 @@ export function clubTeam(id, league) {
 }
 
 // An online pick turned into a team for the game (null if it isn't usable).
-export function teamFromPick(pick, id) {
-  if (typeof pick === "string") { const d = TEAMS.find((t) => t.id === pick); return d ? makeTeam(d) : null; }
+// looks: that player's onlineLooks(), if they have any.
+export function teamFromPick(pick, id, looks = null) {
+  if (typeof pick === "string") { const d = TEAMS.find((t) => t.id === pick); return d ? wearLooks(makeTeam(d), looks) : null; }
   const ident = checkIdentity(pick);
-  return ident ? buildCustomTeam({ identity: ident }, id) : null;
+  return ident ? wearLooks(buildCustomTeam({ identity: ident }, id), looks) : null;
+}
+
+// ---- customized players online
+// Online teams have standard rosters, so games are fair. The players whose looks were customized
+// in a season still come along: name, number and look, on a standard player's ratings.
+const MAX_LOOKS = 53;
+
+// What to send for a pick: [{ pos, rank (at his position), first, last, num, real, look }], or null.
+export function onlineLooks(key, league) {
+  const T = league?.teams?.find((t) => t.id === (key === CUSTOM_PREFIX + "season" ? league.userTeam : key));
+  if (!T?.roster) return null;
+  const list = T.roster.filter((p) => p.look).slice(0, MAX_LOOKS).map((p) => ({
+    pos: p.pos, rank: T.roster.filter((x) => x.pos === p.pos && x !== p && overall(x) > overall(p)).length,
+    first: p.first, last: p.last, num: p.num, ...(p.real ? { real: true } : {}), look: lookOf(p),
+  }));
+  return list.length ? list : null;
+}
+
+// Puts customized players on a standard roster. The list can come from the other player, so everything in it is checked.
+function wearLooks(T, looks) {
+  if (!Array.isArray(looks)) return T;
+  const list = looks.slice(0, MAX_LOOKS).filter((e) => e && typeof e === "object" && POSITIONS.includes(e.pos) && e.look && typeof e.look === "object"
+    && typeof e.first === "string" && typeof e.last === "string" && !validatePlayerName(e.first, e.last));
+  const used = new Set();
+  const later = [];
+  // real players are on the standard roster too: just their look
+  for (const e of list) {
+    const p = T.roster.find((x) => x.real && x.first === e.first && x.last === e.last && !used.has(x));
+    if (p) { used.add(p); setLook(p, e.look); } else later.push(e);
+  }
+  // anyone else takes the place of a player at his position, about as high on the depth chart
+  for (const e of later) {
+    const open = T.roster.filter((x) => x.pos === e.pos && !used.has(x)).sort((a, b) => overall(b) - overall(a));
+    const made = open.filter((x) => !x.real);
+    const p = made[Math.min(made.length - 1, Math.max(0, Math.floor(Number(e.rank) || 0)))] || open.at(-1);
+    if (!p) continue;
+    used.add(p);
+    delete p.real; delete p.captain;
+    p.first = e.first; p.last = e.last;
+    if (Number.isInteger(e.num) && e.num >= 0 && e.num <= 99 && !T.roster.some((x) => x !== p && x.num === e.num)) p.num = e.num;
+    setLook(p, e.look);
+  }
+  return T;
+}
+
+// Players' names on a team the host sent (they can be custom).
+function cleanNames(T) {
+  if (!Array.isArray(T.roster)) return T;
+  const ours = (p) => FIRST_NAMES.includes(p.first) && LAST_NAMES.includes(p.last); // a name the game made up
+  return { ...T, roster: T.roster.map((p) => (p && !ours(p) && validatePlayerName(String(p.first ?? ""), String(p.last ?? "")) ? { ...p, first: "Player", last: "Player" } : p)) };
 }
 
 // A team the host sent: built-in clubs as they are; a custom team's look is checked here too.
 export function cleanOnlineTeam(T, fallbackAbbr) {
   if (!T || typeof T !== "object") return T;
+  T = cleanNames(T);
   const d = TEAMS.find((x) => x.id === T.id);
   if (d && T.city === d.city && T.name === d.name && T.abbr === d.id && !T.logo) return T;
   const ident = checkIdentity(T);

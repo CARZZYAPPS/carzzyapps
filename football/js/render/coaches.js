@@ -2,60 +2,41 @@
 // championship win. Purely visual: the match engine plans the dump (Match.gatorade).
 import * as THREE from "three";
 import { PlayerModel } from "./players.js";
+import { Outfit } from "./outfit.js";
+import { capGeometry } from "./helmet.js";
+import { SKIN_TONES, lookOf } from "../engine/looks.js";
 
-const SKIN = ["#f1c9a5", "#e0ac83", "#c68e63", "#a46b45", "#7a4b2e", "#5a3a26"];
 const DROPS = 160;
 
-// Stands in for a TeamLook so PlayerModel can build a coach: team polo, khakis, cap.
-function coachLook(team, skinIdx) {
-  const std = (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
-  const polo = std(team.primary, 0.9);
-  const skin = std(SKIN[skinIdx]);
-  const hidden = std("#000");
-  return {
-    mJersey: polo, mPants: std("#c8b48a", 0.85), mPantStripe: std("#c8b48a"), mHelmet: skin,
-    mStripe: hidden, mMask: hidden, mSock: std("#c8b48a", 0.85), mShoe: std("#1a1a1a", 0.6), mGlove: skin,
-    mSkins: SKIN.map((s) => std(s)), mLogo: hidden, numberMat: () => polo, skin,
-  };
-}
-
-const capGeo = new THREE.SphereGeometry(0.165, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-const brimGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.014, 16).scale(1, 1, 0.75);
-const headsetGeo = new THREE.TorusGeometry(0.17, 0.015, 6, 16, Math.PI);
-const micGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.16, 5);
+const headsetGeo = new THREE.TorusGeometry(0.112, 0.007, 6, 20, Math.PI);
+const micGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.1, 5);
 
 export class Coaches {
   constructor(root, { home, away, shadows, blobGeo, blobMat }) {
     this.root = root;
     this.coaches = [home, away].map((team, i) => {
-      const look = coachLook(team, i ? 4 : 1);
+      const skin = i ? 4 : 1, s = SKIN_TONES[skin], light = "#c8b48a", trim = team.secondary || "#ffffff";
+      const look = new Outfit({ detail: 0.5, jersey: { bg: team.primary, trim: [trim, team.primary] } }); // team polo, khakis, cap
       const md = new PlayerModel(look, shadows);
-      for (const ch of md.head.children) if (ch !== md.helmet) ch.visible = false;
-      md.helmet.scale.set(0.82, 0.95, 0.9);
-      md.neck.material = look.skin;
-      for (const a of md.arms) { a.fore.material = look.skin; a.hand.material = look.skin; }
-      const capMat = new THREE.MeshStandardMaterial({ color: team.secondary || "#111", roughness: 0.6 });
-      const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.y = 0.02; cap.castShadow = shadows;
+      md.dress({ girth: 1.15, bare: true, face: lookOf({ id: "coach" + i, pos: "S", num: 0, skin, look: { ...lookOf({ id: "coach" + i, pos: "S", skin }), hair: 2, hairC: 6, beard: i ? 5 : 0 } }), kit: {
+        skin: s, arm: s, glove: s, palm: s, band: s, pants: light, stripe: light, belt: "#3a2a1c", sock: light, sockLow: light, shoe: "#1a1a1a", sole: "#e8e8e8" } });
+      const cap = new THREE.Mesh(capGeometry(trim, team.primary), look.mFace);
+      cap.castShadow = shadows;
       md.head.add(cap);
-      const brim = new THREE.Mesh(brimGeo, capMat);
-      brim.position.set(0, 0.025, 0.1);
-      md.head.add(brim);
       const dark = new THREE.MeshStandardMaterial({ color: "#141414", roughness: 0.5 });
       const band = new THREE.Mesh(headsetGeo, dark);
       band.position.y = 0.0; band.rotation.y = Math.PI / 2;
       md.head.add(band);
       const mic = new THREE.Mesh(micGeo, dark);
-      mic.position.set(0.12, -0.08, 0.07); mic.rotation.set(Math.PI / 2.4, 0, -0.5);
+      mic.position.set(0.075, -0.06, 0.075); mic.rotation.set(Math.PI / 2.4, 0, -0.5);
       md.head.add(mic);
-      md.pads.scale.set(0.7, 0.6, 0.75);
       root.add(md.root);
       const blob = new THREE.Mesh(blobGeo, blobMat);
       blob.rotation.x = -Math.PI / 2;
       blob.position.y = 0.015;
       root.add(blob);
       const b = { x: (i === 0 ? -1 : 1) * 31.2, z: 0, vx: 0, vz: 0, face: 0, state: "ok", anim: "", pos: "", slot: "", idx: 200 + i, hasBall: false };
-      return { md, blob, b };
+      return { md, look, blob, b };
     });
     // the orange cooler
     const cooler = new THREE.Group();
@@ -92,6 +73,8 @@ export class Coaches {
     this.spawned = 0;
     this.soakT = 0;
   }
+
+  dispose() { for (const c of this.coaches) { c.md.dispose(); c.look.dispose(); } }
 
   update(dt, m, view, B, shadows) {
     const GT = m.gatorade;

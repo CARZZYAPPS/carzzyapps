@@ -2,11 +2,13 @@
 // throw flags and signal touchdowns. Purely visual: the match engine doesn't know they exist.
 import * as THREE from "three";
 import { PlayerModel } from "./players.js";
+import { Outfit } from "./outfit.js";
+import { capGeometry } from "./helmet.js";
+import { SKIN_TONES as SKIN, lookOf } from "../engine/looks.js";
 
 const HALF_W = 26.67;
 const END = 60;
 const SIDE_X = HALF_W + 1.6;
-const SKIN = ["#f1c9a5", "#e0ac83", "#c68e63", "#a46b45", "#7a4b2e", "#5a3a26"];
 
 // lat: across the field (in the offense's frame, + is the offense's left), depth: downfield from the ball.
 // side: stays on a sideline (x is fixed). kick: depth on kickoffs and punts.
@@ -20,73 +22,33 @@ const CREW = [
   { id: "BJ", lat: 0, depth: 25, kick: 44 },
 ];
 
-// One black and one white stripe, about 2 inches each. Each part of the shirt gets its own
-// repeat so the stripes are the same width all over: its UVs wrap once around a different size.
-const STRIPES_PER_YD = 9;
-const stripeTextures = new Map();
-function stripes(around) {
-  const n = Math.max(1, Math.round(around * STRIPES_PER_YD));
-  if (stripeTextures.has(n)) return stripeTextures.get(n);
-  const c = document.createElement("canvas");
-  c.width = 64; c.height = 4;
-  const g = c.getContext("2d");
-  g.fillStyle = "#f6f6f6"; g.fillRect(0, 0, 64, 4);
-  g.fillStyle = "#111111"; g.fillRect(0, 0, 32, 4);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(n, 1);
-  t.anisotropy = 8;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.userData.keep = true; // shared by every game: disposeRoot leaves it
-  stripeTextures.set(n, t);
-  return t;
-}
-const shirtMat = (around) => new THREE.MeshStandardMaterial({ map: stripes(around), roughness: 0.85 });
-
-// Stands in for a TeamLook so PlayerModel can build an official.
-function refLook() {
-  const std = (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
-  // distances around each part, in yards (from the geometry in players.js)
-  const shirt = shirtMat(1.45);
-  const hidden = std("#000");
-  return {
-    shirt, panel: shirtMat(0.4), sleeve: shirtMat(0.5), yoke: shirtMat(2.6),
-    mJersey: shirt, mPants: std("#161616", 0.8), mPantStripe: std("#f2f2f2", 0.7), mHelmet: std(SKIN[2]),
-    mStripe: hidden, mMask: hidden, mSock: std("#111", 0.9), mShoe: std("#0c0c0c", 0.6), mGlove: std(SKIN[2]),
-    mSkins: SKIN.map((s) => std(s)), mLogo: hidden, numberMat: () => shirt,
-  };
+// The striped shirt, with a black collar and cuffs (laid out like a jersey: see jerseyTexture).
+function stripes(g, W, H) {
+  const n = 9; // black stripes across the chest
+  g.fillStyle = "#f4f4f4"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#131313";
+  for (const x0 of [0, 0.42]) for (let i = 0; i < n; i++) g.fillRect(W * (x0 + (0.42 * (i + 0.25)) / n), 0, (W * 0.21) / n, H);
+  for (let i = 0; i < 3; i++) g.fillRect(W * (0.84 + (0.16 * (i + 0.25)) / 3), 0, (W * 0.08) / 3, H);
+  g.fillRect(0, 0, W * 0.84, H * 0.045);
+  g.fillRect(W * 0.84, H * 0.93, W * 0.16, H * 0.07);
 }
 
-const capGeo = new THREE.SphereGeometry(0.165, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-const brimGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.014, 16).scale(1, 1, 0.75);
 const flagGeo = new THREE.BoxGeometry(0.32, 0.03, 0.32);
 const flagMat = new THREE.MeshStandardMaterial({ color: "#ffd400", roughness: 0.7 });
 
 export class RefCrew {
   constructor(root, { shadows, blobGeo, blobMat }) {
     this.root = root;
-    const look = refLook();
+    const look = this.look = new Outfit({ detail: 0.5, jersey: { bg: "#f4f4f4", pattern: stripes } });
+    look.mPlain.map.anisotropy = 8;
     this.refs = CREW.map((c, i) => {
       const md = new PlayerModel(look, shadows);
-      // a bare head under a cap instead of a helmet
-      for (const ch of md.head.children) if (ch !== md.helmet) ch.visible = false;
-      const skin = look.mSkins[(i * 3 + 1) % SKIN.length];
-      md.helmet.material = skin;
-      md.helmet.scale.set(0.82, 0.95, 0.9);
-      md.neck.material = skin;
-      for (const a of md.arms) { a.fore.material = skin; a.hand.material = skin; }
-      const capMat = new THREE.MeshStandardMaterial({ color: c.cap || "#111111", roughness: 0.6 });
-      const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.y = 0.02; cap.castShadow = shadows;
+      const skin = [1, 4, 2, 0, 5, 3, 7][i], s = SKIN[skin];
+      md.dress({ girth: [1, 1.1, 0.95, 1.05][i % 4], bare: true, face: lookOf({ id: "official" + i, pos: "S", num: i, skin, real: true }), kit: {
+        skin: s, arm: s, glove: s, palm: s, band: s, pants: "#1a1a1c", stripe: "#e8e8e8", belt: "#050505", sock: "#151517", sockLow: "#151517", shoe: "#101010", sole: "#2a2a2a" } });
+      const cap = new THREE.Mesh(capGeometry(c.cap || "#141414"), look.mFace);
+      cap.castShadow = shadows;
       md.head.add(cap);
-      const brim = new THREE.Mesh(brimGeo, capMat);
-      brim.position.set(0, 0.025, 0.1);
-      md.head.add(brim);
-      // stripes the same width everywhere: the number panels, sleeves and shoulders wrap differently
-      md.numFront.material = md.numBack.material = look.panel;
-      for (const a of md.arms) a.sh.children[0].material = look.sleeve;
-      md.pads.material = look.yoke;
-      md.pads.scale.set(0.74, 0.62, 0.78);
       md.root.scale.setScalar(0.97);
       root.add(md.root);
       const blob = new THREE.Mesh(blobGeo, blobMat);
@@ -101,6 +63,8 @@ export class RefCrew {
     this.play = null;
     this.penCount = 0;
   }
+
+  dispose() { for (const r of this.refs) r.md.dispose(); this.look.dispose(); }
 
   // Where each official stands before the snap.
   spots(m) {

@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { makeFieldTexture, makeCrowdTexture, badgeTexture, footballIconTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
 import { TeamLook, PlayerModel } from "./players.js";
+import { makeReflections } from "./outfit.js";
 import { RefCrew } from "./refs.js";
 import { Coaches } from "./coaches.js";
 import { buildCrowd, makeStepsGeometry } from "./crowd.js";
@@ -124,7 +125,12 @@ export class GameRenderer {
     this.buildMarkers(root);
     this.buildWeather(root, weather);
     // players
-    this.looks = [new TeamLook(home, true), new TeamLook(away, false)];
+    const env = (this.envs ||= {})[night ? "night" : "day"] ||= makeReflections(this.renderer, night);
+    const light = matchMedia("(pointer: coarse)").matches || this.quality !== "high";
+    const kit = { env, texW: light ? 512 : 768, detail: light ? 0.5 : 1 };
+    this.looks = [new TeamLook(home, true, kit), new TeamLook(away, false, kit)];
+    // players get their meshes one at a time over the first frames (see frame())
+    this.toPrepare = this.looks.flatMap((l) => (l.team.roster || []).map((rp) => [l, rp]));
     this.models = [];
     for (let i = 0; i < 22; i++) {
       const m = new PlayerModel(this.looks[i < 11 ? 0 : 1], shadows);
@@ -146,6 +152,9 @@ export class GameRenderer {
     this.crowd?.dispose();
     this.crowd = null;
     this.scene.remove(this.root);
+    for (const m of this.models) m.dispose();
+    for (const l of this.looks) l.dispose();
+    this.refs.dispose(); this.coaches.dispose();
     this.root.traverse((o) => {
       if (o.geometry && !Object.values(GEO_SHARED).includes(o.geometry)) o.geometry.dispose?.();
       const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
@@ -467,6 +476,8 @@ export class GameRenderer {
     const bodies = view.bodies || m.bodies;
     const B = view.ball || m.ball;
     const carrier = B.st === "held" ? B.holder : null;
+    const next = this.toPrepare.pop();
+    if (next) next[0].prepare(next[1]);
     // players
     for (let i = 0; i < 22; i++) {
       const b = bodies[i];

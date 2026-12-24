@@ -207,54 +207,102 @@ export function makeCrowdTexture(home, away, night = false) {
   return t;
 }
 
-const numCache = new Map();
-export function numberTexture(num, bg, fg, outline) {
-  const key = `${num}|${bg}|${fg}|${outline}`;
-  if (numCache.has(key)) return numCache.get(key);
-  const c = canvas(128, 128);
-  const g = c.getContext("2d");
-  g.fillStyle = bg; g.fillRect(0, 0, 128, 128);
-  g.font = `900 ${num > 9 ? 78 : 92}px "Arial Black", Impact, sans-serif`;
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.lineWidth = 8; g.strokeStyle = outline;
-  g.strokeText(String(num), 64, 70);
-  g.fillStyle = fg;
-  g.fillText(String(num), 64, 70);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  numCache.set(key, t);
-  return t;
+// ---- jerseys
+// Block digits, as the center lines of their strokes in a box 1 wide and 1.6 tall.
+const D0 = [[0.24, 0], [0.76, 0], [1, 0.24], [1, 1.36], [0.76, 1.6], [0.24, 1.6], [0, 1.36], [0, 0.24], "z"];
+const DIGITS = [
+  [D0],
+  [[[0.1, 0.3], [0.54, 0], [0.54, 1.6]], [[0.12, 1.6], [0.96, 1.6]]],
+  [[[0, 0.42], [0, 0.24], [0.24, 0], [0.76, 0], [1, 0.24], [1, 0.62], [0, 1.4], [0, 1.6], [1.06, 1.6]]],
+  [[[0, 0.38], [0, 0.24], [0.24, 0], [0.76, 0], [1, 0.24], [1, 0.58], [0.78, 0.78], [0.4, 0.78]], [[0.78, 0.78], [1, 0.98], [1, 1.36], [0.76, 1.6], [0.24, 1.6], [0, 1.36], [0, 1.2]]],
+  [[[0.74, 1.72], [0.74, 0], [0, 1.08], [0, 1.18], [1.1, 1.18]]],
+  [[[1, 0], [0.06, 0], [0.06, 0.66], [0.76, 0.66], [1, 0.9], [1, 1.36], [0.76, 1.6], [0.24, 1.6], [0, 1.36], [0, 1.24]]],
+  [[[1, 0.38], [1, 0.24], [0.76, 0], [0.24, 0], [0, 0.24], [0, 1.36], [0.24, 1.6], [0.76, 1.6], [1, 1.36], [1, 0.94], [0.76, 0.7], [0.1, 0.7]]],
+  [[[0, 0], [1, 0], [1, 0.24], [0.42, 1.72]]],
+  [[[0.24, 0], [0.76, 0], [1, 0.24], [1, 0.56], [0.78, 0.76], [0.22, 0.76], [0, 0.56], [0, 0.24], "z"], [[0.22, 0.76], [0.78, 0.76], [1, 0.98], [1, 1.36], [0.76, 1.6], [0.24, 1.6], [0, 1.36], [0, 0.98], "z"]],
+  [[[0, 1.22], [0, 1.36], [0.24, 1.6], [0.76, 1.6], [1, 1.36], [1, 0.24], [0.76, 0], [0.24, 0], [0, 0.24], [0, 0.66], [0.24, 0.9], [0.9, 0.9]]],
+];
+// A number h tall (in canvas pixels), centered at x, y; sx squeezes it to undo the jersey picture's stretch.
+function drawNumber(g, num, x, y, h, sx, fg, outline) {
+  const s = h / 1.98, digits = String(num).split("").map(Number), step = 1.56;
+  g.save();
+  g.translate(x, y); g.scale(s * sx, s); g.translate(-0.5 - ((digits.length - 1) * step) / 2, -0.8);
+  g.lineJoin = "miter"; g.miterLimit = 3; g.lineCap = "butt";
+  // more: how much longer open ends are (so the outline goes around them too)
+  const draw = (color, width, more) => {
+    const path = new Path2D();
+    digits.forEach((d, i) => {
+      for (const line of DIGITS[d]) {
+        const pts = line.filter((p) => p !== "z"), n = pts.length - 1, closed = line.at(-1) === "z";
+        const past = ([x, y], [x0, y0]) => { const l = Math.hypot(x - x0, y - y0); return [x + ((x - x0) / l) * more, y + ((y - y0) / l) * more]; };
+        pts.map((p, k) => (closed || (k && k < n) ? p : k ? past(p, pts[n - 1]) : past(p, pts[1]))).forEach((p, k) => path[k ? "lineTo" : "moveTo"](p[0] + i * step, p[1]));
+        if (closed) path.closePath();
+      }
+    });
+    g.strokeStyle = color; g.lineWidth = width; g.stroke(path);
+  };
+  draw(outline, 0.54, 0.08);
+  draw(fg, 0.38, 0);
+  g.restore();
 }
 
-// Back of the jersey: the player's last name over his number.
-const backCache = new Map();
-export function jerseyBackTexture(num, name, bg, fg, outline) {
-  const label = String(name || "").toUpperCase();
-  const key = `${num}|${label}|${bg}|${fg}|${outline}`;
-  if (backCache.has(key)) return backCache.get(key);
-  const c = canvas(256, 256);
-  const g = c.getContext("2d");
-  g.fillStyle = bg; g.fillRect(0, 0, 256, 256);
-  g.textAlign = "center"; g.textBaseline = "middle";
-  if (label) {
-    // the name shrinks to fit across the shoulders
-    let size = 40;
-    g.font = `900 ${size}px "Arial Black", Impact, sans-serif`;
-    const w = g.measureText(label).width;
-    if (w > 200) { size = Math.max(18, Math.floor(size * 200 / w)); g.font = `900 ${size}px "Arial Black", Impact, sans-serif`; }
-    g.lineWidth = 5; g.strokeStyle = outline;
-    g.strokeText(label, 128, 40);
-    g.fillStyle = fg;
-    g.fillText(label, 128, 40);
+// Soft folds and shading in the cloth, drawn over every jersey.
+let folds = null;
+function foldsCanvas() {
+  if (folds) return folds;
+  const W = 1024, H = 512, c = folds = canvas(W, H), g = c.getContext("2d");
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.filter = "blur(5px)";
+  g.lineCap = "round";
+  for (let k = 0; k < 90; k++) {
+    // mostly near the belt and under the arms, pulling up toward the shoulders
+    const x = rnd() * W * 0.84, y = H * (0.35 + 0.65 * Math.sqrt(rnd())), len = 40 + rnd() * 90, lean = (rnd() - 0.5) * 110;
+    for (const [col, off] of [["rgba(0,0,0,0.17)", 0], ["rgba(255,255,255,0.12)", 7]]) {
+      g.strokeStyle = col; g.lineWidth = 4 + rnd() * 5;
+      g.beginPath(); g.moveTo(x + off, y); g.quadraticCurveTo(x + off + lean * 0.2, y - len * 0.5, x + off + lean, y - len); g.stroke();
+    }
   }
-  g.font = `900 ${num > 9 ? 136 : 160}px "Arial Black", Impact, sans-serif`;
-  g.lineWidth = 14; g.strokeStyle = outline;
-  g.strokeText(String(num), 128, 158);
-  g.fillStyle = fg;
-  g.fillText(String(num), 128, 158);
+  return c;
+}
+
+// The whole jersey in one picture: the front (0 to 42% across), the back (42 to 84%) and the
+// sleeves (the rest). body.js maps it on.
+export function jerseyTexture({ num, name, bg, fg, outline, trim, W = 512, pattern = null }) {
+  const H = W / 2, c = canvas(W, H), g = c.getContext("2d");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  if (pattern) pattern(g, W, H);
+  const yOf = (y) => H * (1 - (y - 1.02) / 0.77); // a height on the player, in yards
+  const px = H / 0.77, sx = (W * 0.42 / 0.8) / px;
+  if (num != null) {
+    const front = W * 0.21, back = W * 0.63;
+    drawNumber(g, num, front, yOf(1.395), 0.245 * px, sx, fg, outline);
+    drawNumber(g, num, back, yOf(1.375), 0.29 * px, sx, fg, outline);
+    const label = String(name || "").toUpperCase();
+    if (label) {
+      // the name shrinks to fit across the shoulders
+      let size = 0.082 * px;
+      const font = () => { g.font = `900 ${size}px "Arial Narrow", "Roboto Condensed", Arial, sans-serif`; };
+      font();
+      const w = g.measureText(label).width, max = 0.4 * px;
+      if (w > max) { size = Math.max(size * 0.45, size * max / w); font(); }
+      g.save();
+      g.translate(back, yOf(1.605)); g.scale(sx, 1);
+      g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+      g.lineWidth = size * 0.14; g.strokeStyle = outline; g.strokeText(label, 0, 0);
+      g.fillStyle = fg; g.fillText(label, 0, 0);
+      g.restore();
+    }
+  }
+  // sleeve stripes and the collar
+  if (trim) {
+    for (const [y0, y1, col] of [[0.0, 0.07, trim[0]], [0.2, 0.32, trim[0]], [0.32, 0.4, trim[1]], [0.4, 0.52, trim[0]]]) { g.fillStyle = col; g.fillRect(W * 0.84, H * (1 - y1), W * 0.16, H * (y1 - y0)); }
+    g.fillStyle = trim[0]; g.fillRect(0, 0, W * 0.84, H * 0.024);
+  }
+  g.drawImage(foldsCanvas(), 0, 0, W, H);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  backCache.set(key, t);
+  t.anisotropy = 4;
   return t;
 }
 

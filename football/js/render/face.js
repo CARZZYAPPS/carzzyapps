@@ -1,130 +1,201 @@
-// A player's head: skull, eyes, nose, mouth, hair and beard, merged into one vertex-colored
-// mesh so it costs a single draw call. Local +z is the front, sized to fit inside the helmet.
+// A player's head: a sculpted face with eyes, lids, brows, lips, ears, hair and beard in one
+// vertex-colored mesh, so it costs a single draw call. Local +z is the front, y = 0 is just below the eyes.
 import * as THREE from "three";
+import { MeshBuilder } from "./mesh.js";
 import { SKIN_TONES, HAIR_COLORS, EYE_COLORS } from "../engine/looks.js";
 
-const RZ = 0.152, Y0 = -0.012;
-// half width, half height, and how wide the jaw is
-const SHAPES = [
-  { rx: 0.134, ry: 0.168, jaw: 0.98 },
-  { rx: 0.146, ry: 0.158, jaw: 1.06 },
-  { rx: 0.137, ry: 0.166, jaw: 1.17 },
-  { rx: 0.125, ry: 0.182, jaw: 1 },
-];
-
+const ss = THREE.MathUtils.smoothstep;
+const G = (v, s) => Math.exp(-((v / s) ** 2));
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
+const noise = (x, y, z) => Math.sin(x * 410 + y * 170) * Math.sin(y * 390 - z * 230) * Math.sin(z * 430 + x * 190);
 
-// The skull, or a shell over part of it for hair and beards: `edge(x, y, z)` is how far inside
-// that part a spot is (negative: outside). The shell dips under the skin there, for a smooth edge.
-function skull(S, grow = 1, edge = null) {
-  const seg = edge ? 40 : 22;
-  const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.8));
-  const P = g.attributes.position;
-  for (let i = 0; i < P.count; i++) {
-    let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
-    x *= S.rx * (1 + (S.jaw - 1) * Math.min(1, Math.max(0, -y) * 1.4)); y *= S.ry; z *= RZ;
-    const k = edge ? 0.94 + (grow - 0.94) * THREE.MathUtils.smoothstep(edge(x, y + Y0, z), -0.012, S.fade ?? 0.012) : grow;
-    P.setXYZ(i, x * k, y * k + Y0, z * k);
+const TOP = 0.135, MID = 0.045, LOW = -0.118, CHIN = -0.138;
+// height, half width, front depth, back depth from the forehead down to the chin
+const PROFILE = [
+  [0.045, 0.0865, 0.1, 0.108], [0.01, 0.0855, 0.1, 0.107], [-0.02, 0.0835, 0.0985, 0.1], [-0.05, 0.079, 0.096, 0.085],
+  [-0.08, 0.071, 0.0935, 0.062], [-0.105, 0.06, 0.09, 0.04], [-0.118, 0.052, 0.087, 0.03], [-0.138, 0.04, 0.08, 0.02],
+];
+// Oval, round, square, long: width, height and how wide the jaw is
+const SHAPES = [{ w: 1, h: 1, jaw: 1 }, { w: 1.06, h: 0.96, jaw: 1.1 }, { w: 1.02, h: 0.99, jaw: 1.2 }, { w: 0.95, h: 1.07, jaw: 0.98 }];
+// Medium, small, wide, long: half width, how far it sticks out, length
+const NOSES = [[1, 1, 1], [0.85, 0.8, 0.94], [1.32, 0.98, 1], [0.95, 1.18, 1.12]];
+
+function profile(y, S) {
+  let r;
+  if (y >= MID) { const k = Math.sqrt(Math.max(0, 1 - ((y - MID) / (TOP - MID)) ** 2)); r = [0.0865 * k, 0.1 * k, 0.108 * k]; } else {
+    let i = 0;
+    while (i < PROFILE.length - 2 && y < PROFILE[i + 1][0]) i++;
+    const a = PROFILE[i], b = PROFILE[i + 1], t = (a[0] - y) / (a[0] - b[0]);
+    r = [1, 2, 3].map((k) => a[k] + (b[k] - a[k]) * t);
+    if (y < LOW) { const k = Math.sqrt(Math.max(0, 1 - ((LOW - y) / (LOW - CHIN)) ** 2)); r = [r[0] * k, r[1] * (0.45 + 0.55 * k), r[2] * k]; }
   }
-  g.computeVertexNormals();
-  return g;
+  const jaw = 1 + (S.jaw - 1) * ss(-y, 0.02, 0.09);
+  return [r[0] * S.w * jaw, r[1], r[2]];
 }
-// The hairline: high on the forehead, down behind the ears.
-const hairline = (x, y, z) => y - (0.088 - (1 - THREE.MathUtils.smoothstep(z, -0.055, 0.075)) * 0.185);
-const jawline = (x, y, z) => Math.min(-0.05 - y, z + 0.02);
 
-export function buildFace(look, helmet) {
+export function buildFace(look, helmet, hi = false) {
+  const M = new MeshBuilder();
   const S = SHAPES[look.face];
-  const skin = SKIN_TONES[look.skin], hair = HAIR_COLORS[look.hairC];
-  const parts = [];
-  const add = (g, color, x = 0, y = 0, z = 0) => { parts.push([g.translate(x, y, z), new THREE.Color(color)]); };
-  const ball = (sx, sy, sz) => new THREE.SphereGeometry(1, 10, 8).scale(sx, sy, sz);
-  // the front of the face at a spot
-  const front = (x, y) => {
-    const v = (y - Y0) / S.ry, u = x / (S.rx * (1 + (S.jaw - 1) * Math.min(1, Math.max(0, -v) * 1.4)));
-    return RZ * Math.sqrt(Math.max(0.05, 1 - u * u - v * v));
+  const skin = new THREE.Color(SKIN_TONES[look.skin]), hair = new THREE.Color(HAIR_COLORS[look.hairC]);
+  const up = new THREE.Matrix4().makeScale(1, S.h, 1);
+  const [nw, nl, nh] = NOSES[look.nose];
+
+  // the features, as how far the face stands out at a spot
+  const relief = (x, y) => {
+    const X = Math.abs(x), ny = y / nh;
+    const bridge = ny > -0.046 ? 0.0235 * nl * ss(-ny, -0.03, 0.05) ** 1.25 : 0.0225 * nl * (1 - ss(-ny, 0.046, 0.0605));
+    const width = (0.0058 + 0.0042 * ss(-ny, 0.01, 0.045)) * nw;
+    return bridge * G(X, width)
+      + 0.0105 * G(X - 0.0118 * nw, 0.0062) * G(ny + 0.0475, 0.0068)
+      - 0.0135 * G(X - 0.032, 0.0185) * G(y - 0.005, 0.0125)
+      + 0.0052 * G(X - 0.032, 0.021) * G(y - 0.0255, 0.0085)
+      + 0.0058 * G(X - 0.053, 0.018) * G(y + 0.024, 0.014)
+      - 0.0022 * G(X - 0.026 - 0.35 * Math.max(0, -y - 0.05), 0.0045) * ss(-y, 0.045, 0.055) * (1 - ss(-y, 0.075, 0.09))
+      - 0.004 * G(X - 0.045, 0.017) * G(y + 0.07, 0.022)
+      + 0.0055 * G(x, 0.026) * G(y + 0.079, 0.015)
+      - 0.0032 * G(x, 0.02) * G(y + 0.097, 0.006)
+      + 0.008 * G(x, 0.02) * G(y + 0.118, 0.012);
   };
-  add(skull(S), skin);
+  // the front of the face at a spot
+  const front = (x, y) => { const [rx, rf] = profile(y, S); return rf * Math.sqrt(Math.max(0.02, 1 - (x / rx) ** 2)) + relief(x, y); };
 
-  // eyes and eyebrows
-  const [ew, eh] = [[0.024, 0.0135], [0.026, 0.018], [0.025, 0.0095]][look.eyes];
-  const [bt, tilt] = [[0.0055, 0.06], [0.0032, 0.06], [0.0085, 0.04], [0.006, -0.28]][look.brow];
+  // ---- the head as a grid, finer at the front
+  const nTop = hi ? 16 : 7, nMid = hi ? 50 : 20, nLow = hi ? 6 : 3, rows = nTop + nMid + nLow, cols = hi ? 84 : 36;
+  const rowY = (i) => (i <= nTop ? MID + (TOP - MID) * Math.cos((i / nTop) * Math.PI / 2) : i <= nTop + nMid ? MID + (LOW - MID) * ((i - nTop) / nMid) : LOW + (CHIN - LOW) * Math.sin(((i - nTop - nMid) / nLow) * Math.PI / 2));
+  const colA = (j) => { let t = j / cols; if (t > 0.5) t -= 1; return Math.PI * 2 * (0.5 * t + 2 * t * t * t); };
+  const at = (i, j) => {
+    const y = rowY(i), a = colA(j), [rx, rf, rb] = profile(y, S), s = Math.sin(a), c = Math.cos(a);
+    const x = rx * s;
+    return [x, y, c > 0 ? c * rf + relief(x, y) * ss(c, 0.12, 0.45) : c * rb];
+  };
+  const line = (x, y, z) => { // how far inside the hair a spot is
+    const h = 0.079 - 0.006 * G(x, 0.02) - 0.034 * (1 - ss(z, 0.035, 0.07)) - 0.05 * (1 - ss(z, 0.018, 0.036)) + 0.03 * (1 - ss(z, -0.012, 0.012)) - 0.085 * (1 - ss(z, -0.062, -0.026));
+    return y - h;
+  };
+  const jaw = (x, y, z) => Math.min(-0.045 - 0.032 * ss(z, 0.03, 0.075) + 0.018 * (1 - ss(z, -0.005, 0.03)) - y, z + 0.004);
+  const warm = mix(skin, "#a33a26", 0.16), deep = mix(skin, "#2a0f0a", 0.28), stubble = mix(skin, hair.clone().multiplyScalar(0.55), 0.36), scalp = mix(skin, hair, 0.72);
+  M.grid(rows, cols, at, { m: up, color: (i, j, [x, y, z]) => {
+    const X = Math.abs(x), c = skin.clone();
+    if (z > 0) {
+      c.lerp(warm, 0.7 * G(X - 0.05, 0.022) * G(y + 0.032, 0.02) + 0.6 * G(X, 0.018) * G(y + 0.046, 0.01));
+      c.lerp(deep, 0.55 * G(X - 0.032, 0.02) * G(y - 0.004, 0.011) + 0.3 * G(X, 0.014) * G(y + 0.0595, 0.004) + 0.22 * G(X, 0.02) * G(y + 0.097, 0.005));
+    }
+    c.lerp(deep, 0.6 * ss(-y, 0.112, 0.138));
+    if (look.beard === 1) c.lerp(stubble, ss(jaw(x, y, z), -0.012, 0.012) * 0.9);
+    if (look.beard === 1 && z > 0) c.lerp(stubble, 0.8 * G(X, 0.026) * G(y + 0.0645, 0.006));
+    if (look.hair && !helmet) c.lerp(scalp, ss(line(x, y, z), -0.004, 0.006));
+    return c.multiplyScalar(1 + noise(x, y, z) * 0.025);
+  } });
+
+  // ---- eyes with lids
+  const [uo, lo] = [[0.3, 0.33], [0.42, 0.42], [0.19, 0.24]][look.eyes];
+  const n = hi ? 18 : 9;
+  const eyeC = new THREE.Color(EYE_COLORS[look.eyeC]);
   for (const s of [1, -1]) {
-    const x = s * 0.05, y = 0.022, z = front(x, y);
-    add(ball(ew, eh, 0.01), "#f4f1ec", x, y, z);
-    add(ball(0.0105, Math.min(0.0105, eh), 0.006), EYE_COLORS[look.eyeC], x, y, z + 0.0075);
-    add(ball(0.005, Math.min(0.005, eh), 0.004), "#0b0b0b", x, y, z + 0.0115);
-    add(new THREE.CapsuleGeometry(bt, 0.034, 2, 6).rotateZ(Math.PI / 2 - s * tilt).rotateY(s * 0.3), mix(hair, skin, 0.12), x, 0.05, front(x, 0.05) + 0.003);
+    const ex = s * 0.0335, ey = 0.004, R = 0.0138, ez = front(ex, ey) + 0.0065 - R;
+    const ring = [0, 0.17, 0.19, 0.28, 0.42, 0.47, 0.54, 0.9, 1.4];
+    M.grid(ring.length - 1, n, (i, j) => { const t = ring[i], a = (j / n) * Math.PI * 2; return [ex + Math.sin(t) * Math.sin(a) * R, ey - Math.sin(t) * Math.cos(a) * R, ez + Math.cos(t) * R]; }, {
+      m: up, color: (i) => (i <= 1 ? "#050505" : i <= 3 ? eyeC : i <= 4 ? mix(eyeC, "#000", 0.25) : i === 5 ? mix(eyeC, "#000", 0.65) : i === 6 ? "#cfc6bd" : "#a89c92") });
+    const W = 1.12, lash = mix(skin, "#0b0705", 0.88);
+    const open = (az, h) => h * Math.max(0, 1 - (az / W) ** 2) ** 0.7 + az * s * 0.09 - 0.05;
+    for (const top of [true, false]) {
+      const k = hi ? 6 : 3, r = R + (top ? 0.0017 : 0.0008);
+      M.grid(k, n, (i, j) => {
+        const az = -W + (2 * W * j) / n, e = top ? open(az, uo) : open(az, -lo), t = i / k;
+        const el = top ? 1.45 + (e - 1.45) * t : e + (-1.05 - e) * t;
+        return [ex + r * Math.cos(el) * Math.sin(az), ey + r * Math.sin(el), ez + r * Math.cos(el) * Math.cos(az)];
+      }, { m: up, color: (i) => (top ? (i === k ? lash : mix(skin, deep, 0.35 + 0.35 * (i / k))) : i === 0 ? mix(skin, lash, 0.35) : mix(skin, deep, 0.25)) });
+    }
+    // eyebrow
+    const [bt, tilt] = [[0.0052, 0], [0.0032, 0], [0.0076, 0.0005], [0.0056, 0.0045]][look.brow];
+    const bc = mix(hair, skin, 0.22), bn = hi ? 14 : 7;
+    M.grid(4, bn, (i, j) => {
+      const t = s > 0 ? j / bn : 1 - j / bn, x = 0.0135 + t * 0.041, v = i / 2 - 1; // t: inner end to outer end
+      const y = 0.0225 + 0.0042 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.6) - 0.016 * Math.max(0, t - 0.62) - tilt * (1 - t) - v * bt * (1 - 0.6 * t * t) * (0.75 + 0.25 * Math.min(1, t * 6)) * (hi ? 1 + 0.18 * Math.sin(j * 5) : 1);
+      return [s * x, y, front(s * x, y) + (Math.abs(v) === 1 ? -0.0004 : 0.0022)];
+    }, { m: up, color: (i, j) => bc.clone().multiplyScalar(0.85 + 0.3 * ((j * 7) % 3) / 2) });
+    // nostril and ear
+    M.ball(s * 0.0072 * nw, -0.0535 * nh, front(s * 0.0072 * nw, -0.0525 * nh) - 0.0015, 0.0027 * nw, 0.0012, 0.0032, { rows: 4, cols: 6, color: mix(skin, "#1a0a07", 0.6), m: up });
+    if (!helmet) {
+      const E = up.clone().multiply(new THREE.Matrix4().makeTranslation(s * (0.0845 * S.w), -0.006, -0.012)).multiply(new THREE.Matrix4().makeRotationY(-s * 0.32)).multiply(new THREE.Matrix4().makeRotationX(-0.12));
+      M.grid(hi ? 16 : 8, hi ? 20 : 10, (i, j) => {
+        const t = (i / (hi ? 16 : 8)) * Math.PI, a = (j / (hi ? 20 : 10)) * Math.PI * 2;
+        const z = Math.sin(t) * Math.cos(a), y = Math.cos(t), x = Math.sin(t) * Math.sin(a), r = Math.hypot(y * 0.95, z);
+        const cup = x * s > 0 ? 1 - 0.85 * G(r, 0.5) + 0.35 * G(Math.hypot(y + 0.05, z + 0.12), 0.24) : 1;
+        return [x * 0.0125 * cup, y * 0.031 * (y < 0 ? 0.95 : 1), z * (y < -0.3 ? 0.0165 : 0.0205) - (y > 0 ? 0.003 * y : 0)];
+      }, { m: E, color: (i, j, p) => mix(skin, deep, 0.75 * G(Math.hypot(p[1] / 0.031, p[2] / 0.02), 0.55)).lerp(warm, 0.35) });
+    }
   }
-  // nose
-  const [nw, nh, nl] = [[0.019, 0.017, 0.022], [0.0145, 0.013, 0.016], [0.028, 0.018, 0.022], [0.018, 0.021, 0.032]][look.nose];
-  const nose = mix(skin, "#a0472f", 0.07);
-  add(ball(nw, nh, nl), nose, 0, -0.032, front(0, -0.032) + 0.004);
-  add(ball(nw * 0.55, 0.036, nl * 0.7), nose, 0, -0.006, front(0, 0) - 0.002);
-  // mouth
-  const lips = mix(skin, "#8a2f2a", 0.5), my = -0.082;
-  const mz = front(0, my) + (look.beard === 5 ? 0.006 : 0.001);
-  if (look.mouth === 1) add(new THREE.TorusGeometry(0.036, 0.0058, 5, 12, 1.7).rotateZ(-Math.PI / 2 - 0.85), lips, 0, my + 0.03, mz);
-  else add(new THREE.CapsuleGeometry(look.mouth === 2 ? 0.0045 : 0.0065, look.mouth === 2 ? 0.052 : 0.04, 2, 6).rotateZ(Math.PI / 2), lips, 0, my, mz);
 
-  // beard
-  if (look.beard === 1) add(skull(S, 1.012, jawline), mix(skin, hair, 0.32));
-  // (a full beard leaves room for the mouth)
-  if (look.beard === 5) add(skull(S, 1.07, (x, y, z) => Math.min(jawline(x, y, z), z > 0 ? (Math.hypot(x / 0.044, (y - my) / 0.017) - 1) * 0.017 : 1)), hair);
-  if (look.beard === 4) add(skull(S, 1.045, (x, y, z) => Math.min(z + 0.02, Math.max(-0.142 - y, Math.min(0.05 - z, -y)))), hair);
-  if (look.beard === 3) add(ball(0.03, 0.03, 0.016), hair, 0, -0.128, front(0, -0.128));
-  if (look.beard === 2 || look.beard === 3 || look.beard === 5) {
-    for (const s of [1, -1]) add(new THREE.CapsuleGeometry(0.0075, 0.026, 2, 6).rotateZ(Math.PI / 2 + s * 0.22), hair, s * 0.02, -0.062, front(0.02, -0.062) + 0.003);
+  // ---- lips
+  const w = [0.0245, 0.028, 0.025][look.mouth], full = [1, 0.95, 0.72][look.mouth], my = -0.0785;
+  const lip = mix(skin, "#a8433c", look.skin === 6 || look.skin === 0 ? 0.55 : 0.36), dark = mix(lip, "#1c0605", 0.62), ln = hi ? 20 : 10;
+  const seam = (u) => my + [0.0006, 0.0068, -0.0032][look.mouth] * u * u + 0.0008 * Math.cos(u * 9) * (1 - u * u);
+  for (const top of [true, false]) {
+    M.grid(5, ln, (i, j) => {
+      const u = -1 + (2 * j) / ln, x = u * w, k = (1 - u * u) ** 0.6, e = i / 5;
+      const edge = top ? 0.0078 * full * k * (1 - 0.2 * G(u, 0.16)) : -0.0098 * full * (1 - u * u) ** 0.8;
+      const y = seam(u) + edge * (top ? 1 - e : e);
+      return [x, y, front(x, y) + 0.0004 + (top ? 0.0014 : 0.0024) * full * k * Math.sin(Math.min(1, 0.08 + e * 0.92) * Math.PI) - ((top ? i === 5 : i === 0) ? 0.0012 : 0)];
+    }, { m: up, color: (i) => ((top ? i === 5 : i === 0) ? dark : top ? mix(lip, deep, 0.25).lerp(skin, i === 0 ? 0.7 : 0) : mix(lip, skin, [0, 0.1, 0.1, 0.15, 0.4, 0.8][i])) });
   }
+
+  // ---- hair and beards: a shell over part of the head. `edge` is how far inside that part a spot is.
+  const shell = (edge, thick, color, { fade = 0.012, rough = 0, tint = 0.16 } = {}) => {
+    const E = [];
+    const inside = (i, j) => { const q = at(i, j); return edge(q[0], q[1], q[2]); };
+    for (let i = 0; i <= rows; i++) { E.push([]); for (let j = 0; j <= cols; j++) E[i].push(inside(i, j)); }
+    M.grid(rows, cols, (i, j) => {
+      const p = at(i, j), t = typeof thick === "function" ? thick(p[0], p[1], p[2]) : thick;
+      const f = ss(E[i][j], -0.004, fade), d = -0.0025 + (t + 0.0025) * f + rough * f * noise(p[0], p[1], p[2]);
+      const v = [p[0], p[1] - 0.012, p[2]], l = Math.hypot(...v) || 1;
+      return [p[0] + (v[0] / l) * d, p[1] + (v[1] / l) * d, p[2] + (v[2] / l) * d];
+    }, { m: up, color: (i, j, p) => color.clone().multiplyScalar(1 + tint * noise(p[0] * 1.7, p[1] * 1.7, p[2] * 1.7) - 0.25 * (1 - ss(E[i][j], 0, 0.02))),
+      keep: (i, j) => Math.max(E[i][j], E[i + 1][j], E[i][j + 1], E[i + 1][j + 1]) > -0.008 });
+  };
+  const mouthGap = (x, y) => (Math.hypot(x / (w + 0.004), (y - my) / 0.0125) - 1) * 0.0125;
+  const stache = (x, y) => Math.min(0.0066 * (1 - 0.6 * Math.min(1, Math.abs(x) / 0.031) ** 2) - Math.abs(y + 0.0652 + 0.32 * Math.max(0, Math.abs(x) - 0.012)), 0.031 - Math.abs(x));
+  if (look.beard === 5) shell((x, y, z) => Math.max(z > 0 ? Math.min(jaw(x, y, z), mouthGap(x, y)) : jaw(x, y, z), z > 0 ? stache(x, y) : -1), (x, y) => 0.006 + 0.009 * ss(-y, 0.08, 0.13), hair, { rough: 0.0022, tint: 0.3, fade: 0.008 });
+  if (look.beard === 4) shell((x, y, z) => Math.min(jaw(x, y, z), z > 0.02 ? Math.max(-0.114 - y, Math.abs(x) - 0.05 - 0.4 * (0.114 + y)) : 1), 0.0045, hair, { rough: 0.0012, tint: 0.3, fade: 0.007 });
+  if (look.beard === 3) shell((x, y, z) => (z < 0 ? -1 : Math.max(stache(x, y), Math.min(0.022 - Math.abs(x), -0.097 - y), Math.min(0.0048 - Math.abs(Math.hypot(x, (y + 0.086) * 0.95) - 0.0305), -0.062 - y))), 0.006, hair, { rough: 0.0014, tint: 0.3, fade: 0.006 });
+  if (look.beard === 2) shell((x, y, z) => (z < 0 ? -1 : stache(x, y)), 0.0055, hair, { rough: 0.0012, tint: 0.3, fade: 0.005 });
 
   // hair that hangs out of the back of the helmet, and everything else with the helmet off
   if (look.hair === 5) {
-    add(new THREE.CapsuleGeometry(0.1, 0.1, 4, 14).scale(1.38, 1, 0.5), hair, 0, -0.1, -0.1);
+    const cs = hi ? 40 : 16;
+    for (const inner of [false, true]) M.grid(hi ? 14 : 7, cs, (i, j) => {
+      if (inner) j = cs - j; // the side toward the neck
+      const t = i / (hi ? 14 : 7), a = Math.PI * (0.46 + 1.08 * (j / cs)), r = (inner ? 0.93 + 0.07 * t : 1) + 0.12 * Math.sin(t * 2.6) + 0.035 * Math.sin(j * 2.4);
+      return [Math.sin(a) * 0.09 * r, 0.03 - t * 0.215 - 0.012 * Math.cos(j * 1.7) * t, Math.cos(a) * 0.107 * r - 0.004];
+    }, { color: (i, j) => hair.clone().multiplyScalar(0.8 + 0.3 * ((j * 5) % 4) / 3) });
   }
   if (look.hair === 6) {
-    for (let i = 0; i < 11; i++) {
-      const a = Math.PI * (0.98 + (i / 10) * 1.04); // ear to ear around the back
-      const r = 0.148;
-      add(new THREE.CapsuleGeometry(0.0155, 0.19 - Math.abs(i - 5) * 0.012, 2, 6), hair, Math.cos(a) * r, -0.14 + Math.abs(i - 5) * 0.004, Math.sin(a) * r * 0.95);
+    const rnd = (i) => ((Math.sin(i * 91.7) * 4375.5) % 1 + 1) % 1;
+    for (let i = 0; i < 26; i++) {
+      const a = Math.PI * (0.5 + (i % 13) / 12), low = i < 13, r = low ? 0.092 : 0.1, len = (low ? 0.15 : 0.12) + rnd(i) * 0.045, x = Math.sin(a) * r, z = Math.cos(a) * r * 1.12;
+      M.bar([[x * 0.92, low ? 0.0 : 0.03, z * 0.92], [x * 1.12, -0.045, z * 1.1], [x * 1.13, -0.05 - len * 0.55, z * 1.12], [x * (1.06 + rnd(i + 3) * 0.12), -0.05 - len, z * 1.1]], (t) => (t > 0.96 ? 0.003 : 0.0088 + 0.0012 * Math.sin(t * 40)), { rows: hi ? 16 : 7, cols: hi ? 7 : 5, color: (k) => hair.clone().multiplyScalar(k % 2 ? 0.8 : 1.15) });
     }
   }
   if (!helmet) {
-    for (const s of [1, -1]) add(ball(0.014, 0.032, 0.022), skin, s * (S.rx + 0.004), -0.01, -0.005);
-    const tight = { 1: 1.025, 2: 1.1, 3: 1.05, 5: 1.09, 6: 1.07 }[look.hair];
-    if (tight) add(skull(S, tight, hairline), look.hair === 1 ? mix(hair, skin, 0.25) : hair);
-    if (look.hair === 4) add(skull({ ...S, fade: 0.075 }, 1.5, hairline), hair);
-    if (look.hair === 3) {
-      for (let i = 0; i < 64; i++) {
-        // evenly spread curls over the scalp
-        const v = 1 - (i + 0.5) / 64 * 1.45, a = i * 2.39996, r = Math.sqrt(Math.max(0, 1 - v * v));
-        const x = Math.cos(a) * r * S.rx * 1.06, y = v * S.ry * 1.06 + Y0, z = Math.sin(a) * r * RZ * 1.06;
-        if (hairline(x, y, z) > 0) add(new THREE.SphereGeometry(0.027, 6, 5), hair, x, y, z);
-      }
+    const curl = (x, y, z) => Math.sin(x * 300 + y * 60) * Math.sin(y * 280) * Math.sin(z * 290 + x * 40);
+    if (look.hair === 1) shell(line, 0.0022, hair, { fade: 0.016, rough: 0.0006 });
+    if (look.hair === 2) shell(line, (x, y, z) => 0.005 + 0.013 * ss(y, 0.03, 0.1) + 0.004 * ss(z, 0.02, 0.08) + 0.0016 * Math.sin(x * 420 + z * 60), hair, { fade: 0.018, tint: 0.28 });
+    if (look.hair === 3) shell(line, (x, y, z) => 0.012 + 0.01 * ss(y, 0.02, 0.1) + 0.0055 * curl(x, y, z), hair, { fade: 0.014, tint: 0.45 });
+    if (look.hair === 4) {
+      // a round afro, tucked into the head around the face and neck
+      const k = hi ? 44 : 18;
+      M.grid(k, k * 2, (i, j) => {
+        const t = (i / k) * Math.PI, a = (j / (k * 2)) * Math.PI * 2, x = Math.sin(t) * Math.sin(a), y = Math.cos(t), z = Math.sin(t) * Math.cos(a);
+        const n = Math.sin(x * 23 + y * 9) * Math.sin(y * 21 - z * 8) * Math.sin(z * 24 + x * 7) + 0.6 * Math.sin(x * 47) * Math.sin(y * 45 + x * 20) * Math.sin(z * 49);
+        const py = 0.045 + y * 0.15, pz = -0.014 + z * 0.15;
+        const show = (1 - (1 - ss(py, 0.045, 0.135)) * ss(pz, -0.025, 0.07)) * ss(py, -0.1, -0.03);
+        const r = 0.07 + 0.083 * show + 0.0045 * n * show;
+        return [x * r, 0.045 + y * r, -0.014 + z * r];
+      }, { m: up, color: (i, j) => hair.clone().multiplyScalar(0.82 + 0.3 * Math.abs(Math.sin(i * 12.9 + j * 78.2) * 43.7 % 1)) });
     }
-    if (look.hair === 7) {
-      add(skull(S, 1.015, hairline), mix(hair, skin, 0.6));
-      for (let i = 0; i < 10; i++) {
-        const a = 0.75 + i * 0.235;
-        add(ball(0.02, 0.05, 0.034).rotateX(Math.PI / 2 - a), hair, 0, Math.sin(a) * (S.ry + 0.018) + Y0, Math.cos(a) * (RZ + 0.018));
-      }
-    }
+    if (look.hair === 5) shell(line, (x) => 0.012 - 0.005 * G(x, 0.006) + 0.0014 * Math.sin(x * 500), hair, { fade: 0.014, tint: 0.2 });
+    if (look.hair === 6) shell(line, (x, y, z) => 0.009 + 0.004 * Math.abs(Math.sin(Math.atan2(x, z) * 8)), hair, { fade: 0.012, tint: 0.4 });
+    if (look.hair === 7) shell(line, (x, y, z) => 0.0018 + (0.044 + 0.004 * Math.sin(y * 260 + z * 260)) * (1 - ss(Math.abs(x), 0.009, 0.021)) * ss(y, 0.0, 0.05), hair, { fade: 0.014, tint: 0.3 });
   }
-  return merge(parts);
-}
-
-function merge(parts) {
-  const pos = [], nor = [], col = [], idx = [];
-  for (const [g, c] of parts) {
-    const base = pos.length / 3;
-    const P = g.attributes.position.array, N = g.attributes.normal.array;
-    for (let i = 0; i < P.length; i++) { pos.push(P[i]); nor.push(N[i]); }
-    for (let i = 0; i < P.length; i += 3) col.push(c.r, c.g, c.b);
-    for (const i of g.index.array) idx.push(base + i);
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  out.setIndex(idx);
-  return out;
+  return M.build();
 }

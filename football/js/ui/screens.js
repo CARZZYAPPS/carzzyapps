@@ -17,7 +17,7 @@ import { openLookEditor, lookEditorOpen } from "./look-editor.js";
 import { lookOf, setLook, heightLabel } from "../engine/looks.js";
 import { cleanCode } from "../online.js";
 import {
-  customChoices, buildCustomTeam, clubTeam, teamsClash, newSavedKey, MAX_SAVED_TEAMS, CUSTOM_PREFIX, onlineIdentity, lookOfPick, checkIdentity,
+  customChoices, buildCustomTeam, clubTeam, teamsClash, newSavedKey, MAX_SAVED_TEAMS, CUSTOM_PREFIX, onlineIdentity, onlineLooks, lookOfPick, checkIdentity,
 } from "../custom-teams.js";
 
 const logoCache = new Map();
@@ -493,7 +493,8 @@ export class Screens {
     const room = app.room;
     if (!room) { this.show("online"); return; }
     // Your custom teams can be picked here too (made in Quick Game or a season); they play with an average roster.
-    const choices = customChoices(this.profile, app.league || loadSeason());
+    const league = app.league || loadSeason();
+    const choices = customChoices(this.profile, league);
     const ids = [...TEAMS.map((t) => t.id), ...choices.map((c) => c.key)];
     const choiceOf = (key) => choices.find((c) => c.key === key);
     const pickOf = (key) => { const c = choiceOf(key); return c ? onlineIdentity(c.identity) : key; };
@@ -513,7 +514,7 @@ export class Screens {
     };
     const oppLook = () => lookOfPick(room.opponentPick);
     const clashes = (key) => teamsClash(lookOfPick(pickOf(key)), oppLook());
-    const choose = (key) => { this.lobbyPick = key; room.myKey = key; if (this.quick) this.quick.user = key; room.setPick(pickOf(key)); };
+    const choose = (key) => { this.lobbyPick = key; room.myKey = key; if (this.quick) this.quick.user = key; room.setPick(pickOf(key), onlineLooks(key, league)); };
     // start on a team; a guest avoids the host's
     if (!room.myPick || !ids.includes(room.myKey)) {
       let key = (this.quick && this.quick.user) || "LV";
@@ -570,7 +571,7 @@ export class Screens {
           h("div", { class: "vs" }, "VS"),
           card(oppPick ? teamOfPick(oppPick) : null, room.isHost ? "OPPONENT · AWAY" : "OPPONENT · HOME", room.opponentName, false, oppPick && typeof oppPick !== "string" ? "Custom" : null, room.opponentPhoto)));
         rows.push(h("div", { class: "small muted", style: { marginTop: "8px", maxWidth: "760px" } }, choices.length
-          ? "Your custom teams come after the league's clubs. Online they play with an average roster."
+          ? "Your custom teams come after the league's clubs. Online they play with an average roster, plus any players whose looks you customized."
           : "Make a custom team in Quick Game or a season to play as it here."));
         const qtr = room.isHost
           ? seg(QTRS, room.qtrMin, (v) => { room.setQtr(v); if (room.myReady) room.setReady(false); }, { audio: this.audio })

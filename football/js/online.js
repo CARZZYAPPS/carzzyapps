@@ -22,7 +22,7 @@ import {
 
 const ROOMS = "footballRooms";
 // the room fields players see in the lobby (not the message queues qh/qg or the connection setup sig)
-const ROOM_FIELDS = ["host", "status", "created", "players", "names", "photos", "picks", "ready", "qtr"];
+const ROOM_FIELDS = ["host", "status", "created", "players", "names", "photos", "picks", "looks", "ready", "qtr"];
 const DB_URL = "https://carzzy-apps-default-rtdb.firebaseio.com";
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -236,6 +236,10 @@ export class Room {
   get opponentPhoto() { const u = this.opponentUid; return u ? safePhoto(this.data?.photos?.[u]) : null; }
   get myPick() { return this.data?.picks?.[this.uid] || null; }
   get opponentPick() { const u = this.opponentUid; return u ? this.data?.picks?.[u] || null : null; }
+  // the customized players that go with each pick (see onlineLooks in custom-teams.js), as JSON
+  looksOf(uid) { try { return JSON.parse(this.data?.looks?.[uid] || "null"); } catch { return null; } }
+  get myLooks() { return this.looksOf(this.uid); }
+  get opponentLooks() { const u = this.opponentUid; return u ? this.looksOf(u) : null; }
   get myReady() { return !!this.data?.ready?.[this.uid]; }
   get opponentReady() { const u = this.opponentUid; return !!(u && this.data?.ready?.[u]); }
   get qtrMin() { return this.data?.qtr || 4; }
@@ -246,7 +250,9 @@ export class Room {
   emit(e) { for (const fn of [...this.listeners]) { try { fn(e); } catch (err) { console.error(err); } } }
   onMessage(fn) { this.msgHandler = fn; }
 
-  setPick(teamId) { return update(ref(this.db, `${this.path}/picks`), { [this.uid]: teamId }).catch((e) => console.warn(e)); }
+  setPick(teamId, looks = null) {
+    return update(ref(this.db, this.path), { [`picks/${this.uid}`]: teamId, [`looks/${this.uid}`]: looks ? JSON.stringify(looks) : null }).catch((e) => console.warn(e));
+  }
   setReady(on) { return update(ref(this.db, `${this.path}/ready`), { [this.uid]: on ? true : null }).catch((e) => console.warn(e)); }
   setQtr(min) { if (this.isHost) return set(ref(this.db, `${this.path}/qtr`), min).catch((e) => console.warn(e)); }
   setStatus(s) { if (this.isHost) return set(ref(this.db, `${this.path}/status`), s).catch((e) => console.warn(e)); }
@@ -368,6 +374,7 @@ export class Room {
     const opp = Object.keys(this.data?.picks || {}).filter((u) => u !== this.uid);
     const upd = { status: this.openStatus, sig: null, qh: null, qg: null, ready: null };
     for (const u of opp) upd[`picks/${u}`] = null;
+    for (const u of Object.keys(this.data?.looks || {})) if (u !== this.uid) upd[`looks/${u}`] = null;
     for (const u of Object.keys(this.data?.names || {})) if (u !== this.uid) upd[`names/${u}`] = null;
     for (const u of Object.keys(this.data?.photos || {})) if (u !== this.uid) upd[`photos/${u}`] = null;
     return update(ref(this.db, this.path), upd).catch((e) => console.warn(e));

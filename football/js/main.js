@@ -762,7 +762,7 @@ class App {
   hostStartOnline() {
     const room = this.room;
     // a club, or a custom team's look (custom teams get an average roster)
-    const home = teamFromPick(room.myPick, "CUS"), away = teamFromPick(room.opponentPick, "CU2");
+    const home = teamFromPick(room.myPick, "CUS", room.myLooks), away = teamFromPick(room.opponentPick, "CU2", room.opponentLooks);
     if (!home || !away) return;
     this.starting = true;
     const r = Math.random();
