@@ -873,7 +873,7 @@ export class GameRenderer {
     }
     if (view.user >= 0 && m.controlled && m.controlled.team === view.user && m.phase === "live" && (m.pro ? B.holder !== m.controlled : B.holder?.team !== view.user)) {
       if (this.cam.chase && P.thrown && P.kind === "scrimmage" && !(m.pro && P.off === view.user)) return p; // (a pro on offense stays in the picture)
-      return V(lerpN(B.x, m.controlled.x, upright ? 0.75 : 0.35), 0, lerpN(B.z, m.controlled.z, 0.35));
+      return V(lerpN(B.x, m.controlled.x, upright ? 0.75 : m.pro ? 0.5 : 0.35), 0, lerpN(B.z, m.controlled.z, 0.35));
     }
     return p;
   }
@@ -955,6 +955,17 @@ export class GameRenderer {
       const ahead = pre ? 5 : 7;
       pos = V(focus.x * (pass ? 0.9 : 0.75) - F.x * back, h, focus.z - F.z * back);
       look = V(focus.x * 0.92 + F.x * ahead, 1.2, focus.z + F.z * ahead);
+      // Be a Pro: drop back and up when he's nearer than the ball (a cornerback running deep), and
+      // slide over when he's out wide, just enough to keep him in the picture
+      if (m.pro && live && !view.replay && c?.team === view.user && B.holder !== c) {
+        const more = clampN(17 - (c.z - pos.z) * F.z, 0, 32);
+        pos.z -= F.z * more; pos.y += more * 0.25;
+        const depth = Math.max(10, (c.z - pos.z) * F.z);
+        const room = depth * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect * 0.62;
+        const off = c.x - lerpN(pos.x, look.x, Math.min(1, depth / Math.max(1, (look.z - pos.z) * F.z)));
+        const dx = off - clampN(off, -room, room);
+        pos.x += dx; look.x += dx;
+      }
       // stay in front of the goalposts: slide up instead of back past the end line
       const lim = END - 2.5;
       if (Math.abs(pos.z) > lim) {
