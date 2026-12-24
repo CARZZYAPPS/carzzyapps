@@ -134,8 +134,8 @@ export class Input {
     const B = ctx?.basis || { fwd: { x: 0, z: 1 }, right: { x: -1, z: 0 } };
     let mx = B.right.x * ix + B.fwd.x * iy;
     let mz = B.right.z * ix + B.fwd.z * iy;
-    // The camera turns to face the ball on defense. Forward always follows it, but if you're
-    // holding back or sideways while it turns, your player keeps going the way he was.
+    // The camera turns around when your defense takes the ball away. Forward follows it, but if
+    // you're holding back or sideways while it turns, your player keeps going the way he was.
     const H = this.hold;
     if (ctx?.turning && l > 0.2 && iy < 0.3 * Math.min(1, l)) {
       const a = Math.atan2(ix, iy);

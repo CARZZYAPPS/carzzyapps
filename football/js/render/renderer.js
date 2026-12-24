@@ -27,7 +27,7 @@ export class GameRenderer {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.3, 1500);
     this.camera.position.set(0, 30, -60);
-    this.cam = { mode: "behind", fwd: 1, pos: V(0, 30, -60), look: V(0, 0, 0), shake: 0, zoom: 1, orbit: 0, lockFwd: null, yaw: 0, want: 0, viewFwd: 1, chasing: false, follow: false };
+    this.cam = { mode: "behind", fwd: 1, pos: V(0, 30, -60), look: V(0, 0, 0), shake: 0, zoom: 1, orbit: 0, lockFwd: null, yaw: 0, viewFwd: 1, took: false, turning: false };
     this.root = null;
     this.models = [];
     this.time = 0;
@@ -780,49 +780,33 @@ export class GameRenderer {
     this.cam.fwd = m.dir[team] || 1;
   }
 
-  // The spot your player should be running at, or null when he should just run upfield
-  // (he has the ball, his team does, or the play isn't live).
-  chaseSpot(m, view, B) {
-    const c = m.controlled, P = m.play;
-    if (view.replay || view.user < 0 || m.phase !== "live" || !P || !c || c.team !== view.user) return null;
-    if (B.holder) return B.holder.team === c.team ? null : { x: B.holder.x + B.holder.vx * 0.25, z: B.holder.z + B.holder.vz * 0.25 };
-    if (B.st === "loose") return P.kind === "fg" ? null : { x: B.x, z: B.z };
-    if (B.st === "air" && B.pass) {
-      if (B.pass.kind === "fg") return null;
-      if (B.pass.kind !== "pass") return c.team === P.off && P.landPred ? P.landPred : null;
-      if (c.team !== P.off && !P.interception) return B.pass.tx != null ? { x: B.pass.tx, z: B.pass.tz } : { x: B.x, z: B.z };
-      return null;
-    }
-    // the snap or a handoff on its way
-    return c.team !== P.off && P.kind === "scrimmage" ? { x: B.x, z: B.z } : null;
+  // Which way the camera looks. It stays put for the whole play. On defense it faces the
+  // same way as on offense (the way the play is going), so chasing the runner is running
+  // forward. It only turns when your defense takes the ball away, to face your end zone.
+  // Returns true when the direction changed between plays (cut to it instead of swinging).
+  aimCamera(dt, m, view, B) {
+    const C = this.cam, P = m.play;
+    const facesPlay = C.mode === "behind" || C.mode === "high" || (C.mode === "custom" && (C.custom?.a ?? 0) <= 45);
+    const live = m.phase === "live" && !view.replay;
+    if (live) { if (view.user >= 0 && P?.def === view.user && B.holder?.team === view.user) C.took = true; }
+    else if (m.phase !== "whistle" && !view.replay) C.took = false;
+    let f = C.fwd; // the sideline views keep their side of the field
+    if (facesPlay && view.user >= 0 && P?.kind === "scrimmage" && !(C.took && !view.replay)) f = m.dir[P.off] || f;
+    C.viewFwd = f;
+    let d = (f > 0 ? 0 : Math.PI) - C.yaw;
+    if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
+    C.turning = live && Math.abs(d) > 0.02;
+    if (C.turning) C.yaw += Math.max(-4.5 * dt, Math.min(4.5 * dt, d * (1 - Math.exp(-5 * dt))));
+    else C.yaw += d;
+    return !live && Math.abs(d) > 1;
   }
 
-  // Which way the camera looks. Behind the play by default; on defense it turns so that
-  // the ball is always ahead of the player you control, and "forward" runs at it.
-  turnCamera(dt, m, view, B) {
-    const C = this.cam;
+  // On defense: the player the camera follows, or null when it follows the ball.
+  followed(m, view, B) {
     const c = m.controlled;
-    // the sideline views keep their side of the field
-    const turns = C.mode === "behind" || C.mode === "high" || (C.mode === "custom" && (C.custom?.a ?? 0) <= 45);
-    const spot = turns ? this.chaseSpot(m, view, B) : null;
-    const base = C.fwd > 0 ? 0 : Math.PI;
-    // after the whistle, stay put until the next play is set up
-    const settle = turns && m.phase === "whistle" && !view.replay && view.user >= 0;
-    C.chasing = !!spot;
-    C.follow = C.chasing || (settle && C.follow);
-    if (spot) {
-      const dx = spot.x - c.x, dz = spot.z - c.z;
-      // right on top of the ball the direction jumps around, so hold still
-      if (Math.hypot(dx, dz) > 3) C.want = Math.atan2(dx, dz);
-    } else if (!settle) C.want = base;
-    let d = (C.want - C.yaw) % (Math.PI * 2);
-    if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
-    const step = view.cut ? d : d * (1 - Math.exp(-5 * dt));
-    const max = view.cut ? Math.PI : 4.5 * dt;
-    C.yaw += Math.max(-max, Math.min(max, step));
-    // the minimap flips with the view, but not back and forth while looking sideways
-    const cz = Math.cos(C.yaw);
-    if (Math.abs(cz) > 0.35) C.viewFwd = Math.sign(cz);
+    if (view.replay || view.user < 0 || !c || c.team !== view.user) return null;
+    if (m.phase !== "live" && m.phase !== "whistle") return null;
+    return m.play?.def === view.user && B.holder?.team !== view.user && m.play.kind === "scrimmage" ? c : null;
   }
 
   cameraBasis() {
@@ -860,10 +844,10 @@ export class GameRenderer {
   updateCamera(dt, m, view, B) {
     const C = this.cam;
     if (view.attract && C.mode !== "behind") C.mode = "behind";
-    this.turnCamera(dt, m, view, B);
+    const cut = this.aimCamera(dt, m, view, B) || view.cut;
     // the direction the camera looks, and screen right
     const F = { x: Math.sin(C.yaw), z: Math.cos(C.yaw) }, R = { x: -F.z, z: F.x };
-    const me = C.follow ? m.controlled : null;
+    const me = this.followed(m, view, B);
     const focus = this.focusPoint(m, B, view);
     const P = m.play;
     const airKick = B.st === "air" && B.pass && B.pass.kind !== "pass";
@@ -885,7 +869,8 @@ export class GameRenderer {
       // your own view: height, distance and angle (0 = behind the play, 90 = from the sideline)
       const cc = C.custom || { h: 10, d: 16, a: 0 };
       const a = (cc.a * Math.PI) / 180;
-      const zf = clampN(me ? me.z : focus.z, -55, 55), fx = me ? me.x : focus.x;
+      const gap = me ? Math.max(0, (me.z - B.z) * F.z - 2) : 0; // keep the ball in front of the camera
+      const zf = clampN(me ? me.z - F.z * gap : focus.z, -55, 55), fx = me ? me.x * 0.75 + B.x * 0.25 : focus.x;
       const sa = Math.sin(a) * cc.d * z, ca = Math.cos(a) * cc.d * z, ahead = 2 + 5 * Math.cos(a);
       pos = V(fx * (1 - Math.sin(a)) + R.x * sa - F.x * ca, cc.h * z, zf + R.z * sa - F.z * ca);
       look = V(fx * (1 - Math.sin(a) * 0.6) + F.x * ahead, 1, zf + F.z * ahead);
@@ -897,10 +882,12 @@ export class GameRenderer {
       look = V(focus.x * 0.8 + F.x * 8, 0, focus.z + F.z * 8);
       if (Math.abs(pos.z) > END + 4) { const over = Math.abs(pos.z) - END - 4; pos.z = Math.sign(pos.z) * (END + 4); pos.y += over * 0.5; }
     } else if (me) {
-      // chasing the ball: right behind your player, looking past him at it
-      const back = 14 * z;
-      pos = V(me.x - F.x * back, 8.6 * z, me.z - F.z * back);
-      look = V(me.x + F.x * 5.5, 1, me.z + F.z * 5.5);
+      // on defense: behind your player, but never so far up that the ball is behind the camera
+      const gap = Math.max(0, (me.z - B.z) * F.z); // how far the ball is behind him
+      const back = (14 + Math.max(0, gap - 2)) * z;
+      const x = me.x * 0.75 + B.x * 0.25;
+      pos = V(x * 0.9 - F.x * back, (8.6 + Math.min(gap, 25) * 0.12) * z, me.z - F.z * back);
+      look = V(x * 0.9 - F.x * gap * 0.4, 1, me.z + F.z * (5.5 - gap * 0.4));
       // near the edges, slide up instead of back into the goalposts or the stands
       const lz = END - 2.5, lx = HALF_W + 7;
       const over = Math.max(0, Math.abs(pos.z) - lz) + Math.max(0, Math.abs(pos.x) - lx);
@@ -922,10 +909,12 @@ export class GameRenderer {
         pos.y += over * 0.6;
       }
     }
-    if (view.cut) { C.pos.copy(pos); C.look.copy(look); }
+    if (cut) { C.pos.copy(pos); C.look.copy(look); }
     const k = live ? 4.2 : 3.2;
     C.pos.x = damp(C.pos.x, pos.x, k, dt); C.pos.y = damp(C.pos.y, pos.y, k, dt); C.pos.z = damp(C.pos.z, pos.z, k * 1.1, dt);
     C.look.x = damp(C.look.x, look.x, k * 1.3, dt); C.look.y = damp(C.look.y, look.y, k, dt); C.look.z = damp(C.look.z, look.z, k * 1.3, dt);
+    // following a defender: slide sideways with him instead of tilting
+    if (me && !C.turning && (C.mode === "behind" || C.mode === "high")) C.look.x = damp(C.look.x, C.pos.x, k * 4, dt);
     this.camera.position.copy(C.pos);
     if (C.shake > 0) {
       C.shake = Math.max(0, C.shake - dt * 2.5);

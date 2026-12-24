@@ -1045,7 +1045,7 @@ class App {
     const P = m?.play;
     const passMode = this.mode === "game" && P && m.phase === "live" && P.passer && P.passer.team === m.userTeam && P.passer.hasBall && !P.thrown && !P.crossedLOS;
     this.touch.update();
-    const inp = this.input.poll({ basis, passMode, turning: this.mode === "game" && this.renderer.cam.chasing });
+    const inp = this.input.poll({ basis, passMode, turning: this.mode === "game" && this.renderer.cam.turning });
     if (inp.mouse) {
       const g = this.renderer.groundPoint(inp.mouse.sx, inp.mouse.sy);
       inp.mouse = g ? { x: g.x, z: g.z, held: inp.mouse.held, clicked: inp.mouse.clicked, pick: this.pickPlayer(inp.mouse.sx, inp.mouse.sy) } : null;
