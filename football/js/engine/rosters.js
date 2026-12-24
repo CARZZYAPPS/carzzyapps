@@ -11,6 +11,8 @@
 // skin: 0 light, 1 tan, 2 dark tan (render/players.js SKIN).
 // `fill`: generated players added at each position; the first `start` of them
 // are good enough to start.
+// `starters`: players who always start at a position, by last name (null: the
+// best player left). A receiver listed at CB starts on both sides of the ball.
 
 export const FIXED_ROSTERS = {
   TWI: {
@@ -59,5 +61,6 @@ export const FIXED_ROSTERS = {
     ],
     fill: { RB: 1, OL: 4, DL: 2, LB: 2, CB: 3, S: 3, K: 1, P: 1 },
     start: { OL: 2, LB: 1, CB: 1, S: 2, K: 1, P: 1 },
+    starters: { RB: ["Stulberger"], CB: [null, "Gilbert"] },
   },
 };

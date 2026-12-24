@@ -1,7 +1,7 @@
 // The match engine: rules, clock, downs, play setup, CPU play calling and stats.
 // It has no rendering code, so it also runs headless (tests and simulations).
 import { clamp, lerp, dist, gauss, mulberry32, pick, weightedPick, chance, fmtClock, ordinal } from "./util.js";
-import { overall, depthChart, DIFFICULTIES, shortName, ensureAttrs, positionsOf, SIDE_OF, STARTERS, XFACTORS, XF_NEED, xfactorFor, xfactorPlayers } from "./data.js";
+import { overall, depthChart, chosenSpots, DIFFICULTIES, shortName, ensureAttrs, positionsOf, SIDE_OF, STARTERS, XFACTORS, XF_NEED, xfactorFor, xfactorPlayers } from "./data.js";
 import {
   FORMATIONS, OFF_PLAY_BY_ID, DEF_PLAY_BY_ID, OFF_PLAYS, DEF_PLAYS, ROUTES, ZONES, COVERAGES,
   SLOT_PERSONNEL, DEF_FORMATIONS, defPersonnel, underneathZones, OL_SLOTS,
@@ -109,6 +109,7 @@ export class Match {
       def, abbr: def.abbr || def.id, score: 0, timeouts: 3, depth: depthChart(def),
       stats: NEW_TSTATS(), qScores: [0, 0, 0, 0, 0],
     }));
+    this.chosen = this.teams.map((t) => chosenSpots(t.def)); // starters picked by the coach
     // Be a Pro: the user plays as this one player only ({ id }: a player on the user's team)
     this.pro = !this.humans && opts.pro && this.userTeam >= 0 ? { id: opts.pro.id } : null;
     // X-Factors: player id -> { id: ability, team, prog: big plays so far, on: in the zone }
@@ -278,17 +279,29 @@ export class Match {
     return R;
   }
 
-  rebuildDepth(team) { this.teams[team].depth = depthChart({ roster: this.teams[team].def.roster.filter((p) => !this.injured.has(p.id)) }); }
+  rebuildDepth(team) {
+    const def = this.teams[team].def;
+    const T = { roster: def.roster.filter((p) => !this.injured.has(p.id)), starters: def.starters };
+    this.teams[team].depth = depthChart(T);
+    this.chosen[team] = chosenSpots(T);
+  }
 
   pickPersonnel(team, slot, used, override) {
     const [pos, idx] = override || SLOT_PERSONNEL[slot] || ["WR", 0];
     const depth = this.teams[team].depth;
     const list = (depth[pos] || []).filter((p) => !this.injured.has(p.id));
+    // chosen starters keep their spot even if a backup is rated higher: rate the players by depth chart order
+    const free = (p) => !this.startsElsewhere(team, p, pos);
+    const byDepth = list.some((p) => this.chosen[team](p, pos) === pos)
+      ? list.filter(free).map((p) => overall(p, pos)).sort((a, b) => b - a) : null;
+    let rank = 0;
     // fatigue-aware order: tired starters rotate out
     const scored = list.map((p, i) => {
       const en = this.energy.get(p.id) ?? 100;
       // depth order first (a player whose main spot is elsewhere on this side is listed last), then overall and energy
-      return { p, s: overall(p, pos) - (en < 72 ? (72 - en) * 0.9 : 0) - i * 0.01 - (p.pos !== pos && this.startsElsewhere(team, p, pos) ? 1000 : 0) };
+      const open = free(p);
+      const rating = byDepth && open ? byDepth[rank++] : overall(p, pos);
+      return { p, s: rating - (en < 72 ? (72 - en) * 0.9 : 0) - i * 0.01 - (open ? 0 : 1000) };
     }).sort((a, b) => b.s - a.s).map((o) => o.p);
     const avail = scored.filter((p) => !used.has(p.id));
     // the idx-th best at the position, or the best one left if he's already on the field
@@ -307,8 +320,12 @@ export class Match {
     return rp;
   }
 
-  // A two-position player who starts at his main position on this side of the ball (from the depth chart order).
+  // A player who was chosen to start at another position on this side of the ball, or a two-position
+  // player who starts at his main one (from the depth chart order).
   startsElsewhere(team, p, pos) {
+    const chosen = this.chosen[team](p, pos);
+    if (chosen) return chosen !== pos;
+    if (p.pos === pos) return false;
     const depth = this.teams[team].depth;
     const main = depth[p.pos] || [];
     const i = main.indexOf(p);

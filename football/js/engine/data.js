@@ -217,6 +217,8 @@ export function makeTeam(def, seedExtra = 0) {
     div: def.div, style: { ...def.style },
     roster: def.fixed && FIXED_ROSTERS[def.fixed] ? fixedRoster(def, seedExtra) : generateRoster(def.id, seedExtra, def.quality),
   };
+  const chosen = def.fixed && fixedStarters(def.fixed, T.roster);
+  if (chosen) T.starters = chosen;
   if (def.minOvr) boostTo(T, def.minOvr);
   return T;
 }
@@ -260,6 +262,24 @@ function fixedRoster(def, seedExtra) {
   return roster;
 }
 
+// The `starters` of a hand-made roster as player ids (a player who isn't on `roster` is left out).
+export function fixedStarters(fixed, roster) {
+  const src = FIXED_ROSTERS[fixed]?.starters;
+  if (!src) return null;
+  const out = {};
+  for (const pos in src) {
+    const ids = src[pos].map((last) => (last && roster.find((p) => p.real && p.last === last && positionsOf(p).includes(pos))?.id) || null);
+    if (ids.some(Boolean)) out[pos] = ids;
+  }
+  return out;
+}
+
+// One player from a hand-made roster, to add to a league that started before he joined.
+export function makeFixedPlayer(def, first, last) {
+  const x = FIXED_ROSTERS[def.fixed].players.find((y) => y.first === first && y.last === last);
+  return { ...realPlayer(x, def.quality), id: `${def.id.toLowerCase()}_${last.toLowerCase()}` };
+}
+
 // x: { first, last, num, pos, alt, r: { given ratings }, skin, captain, age }
 function realPlayer(x, quality) {
   const base = BASE[x.pos];
@@ -294,26 +314,71 @@ export function refreshTeamIdentity(team) {
   delete team.logo;
 }
 
-// Depth chart: healthy players at each position, best first. A player who
-// also plays another position is listed there too, unless he already starts
-// at his main position on that side of the ball (then he's the last resort).
+// Chosen starters: `team.starters` maps a position to a list of player ids, one
+// per starting spot (null: the best player left). A player can be chosen at one
+// position on each side of the ball; kicker and punter count separately.
+const spotKey = (id, pos) => `${id}|${SIDE_OF[pos] === "k" ? pos : SIDE_OF[pos]}`;
+export const sameSide = (a, b) => spotKey("", a) === spotKey("", b);
+
+// The chosen starters who can play right now: { picks: position -> players by
+// spot, at: spotKey -> the position he was chosen for }.
+function chosenStarters(team) {
+  const picks = {}, at = new Map();
+  if (!team.starters) return { picks, at };
+  const byId = new Map(team.roster.filter((p) => !p.inj).map((p) => [p.id, p]));
+  for (const pos of POSITIONS) {
+    const list = Array.isArray(team.starters[pos]) ? team.starters[pos] : [];
+    picks[pos] = list.slice(0, STARTERS[pos]).map((id) => {
+      const p = byId.get(id);
+      if (!p || !positionsOf(p).includes(pos) || at.has(spotKey(id, pos))) return null;
+      at.set(spotKey(id, pos), pos);
+      return p;
+    });
+  }
+  return { picks, at };
+}
+
+// A lookup for the chosen starters: (player, position) -> the position he was
+// chosen for on that side of the ball, if any.
+export function chosenSpots(team) {
+  const { at } = chosenStarters(team);
+  return (p, pos) => at.get(spotKey(p.id, pos));
+}
+
+// Depth chart: healthy players at each position, the chosen starters in their
+// spots and everyone else best first. A player who also plays another position
+// is listed there too, unless he already starts at his main position (or was
+// chosen to start somewhere else) on that side of the ball: then he's the last resort.
 export function depthChart(team) {
+  const { picks, at } = chosenStarters(team);
+  const away = (p, pos) => { const q = at.get(spotKey(p.id, pos)); return !!q && q !== pos; };
+  const score = (p, pos) => overall(p, pos) - (away(p, pos) ? 1000 : 0);
   const d = {};
   for (const pos of POSITIONS) d[pos] = [];
   const healthy = team.roster.filter((p) => !p.inj);
   for (const p of healthy) (d[p.pos] || (d[p.pos] = [])).push(p);
-  for (const pos of POSITIONS) d[pos].sort((a, b) => overall(b, pos) - overall(a, pos));
+  for (const pos of POSITIONS) d[pos].sort((a, b) => score(b, pos) - score(a, pos));
   const starting = new Set();
-  for (const pos of POSITIONS) for (const p of d[pos].slice(0, STARTERS[pos])) starting.add(p.id + SIDE_OF[pos]);
+  for (const pos of POSITIONS) {
+    const chosen = (picks[pos] || []).filter(Boolean);
+    const rest = d[pos].filter((p) => !chosen.includes(p) && !away(p, pos));
+    for (const p of rest.slice(0, STARTERS[pos] - chosen.length)) starting.add(p.id + SIDE_OF[pos]);
+  }
   const extra = {};
   for (const p of healthy) for (const pos of positionsOf(p).slice(1)) {
-    const busy = starting.has(p.id + SIDE_OF[pos]);
+    const busy = starting.has(p.id + SIDE_OF[pos]) || away(p, pos);
     (extra[pos] || (extra[pos] = [])).push({ p, s: overall(p, pos) - (busy ? 1000 : 0) });
   }
   for (const pos in extra) {
-    const list = d[pos].map((p) => ({ p, s: overall(p, pos) })).concat(extra[pos]);
+    const list = d[pos].map((p) => ({ p, s: score(p, pos) })).concat(extra[pos]);
     list.sort((a, b) => b.s - a.s);
     d[pos] = list.map((x) => x.p);
+  }
+  for (const pos in picks) {
+    if (!picks[pos].some(Boolean)) continue;
+    const list = d[pos].filter((p) => !picks[pos].includes(p));
+    picks[pos].forEach((p, i) => { if (p) list.splice(i, 0, p); });
+    d[pos] = list;
   }
   // Never leave a position empty: borrow the closest fits.
   const fallback = { QB: ["RB", "WR"], RB: ["WR", "CB"], WR: ["TE", "RB", "CB"], TE: ["OL", "WR"], OL: ["DL", "TE"],

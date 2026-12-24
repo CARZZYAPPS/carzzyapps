@@ -854,7 +854,7 @@ export class Screens {
     if (L.phase === "draft") { this.show("draft"); return; }
     const T = S.teamById(L, L.userTeam);
     const R = teamRatings(T);
-    const tabs = [["overview", "Overview"], ["schedule", "Schedule"], ["standings", "Standings"], ["roster", "Roster"], ["trades", "Trades"], ["freeagents", "Free Agents"], ["training", "Training"], ["leaders", "Leaders"], ["history", "History"]];
+    const tabs = [["overview", "Overview"], ["schedule", "Schedule"], ["standings", "Standings"], ["roster", "Roster"], ["lineup", "Lineup"], ["trades", "Trades"], ["freeagents", "Free Agents"], ["training", "Training"], ["leaders", "Leaders"], ["history", "History"]];
     const body = h("div");
     const tabBar = h("div", { class: "tabs" });
     // coach points and cap space change from inside the tabs, so they're redrawn with them
@@ -917,7 +917,7 @@ export class Screens {
         L.awards ? h("div", { class: "small", style: { marginTop: "10px" } },
           L.awards.mvp ? h("div", null, "MVP: ", h("b", null, `${L.awards.mvp.name}`), ` (${L.awards.mvp.pos}, ${S.teamAbbr(L, L.awards.mvp.team)})`) : null,
           L.awards.dpoy ? h("div", null, "Defensive POY: ", h("b", null, `${L.awards.dpoy.name}`), ` (${L.awards.dpoy.pos}, ${S.teamAbbr(L, L.awards.dpoy.team)})`) : null) : null,
-        h("button", { class: "btn primary", style: { marginTop: "14px" }, on: { click: () => { this.app.beginOffseason(); } } }, "BEGIN OFFSEASON & DRAFT ", icon("play"))));
+        h("button", { class: "btn primary", style: { marginTop: "14px" }, on: { click: () => { this.app.beginOffseason(); } } }, "BEGIN OFFSEASON & DRAFT ", icon("play")), this.difficultyPicker(L)));
     } else if (g) {
       const home = S.teamById(L, g.home), away = S.teamById(L, g.away);
       const rh = teamRatings(home), ra = teamRatings(away);
@@ -931,7 +931,8 @@ export class Screens {
         h("div", { class: "row", style: { justifyContent: "center" } },
           h("button", { class: "btn primary", style: { fontSize: "16px", padding: "12px 28px" }, on: { click: () => this.app.playSeasonGame() } }, resumeLabel(this.app.savedSeasonGame()), icon("play")),
           h("button", { class: "btn", on: { click: async () => { if (await confirmModal("Simulate this game?", this.app.savedSeasonGame() ? "Your saved game in progress will be replaced by the simulated result, and you won't earn coach XP for it." : "You won't earn coach XP for simulated games.", { ok: "Sim game" })) this.app.simSeasonGame(); } } }, "Sim game")),
-        h("div", { class: "small muted center", style: { marginTop: "8px" } }, `${L.qtrMin}-minute quarters · ${DIFFICULTIES[L.difficulty].name}`)));
+        h("div", { class: "small muted center", style: { marginTop: "8px" } }, `${L.qtrMin}-minute quarters · ${DIFFICULTIES[L.difficulty].name}`),
+        this.difficultyPicker(L)));
     } else if (L.phase === "regular") {
       left.appendChild(h("div", { class: "panel center" },
         h("h3", null, S.weekLabel(L)),
@@ -963,6 +964,17 @@ export class Screens {
     right.appendChild(h("div", { class: "panel" }, h("h3", null, "CFL news"), h("div", { class: "news" }, L.news.slice(0, 14).map((n) => h("div", { class: n.kind }, n.text)))));
     void rerender;
     return wrap;
+  }
+
+  // Difficulty for the coming season (only between seasons, and not with a game already under way).
+  difficultyPicker(L) {
+    if (!S.canChangeDifficulty(L) || this.app.savedSeasonGame()) return null;
+    const legend = isUnlocked(this.profile, "legend");
+    const opts = DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, disabled: d.id === 3 && !legend && L.difficulty !== 3, title: d.id === 3 && !legend ? "Unlocks at coach level 4" : d.desc }));
+    return h("div", { style: { marginTop: "14px", textAlign: "center" } },
+      h("div", { class: "small muted", style: { marginBottom: "6px" } }, L.phase === "regular" ? "Season difficulty (locks after your first game)" : "Difficulty for next season"),
+      h("div", { style: { display: "flex", justifyContent: "center" } },
+        seg(opts, L.difficulty, (v) => { L.difficulty = v; this.app.saveLeague(); this.show(this.cur); }, { audio: this.audio })));
   }
 
   bracket(L) {
@@ -1028,17 +1040,62 @@ export class Screens {
       h("div", { class: "panel", style: { gridColumn: "1 / -1" } }, h("div", { class: "small muted" }, "Playoffs: both division winners plus the two best remaining records. Ties broken by head-to-head, then point differential.")));
   }
 
+  // Captains and starters: a choice for every starting spot on offense, defense and special teams.
+  hub_lineup(L, rerender) {
+    const T = S.teamById(L, L.userTeam);
+    const now = S.lineup(T);
+    const NAMES = { QB: "Quarterback", RB: "Running back", WR: "Receivers", TE: "Tight end", OL: "Offensive line", DL: "Defensive line", LB: "Linebackers", CB: "Cornerbacks", S: "Safeties", K: "Kicker", P: "Punter" };
+    const changed = () => { this.audio.ui("click"); this.app.saveLeague(); rerender(); };
+    const startsAt = (p) => POSITIONS.filter((pos) => now[pos].spots.some((s) => (s.out || s.p) === p));
+    const pickStyle = { width: "100%", minWidth: "0", boxSizing: "border-box" };
+    const spot = (pos, s, i) => {
+      const cur = s.out || s.p;
+      const can = T.roster.filter((p) => p === cur || positionsOf(p).includes(pos)).sort((a, b) => overall(b, pos) - overall(a, pos));
+      return h("div", { style: { margin: "4px 0" } },
+        h("select", { "aria-label": `${NAMES[pos]}, starter ${i + 1}`, style: pickStyle, on: { change: (e) => { S.setStarter(L, pos, i, e.target.value); changed(); } } },
+          can.map((p) => {
+            const at = startsAt(p).filter((x) => x !== pos);
+            return h("option", { value: p.id, selected: p === cur, disabled: !!p.inj && p !== cur },
+              `${fullName(p)} #${p.num} · ${overall(p, pos)} OVR${p.inj ? ` · injured ${p.inj}w` : ""}${at.length ? ` · starts at ${at.join(", ")}` : ""}`);
+          })),
+        s.out && s.p ? h("div", { class: "small muted" }, `${fullName(s.p)} fills in until he's back.`) : null);
+    };
+    const group = (title, list) => h("div", { class: "panel" }, h("h3", null, title), list.map((pos) => h("div", { style: { marginBottom: "12px" } },
+      h("div", { class: "row", style: { gap: "8px", alignItems: "center" } }, h("b", null, NAMES[pos]),
+        now[pos].auto ? h("span", { class: "small muted" }, "Best players start")
+          : h("button", { class: "btn small", "aria-label": `${NAMES[pos]}: start the best players`, on: { click: () => { S.autoStarters(L, pos); changed(); } } }, "Auto")),
+      now[pos].spots.map((s, i) => spot(pos, s, i)))));
+    const captain = (side) => {
+      const cur = S.captainOf(T, side);
+      const list = S.captainChoices(T, side);
+      if (cur && !list.includes(cur)) list.unshift(cur);
+      return h("div", { class: "opt" }, h("label", null, side),
+        h("select", { "aria-label": `${side} captain`, style: { ...pickStyle, flex: "1", maxWidth: "340px" }, on: { change: (e) => { S.setCaptain(L, side, e.target.value); changed(); } } },
+          h("option", { value: "", selected: !cur }, "No captain"),
+          list.map((p) => h("option", { value: p.id, selected: p === cur }, `${fullName(p)} #${p.num} · ${posLabel(p)}`))));
+    };
+    return h("div", { class: "col" },
+      h("div", { class: "panel" }, h("h3", null, "Captains"), S.CAPTAIN_SIDES.map(([side]) => captain(side))),
+      h("div", { class: "row", style: { gap: "10px" } },
+        h("button", { class: "btn small", disabled: POSITIONS.every((pos) => now[pos].auto), on: { click: () => { S.autoStarters(L); changed(); } } }, "Auto lineup"),
+        h("span", { class: "small muted" }, "A player with a position on each side can start on both offense and defense. To give a player another position, use Edit player on the Roster tab. Tired starters still come off for a rest.")),
+      h("div", { class: "grid2" }, group("Offense", ["QB", "RB", "WR", "TE", "OL"]),
+        h("div", { class: "col" }, group("Defense", ["DL", "LB", "CB", "S"]), group("Special teams", ["K", "P"]))));
+  }
+
   hub_roster(L, rerender) {
+    const team = S.teamById(L, L.userTeam);
+    const captain = (p) => S.captainRoles(team, p).join(" and ").replace(" and Defense", " and defense");
     const rows = S.rosterView(L, L.userTeam);
     if (!this.selPlayer || !rows.some((r) => r.p.id === this.selPlayer)) this.selPlayer = rows[0].p.id;
     const sel = rows.find((r) => r.p.id === this.selPlayer);
     const table = h("table", { class: "tbl" },
       h("thead", null, h("tr", null, h("th", null, "Pos"), h("th", null, "#"), h("th", null, "Name"), h("th", { class: "num" }, "Age"), h("th", { class: "num" }, "OVR"), h("th", { class: "num" }, "Salary"), h("th", { class: "num" }, "Yrs"), h("th", null, "XP"), h("th", null, ""))),
       h("tbody", null, rows.map((r) => h("tr", { class: "click" + (r.p.id === this.selPlayer ? " me" : ""), on: { click: () => { this.selPlayer = r.p.id; this.audio.ui("click"); rerender(); } } },
-        h("td", null, posLabel(r.p)), h("td", null, r.p.num), h("td", null, fullName(r.p), r.p.captain ? h("span", { class: "tag st", style: { marginLeft: "6px" }, title: `${r.p.captain} captain` }, "C") : null), h("td", { class: "num" }, r.p.age), h("td", { class: "num" }, ovrBadge(r.ovr)),
+        h("td", null, posLabel(r.p)), h("td", null, r.p.num), h("td", null, fullName(r.p), captain(r.p) ? h("span", { class: "tag st", style: { marginLeft: "6px" }, title: `${captain(r.p)} captain` }, "C") : null), h("td", { class: "num" }, r.p.age), h("td", { class: "num" }, ovrBadge(r.ovr)),
         h("td", { class: "num small" }, S.fmtMoney(r.p.sal || 0)), h("td", { class: "num small", style: { color: r.p.yrs <= 1 ? "#ffd23f" : "" }, title: r.p.yrs <= 1 ? "Final season of his contract" : "" }, r.p.yrs || 1),
         h("td", null, h("div", { class: "xpbar", style: { width: "60px" } }, h("div", { style: { width: `${S.playerLevelInfo(r.p).pct * 100}%` } }))),
-        h("td", null, r.starter ? h("span", { class: "tag st" }, "STARTER") : null, r.p.inj ? h("span", { class: "tag inj", style: { marginLeft: "4px" } }, `INJ ${r.p.inj}w`) : null)))));
+        h("td", null, r.starts.length ? h("span", { class: "tag st", title: `Starts at ${r.starts.join(" and ")}` }, r.starts.length > 1 ? `STARTER ${r.starts.join("/")}` : "STARTER") : null, r.p.inj ? h("span", { class: "tag inj", style: { marginLeft: "4px" } }, `INJ ${r.p.inj}w`) : null)))));
     const T = S.teamById(L, L.userTeam);
     const full = T.roster.length >= S.MAX_ROSTER;
     const bar = h("div", { class: "row", style: { marginBottom: "8px", gap: "10px" } },
@@ -1101,6 +1158,7 @@ export class Screens {
 
   playerCard(L, row, rerender) {
     const p = row.p;
+    const captain = S.captainRoles(S.teamById(L, L.userTeam), p).join(" and ").replace(" and Defense", " and defense");
     const keys = Object.keys(KEY_ATTRS[p.pos]).sort((a, b) => KEY_ATTRS[p.pos][b] - KEY_ATTRS[p.pos][a]);
     // then what matters at his other positions, then the basics
     const altKeys = [...new Set(positionsOf(p).slice(1).flatMap((pos) => Object.keys(KEY_ATTRS[pos]).sort((a, b) => KEY_ATTRS[pos][b] - KEY_ATTRS[pos][a])))].filter((k) => !keys.includes(k));
@@ -1131,7 +1189,7 @@ export class Screens {
     return h("div", { class: "panel" },
       h("div", { class: "row" }, h("div", { style: { fontFamily: "var(--head)", fontSize: "40px", color: "#ffd23f", width: "64px" } }, `#${p.num}`),
         h("div", { class: "grow" }, h("h2", { style: { marginBottom: "2px" } }, fullName(p)), h("div", { class: "muted" }, `${posLabel(p)} · Age ${p.age} · Potential ${potGrade}${p.draftedYear ? ` · Drafted Y${p.draftedYear}` : ""}`),
-          p.captain ? h("div", { class: "small gold" }, `${p.captain} captain`) : null,
+          captain ? h("div", { class: "small gold" }, `${captain} captain`) : null,
           p.alt?.length ? h("div", { class: "small muted" }, "Overall by position: ", positionsOf(p).map((x) => `${x} ${overall(p, x)}`).join(" · ")) : null),
         h("div", { class: "center" }, h("div", { class: "small muted" }, "OVR"), h("div", { style: { fontFamily: "var(--head)", fontSize: "34px", color: ovrColor(ovr) } }, ovr))),
       h("div", { class: "row", style: { gap: "8px", marginTop: "8px" } },
@@ -1316,7 +1374,7 @@ export class Screens {
             pk ? h("button", { class: "btn small", on: { click: () => { while (S.draftOnClock(L)) { S.cpuDraftUntilUser(L); if (S.draftOnClock(L)) S.autoDraftUser(L); } this.app.saveLeague(); this.show("draft"); } } }, "Auto-draft rest") : null),
           h("div", { class: "small muted", style: { marginBottom: "6px" } }, "Scouts give an OVR range and a potential grade. Rookies grow fast — high potential players can become stars in 2-3 seasons."),
           prospects),
-        h("div", { class: "col" }, h("div", { class: "panel" }, h("h3", null, "Draft board"), log), this.expiringPanel(L))));
+        h("div", { class: "col" }, h("div", { class: "panel" }, this.difficultyPicker(L)), h("div", { class: "panel" }, h("h3", null, "Draft board"), log), this.expiringPanel(L))));
     this.root.appendChild(el);
     this.keyHandler = (code) => { if (code === "Escape") { this.show("main"); return true; } return false; };
   }

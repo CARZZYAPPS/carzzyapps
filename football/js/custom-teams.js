@@ -97,6 +97,8 @@ export function clubTeam(id, league) {
   if (S?.roster?.length) {
     // fresh ids, so they can't match players made this session; healthy for a one-off game
     T.roster = JSON.parse(JSON.stringify(S.roster)).map((p) => ({ ...p, id: "q" + p.id, inj: 0 }));
+    delete T.starters;
+    if (S.starters) T.starters = Object.fromEntries(Object.entries(S.starters).map(([pos, ids]) => [pos, ids.map((x) => (x ? "q" + x : null))]));
   }
   return T;
 }

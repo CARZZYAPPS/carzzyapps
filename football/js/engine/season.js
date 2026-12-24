@@ -3,14 +3,14 @@
 import {
   TEAMS, makeTeam, makePlayer, overall, teamRatings, depthChart, ATTRS, ATTR_NAMES, KEY_ATTRS,
   POSITIONS, ROSTER_COUNTS, renumber, shortName, fullName, IDENTITY_KEYS, refreshTeamIdentity, BASE,
-  ensureAttrs, positionsOf, freeNumber,
+  ensureAttrs, positionsOf, freeNumber, STARTERS, SIDE_OF, sameSide, fixedStarters, makeFixedPlayer,
 } from "./data.js";
 import { isInappropriate, tidyName } from "./names.js";
 import { mulberry32, gauss, clamp, pick, shuffle, randInt, weightedPick } from "./util.js";
 
 // Every season is a full 17-game regular season.
 export const SEASON_GAMES = 17;
-const ROSTER_RATINGS_VERSION = 1;
+const ROSTER_RATINGS_VERSION = 2;
 export const TRAINING_FOCUS = [
   { id: "balanced", name: "Balanced", desc: "Small XP boost for the whole roster.", groups: null },
   { id: "passing", name: "Passing Game", desc: "QBs, receivers and tight ends train hard.", groups: ["QB", "WR", "TE"] },
@@ -87,14 +87,47 @@ export function refreshLeagueTeams(L) {
     // Saves created just before this marker was added already have the adjusted roster.
     const hasCurrentRoster = players.some((p) => p.first === "Ephraim" && p.last === "Sugerman")
       && players.some((p) => p.first === "Meir" && p.last === "Morgan");
-    if (twisters && !hasCurrentRoster) {
+    if (twisters && !L.rosterRatingsVersion && !hasCurrentRoster) {
       for (const p of twisters.roster) for (const a of ATTRS) p.r[a] = Math.max(20, p.r[a] - 2);
     }
+    if (twisters) updateTwisters(L, twisters, players);
     L.rosterRatingsVersion = ROSTER_RATINGS_VERSION;
   }
   for (const p of L.fa || []) ensureAttrs(p);
   for (const p of L.draft?.prospects || []) ensureAttrs(p);
   ensureContracts(L);
+}
+
+// Seasons keep the roster they started with. This brings the Twisters in an older one up to date:
+// Ephraim Sugerman and Meir Morgan join, and Ezra Stulberger (RB) and Naftali Gilbert (CB as well
+// as WR) start. Players who were traded away or released stay where they are.
+function updateTwisters(L, T, players) {
+  const def = TEAMS.find((d) => d.id === T.id);
+  const find = (list, first, last) => list.find((p) => p.real && p.first === first && p.last === last);
+  // Real players' ids hold their place in the roster file, and everyone after David Wishnivetski
+  // moved down when the two joined: an old place means the season started without them.
+  const startedWithout = [["Avner", "Joseph", 7], ["Yehuda", "Waxman", 8], ["Yosef Chaim", "Shabtai", 9], ["Judah", "Frieden", 10],
+    ["Natee", "Hofstatter", 11], ["Elchanan", "Greenbaum", 12], ["Shlomo", "Bahar", 13], ["Pinny", "Kessock", 14], ["Yosef", "Muschel", 15], ["Chaim", "Weisz", 16]]
+    .some(([first, last, i]) => find(players, first, last)?.id.startsWith(`twi${i}_`));
+  if (startedWithout) {
+    const taken = (n) => T.roster.some((p) => p.num === n);
+    const david = find(T.roster, "David", "Wishnivetski");
+    if (david?.num === 3 && !taken(8)) david.num = 8;
+    for (const [first, last] of [["Ephraim", "Sugerman"], ["Meir", "Morgan"]]) {
+      if (find(players, first, last)) continue;
+      const p = makeFixedPlayer(def, first, last);
+      p.age += L.year - 1;
+      if (taken(p.num)) p.num = freeNumber(T.roster, p.pos, rngFor(L, 83));
+      T.roster.push(p);
+      addNews(L, `${p.pos} ${fullName(p)} (${overall(p)} OVR) joins the ${T.name}.`, "info");
+    }
+  }
+  const ezra = find(T.roster, "Ezra", "Stulberger");
+  if (ezra?.pos === "WR" && ezra.alt?.includes("RB")) {
+    ezra.alt = ["WR", ...ezra.alt.filter((x) => x !== "RB")];
+    ezra.pos = "RB";
+  }
+  T.starters = { ...fixedStarters(def.fixed, T.roster), ...T.starters };
 }
 
 // Leagues started before the newest clubs were added get them at the start of
@@ -544,7 +577,7 @@ function makeFreeAgent(rng) {
 }
 
 function toFreeAgency(L, p) {
-  delete p.custom; delete p.rookie; delete p.retire; delete p.sal; delete p.yrs;
+  delete p.captain; delete p.custom; delete p.rookie; delete p.retire; delete p.sal; delete p.yrs;
   p.ask = marketValue(p);
   L.fa.push(p);
 }
@@ -739,6 +772,7 @@ export function makeTrade(L, otherId, giveIds, getIds) {
     from.roster.splice(from.roster.indexOf(p), 1);
     // a new team: keep his number unless someone there already wears it
     if (to.roster.some((x) => x.num === p.num)) p.num = freeNumber(to.roster, p.pos, rngFor(L, 71));
+    delete p.captain;
     to.roster.push(p);
     if (L.stats[p.id]) L.stats[p.id].team = to.id;
   };
@@ -1125,9 +1159,10 @@ export function startNewSeason(L) {
       }
     }
     if (isUser) {
-      // over the roster limit or the cap: release the least valuable backups
+      // over the roster limit or the cap: release the least valuable backups (the starters you chose go last)
+      const chosen = new Set(Object.values(T.starters || {}).flat());
       const backups = () => T.roster.filter((p) => T.roster.filter((x) => x.pos === p.pos).length > MIN_AT_POS[p.pos])
-        .sort((a, b) => overall(a) - overall(b) || (b.sal || 0) - (a.sal || 0));
+        .sort((a, b) => chosen.has(a.id) - chosen.has(b.id) || overall(a) - overall(b) || (b.sal || 0) - (a.sal || 0));
       while (T.roster.length > MAX_ROSTER || payroll(T) > SALARY_CAP) {
         const list = backups();
         if (!list.length) break;
@@ -1168,6 +1203,72 @@ export function startNewSeason(L) {
   return true;
 }
 
+// ------------------------------------------------------------------ lineup, captains and difficulty
+// The starting spots at every position: { pos: { auto, spots: [{ p, out }] } }. `auto`: the best
+// players start. `out`: an injured starter you chose, while `p` fills in for him.
+export function lineup(T) {
+  const d = depthChart(T);
+  const res = {};
+  for (const pos of POSITIONS) {
+    const ids = T.starters?.[pos] || [];
+    const chosen = ids.map((id) => T.roster.find((p) => p.id === id && positionsOf(p).includes(pos)) || null);
+    res[pos] = {
+      auto: !chosen.some(Boolean),
+      spots: Array.from({ length: STARTERS[pos] }, (_, i) => ({ p: d[pos][i] || null, out: chosen[i]?.inj ? chosen[i] : null })),
+    };
+  }
+  return res;
+}
+
+// Puts a player in a starting spot. The rest of that position stays as it is now, and he leaves any
+// other spot he had on that side of the ball (he can still start on the other side).
+export function setStarter(L, pos, spot, pid) {
+  const T = teamById(L, L.userTeam);
+  const p = T?.roster.find((x) => x.id === pid);
+  if (!p || !positionsOf(p).includes(pos) || !(spot >= 0 && spot < STARTERS[pos])) return false;
+  const now = lineup(T);
+  const others = POSITIONS.filter((q) => q !== pos && sameSide(q, pos));
+  const elsewhere = (x) => others.some((q) => now[q].spots.some((s) => (s.out || s.p) === x));
+  const ids = now[pos].spots.map((s) => { const x = s.out || s.p; return x && positionsOf(x).includes(pos) && !elsewhere(x) ? x.id : null; });
+  const had = ids.indexOf(pid);
+  if (had >= 0) ids[had] = ids[spot];
+  ids[spot] = pid;
+  T.starters = { ...T.starters, [pos]: ids };
+  for (const q of others) if (T.starters[q]) T.starters[q] = T.starters[q].map((id) => (id === pid ? null : id));
+  return true;
+}
+
+// Back to the best players starting (at one position, or everywhere).
+export function autoStarters(L, pos = null) {
+  const T = teamById(L, L.userTeam);
+  if (!T) return;
+  if (pos) { if (T.starters) delete T.starters[pos]; } else T.starters = {};
+}
+
+// Captains: `team.captains` holds a player id for each side. Hand-made rosters start with theirs on
+// the players themselves (p.captain) until you pick your own.
+export const CAPTAIN_SIDES = [["Offense", "o"], ["Defense", "d"]];
+export function captainOf(T, side) {
+  return T.roster.find((p) => (T.captains ? T.captains[side] === p.id : p.captain === side)) || null;
+}
+export function captainRoles(T, p) { return CAPTAIN_SIDES.map(([side]) => side).filter((side) => captainOf(T, side) === p); }
+export function captainChoices(T, side) {
+  const code = CAPTAIN_SIDES.find((x) => x[0] === side)[1];
+  return T.roster.filter((p) => positionsOf(p).some((pos) => SIDE_OF[pos] === code)).sort((a, b) => overall(b) - overall(a));
+}
+export function setCaptain(L, side, pid) {
+  const T = teamById(L, L.userTeam);
+  if (!T || (pid && !captainChoices(T, side).some((p) => p.id === pid))) return false;
+  T.captains = { ...Object.fromEntries(CAPTAIN_SIDES.map(([s]) => [s, captainOf(T, s)?.id || null])), [side]: pid || null };
+  return true;
+}
+
+// The difficulty can change between seasons: from the end of the playoffs until your first game of the next one.
+export function canChangeDifficulty(L) {
+  if (L.phase === "champion" || L.phase === "draft") return true;
+  return L.phase === "regular" && L.week === 0 && !userGame(L)?.played;
+}
+
 // ------------------------------------------------------------------ misc
 export function addNews(L, text, kind = "info") {
   L.news.unshift({ text, kind, year: L.year, week: L.week, phase: L.phase });
@@ -1177,11 +1278,10 @@ export function addNews(L, text, kind = "info") {
 export function rosterView(L, teamId) {
   const T = teamById(L, teamId);
   const d = depthChart(T);
-  const starterIds = new Set();
-  const starters = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 2, S: 2, K: 1, P: 1 };
-  for (const pos in starters) for (const p of (d[pos] || []).slice(0, starters[pos])) starterIds.add(p.id);
+  const startsAt = new Map(); // player id -> positions he starts at
+  for (const pos of POSITIONS) for (const p of d[pos].slice(0, STARTERS[pos])) startsAt.set(p.id, [...(startsAt.get(p.id) || []), pos]);
   return T.roster.slice().sort((a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos) || overall(b) - overall(a))
-    .map((p) => ({ p, ovr: overall(p), starter: starterIds.has(p.id), stats: L.stats[p.id] || null }));
+    .map((p) => ({ p, ovr: overall(p), starts: startsAt.get(p.id) || [], stats: L.stats[p.id] || null }));
 }
 
 export { ATTRS };
