@@ -1,4 +1,4 @@
-// Shared site script: loads the feedback popup and runs the navbar
+// Shared site script: loads the feedback and poll popups and runs the navbar
 // (current-page highlight, account dropdown, mobile drawer, sign-in state).
 // The navbar markup itself is built into each page by Jekyll from
 // _includes/navbar.html, so it shows up without waiting for this script.
@@ -12,6 +12,22 @@ const CZ_ON_MAIN_SITE = CZ_SITE === location.origin;
 // The feedback form only works on the main site (it talks to its parent
 // page with same-origin messages); elsewhere the footer link just opens it.
 if (CZ_ON_MAIN_SITE) {
+    // When this browser first visited, so /poll-popup.js can skip brand-new
+    // visitors. Must run before feedback-popup.js, which saves its own keys on
+    // a first visit. People who visited before this was added are recognized
+    // by the date in tracker.js's userToken or by the feedback popup's key.
+    try {
+        if (!localStorage.getItem('carzzyFirstSeenAt')) {
+            const tokenTime = /^user_(\d{13})_/.exec(localStorage.getItem('userToken') || '');
+            const visitedBefore = localStorage.getItem('carzzyFeedbackSubmitted') !== null;
+            localStorage.setItem('carzzyFirstSeenAt', tokenTime ? tokenTime[1] : visitedBefore ? '1' : String(Date.now()));
+        }
+    } catch (error) { /* storage blocked: polls stay hidden */ }
+
+    const pollPopupScript = document.createElement('script');
+    pollPopupScript.src = '/poll-popup.js';
+    document.head.appendChild(pollPopupScript);
+
     const feedbackPopupScript = document.createElement('script');
     feedbackPopupScript.src = '/feedback-popup.js';
     document.head.appendChild(feedbackPopupScript);
