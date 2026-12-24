@@ -12,7 +12,7 @@ body {
 
 #rr-app {
   position: fixed;
-  top: 80px;
+  top: var(--cz-nav-height, 80px);
   left: 0;
   right: 0;
   bottom: 0;
