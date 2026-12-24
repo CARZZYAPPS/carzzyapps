@@ -47,7 +47,7 @@ layout: null
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=14">
+  <link rel="stylesheet" href="/Rhythm-Runner/style.css?v=15">
 
   <script type="importmap">
     {
@@ -98,16 +98,17 @@ layout: null
       </div>
       <div id="hud-banner" class="hud-banner" aria-live="polite"></div>
       <div id="hud-hint" class="hud-hint">
-        <span class="only-keys"><span class="rr-keys"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span> turn · SPACE switch color · collect the gold notes</span>
-        <span class="only-touch">Arrows or swipe sideways to turn · swipe up or down to switch color</span>
+        <span class="only-keys"><span class="rr-keys"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span> turn (hold to keep turning) · SPACE switch color · collect the gold notes</span>
+        <span class="only-touch">Arrows or swipe to turn, hold to keep turning · tap to switch color</span>
       </div>
       <div id="hud-prism" class="hud-prism" aria-live="off">
         <div>PRISM ENDS IN <b id="hud-prism-left">4.0s</b></div>
         <div class="hud-prism-sub">then you're <span id="hud-prism-color">BLUE</span></div>
       </div>
-      <!-- Phones: arrow buttons (game.js handles the touches) -->
+      <!-- Phones: arrow and color buttons (game.js handles the touches) -->
       <div class="rr-pads" aria-hidden="true">
         <div class="rr-pad" id="pad-left"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg></div>
+        <div class="rr-pad rr-pad-color" id="pad-color"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3"/></svg><span>COLOR</span></div>
         <div class="rr-pad" id="pad-right"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></div>
       </div>
       <div class="hud-beat" id="hud-beat" aria-hidden="true">
@@ -195,8 +196,8 @@ layout: null
     <button type="button" class="rr-modal-close" data-close aria-label="Close"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     <h2 id="rr-howto-title">HOW TO PLAY</h2>
     <div class="rr-howto">
-      <span><span class="only-keys"><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg></kbd><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></kbd></span><span class="only-touch">Arrows or swipe sideways</span></span><span>Turn around the tunnel wall</span>
-      <span><span class="only-keys"><kbd>Space</kbd></span><span class="only-touch">Swipe up / down</span></span><span>Switch color: blue <span class="rr-swap"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3"/></svg></span> pink</span>
+      <span><span class="only-keys"><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg></kbd><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></kbd></span><span class="only-touch">Arrows or swipe sideways</span></span><span>Turn around the tunnel wall. Hold to keep turning</span>
+      <span><span class="only-keys"><kbd>Space</kbd></span><span class="only-touch">Tap, or the color button</span></span><span>Switch color: blue <span class="rr-swap"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3"/></svg></span> pink</span>
       <span class="only-keys"><kbd>P</kbd> <kbd>M</kbd></span><span class="only-keys">Pause · mute</span>
     </div>
     <ul class="rr-rules">
@@ -225,7 +226,7 @@ layout: null
       startBtn.textContent = "UNAVAILABLE";
     };
     try {
-      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=14");
+      const { RhythmRunner } = await import("/Rhythm-Runner/game.js?v=15");
       window.rrGame = new RhythmRunner();
       startBtn.disabled = false;
       startBtn.innerHTML = '<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z"/></svg> PLAY';

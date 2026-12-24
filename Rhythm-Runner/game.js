@@ -36,6 +36,10 @@ const PRISM_BEATS = 8;
 const GRACE_S = 0.1; // seconds after a gate in which a late move or shift still counts
 const LOOK_S = 0.07; // seconds before a note or gate at which its sound is scheduled
 const SWIPE_PX = 24; // how far a finger moves before it counts as a swipe
+const TAP_MS = 350; // a touch longer than this isn't a tap
+const HOLD_DELAY_MS = 200; // how long an arrow is held before it starts repeating
+const SWIPE_HOLD_DELAY_MS = 260; // the same after a swipe, so a slow swipe is still one turn
+const HOLD_REPEAT_MS = 85; // time between turns while holding
 const PTS = { note: 25, gate: 30, clear: 10, perfect: 100, good: 40 };
 
 const LAYER_NAMES = ['DRUMS', 'BASS', 'CHORDS', 'CHIMES', 'OVERDRIVE'];
@@ -400,6 +404,8 @@ export class RhythmRunner {
         this.initPlayer();
         this.initObjects();
         this.initUI();
+        this.holds = []; // turns being held down: { id, dir }, newest last
+        this.nextTurnAt = 0;
         this.initInput();
         this.resetRun();
         this.onResize();
@@ -1109,7 +1115,7 @@ export class RhythmRunner {
             if (this.state === 'playing') {
                 if (turnKeys[e.code] || shiftKeys.has(e.code)) e.preventDefault();
                 if (e.repeat) return;
-                if (turnKeys[e.code]) this.turn(turnKeys[e.code], e.timeStamp);
+                if (turnKeys[e.code]) this.holdTurn(e.code, turnKeys[e.code], e.timeStamp, HOLD_DELAY_MS);
                 else if (shiftKeys.has(e.code)) this.shift(e.timeStamp);
                 else if (e.code === 'Escape' || e.code === 'KeyP') this.pause();
                 else if (e.code === 'KeyM') this.toggleMute();
@@ -1124,38 +1130,68 @@ export class RhythmRunner {
             }
         });
 
-        // Touch: the arrow buttons turn as soon as they're touched. Anywhere else, swipe:
-        // sideways turns, up or down switches color. A swipe counts once it has gone
-        // SWIPE_PX, without waiting for the finger to lift, to keep it in time with the music.
+        // Keep listening while paused, so a key let go then doesn't keep turning later.
+        window.addEventListener('keyup', (e) => {
+            if (turnKeys[e.code]) this.releaseTurn(e.code);
+        });
+
+        // Touch: the arrow and color buttons act as soon as they're touched. Anywhere else,
+        // a tap switches color, a sideways swipe turns, and an up or down swipe also
+        // switches color. A swipe counts once it has gone SWIPE_PX, without waiting for the
+        // finger to lift, to keep it in time with the music. Holding an arrow, or keeping
+        // the finger down after a sideways swipe, keeps turning.
         const stage = $('rr-stage');
-        const pads = [[$('pad-left'), -1], [$('pad-right'), 1]];
-        const touches = new Map(); // pointerId -> { pad } or { x, y } where a swipe started
+        const pads = [[$('pad-left'), -1], [$('pad-right'), 1], [$('pad-color'), 0]];
+        const touches = new Map(); // pointerId -> { pad }, or { x, y, ts, dir } for a tap or swipe
         const inside = (el, e) => {
             const r = el.getBoundingClientRect();
             return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
         };
         stage.addEventListener('pointerdown', (e) => {
             if (this.state !== 'playing') return;
+            if (e.target.closest && e.target.closest('button')) return; // the pause button
             const hit = this.touchDevice && pads.find(([el]) => inside(el, e));
             if (hit) {
-                this.turn(hit[1], e.timeStamp);
+                if (hit[1]) this.holdTurn(e.pointerId, hit[1], e.timeStamp, HOLD_DELAY_MS);
+                else this.shift(e.timeStamp);
                 hit[0].classList.add('is-down');
                 touches.set(e.pointerId, { pad: hit[0] });
-            } else touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            } else touches.set(e.pointerId, { x: e.clientX, y: e.clientY, ts: e.timeStamp, dir: 0 });
             this.root.classList.add('touched');
         });
         window.addEventListener('pointermove', (e) => {
             const t = touches.get(e.pointerId);
             if (!t || t.pad) return;
             const dx = e.clientX - t.x, dy = e.clientY - t.y;
+            if (t.dir) {
+                // Already turning: measure from the furthest point, so swiping back reverses.
+                if (dx * t.dir > 0) t.x = e.clientX;
+                else if (Math.abs(dx) >= SWIPE_PX) {
+                    t.dir = -t.dir;
+                    t.x = e.clientX;
+                    this.holdTurn(e.pointerId, t.dir, e.timeStamp, SWIPE_HOLD_DELAY_MS);
+                }
+                return;
+            }
             if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
-            touches.delete(e.pointerId); // one move per swipe
-            if (Math.abs(dx) > Math.abs(dy)) this.turn(dx < 0 ? -1 : 1, e.timeStamp);
-            else this.shift(e.timeStamp);
+            if (Math.abs(dx) > Math.abs(dy)) {
+                t.dir = dx < 0 ? -1 : 1;
+                t.x = e.clientX;
+                this.holdTurn(e.pointerId, t.dir, e.timeStamp, SWIPE_HOLD_DELAY_MS);
+            } else {
+                touches.delete(e.pointerId); // one switch per swipe
+                this.shift(e.timeStamp);
+            }
         });
         const lift = (e) => {
-            touches.get(e.pointerId)?.pad?.classList.remove('is-down');
+            const t = touches.get(e.pointerId);
+            if (!t) return;
             touches.delete(e.pointerId);
+            this.releaseTurn(e.pointerId);
+            if (t.pad) t.pad.classList.remove('is-down');
+            else if (!t.dir && e.type === 'pointerup' && e.pointerType !== 'mouse' && e.timeStamp - t.ts <= TAP_MS) {
+                this.shift(t.ts); // timed from when the finger came down
+            }
         };
         window.addEventListener('pointerup', lift);
         window.addEventListener('pointercancel', lift);
@@ -1188,6 +1224,29 @@ export class RhythmRunner {
         return 60 / this.music.bpmOf(this.zoneAt(b));
     }
 
+    // Turn now, and keep turning until releaseTurn(id). With several held at
+    // once, the newest one wins. id is a key code or a pointerId.
+    holdTurn(id, dir, ts, delay) {
+        this.holds = this.holds.filter((h) => h.id !== id);
+        this.holds.push({ id, dir });
+        this.nextTurnAt = performance.now() + delay;
+        this.turn(dir, ts);
+    }
+
+    releaseTurn(id) {
+        const active = this.holds[this.holds.length - 1];
+        this.holds = this.holds.filter((h) => h.id !== id);
+        if (active && active.id === id) this.nextTurnAt = performance.now() + HOLD_DELAY_MS;
+    }
+
+    repeatTurn() {
+        const now = performance.now();
+        if (!this.holds.length || now < this.nextTurnAt) return;
+        // At most one turn per frame, without catching up after a stall.
+        this.nextTurnAt = Math.max(this.nextTurnAt + HOLD_REPEAT_MS, now + HOLD_REPEAT_MS / 2);
+        this.turn(this.holds[this.holds.length - 1].dir, now);
+    }
+
     turn(dir, ts) {
         if (this.state !== 'playing') return;
         this.faceU += dir;
@@ -1200,6 +1259,7 @@ export class RhythmRunner {
     shift(ts) {
         if (this.state !== 'playing') return;
         this.phase = 1 - this.phase;
+        $('pad-color').classList.toggle('is-b', this.phase === 1);
         this.music.shift(this.phase === 1);
         this.burst(0, -RIDE, 0, PHASES[this.phase], 22, 4.5, 0.45, false);
         this.shockwave(0, PHASE_HEX[this.phase], 1);
@@ -1270,7 +1330,9 @@ export class RhythmRunner {
         this.faceU = 0;
         this.face = 0;
         this.viewAngle = 0;
+        this.holds = [];
         this.phase = 0;
+        $('pad-color').classList.remove('is-b');
         this.zone = 0;
         this.lastCount = -99;
         this.shake = 0;
@@ -1313,6 +1375,7 @@ export class RhythmRunner {
     pause() {
         if (this.state !== 'playing') return;
         this.state = 'paused';
+        this.holds = [];
         this.music.pause();
         this.setScreen('pause');
         clearTimeout(this.resumeTimer);
@@ -1488,6 +1551,7 @@ export class RhythmRunner {
             this.clock += (target - this.clock) * 0.08;
         }
         this.clockPerf = now;
+        this.repeatTurn();
         const prevBeat = this.beat;
         this.beat = Math.max(prevBeat, this.music.beatAt(this.clock));
         const beat = this.beat;

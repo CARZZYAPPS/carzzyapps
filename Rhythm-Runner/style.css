@@ -1128,7 +1128,7 @@ body.rr-in-run #feedback-launcher-wrap { display: none !important; }
     right: calc(10px + env(safe-area-inset-right, 0px));
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr 1fr;
     gap: 10px;
   }
 
@@ -1144,6 +1144,23 @@ body.rr-in-run #feedback-launcher-wrap { display: none !important; }
     background: rgba(5, 1, 13, 0.4);
     color: #fff;
     font-size: 32px;
+  }
+
+  /* Glows in the color you are now. */
+  .rr-pad-color {
+    border-color: #19e6ff;
+    color: #19e6ff;
+  }
+
+  .rr-pad-color.is-b {
+    border-color: #ff2bd6;
+    color: #ff2bd6;
+  }
+
+  .rr-pad-color span {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
   }
 
   .rr-pad.is-down {
