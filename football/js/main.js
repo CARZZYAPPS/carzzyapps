@@ -1045,7 +1045,7 @@ class App {
     const P = m?.play;
     const passMode = this.mode === "game" && P && m.phase === "live" && P.passer && P.passer.team === m.userTeam && P.passer.hasBall && !P.thrown && !P.crossedLOS;
     this.touch.update();
-    const inp = this.input.poll({ basis, passMode });
+    const inp = this.input.poll({ basis, passMode, turning: this.mode === "game" && this.renderer.cam.chasing });
     if (inp.mouse) {
       const g = this.renderer.groundPoint(inp.mouse.sx, inp.mouse.sy);
       inp.mouse = g ? { x: g.x, z: g.z, held: inp.mouse.held, clicked: inp.mouse.clicked, pick: this.pickPlayer(inp.mouse.sx, inp.mouse.sy) } : null;
@@ -1124,7 +1124,7 @@ class App {
     };
     if (this.replay && this.replayFrame) { view.replay = true; view.bodies = this.replayFrame.bodies; view.ball = this.replayFrame.ball; }
     if (this.mode === "game") {
-      this.hud.update(dt, { user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.fwd, pad: this.input.usingPad, touch: this.input.touchMode });
+      this.hud.update(dt, { user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.viewFwd, pad: this.input.usingPad, touch: this.input.touchMode });
     }
     this.renderer.frame(dt, view);
     this.audio.update(dt);

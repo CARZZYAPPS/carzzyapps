@@ -27,7 +27,7 @@ export class GameRenderer {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.3, 1500);
     this.camera.position.set(0, 30, -60);
-    this.cam = { mode: "behind", fwd: 1, pos: V(0, 30, -60), look: V(0, 0, 0), shake: 0, zoom: 1, orbit: 0, lockFwd: null };
+    this.cam = { mode: "behind", fwd: 1, pos: V(0, 30, -60), look: V(0, 0, 0), shake: 0, zoom: 1, orbit: 0, lockFwd: null, yaw: 0, want: 0, viewFwd: 1, chasing: false, follow: false };
     this.root = null;
     this.models = [];
     this.time = 0;
@@ -780,6 +780,51 @@ export class GameRenderer {
     this.cam.fwd = m.dir[team] || 1;
   }
 
+  // The spot your player should be running at, or null when he should just run upfield
+  // (he has the ball, his team does, or the play isn't live).
+  chaseSpot(m, view, B) {
+    const c = m.controlled, P = m.play;
+    if (view.replay || view.user < 0 || m.phase !== "live" || !P || !c || c.team !== view.user) return null;
+    if (B.holder) return B.holder.team === c.team ? null : { x: B.holder.x + B.holder.vx * 0.25, z: B.holder.z + B.holder.vz * 0.25 };
+    if (B.st === "loose") return P.kind === "fg" ? null : { x: B.x, z: B.z };
+    if (B.st === "air" && B.pass) {
+      if (B.pass.kind === "fg") return null;
+      if (B.pass.kind !== "pass") return c.team === P.off && P.landPred ? P.landPred : null;
+      if (c.team !== P.off && !P.interception) return B.pass.tx != null ? { x: B.pass.tx, z: B.pass.tz } : { x: B.x, z: B.z };
+      return null;
+    }
+    // the snap or a handoff on its way
+    return c.team !== P.off && P.kind === "scrimmage" ? { x: B.x, z: B.z } : null;
+  }
+
+  // Which way the camera looks. Behind the play by default; on defense it turns so that
+  // the ball is always ahead of the player you control, and "forward" runs at it.
+  turnCamera(dt, m, view, B) {
+    const C = this.cam;
+    const c = m.controlled;
+    // the sideline views keep their side of the field
+    const turns = C.mode === "behind" || C.mode === "high" || (C.mode === "custom" && (C.custom?.a ?? 0) <= 45);
+    const spot = turns ? this.chaseSpot(m, view, B) : null;
+    const base = C.fwd > 0 ? 0 : Math.PI;
+    // after the whistle, stay put until the next play is set up
+    const settle = turns && m.phase === "whistle" && !view.replay && view.user >= 0;
+    C.chasing = !!spot;
+    C.follow = C.chasing || (settle && C.follow);
+    if (spot) {
+      const dx = spot.x - c.x, dz = spot.z - c.z;
+      // right on top of the ball the direction jumps around, so hold still
+      if (Math.hypot(dx, dz) > 3) C.want = Math.atan2(dx, dz);
+    } else if (!settle) C.want = base;
+    let d = (C.want - C.yaw) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
+    const step = view.cut ? d : d * (1 - Math.exp(-5 * dt));
+    const max = view.cut ? Math.PI : 4.5 * dt;
+    C.yaw += Math.max(-max, Math.min(max, step));
+    // the minimap flips with the view, but not back and forth while looking sideways
+    const cz = Math.cos(C.yaw);
+    if (Math.abs(cz) > 0.35) C.viewFwd = Math.sign(cz);
+  }
+
   cameraBasis() {
     const d = new THREE.Vector3();
     this.camera.getWorldDirection(d);
@@ -815,6 +860,10 @@ export class GameRenderer {
   updateCamera(dt, m, view, B) {
     const C = this.cam;
     if (view.attract && C.mode !== "behind") C.mode = "behind";
+    this.turnCamera(dt, m, view, B);
+    // the direction the camera looks, and screen right
+    const F = { x: Math.sin(C.yaw), z: Math.cos(C.yaw) }, R = { x: -F.z, z: F.x };
+    const me = C.follow ? m.controlled : null;
     const focus = this.focusPoint(m, B, view);
     const P = m.play;
     const airKick = B.st === "air" && B.pass && B.pass.kind !== "pass";
@@ -836,23 +885,35 @@ export class GameRenderer {
       // your own view: height, distance and angle (0 = behind the play, 90 = from the sideline)
       const cc = C.custom || { h: 10, d: 16, a: 0 };
       const a = (cc.a * Math.PI) / 180;
-      const side = -f;
-      const zf = clampN(focus.z, -55, 55);
-      pos = V(focus.x * (1 - Math.sin(a)) + side * Math.sin(a) * cc.d * z, cc.h * z, zf - f * Math.cos(a) * cc.d * z);
-      look = V(focus.x * (1 - Math.sin(a) * 0.6), 1, zf + f * (2 + 5 * Math.cos(a)));
+      const zf = clampN(me ? me.z : focus.z, -55, 55), fx = me ? me.x : focus.x;
+      const sa = Math.sin(a) * cc.d * z, ca = Math.cos(a) * cc.d * z, ahead = 2 + 5 * Math.cos(a);
+      pos = V(fx * (1 - Math.sin(a)) + R.x * sa - F.x * ca, cc.h * z, zf + R.z * sa - F.z * ca);
+      look = V(fx * (1 - Math.sin(a) * 0.6) + F.x * ahead, 1, zf + F.z * ahead);
       const lim = END + 8;
       if (Math.abs(pos.z) > lim) pos.z = Math.sign(pos.z) * lim;
+      if (me) pos.x = clampN(pos.x, -HALF_W - 7, HALF_W + 7);
     } else if (C.mode === "high") {
-      pos = V(focus.x * 0.6, 30 * z, focus.z - f * 22 * z);
-      look = V(focus.x * 0.8, 0, focus.z + f * 8);
+      pos = V(focus.x * 0.6 - F.x * 22 * z, 30 * z, focus.z - F.z * 22 * z);
+      look = V(focus.x * 0.8 + F.x * 8, 0, focus.z + F.z * 8);
       if (Math.abs(pos.z) > END + 4) { const over = Math.abs(pos.z) - END - 4; pos.z = Math.sign(pos.z) * (END + 4); pos.y += over * 0.5; }
+    } else if (me) {
+      // chasing the ball: right behind your player, looking past him at it
+      const back = 14 * z;
+      pos = V(me.x - F.x * back, 8.6 * z, me.z - F.z * back);
+      look = V(me.x + F.x * 5.5, 1, me.z + F.z * 5.5);
+      // near the edges, slide up instead of back into the goalposts or the stands
+      const lz = END - 2.5, lx = HALF_W + 7;
+      const over = Math.max(0, Math.abs(pos.z) - lz) + Math.max(0, Math.abs(pos.x) - lx);
+      pos.x = clampN(pos.x, -lx, lx); pos.z = clampN(pos.z, -lz, lz);
+      pos.y += over * 0.6;
     } else {
       const far = airKick ? 1.4 : P && P.kind === "kickoff" && m.phase === "presnap" ? 1.25 : 1;
       const pre = !live && P && P.kind !== "kickoff";
       // pre-snap sits higher and looks shorter so the backfield stays in frame above the scorebug
       const back = (live ? 13.5 : pre ? 17 : 15) * far * z, h = (live ? 8.5 : pre ? 12.5 : 8) * far * z;
-      pos = V(focus.x * 0.75, h, focus.z - f * back);
-      look = V(focus.x * 0.92, 1.2, focus.z + f * (pre ? 5 : 7));
+      const ahead = pre ? 5 : 7;
+      pos = V(focus.x * 0.75 - F.x * back, h, focus.z - F.z * back);
+      look = V(focus.x * 0.92 + F.x * ahead, 1.2, focus.z + F.z * ahead);
       // stay in front of the goalposts: slide up instead of back past the end line
       const lim = END - 2.5;
       if (Math.abs(pos.z) > lim) {
