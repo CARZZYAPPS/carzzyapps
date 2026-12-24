@@ -107,7 +107,7 @@ export class Screens {
     const mb = (ico, title, sub, fn, disabled) => h("button", { class: "mbtn", disabled, on: { click: () => { this.audio.ui("confirm"); fn(); } } },
       h("span", { class: "ico" }, icon(ico)), h("span", null, title, h("small", null, sub)));
     const pro = loadSeason(true), proP = pro && S.proPlayer(pro);
-    const proSub = proP ? `Year ${pro.year} · ${proP.pos} #${proP.num} ${fullName(proP)} · ${S.teamName(pro, pro.userTeam)} (${S.recordOf(pro, pro.userTeam)})` : "Play a whole season as one player: pick him or create your own";
+    const proSub = proP ? `Year ${pro.year} · ${proP.pos} #${proP.num} ${fullName(proP)} · ${S.teamName(pro, pro.userTeam)} (${S.recordOf(pro, pro.userTeam)})` : "Play a whole career as one player, season after season";
     const seasonSub = saved ? `Continue: Year ${saved.year} · ${S.teamName(saved, saved.userTeam)} (${S.recordOf(saved, saved.userTeam)})` : "Lead a franchise through a season, playoffs and the draft";
     const buttons = [
       mb("ball", "Quick Game", "Pick two teams and play a single game", () => this.show("quick")),
@@ -352,21 +352,21 @@ export class Screens {
     const diffOpts = DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, disabled: d.id === 3 && !isUnlocked(this.profile, "legend"), title: d.id === 3 && !isUnlocked(this.profile, "legend") ? "Unlocks at coach level 4" : d.desc }));
     const err = h("p", { class: "small", role: "alert", style: { color: "var(--red)", minHeight: "1.2em", margin: "8px 0 0" } });
     const el = h("div", { class: "screen dim" },
-      h("div", { class: "topbar" }, old ? h("button", { class: "back", on: { click: () => { this.audio.ui("back"); this.app.openSeason(old); } } }, icon("left"), " Back to your season") : this.back("Main Menu"), h("h1", null, "Be a Pro")),
-      h("div", { class: "small muted", style: { maxWidth: "760px", marginBottom: "10px" } }, `Play a full ${S.SEASON_GAMES}-game season, and the playoffs if you make them, as one player. You control only him: when he's on the field he's lit up, and when he's off it you watch from the sideline. The CPU calls the plays (unless he's your quarterback) and plays everyone else.`),
+      h("div", { class: "topbar" }, old ? h("button", { class: "back", on: { click: () => { this.audio.ui("back"); this.app.openSeason(old); } } }, icon("left"), " Back to your career") : this.back("Main Menu"), h("h1", null, "Be a Pro")),
+      h("div", { class: "small muted", style: { maxWidth: "760px", marginBottom: "10px" } }, `Play a career as one player: a full ${S.SEASON_GAMES}-game season, the playoffs if you make them, then on to next year, for as many seasons as you like. If you want a new club, ask for a trade. You control only him: when he's on the field he's lit up, and when he's off it you watch from the sideline. The CPU calls the plays (unless he's your quarterback) and plays everyone else.`),
       pu,
       playerBox,
       h("div", { class: "panel", style: { marginTop: "14px", maxWidth: "760px" } },
         h("div", { class: "opt" }, h("label", null, "Difficulty"), seg(diffOpts, q.difficulty, (v) => { q.difficulty = v; }, { audio: this.audio })),
         h("div", { class: "opt" }, h("label", null, "Quarter length"), seg(QTRS, q.qtr, (v) => { q.qtr = v; }, { audio: this.audio }))),
       h("div", { class: "row", style: { marginTop: "18px", alignItems: "center" } },
-        h("button", { class: "btn primary", style: { fontSize: "18px", padding: "14px 34px" }, on: { click: () => go() } }, "START SEASON ", icon("play")),
+        h("button", { class: "btn primary", style: { fontSize: "18px", padding: "14px 34px" }, on: { click: () => go() } }, "START CAREER ", icon("play")),
         err));
     const go = async () => {
       const created = q.how === "create" ? pros().find((x) => x.key === q.saved) : null;
       if (q.how === "create" && !created) { err.textContent = "Create a player first, or pick one from a roster."; this.audio.ui("back"); return; }
       if (q.how === "pick" && q.idx == null) { err.textContent = "Pick a player."; this.audio.ui("back"); return; }
-      if (old && !(await confirmModal("Start a new pro season?", "This replaces your current Be a Pro season. Your franchise season is kept.", { ok: "Start season", danger: true }))) return;
+      if (old && !(await confirmModal("Start a new career?", "This replaces your current Be a Pro career. Your franchise season is kept.", { ok: "Start career", danger: true }))) return;
       this.audio.ui("confirm");
       const L = S.createProLeague({ team: q.user, idx: q.idx, created, seed: q.seed, difficulty: q.difficulty, qtrMin: q.qtr });
       this.proQ = null;
@@ -692,10 +692,10 @@ export class Screens {
   async confirmDeleteSeason(saved) {
     const pro = S.proPlayer(saved);
     const what = `${pro ? `${fullName(pro)} · ` : ""}${S.teamName(saved, saved.userTeam)} · Year ${saved.year} (${S.recordOf(saved, saved.userTeam)})`;
-    if (!(await confirmModal("Delete your season?", [what, `${pro ? "Your pro's season, stats" : "Your franchise, rosters, stats"} and history will be erased. This can't be undone. Your coach level and achievements are kept.`], { ok: "Delete season", danger: true }))) { this.audio.ui("back"); return; }
+    if (!(await confirmModal(pro ? "Delete your career?" : "Delete your season?", [what, `${pro ? "Your pro's seasons, stats" : "Your franchise, rosters, stats"} and history will be erased. This can't be undone. Your coach level and achievements are kept.`], { ok: pro ? "Delete career" : "Delete season", danger: true }))) { this.audio.ui("back"); return; }
     this.app.deleteLeague(saved);
     this.audio.ui("back");
-    toast("Season deleted.", "info");
+    toast(pro ? "Career deleted." : "Season deleted.", "info");
     this.show("main");
   }
 
@@ -854,7 +854,7 @@ export class Screens {
     if (L.phase === "draft") { this.show("draft"); return; }
     const T = S.teamById(L, L.userTeam);
     const R = teamRatings(T);
-    const tabs = [["overview", "Overview"], ["schedule", "Schedule"], ["standings", "Standings"], ["roster", "Roster"], ["lineup", "Lineup"], ["trades", "Trades"], ["freeagents", "Free Agents"], ["training", "Training"], ["leaders", "Leaders"], ["history", "History"]]
+    const tabs = [["overview", "Overview"], ["schedule", "Schedule"], ["standings", "Standings"], ["roster", "Roster"], ["lineup", "Lineup"], ["trades", "Trades"], ["freeagents", "Free Agents"], ["training", "Training"], ["leaders", "Leaders"], ["history", L.pro ? "Career" : "History"]]
       // a pro only plays: the club runs its own roster
       .filter(([id]) => !L.pro || !["lineup", "trades", "freeagents", "training"].includes(id));
     if (L.pro) tabs.splice(1, 0, ["player", "My Player"]);
@@ -882,7 +882,7 @@ export class Screens {
           h("div", { class: "muted" }, L.pro ? h("b", { class: "gold" }, "Be a Pro · ") : null, `Year ${L.year} · ${S.weekLabel(L) || (L.phase === "champion" ? "Season complete" : "")} · Record `, h("b", { class: "gold" }, S.recordOf(L, L.userTeam)), ` · OVR `, h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr), ` · ${DIFFICULTIES[L.difficulty].name}`)),
         h("div", { class: "spacer" }),
         h("div", { class: "col", style: { gap: "6px" } },
-          L.pro ? h("button", { class: "btn small", on: { click: () => { this.audio.ui("confirm"); this.show("pro"); } } }, icon("plus"), " New pro season")
+          L.pro ? h("button", { class: "btn small", on: { click: () => { this.audio.ui("confirm"); this.show("pro"); } } }, icon("plus"), " New career")
           : h("button", { class: "btn small", on: { click: () => this.openTeamEditor({
             title: "Customize your team",
             team: T,
@@ -892,7 +892,7 @@ export class Screens {
             reset: () => { S.resetTeamIdentity(L, T.id); this.app.saveLeague(); },
             back: () => this.show("hub"),
           }) } }, icon("gear"), " Customize team"),
-          h("button", { class: "btn small danger", on: { click: () => this.confirmDeleteSeason(L) } }, icon("trash"), " Delete season")),
+          h("button", { class: "btn small danger", on: { click: () => this.confirmDeleteSeason(L) } }, icon("trash"), L.pro ? " Delete career" : " Delete season")),
         stats),
       tabBar, body);
     this.root.appendChild(el);
@@ -923,6 +923,7 @@ export class Screens {
         L.awards ? h("div", { class: "small", style: { marginTop: "10px" } },
           L.awards.mvp ? h("div", null, "MVP: ", h("b", null, `${L.awards.mvp.name}`), ` (${L.awards.mvp.pos}, ${S.teamAbbr(L, L.awards.mvp.team)})`) : null,
           L.awards.dpoy ? h("div", null, "Defensive POY: ", h("b", null, `${L.awards.dpoy.name}`), ` (${L.awards.dpoy.pos}, ${S.teamAbbr(L, L.awards.dpoy.team)})`) : null) : null,
+        L.pro ? this.proSeasonRecap(L, rerender) : null,
         h("button", { class: "btn primary", style: { marginTop: "14px" }, on: { click: () => { this.app.beginOffseason(); } } }, L.pro ? `START YEAR ${L.year + 1} ` : "BEGIN OFFSEASON & DRAFT ", icon("play")), this.difficultyPicker(L)));
     } else if (g) {
       const home = S.teamById(L, g.home), away = S.teamById(L, g.away);
@@ -986,7 +987,67 @@ export class Screens {
           h("div", { class: "small muted" }, `${posLabel(p)} · Age ${p.age}`, p.inj ? h("span", { class: "tag inj", style: { marginLeft: "6px" } }, `INJ ${p.inj}w`) : null)),
         h("div", { style: { fontSize: "20px" } }, ovrBadge(overall(p))),
         h("button", { class: "btn small", on: { click: () => { this.hubTab = "player"; this.audio.ui("click"); rerender(); } } }, L.points > 0 ? `Upgrade (${L.points})` : "My player")),
-      h("div", { class: "small", style: { marginTop: "8px" } }, h("b", null, "This season: "), bits.length ? bits.join(" · ") : h("span", { class: "muted" }, "no stats yet")));
+      h("div", { class: "small", style: { marginTop: "8px" } }, h("b", null, "This season: "), bits.length ? bits.join(" · ") : h("span", { class: "muted" }, "no stats yet")),
+      S.tradeOffers(L).length ? h("div", { class: "row", style: { marginTop: "8px", alignItems: "center" } }, h("b", { class: "gold grow" }, S.tradeOffers(L).length > 1 ? `${S.tradeOffers(L).length} trade offers for you` : `The ${S.teamById(L, S.tradeOffers(L)[0].team).name} want to trade for you`),
+        h("button", { class: "btn small primary", on: { click: () => { this.hubTab = "player"; this.audio.ui("click"); rerender(); } } }, "See offers"))
+      : L.pro.request ? h("div", { class: "small muted", style: { marginTop: "8px" } }, "Trade requested. Clubs answer after each week.") : null);
+  }
+
+  // Between seasons: how his year went, and a way to a new club before the next one.
+  proSeasonRecap(L, rerender) {
+    const p = S.proPlayer(L);
+    if (!p) return null;
+    const won = [L.awards?.mvp?.pid === p.id && "MVP", L.awards?.dpoy?.pid === p.id && "Defensive Player of the Year"].filter(Boolean);
+    const move = L.pro.move && S.teamById(L, L.pro.move.team);
+    return h("div", { style: { marginTop: "12px" } },
+      won.length ? h("div", { class: "gold", style: { fontWeight: 800 } }, icon("star"), ` You're the ${won.join(" and ")}!`) : null,
+      h("div", { class: "small" }, h("b", null, `Your Year ${L.year}: `), statBits(L.stats[p.id]).join(" · ") || "no stats"),
+      h("div", { class: "small", style: { marginTop: "8px" } }, move ? h("b", { class: "gold" }, `You join the ${move.city} ${move.name} for Year ${L.year + 1}.`)
+        : h("button", { class: "btn small", on: { click: () => { this.hubTab = "player"; this.audio.ui("click"); rerender(); } } }, S.tradeOffers(L).length ? "See trade offers" : "Want a new club? Request a trade")));
+  }
+
+  // Be a Pro: ask for a trade, and answer the clubs that want him.
+  tradeRequestPanel(L, rerender) {
+    const club = S.teamById(L, L.userTeam);
+    const panel = (...kids) => h("div", { class: "panel" }, h("h3", null, "Trade request"), ...kids);
+    const muted = (t) => h("div", { class: "small muted" }, t);
+    const between = L.phase === "champion";
+    if (L.pro.move) { const T = S.teamById(L, L.pro.move.team); return panel(h("div", { class: "row", style: { alignItems: "center" } }, logo(T, 44), h("div", null, h("b", { class: "gold" }, `You join the ${T.city} ${T.name}`), muted(`The trade goes through when Year ${L.year + 1} starts.`)))); }
+    const block = S.tradeRequestBlock(L);
+    if (block) return panel(muted(block));
+    const redo = () => { this.app.saveLeague(); rerender(); };
+    const req = L.pro.request;
+    if (!req) {
+      const sel = h("select", { "aria-label": "Club you want to join" }, h("option", { value: "" }, "Any club"),
+        L.teams.filter((t) => t.id !== L.userTeam).map((t) => h("option", { value: t.id }, `${t.city} ${t.name} (${teamRatings(t).ovr} OVR)`)));
+      return panel(muted(`Want to leave the ${club.name}? Ask for a trade. ${between ? "Clubs answer right away between seasons." : "Clubs that could use you make offers after each week's games."} You choose whether to go, and you can be traded once a season.`),
+        h("div", { class: "row", style: { marginTop: "10px", gap: "8px", flexWrap: "wrap", alignItems: "center" } }, sel,
+          h("button", { class: "btn primary", on: { click: () => { if (S.requestTrade(L, sel.value || null)) { this.audio.ui("confirm"); redo(); } } } }, "Request a trade")));
+    }
+    const offers = S.tradeOffers(L);
+    const accept = async (o) => {
+      if (!between && this.app.savedSeasonGame()) { toast("Finish the game you started first.", "bad"); this.audio.ui("back"); return; }
+      const T = S.teamById(L, o.team);
+      if (!(await confirmModal(`Join the ${T.name}?`, [`The ${club.name} get ${o.players.map((x) => `${x.pos} ${fullName(x)}`).join(", ")}.`, `You ${between ? `move when Year ${L.year + 1} starts` : "move right away and play for them from this week"}. You can't be traded again ${between ? "next" : "this"} season.`], { ok: "Accept trade" }))) return;
+      const r = S.acceptOffer(L, o.team);
+      this.app.saveLeague();
+      if (r.error) { toast(r.error, "bad"); this.audio.ui("back"); rerender(); return; }
+      this.audio.ui("level");
+      toast(r.later ? `Deal! You join the ${T.name} next season.` : `You're now with the ${T.city} ${T.name}!`, "good", 4500);
+      this.show("hub");
+    };
+    return panel(
+      h("div", { class: "small" }, `You asked for a trade to ${req.to ? `the ${S.teamName(L, req.to)}` : "any club"}.`),
+      offers.length ? offers.map((o) => {
+        const T = S.teamById(L, o.team);
+        return h("div", { class: "row", style: { marginTop: "10px", alignItems: "center", gap: "10px", flexWrap: "wrap" } }, logo(T, 44),
+          h("div", { class: "grow", style: { minWidth: "200px", flexBasis: "200px" } }, h("b", null, `${T.city} ${T.name}`), h("span", { class: "small muted" }, ` · ${teamRatings(T).ovr} OVR · ${S.recordOf(L, T.id)}`),
+            muted(`Offer for you: ${o.players.map((x) => `${x.pos} ${fullName(x)} (${overall(x)})`).join(", ")}`)),
+          h("div", { style: { display: "flex", gap: "8px" } },
+            h("button", { class: "btn small primary", on: { click: () => accept(o) } }, "Accept"),
+            h("button", { class: "btn small", on: { click: () => { S.declineOffer(L, o.team); this.audio.ui("back"); redo(); } } }, "Decline")));
+      }) : h("div", { class: "small muted", style: { marginTop: "6px" } }, between ? `No offers right now. Clubs will keep answering once Year ${L.year + 1} is underway.` : "No offers this week. Clubs answer again after the next games, and the longer you wait the more likely it gets."),
+      h("button", { class: "btn small", style: { marginTop: "12px" }, on: { click: () => { S.cancelTradeRequest(L); this.audio.ui("back"); redo(); } } }, `Cancel request and stay with the ${club.name}`));
   }
 
   // Be a Pro: his ratings (spend skill points on them) and his game log.
@@ -995,12 +1056,12 @@ export class Screens {
     const row = S.rosterView(L, L.userTeam).find((r) => r.p === p);
     const log = L.pro.log;
     return h("div", { class: "grid2" }, this.playerCard(L, row, rerender),
-      h("div", { class: "panel", style: { maxHeight: "68vh", overflow: "auto" } }, h("h3", null, "Game log"),
+      h("div", { class: "col" }, this.tradeRequestPanel(L, rerender), h("div", { class: "panel", style: { maxHeight: "68vh", overflow: "auto" } }, h("h3", null, "Game log"),
         log.length ? h("table", { class: "tbl" }, h("tbody", null, log.slice().reverse().map((g) => h("tr", null,
           h("td", { class: "small" }, g.wk), h("td", { class: "small" }, `${g.home ? "vs" : "@"} ${S.teamAbbr(L, g.opp)}`),
           h("td", { style: { whiteSpace: "nowrap" } }, h("b", { style: { color: g.us > g.them ? "#4cd685" : g.us < g.them ? "#ff5a3c" : "" } }, `${g.us > g.them ? "W" : g.us < g.them ? "L" : "T"} ${g.us}-${g.them}`)),
           h("td", { class: "small" }, statBits(g.s).join(" · ") || h("span", { class: "muted" }, "No stats"))))))
-          : h("div", { class: "muted small" }, "No games played yet.")));
+          : h("div", { class: "muted small" }, "No games played yet."))));
   }
 
   // Difficulty for the coming season (only between seasons, and not with a game already under way).
@@ -1366,20 +1427,38 @@ export class Screens {
     }));
   }
 
+  // Be a Pro: career totals, then every season he's played.
+  proCareerView(L) {
+    const p = S.proPlayer(L), C = S.proCareer(L), A = L.userRecordAllTime;
+    const abbrs = (ids) => (ids || []).map((id) => S.teamAbbr(L, id)).join(", ") || "-";
+    const past = L.history.slice().reverse();
+    const wins = Object.entries(C.awards).map(([a, n]) => `${a}${n > 1 ? ` x${n}` : ""}`).join(", ");
+    return h("div", { class: "col" },
+      h("div", { class: "panel" }, h("h3", null, `${fullName(p)}'s career`),
+        h("div", { style: { fontSize: "17px", fontWeight: 700 } }, statBits(C.stats).join(" · ") || "No stats yet"),
+        h("div", { class: "small", style: { marginTop: "8px" } }, `Year ${L.year} · ${C.stats.gp || 0} games · Team record `, h("b", null, `${A.w}-${A.l}${A.t ? "-" + A.t : ""}`)),
+        h("div", { class: "small" }, "Championships: ", h("b", { class: "gold" }, C.titles), " ", trophies(C.titles)),
+        h("div", { class: "small" }, "Awards: ", wins ? h("b", { class: "gold" }, wins) : h("span", { class: "muted" }, "none yet"))),
+      h("div", { class: "panel", style: { overflowX: "auto" } }, h("h3", null, "Season by season"),
+        past.length ? h("table", { class: "tbl" }, h("thead", null, h("tr", null, ["Year", "Club", "Age", "OVR", "Record", "Result", "Stats", "Awards"].map((t) => h("th", null, t)))),
+          h("tbody", null, past.map((y) => h("tr", null, h("td", null, y.year), h("td", null, abbrs(y.teams)), h("td", null, y.age ?? "-"), h("td", null, y.ovr ?? "-"), h("td", null, y.record),
+            h("td", { class: y.result === "Champion" ? "gold" : "" }, y.result), h("td", { class: "small" }, statBits(y.pro).join(" · ") || "No stats"), h("td", { class: "small gold" }, (y.awards || []).join(", "))))))
+          : h("div", { class: "muted small" }, "Your first season is underway. Finish it and carry on to Year 2 and beyond.")));
+  }
+
   hub_history(L) {
+    if (L.pro) return this.proCareerView(L);
     const A = L.userRecordAllTime;
     const T = S.teamById(L, L.userTeam);
     return h("div", { class: "grid2" },
-      h("div", { class: "panel" }, h("h3", null, L.pro ? "Career" : "Franchise"),
+      h("div", { class: "panel" }, h("h3", null, "Franchise"),
         h("div", null, `All-time record: `, h("b", null, `${A.w}-${A.l}${A.t ? "-" + A.t : ""}`)),
         h("div", null, `Championships: `, h("b", { class: "gold" }, `${T.trophies || 0}`), " ", trophies(T.trophies || 0)),
         h("div", null, `Seasons completed: ${A.seasons}`)),
       h("div", { class: "panel" }, h("h3", null, "Past seasons"),
         L.history.length ? h("table", { class: "tbl" }, h("thead", null, h("tr", null, h("th", null, "Year"), h("th", null, "Record"), h("th", null, "Result"), h("th", null, "Champion"), h("th", null, "MVP"))),
           h("tbody", null, L.history.slice().reverse().map((y) => h("tr", null, h("td", null, y.year), h("td", null, y.record), h("td", { class: y.result === "Champion" ? "gold" : "" }, y.result), h("td", null, S.teamById(L, y.champion)?.name || "-"), h("td", { class: "small" }, y.mvp ? `${y.mvp.name} (${S.teamAbbr(L, y.mvp.team)})` : "-")))))
-          : h("div", { class: "muted small" }, "Your first season is underway.")),
-      L.pro && L.history.length ? h("div", { class: "panel", style: { gridColumn: "1 / -1" } }, h("h3", null, "Your stats by season"),
-        h("table", { class: "tbl" }, h("tbody", null, L.history.slice().reverse().map((y) => h("tr", null, h("td", null, `Year ${y.year}`), h("td", null, statBits(y.pro).join(" · ") || "No stats")))))) : null);
+          : h("div", { class: "muted small" }, "Your first season is underway.")));
   }
 
   // ---------------------------------------------------------------- draft
@@ -1676,7 +1755,7 @@ export class Screens {
           row([], "Each team's stars have an X-Factor. Two big plays put a star in the zone and boost his ratings; a bad play (a sack, a pick, a fumble, a miss) knocks him out of it"))),
         h("h3", { style: { marginTop: "12px" } }, "Be a Pro"),
         h("table", null, h("tbody", null,
-          row([], "Pick a player from any club, or create your own, and play a whole season as him. He's lit up in gold when he's on the field, and you watch from the sideline when he's off it. The CPU plays everyone else and calls the plays unless he's the quarterback")))),
+          row([], "Pick a player from any club, or create your own, and play his whole career, season after season. Spend skill points to make him better, and ask for a trade from My Player if you want a new club. He's lit up in gold when he's on the field, and you watch from the sideline when he's off it. The CPU plays everyone else and calls the plays unless he's the quarterback")))),
       h("div", null,
         h("h3", null, "Ball carrier"),
         h("table", null, h("tbody", null,

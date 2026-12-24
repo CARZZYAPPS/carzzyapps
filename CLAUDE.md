@@ -35,7 +35,7 @@
 - Rhythm Runner plays the same on phones as on computers (one leaderboard, same difficulty): only the controls differ, arrow and color buttons, plus swipes to turn and taps to switch color; holding an arrow or a swipe keeps turning (`initInput` in `Rhythm-Runner/game.js`).
 
 ## Football saves
-- Be a Pro is a season mode: a second league saved next to the franchise, marked by `L.pro` (`football/js/engine/season.js`). Signed-in saves are fields of `footballSaves/{uid}` (`profile`, `season`, `live`, `proSeason`, `proLive`); a new field must be added to `football/js/cloud.js` and `firestore.rules`.
+- Be a Pro is a career over many seasons: a second league saved next to the franchise, marked by `L.pro` (`football/js/engine/season.js`). A trade request can change `L.userTeam` mid-season, so never assume it is the club he started with. Signed-in saves are fields of `footballSaves/{uid}` (`profile`, `season`, `live`, `proSeason`, `proLive`); a new field must be added to `football/js/cloud.js` and `firestore.rules`.
 
 ## Rhythm Runner track
 - Every 16 beats the track changes its bend, walls and scenery at random (`BENDS`, `sectionAt`, `updateTrack` in `Rhythm-Runner/game.js`). Bends are only drawn, in the vertex shaders: any new material in the tunnel must go through `bendable`/`bendAll`, or it won't follow the track.

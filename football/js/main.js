@@ -331,6 +331,10 @@ class App {
       if (S.userInPlayoffs(L)) merge(recordSeasonEvent(this.profile, "playoffs"));
     }
     if (rep?.phaseChange === "champion" && L.champion === L.userTeam) merge(recordSeasonEvent(this.profile, "champion"));
+    if (L.pro) {
+      const offers = S.tradeOffers(L);
+      if (offers.length) toast(offers.length > 1 ? `${offers.length} clubs want to trade for you! See My Player.` : `The ${S.teamById(L, offers[0].team).name} want to trade for you! See My Player.`, "good", 4500);
+    }
     this.saveLeague();
     return out;
   }
@@ -344,7 +348,9 @@ class App {
   beginOffseason() {
     const L = this.league;
     recordSeasonEvent(this.profile, "season_done");
+    const club = L.userTeam;
     const res = S.startOffseason(L);
+    if (L.userTeam !== club) toast(`You're now with the ${S.teamName(L, L.userTeam)}!`, "good", 4500);
     // Be a Pro: the club drafts and signs players on its own, so it's straight on to next season
     if (L.pro) { this.startNextSeason(); return; }
     if (res?.retired?.length) toast(`${res.retired.length} of your players retired.`, "info", 4000);
