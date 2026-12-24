@@ -31,6 +31,9 @@
 - Football's touch stick and buttons are in `football/js/touch.js`; they press the same actions as the keyboard (`football/js/input.js`), so a new key action needs a button there too. `html.gp-touch` is on while a touch screen is in use.
 - Rhythm Runner plays the same on phones as on computers (one leaderboard, same difficulty): only the controls differ, arrow and color buttons, plus swipes to turn and taps to switch color; holding an arrow or a swipe keeps turning (`initInput` in `Rhythm-Runner/game.js`).
 
+## Football saves
+- Be a Pro is a season mode: a second league saved next to the franchise, marked by `L.pro` (`football/js/engine/season.js`). Signed-in saves are fields of `footballSaves/{uid}` (`profile`, `season`, `live`, `proSeason`, `proLive`); a new field must be added to `football/js/cloud.js` and `firestore.rules`.
+
 ## Realtime Database
 - Rules live in `database.rules.json` and are deployed by `.github/workflows/staff-roles.yml` (with `firestore.rules`). Deploying replaces every Realtime Database rule, so any new path must be added there. `lobbies` is Mastermind multiplayer; `footballRooms` is Football online multiplayer (`football/js/online.js`).
 

@@ -4,6 +4,11 @@
 const PROFILE_KEY = "carzzyFootball.profile.v1";
 const SEASON_KEY = "carzzyFootball.season.v1";
 const LIVE_KEY = "carzzyFootball.live.v1"; // a season game in progress (see main.js)
+// a Be a Pro season is saved apart from your franchise, with its own game in progress
+const PRO_SEASON_KEY = "carzzyFootball.proSeason.v1";
+const PRO_LIVE_KEY = "carzzyFootball.proLive.v1";
+const seasonKey = (pro) => (pro ? PRO_SEASON_KEY : SEASON_KEY);
+const liveKey = (pro) => (pro ? PRO_LIVE_KEY : LIVE_KEY);
 
 let store = null;
 function getStore() {
@@ -93,19 +98,20 @@ export function loadProfile() {
   } catch { return defaultProfile(); }
 }
 export function saveProfile(p) { try { getStore().setItem(PROFILE_KEY, JSON.stringify(p)); } catch { /* quota */ } }
-export function resetProfile() { try { getStore().removeItem(PROFILE_KEY); getStore().removeItem(SEASON_KEY); getStore().removeItem(LIVE_KEY); } catch { /* */ } return defaultProfile(); }
+export function resetProfile() { try { for (const k of [PROFILE_KEY, SEASON_KEY, LIVE_KEY, PRO_SEASON_KEY, PRO_LIVE_KEY]) getStore().removeItem(k); } catch { /* */ } return defaultProfile(); }
 
-export function loadSeason() {
-  try { const raw = getStore().getItem(SEASON_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+// pro: the Be a Pro season instead of the franchise
+export function loadSeason(pro = false) {
+  try { const raw = getStore().getItem(seasonKey(pro)); return raw ? JSON.parse(raw) : null; } catch { return null; }
 }
-export function saveSeason(L) { try { getStore().setItem(SEASON_KEY, JSON.stringify(L)); return true; } catch { return false; } }
+export function saveSeason(L) { try { getStore().setItem(seasonKey(!!L.pro), JSON.stringify(L)); return true; } catch { return false; } }
 // The season game being played right now, so leaving the page mid-game can't undo it.
-export function loadLiveGame() {
-  try { const raw = getStore().getItem(LIVE_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+export function loadLiveGame(pro = false) {
+  try { const raw = getStore().getItem(liveKey(pro)); return raw ? JSON.parse(raw) : null; } catch { return null; }
 }
-export function saveLiveGame(v) { try { getStore().setItem(LIVE_KEY, JSON.stringify(v)); } catch { /* */ } }
-export function clearLiveGame() { try { getStore().removeItem(LIVE_KEY); } catch { /* */ } }
-export function deleteSeason() { try { getStore().removeItem(SEASON_KEY); getStore().removeItem(LIVE_KEY); } catch { /* */ } }
+export function saveLiveGame(v, pro = false) { try { getStore().setItem(liveKey(pro), JSON.stringify(v)); } catch { /* */ } }
+export function clearLiveGame(pro = false) { try { getStore().removeItem(liveKey(pro)); } catch { /* */ } }
+export function deleteSeason(pro = false) { try { getStore().removeItem(seasonKey(pro)); getStore().removeItem(liveKey(pro)); } catch { /* */ } }
 
 export function isUnlocked(profile, id) {
   const u = UNLOCKS.find((x) => x.id === id);

@@ -12,12 +12,13 @@ import { getFirestore, doc, getDoc, setDoc, deleteField, serverTimestamp } from 
 import LZ from "https://cdn.jsdelivr.net/npm/lz-string@1.5.0/+esm";
 
 const COLLECTION = "footballSaves";
-const FIELDS = { "carzzyFootball.profile.v1": "profile", "carzzyFootball.season.v1": "season", "carzzyFootball.live.v1": "live" };
+const FIELDS = { "carzzyFootball.profile.v1": "profile", "carzzyFootball.season.v1": "season", "carzzyFootball.live.v1": "live",
+  "carzzyFootball.proSeason.v1": "proSeason", "carzzyFootball.proLive.v1": "proLive" }; // Be a Pro
 const MAX_SIZE = 900000; // matches firestore.rules
 const WRITE_DELAY = 1500;
 // The season game in progress changes after every play; it's sent at most this often
 // (and at once when the page is hidden or closed), to keep Firestore writes down.
-const LIVE_KEY = "carzzyFootball.live.v1";
+const LIVE_KEYS = ["carzzyFootball.live.v1", "carzzyFootball.proLive.v1"];
 const LIVE_WRITE_DELAY = 20000;
 // Saves are stored compressed (about a third of the size). Compression is synchronous,
 // so it still finishes while the page is closing. Older saves are plain JSON.
@@ -62,7 +63,7 @@ function flush() {
 function queue(key) {
   pending.add(key);
   // the soonest any pending save wants to go (the live game alone can wait longer)
-  const due = Date.now() + (key === LIVE_KEY ? LIVE_WRITE_DELAY : WRITE_DELAY);
+  const due = Date.now() + (LIVE_KEYS.includes(key) ? LIVE_WRITE_DELAY : WRITE_DELAY);
   if (timer && timerDue <= due) return;
   if (timer) clearTimeout(timer);
   timerDue = due;

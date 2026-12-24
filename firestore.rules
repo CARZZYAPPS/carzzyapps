@@ -176,10 +176,12 @@ service cloud.firestore {
       allow read, delete: if request.auth != null && request.auth.uid == playerId;
       allow create, update: if request.auth != null
         && request.auth.uid == playerId
-        && request.resource.data.keys().hasOnly(['profile', 'season', 'live', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['profile', 'season', 'live', 'proSeason', 'proLive', 'updatedAt'])
         && validFootballField(request.resource.data, 'profile')
         && validFootballField(request.resource.data, 'season')
         && validFootballField(request.resource.data, 'live')
+        && validFootballField(request.resource.data, 'proSeason')
+        && validFootballField(request.resource.data, 'proLive')
         && request.resource.data.updatedAt == request.time;
     }
 

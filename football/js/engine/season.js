@@ -65,6 +65,48 @@ export function createLeague({ userTeam, difficulty = 1, qtrMin = 5, seed, ident
   return L;
 }
 
+// ------------------------------------------------------------------ Be a Pro
+// A pro season is a league like any other, but you're one player on a club instead of its coach:
+// L.pro = { id, log: [this season's games] }. The CPU runs his club's roster, and coach points
+// (skill points here) only go to him.
+// pick: { team, seed, idx (a roster spot of makeTeam(team, seed % 9973)) or created (a saved pro) }.
+export function createProLeague({ team, idx, created = null, seed, difficulty, qtrMin }) {
+  const L = createLeague({ userTeam: team, difficulty, qtrMin, seed });
+  const T = teamById(L, team);
+  let p = T.roster[idx] || T.roster[0];
+  if (created) {
+    const c = created;
+    p = { id: "pro_" + c.key, first: c.first, last: c.last, pos: c.pos, num: c.num, age: c.age ?? 22, r: { ...c.r }, pot: c.pot ?? 80, xp: 0, inj: 0 };
+    ensureAttrs(p);
+    // he takes the roster spot of the weakest player at his position, and his number
+    const same = T.roster.filter((x) => x.pos === p.pos).sort((a, b) => !!a.real - !!b.real || overall(a) - overall(b));
+    if (same.length) T.roster.splice(T.roster.indexOf(same[0]), 1);
+    for (const x of T.roster) if (x.num === p.num) x.num = freeNumber([...T.roster, p], x.pos, rngFor(L, 91));
+    giveContract(p, marketValue(p) * 0.6, 4);
+    T.roster.push(p);
+  }
+  L.pro = { id: p.id, log: [] };
+  proStarts(L);
+  L.news = [];
+  addNews(L, `${p.pos} ${fullName(p)} starts Year ${L.year} with the ${teamName(L, team)}.`, "info");
+  return L;
+}
+
+export function proPlayer(L) { return L.pro ? teamById(L, L.userTeam)?.roster.find((p) => p.id === L.pro.id) || null : null; }
+const isPro = (L, p) => !!L.pro && L.pro.id === p.id;
+// The club you run yourself (null in a pro season: the CPU runs them all).
+const managedTeam = (L) => (L.pro ? null : L.userTeam);
+
+// Your pro always starts at his position; the best of the rest fill in around him.
+function proStarts(L) {
+  const T = teamById(L, L.userTeam), p = proPlayer(L);
+  if (!p) return;
+  const starters = {};
+  for (const pos of POSITIONS) if (T.starters?.[pos]) starters[pos] = T.starters[pos].map((id) => (id === p.id && sameSide(pos, p.pos) ? null : id));
+  starters[p.pos] = [p.id, ...(starters[p.pos] || []).filter(Boolean)].slice(0, STARTERS[p.pos]);
+  T.starters = starters;
+}
+
 function rngFor(L, salt) { return mulberry32((L.seed + L.year * 7907 + L.week * 131 + salt * 17) >>> 0); }
 
 export function teamById(L, id) { return L.teams.find((t) => t.id === id); }
@@ -402,6 +444,12 @@ function finishGame(L, g, res, rng) {
     f.p.inj = randInt(rng, 1, 4);
     if (f.t.id === L.userTeam) addNews(L, `${f.p.pos} ${fullName(f.p)} is injured and will miss ${f.p.inj} week${f.p.inj > 1 ? "s" : ""}.`, "injury");
   }
+  // your pro's game log
+  if (L.pro && (g.home === L.userTeam || g.away === L.userTeam)) {
+    const home = g.home === L.userTeam;
+    const s = Object.fromEntries(Object.entries(res.box[L.pro.id] || {}).filter(([k, v]) => typeof v === "number" && v && k !== "team"));
+    L.pro.log.push({ wk: L.phase === "playoffs" ? (g.final ? "Final" : "Semi") : `Wk ${L.week + 1}`, opp: home ? g.away : g.home, home, us: home ? g.hs : g.as, them: home ? g.as : g.hs, s });
+  }
   // headline
   const win = g.hs > g.as ? H : g.as > g.hs ? A : null;
   const lose = win === H ? A : win === A ? H : null;
@@ -532,7 +580,7 @@ export function canUpgrade(L, p, attr) {
 }
 export function upgradePlayer(L, pid, attr) {
   const f = playerById(L, pid);
-  if (!f || f.t.id !== L.userTeam) return false;
+  if (!f || f.t.id !== L.userTeam || (L.pro && !isPro(L, f.p))) return false;
   if (!canUpgrade(L, f.p, attr)) return false;
   L.points -= upgradeCost(f.p, attr);
   f.p.r[attr]++;
@@ -673,14 +721,14 @@ export function resignPlayer(L, pid) {
 function rolloverContracts(L, rng) {
   const left = [];
   for (const T of L.teams) {
-    const isUser = T.id === L.userTeam;
+    const isUser = T.id === managedTeam(L);
     for (const p of T.roster.slice()) {
       if (p.rookie) continue; // just drafted: his rookie deal starts this season
       p.yrs = (p.yrs || 1) - 1;
       if (p.yrs > 0) continue;
       const v = marketValue(p);
       // CPU clubs keep their real players (rosters.js); other players re-sign if they're good and there's room
-      const keep = !isUser && (p.real || (overall(p) >= 60 && rng() < 0.7 && payroll(T) - (p.sal || 0) + v <= SALARY_CAP - 8));
+      const keep = !isUser && (p.real || isPro(L, p) || (overall(p) >= 60 && rng() < 0.7 && payroll(T) - (p.sal || 0) + v <= SALARY_CAP - 8));
       if (keep) { giveContract(p, v, contractLength(p)); continue; }
       T.roster.splice(T.roster.indexOf(p), 1);
       if (isUser) left.push(p);
@@ -971,6 +1019,7 @@ export function startOffseason(L) {
   L.history.push({
     year: L.year, champion: L.champion, record: `${ur.w}-${ur.l}${ur.t ? "-" + ur.t : ""}`, result: seasonResult,
     mvp: L.awards?.mvp, dpoy: L.awards?.dpoy, seed: L.playoffs?.seeds.indexOf(L.userTeam) + 1 || null,
+    ...(L.pro ? { pro: { ...L.stats[L.pro.id] } } : {}),
   });
   L.userRecordAllTime.seasons++;
   // aging, development, retirement
@@ -992,7 +1041,7 @@ export function startOffseason(L) {
       p.lastOvr = before;
       const ovr = overall(p);
       const retireP = p.age >= 36 ? 0.85 : p.age >= 33 ? 0.25 + (p.age - 33) * 0.15 : ovr < 52 && p.age > 29 ? 0.3 : 0;
-      if (rng() < retireP) { p.retire = true; retired.push({ p, team: T.id }); }
+      if (rng() < retireP && !isPro(L, p)) { p.retire = true; retired.push({ p, team: T.id }); }
     }
     T.roster = T.roster.filter((p) => !p.retire);
   }
@@ -1121,7 +1170,7 @@ export function startNewSeason(L) {
   };
   // CPU teams go shopping: a free agent who beats one of their starters signs (the trim below cuts the odd man out)
   for (const T of L.teams) {
-    if (T.id === L.userTeam) continue;
+    if (T.id === managedTeam(L)) continue;
     let signed = 0;
     for (const p of L.fa.slice()) {
       if (signed >= 2) break;
@@ -1136,7 +1185,7 @@ export function startNewSeason(L) {
     }
   }
   for (const T of L.teams) {
-    const isUser = T.id === L.userTeam;
+    const isUser = T.id === managedTeam(L);
     for (const pos of POSITIONS) {
       if (isUser) {
         // your roster is yours to manage: only fill empty starting spots
@@ -1148,10 +1197,11 @@ export function startNewSeason(L) {
         }
         continue;
       }
-      const at = T.roster.filter((p) => p.pos === pos).sort((a, b) => overall(b) + (b.rookie ? 3 : 0) + (b.real ? 50 : 0) - (overall(a) + (a.rookie ? 3 : 0) + (a.real ? 50 : 0)));
+      const rank = (p) => overall(p) + (p.rookie ? 3 : 0) + (p.real ? 50 : 0) + (isPro(L, p) ? 200 : 0);
+      const at = T.roster.filter((p) => p.pos === pos).sort((a, b) => rank(b) - rank(a));
       const need = ROSTER_COUNTS[pos];
       if (at.length > need) {
-        for (const p of at.slice(need)) { if (p.real) continue; T.roster.splice(T.roster.indexOf(p), 1); toFreeAgency(L, p); }
+        for (const p of at.slice(need)) { if (p.real || isPro(L, p)) continue; T.roster.splice(T.roster.indexOf(p), 1); toFreeAgency(L, p); }
       } else {
         for (let i = at.length; i < need; i++) {
           if (!cpuSignAt(L, T, pos)) T.roster.push(filler(pos));
@@ -1176,13 +1226,15 @@ export function startNewSeason(L) {
     while (!isUser && payroll(T) > SALARY_CAP) {
       const d = depthChart(T);
       const starters = new Set(Object.entries(MIN_AT_POS).flatMap(([pos, n]) => (d[pos] || []).slice(0, n).map((p) => p.id)));
-      const p = T.roster.filter((x) => !starters.has(x.id) && !x.real).sort((a, b) => (b.sal || 0) - (a.sal || 0))[0];
-      if (!p || p.sal <= MIN_SALARY) break;
+      const p = T.roster.filter((x) => !starters.has(x.id) && !x.real && !isPro(L, x)).sort((a, b) => (b.sal || 0) - (a.sal || 0))[0];
+      if (!p || p.sal <= round1(MIN_SALARY)) break; // contracts are rounded, so compare with the rounded minimum
       T.roster.splice(T.roster.indexOf(p), 1);
       toFreeAgency(L, p);
       const sub = filler(p.pos); giveContract(sub, MIN_SALARY, 1); T.roster.push(sub);
     }
     for (const p of T.roster) { delete p.rookie; delete p.retire; }
+    // your pro keeps his number: whoever joined with the same one gets a new one
+    if (L.pro && T.id === L.userTeam) T.roster.sort((a, b) => isPro(L, b) - isPro(L, a));
     renumber(T.roster, rng);
   }
   refreshFreeAgents(L, rng);
@@ -1195,6 +1247,7 @@ export function startNewSeason(L) {
   L.awards = null;
   L.draft = null;
   L.stats = {};
+  if (L.pro) { L.pro.log = []; proStarts(L); }
   L.points += 3;
   addMissingClubs(L);
   L.length = "full";
