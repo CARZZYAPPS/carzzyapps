@@ -59,6 +59,9 @@
 - Subdomains are separate repos with their own Workers: `admin`, `support` (CARZZYAPPS org) and `code` (CarzzyCoder). `support` builds with Jekyll and copies `_includes/navbar.html` and `site-footer.html` from this repo when it builds; `.github/workflows/update-subdomains.yml` starts that build whenever either changes, and loads `https://www.carzzyapps.com/nav-bar.js`, so keep `nav-bar.js` working when loaded from another origin (use `CZ_SITE` for links and redirects to the main site).
 - Sign-in is shared across subdomains (`worker/shared-session.js` + the shared-session code in `nav-bar.js`). The navbar's name/photo go in the `cz_nav` cookie so subdomains can show them instantly. After a shared sign-in, only www pages reload; a subdomain page with its own Firebase should add `<meta name="cz-reload-on-shared-sign-in">` or listen for the `cz-shared-sign-in` event.
 
+## Announcements
+- Written in the Announcements workspace on `admin.carzzyapps.com` and shown on the home page by `/announcement-popup.js` (loaded by `nav-bar.js`). The admin page's preview copies its `.ap-*` styles, so change both together.
+
 ## Polls
 - Polls are made in the Polls workspace on `admin.carzzyapps.com` (admin repo) and stored in the `ca-feedback-89122` project. `/poll-popup.js` (loaded by `nav-bar.js`) shows open ones on the home page to returning visitors who haven't answered. Each answer is saved with the visitor's username, or "Guest" if they're signed out; the popup tells signed-in visitors ("Sending as …") and the privacy policy covers it, so keep both in step. Never sign visitors in to that project (every account there is an admin).
 - A game in progress should set `data-cz-busy` on an element so the feedback and poll popups don't interrupt it.

@@ -1,4 +1,4 @@
-// Shared site script: loads the feedback and poll popups and runs the navbar
+// Shared site script: loads the feedback, poll and announcement popups and runs the navbar
 // (current-page highlight, account dropdown, mobile drawer, sign-in state).
 // The navbar markup itself is built into each page by Jekyll from
 // _includes/navbar.html, so it shows up without waiting for this script.
@@ -23,6 +23,10 @@ if (CZ_ON_MAIN_SITE) {
             localStorage.setItem('carzzyFirstSeenAt', tokenTime ? tokenTime[1] : visitedBefore ? '1' : String(Date.now()));
         }
     } catch (error) { /* storage blocked: polls stay hidden */ }
+
+    const announcementPopupScript = document.createElement('script');
+    announcementPopupScript.src = '/announcement-popup.js';
+    document.head.appendChild(announcementPopupScript);
 
     const pollPopupScript = document.createElement('script');
     pollPopupScript.src = '/poll-popup.js';
