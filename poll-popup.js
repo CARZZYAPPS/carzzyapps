@@ -15,6 +15,7 @@
     Answers are anonymous: only the choice (or text) and the time are sent, with
     no account, name or visitor ID. Visitors must never be signed in to the
     ca-feedback-89122 project, where every account is an admin.
+    A poll can have several questions, shown one at a time and sent together.
     The rules for answers are in firestore.rules in the admin repo.
 */
 (() => {
@@ -30,7 +31,7 @@
   const FIRST_SEEN_KEY = "carzzyFirstSeenAt";
   const ANSWERED_KEY = "carzzyPollsAnswered";
   const SNOOZED_KEY = "carzzyPollsSnoozed";
-  const CACHE_KEY = "carzzyOpenPolls";
+  const CACHE_KEY = "carzzyOpenPolls2";
   const DOCUMENTS = "projects/ca-feedback-89122/databases/(default)/documents";
   const API = `https://firestore.googleapis.com/v1/${DOCUMENTS}`;
   const API_KEY = "?key=AIzaSyC-p2GVENAFsrrRU7owYuLcxXx5dlpYUp4";
@@ -75,6 +76,15 @@
     });
   }
 
+  function readQuestion(fields, wording) {
+    return {
+      template: fields.template?.stringValue || "",
+      type: fields.type?.stringValue || "single",
+      question: wording?.stringValue || "",
+      options: (fields.options?.arrayValue?.values || []).map((value) => value.stringValue || "")
+    };
+  }
+
   async function openPolls() {
     const cached = read(sessionStorage, CACHE_KEY, null);
     if (cached && Date.now() - cached.at < CACHE_MS) return cached.polls;
@@ -85,27 +95,35 @@
     } });
     const polls = rows.filter((row) => row.document?.fields).map(({ document: { name, fields } }) => ({
       id: name.split("/").pop(),
-      template: fields.template?.stringValue || "",
-      type: fields.type?.stringValue || "single",
-      question: fields.question?.stringValue || "",
       description: fields.description?.stringValue || "",
-      options: (fields.options?.arrayValue?.values || []).map((value) => value.stringValue || ""),
+      // The first question is in the poll's own fields, the rest in "more".
+      questions: [
+        readQuestion(fields, fields.question),
+        ...(fields.more?.arrayValue?.values || []).map((value, index) =>
+          readQuestion(value.mapValue?.fields || {}, fields.moreQuestions?.arrayValue?.values?.[index]))
+      ],
       createdAt: fields.createdAt?.timestampValue || ""
     })).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
     try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), polls })); } catch (error) { /* ignore */ }
     return polls;
   }
 
-  function sendAnswer(poll, answer) {
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(15)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-    const fields = poll.type === "text"
-      ? { text: { stringValue: answer } }
-      : { choices: { arrayValue: { values: answer.map((index) => ({ integerValue: String(index) })) } } };
-    return post("commit", { writes: [{
-      update: { name: `${DOCUMENTS}/polls/${poll.id}/votes/${id}`, fields },
-      updateTransforms: [{ fieldPath: "createdAt", setToServerValue: "REQUEST_TIME" }],
-      currentDocument: { exists: false }
-    }] });
+  // All in one commit, so either every answer is saved or none is. Each gets
+  // its own random ID.
+  function sendAnswers(poll, answers) {
+    return post("commit", { writes: poll.questions.map(({ type }, number) => {
+      const answer = answers[number];
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(15)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const fields = type === "text"
+        ? { text: { stringValue: answer } }
+        : { choices: { arrayValue: { values: answer.map((index) => ({ integerValue: String(index) })) } } };
+      const votes = number ? `questions/${number}/votes` : "votes";
+      return {
+        update: { name: `${DOCUMENTS}/polls/${poll.id}/${votes}/${id}`, fields },
+        updateTransforms: [{ fieldPath: "createdAt", setToServerValue: "REQUEST_TIME" }],
+        currentDocument: { exists: false }
+      };
+    }) });
   }
 
   const CSS = `
@@ -137,6 +155,10 @@
     #poll-popup button { width: auto; margin: 0; font-family: inherit; letter-spacing: normal; text-transform: none; cursor: pointer; }
     #poll-popup .pp-send { flex: none; min-height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: #00d1b2; color: #07110f; font-size: 15px; font-weight: 700; }
     #poll-popup .pp-send:disabled { opacity: .6; cursor: wait; }
+    #poll-popup .pp-buttons { display: flex; flex: none; gap: 8px; }
+    #poll-popup .pp-back { min-height: 42px; padding: 0 16px; border: 1px solid #34403c; border-radius: 999px; background: transparent; color: #edf2ef; font-size: 15px; font-weight: 700; }
+    #poll-popup .pp-back:hover { border-color: #00d1b2; }
+    #poll-popup [hidden] { display: none !important; }
     #poll-popup .pp-close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #a9b4af; font-size: 18px; }
     #poll-popup .pp-close:hover { background: #1b2421; color: #fff; }
     #poll-popup button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
@@ -152,7 +174,7 @@
     return node;
   }
 
-  function buildAnswers(poll) {
+  function buildAnswers(poll, number) {
     if (poll.type === "text") {
       const area = el("textarea");
       area.maxLength = 500;
@@ -173,7 +195,7 @@
       const label = el("label", "pp-option");
       const input = el("input");
       input.type = poll.type === "multi" ? "checkbox" : "radio";
-      input.name = "poll-answer";
+      input.name = `poll-answer-${number}`;
       label.append(input);
       if (poll.type === "rating") {
         input.setAttribute("aria-label", `${option} ${option === "1" ? "star" : "stars"}`);
@@ -206,23 +228,47 @@
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-labelledby", "pp-question");
 
-    const title = el("h2", "", poll.question);
+    const count = poll.questions.length;
+    let step = 0;
+    const tag = el("p", "pp-tag");
+    const title = el("h2");
     title.id = "pp-question";
     const close = el("button", "pp-close");
     close.type = "button";
     close.setAttribute("aria-label", "Close poll");
     close.innerHTML = CLOSE_ICON;
-    const answers = buildAnswers(poll);
+    const intro = el("p", "", poll.description);
+    const multiHint = el("p", "", "Pick as many as you like.");
+    // Every question is built once and hidden until its turn, so going back
+    // keeps what they picked.
+    const answers = poll.questions.map(buildAnswers);
     const error = el("p", "pp-error");
     error.setAttribute("role", "alert");
-    const send = el("button", "pp-send", "Send answer");
+    const sendLabel = count > 1 ? "Send answers" : "Send answer";
+    const send = el("button", "pp-send");
     send.type = "submit";
+    const back = el("button", "pp-back", "Back");
+    back.type = "button";
+    const buttons = el("div", "pp-buttons");
+    buttons.append(back, send);
     const foot = el("div", "pp-foot");
-    foot.append(el("p", "", "Your answer is anonymous."), send);
-    dialog.append(el("p", "pp-tag", "Quick question"), title);
-    if (poll.description) dialog.append(el("p", "", poll.description));
-    if (poll.type === "multi") dialog.append(el("p", "", "Pick as many as you like."));
-    dialog.append(answers.node, error, foot, close);
+    foot.append(el("p", "", count > 1 ? "Anonymous" : "Your answer is anonymous."), buttons);
+    dialog.append(tag, title, intro, multiHint, ...answers.map(({ node }) => node), error, foot, close);
+
+    function showStep(next) {
+      step = next;
+      const { question, type } = poll.questions[step];
+      tag.textContent = count > 1 ? `Question ${step + 1} of ${count}` : "Quick question";
+      title.textContent = question;
+      intro.hidden = step > 0 || !poll.description;
+      multiHint.hidden = type !== "multi";
+      answers.forEach(({ node }, index) => { node.hidden = index !== step; });
+      back.hidden = step === 0;
+      send.textContent = step < count - 1 ? "Next" : sendLabel;
+      error.textContent = "";
+      dialog.scrollTop = 0;
+    }
+    showStep(0);
     const style = el("style", "", CSS);
     overlay.append(style, dialog);
 
@@ -248,7 +294,7 @@
         event.stopPropagation();
         dismiss();
       } else if (event.key === "Tab") {
-        const stops = [...dialog.querySelectorAll("input, textarea, button")].filter((node) => !node.disabled);
+        const stops = [...dialog.querySelectorAll("input, textarea, button")].filter((node) => !node.disabled && !node.closest("[hidden]"));
         const first = stops[0];
         const last = stops[stops.length - 1];
         const active = document.activeElement;
@@ -278,20 +324,24 @@
     dialog.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (sending || done) return;
-      const answer = answers.value();
-      if (!answer.length) {
-        error.textContent = poll.type === "text" ? "Type an answer first." : "Pick an answer first.";
+      if (!answers[step].value().length) {
+        error.textContent = poll.questions[step].type === "text" ? "Type an answer first." : "Pick an answer first.";
+        return;
+      }
+      if (step < count - 1) {
+        showStep(step + 1);
+        dialog.focus({ preventScroll: true });
         return;
       }
       sending = true;
-      send.disabled = true;
+      send.disabled = back.disabled = true;
       send.textContent = "Sending…";
       error.textContent = "";
       try {
-        await sendAnswer(poll, answer);
+        await sendAnswers(poll, answers.map(({ value }) => value()));
         mark(ANSWERED_KEY, poll.id);
         sending = false;
-        finish("Thanks for your answer!", "It helps us decide what to work on next.");
+        finish(count > 1 ? "Thanks for your answers!" : "Thanks for your answer!", count > 1 ? "They help us decide what to work on next." : "It helps us decide what to work on next.");
       } catch (failure) {
         console.warn("Could not send the poll answer.", failure);
         sending = false;
@@ -301,12 +351,16 @@
           finish("This poll has closed", "Thanks anyway. We’ll have another one soon.");
           return;
         }
-        send.disabled = false;
-        send.textContent = "Send answer";
+        send.disabled = back.disabled = false;
+        send.textContent = sendLabel;
         error.textContent = "That didn’t send. Check your connection and try again.";
       }
     });
     dialog.addEventListener("input", () => { error.textContent = ""; });
+    back.addEventListener("click", () => {
+      showStep(step - 1);
+      dialog.focus({ preventScroll: true });
+    });
     close.addEventListener("click", dismiss);
     overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
     document.addEventListener("keydown", onKeydown, true);
