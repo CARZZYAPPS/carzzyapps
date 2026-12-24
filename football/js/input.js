@@ -1,4 +1,4 @@
-// Keyboard + gamepad input. Produces the engine's input contract each frame:
+// Keyboard, mouse, gamepad and touch input (touch.js fills in this.touch). Produces the engine's input contract each frame:
 // { mx, mz, sprint, pressed:Set, held:Set, screenRight }
 
 const KEYMAP = {
@@ -24,10 +24,18 @@ export class Input {
     this.lastPad = null;
     this.padPrev = [];
     this.usingPad = false;
+    // touch: the stick's direction, sprint, and the buttons held down
+    this.touch = { x: 0, y: 0, sprint: false, held: new Set() };
+    this.setTouchMode(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
+    // show the touch controls to whoever is using a touch screen right now
+    window.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch") { this.usingPad = false; this.setTouchMode(true); } else if (e.pointerType === "mouse") this.setTouchMode(false);
+    }, true);
     this.onKey = (e) => {
       if (!this.enabled) return;
       const tag = (e.target && e.target.tagName) || "";
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (KEYMAP[e.code] || MOVE[e.code]) this.setTouchMode(false);
       const code = e.code;
       if (code === "Tab" || code === "Space" || code.startsWith("Arrow")) e.preventDefault();
       if (!this.down.has(code)) {
@@ -47,13 +55,13 @@ export class Input {
     const gl = document.getElementById("gl");
     if (gl) {
       gl.addEventListener("pointerdown", (e) => {
-        if (!this.enabled) return;
+        if (!this.enabled || e.pointerType === "touch") return;
         this.mouse.sx = e.clientX; this.mouse.sy = e.clientY; this.mouse.inside = true;
         if (e.button === 0) { this.mouse.down = true; this.mouse.clicked = true; }
         else if (e.button === 2) this.pressedQ.add("action");
         this.usingPad = false;
       });
-      gl.addEventListener("pointermove", (e) => { this.mouse.sx = e.clientX; this.mouse.sy = e.clientY; this.mouse.inside = true; });
+      gl.addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; this.mouse.sx = e.clientX; this.mouse.sy = e.clientY; this.mouse.inside = true; });
       gl.addEventListener("contextmenu", (e) => e.preventDefault());
     }
     this.onMouseUp = (e) => { if (e.button === 0) this.mouse.down = false; };
@@ -62,6 +70,13 @@ export class Input {
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
   }
+
+  setTouchMode(on) {
+    this.touchMode = on;
+    document.documentElement.classList.toggle("gp-touch", on);
+  }
+
+  fieldRect() { return document.getElementById("gl").getBoundingClientRect(); }
 
   onKeyDown(fn) { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((f) => f !== fn); }; }
 
@@ -74,14 +89,19 @@ export class Input {
     const held = new Set();
     for (const k of this.down) { const a = KEYMAP[k]; if (a) held.add(a); }
     let sprint = this.down.has("ShiftLeft") || this.down.has("ShiftRight");
+    const T = this.touch;
+    ix += T.x; iy += T.y;
+    for (const a of T.held) held.add(a);
+    if (T.sprint) sprint = true;
     // gamepad
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = pads && [...pads].find((p) => p && p.connected);
     if (gp) {
       const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
       const dz = 0.22;
-      if (Math.hypot(ax, ay) > dz) { ix += ax; iy -= ay; this.usingPad = true; }
+      if (Math.hypot(ax, ay) > dz) { ix += ax; iy -= ay; this.usingPad = true; this.setTouchMode(false); }
       const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+      if (gp.buttons.some((b) => b.pressed)) this.setTouchMode(false);
       const prev = this.padPrev;
       const edge = (i) => btn(i) && !prev[i];
       const map = ctx?.passMode
@@ -107,7 +127,7 @@ export class Input {
       }
       this.flicked = flick;
       this.padPrev = gp.buttons.map((b) => b.pressed);
-      if (pressed.size) this.usingPad = true;
+      if (pressed.size && !this.touchMode) this.usingPad = true;
     }
     const l = Math.hypot(ix, iy);
     if (l > 1) { ix /= l; iy /= l; }

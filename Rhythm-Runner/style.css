@@ -1113,3 +1113,89 @@ a.rr-lb-btn:visited {
   margin-top: 16px;
   color: #fff;
 }
+
+/* The feedback button would cover the right side of the screen, where phones tap to turn. */
+body.rr-in-run #feedback-launcher-wrap { display: none !important; }
+
+/* ---------- Phones and tablets ---------- */
+
+.rr-pads { display: none; }
+
+@media (pointer: coarse) {
+  .rr-pads {
+    position: absolute;
+    left: calc(10px + env(safe-area-inset-left, 0px));
+    right: calc(10px + env(safe-area-inset-right, 0px));
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+  }
+
+  .rr-pad {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 84px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-radius: 18px;
+    background: rgba(5, 1, 13, 0.4);
+    color: #fff;
+    font-size: 32px;
+  }
+
+  .rr-pad span {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2px;
+  }
+
+  /* the middle button is the color you are now */
+  .rr-pad.is-a { border-color: #19e6ff; color: #19e6ff; }
+  .rr-pad.is-b { border-color: #ff2bd6; color: #ff2bd6; }
+
+  .rr-pad.is-down {
+    background: rgba(255, 255, 255, 0.28);
+    transform: scale(0.97);
+  }
+
+  .hud-beat { bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
+  .hud-hint {
+    bottom: calc(146px + env(safe-area-inset-bottom, 0px));
+    width: max-content;
+    max-width: calc(100% - 20px);
+    box-sizing: border-box;
+    border-radius: 14px;
+    text-align: center;
+    white-space: normal;
+  }
+  .hud-prism { bottom: calc(146px + env(safe-area-inset-bottom, 0px)); }
+
+  .hud-lives { flex-wrap: wrap; max-width: 104px; }
+  .heart { width: 17px; height: 16px; }
+  .hud-pause { width: 46px; height: 46px; }
+  .seg button { padding: 9px 16px; }
+}
+
+.rr-phone-note {
+  margin: 0 0 12px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ffd60a;
+}
+
+/* Sideways phones: a run takes the navbar's space too (pause brings it back). */
+@media (pointer: coarse) and (max-height: 520px) {
+  body.rr-in-run .cz-nav { display: none; }
+  body.rr-in-run #rr-app { top: 0; }
+  .rr-pad { height: 64px; }
+  .hud-beat { bottom: 84px; }
+  .hud-hint { display: none; } /* it would cover the player; the buttons explain themselves */
+  .hud-prism { top: 92px; bottom: auto; }
+}
+@media (pointer: coarse) {
+  p.rr-phone-note.only-touch { display: block; }
+}

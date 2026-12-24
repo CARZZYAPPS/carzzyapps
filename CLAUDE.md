@@ -27,6 +27,10 @@
 - XP is kept and awarded only by the Worker (`worker/xp.js`, `xpPlayers/{uid}`); `/carzzy-xp.js` (loaded by `nav-bar.js`) shows it in the navbar and reports play. Non-staff get 403 until it launches.
 - Games report rounds with `cz-xp-round-start` / `cz-xp-round-end` window events; add a game's id, par score, max score and minimum round length to `GAMES` in `worker/xp.js`. Only Rhythm Runner and Mastermind singleplayer report rounds; other game pages earn active-minute XP (`GAME_PAGES` there and `isGamePage` in `/carzzy-xp.js`). Autoclicker and automated-mouse checks are in `judgeActivity` there.
 
+## Phone controls
+- Football's touch stick and buttons are in `football/js/touch.js`; they press the same actions as the keyboard (`football/js/input.js`), so a new key action needs a button there too. `html.gp-touch` is on while a touch screen is in use.
+- Rhythm Runner is easier on touch devices (slower, more lives, fewer gates): tune it in `EASE` in `Rhythm-Runner/game.js`. Phone and computer scores share one leaderboard.
+
 ## Realtime Database
 - Rules live in `database.rules.json` and are deployed by `.github/workflows/staff-roles.yml` (with `firestore.rules`). Deploying replaces every Realtime Database rule, so any new path must be added there. `lobbies` is Mastermind multiplayer; `footballRooms` is Football online multiplayer (`football/js/online.js`).
 

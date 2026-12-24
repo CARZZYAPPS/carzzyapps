@@ -42,7 +42,7 @@ export class GameRenderer {
     this.shadows = shadows;
     this.quality = quality;
     this.renderer.shadowMap.enabled = shadows;
-    const pr = Math.min(window.devicePixelRatio || 1, quality === "low" ? 1 : quality === "medium" ? 1.5 : 2);
+    const pr = Math.min(window.devicePixelRatio || 1, quality === "low" ? 1 : quality === "medium" || matchMedia("(pointer: coarse)").matches ? 1.5 : 2);
     this.renderer.setPixelRatio(pr);
     if (this.sun) this.sun.castShadow = shadows;
     this.resize();
@@ -51,7 +51,10 @@ export class GameRenderer {
   resize() {
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / Math.max(1, h);
+    const aspect = this.camera.aspect = w / Math.max(1, h);
+    // a phone held upright: widen the view so more than the middle of the field shows
+    const half = Math.atan(Math.tan(30 * Math.PI / 180) / aspect) * 180 / Math.PI;
+    this.camera.fov = Math.max(48, Math.min(76, half * 2));
     this.camera.updateProjectionMatrix();
   }
 
