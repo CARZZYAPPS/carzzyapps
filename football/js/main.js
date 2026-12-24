@@ -16,6 +16,7 @@ import { teamFromPick, lookOfPick, teamsClash, cleanOnlineTeam, clubTeam } from 
 import { Screens } from "./ui/screens.js";
 import { h, toast } from "./ui/dom.js";
 import { svg } from "./ui/icons.js";
+import { setupFullscreen } from "./ui/fullscreen.js";
 import { Tutorial, LESSONS } from "./tutorial.js";
 import { quickMatch, createPrivate, joinCode, cleanCode } from "./online.js";
 import { packState, packStats, unpackInput, packInput, Mirror, Predictor, DELAY, diffState, mergeState, diffStats, mergeStats } from "./online-game.js";
@@ -76,6 +77,7 @@ class App {
       // the stadium behind the menus was built before the picture was ready
       if (this.mode === "menu" && this.match?.teams.some((t) => t.def.id === "TWI")) this.startAttract();
     });
+    setupFullscreen();
     this.startAttract();
     this.screens.show("main");
     this.tick = this.tick.bind(this);

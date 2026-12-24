@@ -15,6 +15,11 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #05070b; color: var(--ink); font-family: var(--body); user-select: none; -webkit-user-select: none; }
 /* The game sits under the site's fixed 80px navbar. */
 #gp-app { position: fixed; top: 80px; left: 0; right: 0; bottom: 0; overflow: hidden; background: #05070b; touch-action: none; }
+/* Full screen: no navbar, and the game takes its space (js/ui/fullscreen.js). */
+.fb-fullscreen #gp-app { top: 0; }
+.fb-fullscreen .cz-nav { display: none; }
+#ui #fs-btn { position: absolute; z-index: 30; right: 18px; bottom: 16px; width: 38px; height: 38px; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--ink); background: rgba(8,12,18,0.78); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; pointer-events: auto; }
+#ui #fs-btn:hover { color: var(--gold); border-color: var(--gold); }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #ui { position: absolute; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: none; }
