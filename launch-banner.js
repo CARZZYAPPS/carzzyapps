@@ -5,6 +5,8 @@
     countdown published on the Launch Countdowns admin (launchCountdowns docs with
     status "published" and a targetAt in the future). Nothing to edit here when a
     new countdown is made: it appears on its own and disappears once it launches.
+    The banner isn't a link while it counts down. If it reaches zero while the page
+    is open, it says "Out now" and links to liveUrl (if the countdown has one).
     Fields used: title, tagline or subtitle, description, category, accent, liveUrl, targetAt.
 */
 (function () {
@@ -22,7 +24,7 @@
         '.lb{--lb:#00d1b2;position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:28px;padding:28px 32px;border:1.5px solid var(--lb);border-radius:20px;overflow:hidden;color:var(--text,#fff);text-decoration:none;isolation:isolate;' +
             'background:radial-gradient(600px 260px at 100% 0,color-mix(in srgb,var(--lb) 28%,transparent),transparent 70%),linear-gradient(100deg,rgba(10,10,10,.97),rgba(16,16,16,.9));' +
             'animation:lbPulse 2.6s ease-in-out infinite;transition:transform .2s;opacity:0;transform:translateY(-12px)}' +
-        '.lb.in{opacity:1;transform:none;transition:opacity .5s,transform .5s}.lb.in:hover{transform:translateY(-3px)}' +
+        '.lb.in{opacity:1;transform:none;transition:opacity .5s,transform .5s}.lb.in[href]:hover{transform:translateY(-3px)}' +
         '.lb::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,transparent 30%,color-mix(in srgb,var(--lb) 16%,transparent) 50%,transparent 70%);background-size:250% 100%;animation:lbShine 4s linear infinite}' +
         '@keyframes lbPulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--lb) 45%,transparent),0 0 40px color-mix(in srgb,var(--lb) 18%,transparent)}50%{box-shadow:0 0 0 8px transparent,0 0 60px color-mix(in srgb,var(--lb) 32%,transparent)}}' +
         '@keyframes lbShine{from{background-position:150% 0}to{background-position:-100% 0}}' +
@@ -31,7 +33,7 @@
         '@keyframes lbBlink{to{visibility:hidden}}' +
         '.lb-title{margin:12px 0 6px;color:var(--lb);font:700 clamp(1.9rem,4.4vw,3rem)/1 "Bricolage Grotesque",sans-serif;letter-spacing:-.02em;text-shadow:0 0 30px color-mix(in srgb,var(--lb) 45%,transparent)}' +
         '.lb-sub{margin:0 0 16px;color:#ddd;font-size:1.02rem;line-height:1.5;max-width:460px}' +
-        '.lb-cta{display:inline-flex;align-items:center;gap:8px;color:var(--lb);font-weight:700}' +
+        '.lb-cta{display:inline-flex;align-items:center;gap:8px;color:var(--lb);font-weight:700}.lb-cta[hidden]{display:none}' +
         '.lb-timer{display:grid;grid-template-columns:repeat(4,minmax(78px,1fr));gap:10px}.lb-timer[hidden]{display:none}' +
         '.lb-unit{padding:16px 8px 12px;border:1px solid color-mix(in srgb,var(--lb) 35%,transparent);border-radius:14px;background:rgba(0,0,0,.6);text-align:center}' +
         '.lb-unit b{display:block;color:var(--lb);font:700 clamp(2rem,4.2vw,3.1rem)/1 "Bricolage Grotesque",sans-serif;font-variant-numeric:tabular-nums}' +
@@ -48,19 +50,20 @@
     }
     function str(f, k) { return f[k] && typeof f[k].stringValue === 'string' ? f[k].stringValue.trim() : ''; }
     function safeUrl(v) {
+        if (!v) return '';
         try { var u = new URL(v, location.href); return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : ''; } catch (e) { return ''; }
     }
 
-    function banner(id, f, target) {
+    function banner(f, target) {
         var title = str(f, 'title') || 'Upcoming launch';
-        var a = el('a', 'lb');
-        a.href = '/launch-countdowns/?id=' + encodeURIComponent(id);
+        var a = el('a', 'lb'); // no href (so not a link) until it launches
         a.style.setProperty('--lb', ACCENTS[str(f, 'accent')] || ACCENTS.teal);
 
         var left = el('div');
         var tag = el('span', 'lb-tag', str(f, 'category') || 'Coming soon');
         var sub = str(f, 'tagline') || str(f, 'subtitle') || str(f, 'description');
-        var cta = el('span', 'lb-cta', 'View the countdown ');
+        var cta = el('span', 'lb-cta', 'Check it out ');
+        cta.hidden = true;
         var arrow = el('span'); arrow.setAttribute('aria-hidden', 'true'); arrow.innerHTML = ARROW;
         cta.appendChild(arrow);
         left.appendChild(tag);
@@ -91,9 +94,8 @@
             tag.textContent = 'Out now';
             timer.hidden = true;
             date.hidden = true;
-            cta.firstChild.nodeValue = 'Check it out ';
             var live = safeUrl(str(f, 'liveUrl'));
-            if (live) a.href = live;
+            if (live) { a.href = live; cta.hidden = false; }
         }
         function tick() {
             var ms = target.getTime() - Date.now();
@@ -124,7 +126,7 @@
             if (!d || !d.fields) return null;
             var target = new Date(d.fields.targetAt && d.fields.targetAt.timestampValue);
             if (isNaN(target.getTime()) || target.getTime() <= now) return null;
-            return { id: d.name.split('/').pop(), fields: d.fields, target: target };
+            return { fields: d.fields, target: target };
         }).filter(Boolean).sort(function (a, b) { return a.target - b.target; }).slice(0, MAX_BANNERS);
         if (!upcoming.length) return;
 
@@ -132,7 +134,7 @@
         style.textContent = css;
         document.head.appendChild(style);
         upcoming.forEach(function (u, i) {
-            var b = banner(u.id, u.fields, u.target);
+            var b = banner(u.fields, u.target);
             box.appendChild(b);
             setTimeout(function () { b.classList.add('in'); }, 60 + i * 120);
         });
