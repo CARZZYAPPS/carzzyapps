@@ -64,7 +64,7 @@ export const FIELD_STYLES = [
 ];
 
 export const DEFAULT_SETTINGS = {
-  volume: 0.7, music: 0.4, camera: "behind", showRoutes: true, autoSwitch: true, quarterMin: 4, difficulty: 1,
+  volume: 0.7, music: 0.4, camera: "behind", defenseView: "facing", showRoutes: true, autoSwitch: true, quarterMin: 4, difficulty: 1,
   fieldStyle: "classic", ballFx: "none", shadows: true, quality: "high", hints: true, minimap: true,
   // custom camera: height and distance in yards, angle 0 = straight behind, 90 = from the sideline
   camHeight: 10, camDist: 16, camAngle: 0,

@@ -27,7 +27,7 @@ export class GameRenderer {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.3, 1500);
     this.camera.position.set(0, 30, -60);
-    this.cam = { mode: "behind", fwd: 1, pos: V(0, 30, -60), look: V(0, 0, 0), shake: 0, zoom: 1, orbit: 0, lockFwd: null, yaw: 0, viewFwd: 1, took: false, turning: false };
+    this.cam = { mode: "behind", fwd: 1, pos: V(0, 30, -60), look: V(0, 0, 0), shake: 0, zoom: 1, orbit: 0, lockFwd: null, yaw: 0, viewFwd: 1, took: false, turning: false, chase: false };
     this.root = null;
     this.models = [];
     this.time = 0;
@@ -772,6 +772,9 @@ export class GameRenderer {
 
   // ------------------------------------------------------------------ camera
   setCameraMode(mode) { this.cam.mode = mode; }
+  // On defense: "facing" looks at the offense from behind your defense (the default);
+  // "chase" looks the way the offense is going and follows your player, then the pass.
+  setDefenseView(v) { this.cam.chase = v === "chase"; }
   setCustomCamera(c) { this.cam.custom = { h: c.h ?? 10, d: c.d ?? 16, a: c.a ?? 0 }; }
 
   // forward direction (+1/-1 along z) for the "behind" camera; locked per play
@@ -780,13 +783,13 @@ export class GameRenderer {
     this.cam.fwd = m.dir[team] || 1;
   }
 
-  // Which way the camera looks. It stays put for the whole play. On defense it faces the
+  // Which way the camera looks. It stays put for the whole play. In the chase view it faces the
   // same way as on offense (the way the play is going), so chasing the runner is running
   // forward. It only turns when your defense takes the ball away, to face your end zone.
   // Returns true when the direction changed between plays (cut to it instead of swinging).
   aimCamera(dt, m, view, B) {
     const C = this.cam, P = m.play;
-    const facesPlay = C.mode === "behind" || C.mode === "high" || (C.mode === "custom" && (C.custom?.a ?? 0) <= 45);
+    const facesPlay = C.chase && (C.mode === "behind" || C.mode === "high" || (C.mode === "custom" && (C.custom?.a ?? 0) <= 45));
     const live = m.phase === "live" && !view.replay;
     if (live) { if (view.user >= 0 && P?.def === view.user && B.holder?.team === view.user) C.took = true; }
     else if (m.phase !== "whistle" && !view.replay) C.took = false;
@@ -798,13 +801,13 @@ export class GameRenderer {
     C.turning = live && Math.abs(d) > 0.02;
     if (C.turning) C.yaw += Math.max(-4.5 * dt, Math.min(4.5 * dt, d * (1 - Math.exp(-5 * dt))));
     else C.yaw += d;
-    return !live && Math.abs(d) > 1;
+    return C.chase && !live && Math.abs(d) > 1;
   }
 
-  // On defense: the player the camera follows, or null when it follows the ball.
+  // On defense in the chase view: the player the camera follows, or null when it follows the ball.
   followed(m, view, B) {
     const c = m.controlled;
-    if (view.replay || view.user < 0 || !c || c.team !== view.user) return null;
+    if (!this.cam.chase || view.replay || view.user < 0 || !c || c.team !== view.user) return null;
     if (m.phase !== "live" && m.phase !== "whistle") return null;
     if (m.play?.thrown) return null; // once it's thrown, go with the ball
     return m.play?.def === view.user && B.holder?.team !== view.user && m.play.kind === "scrimmage" ? c : null;
@@ -837,7 +840,7 @@ export class GameRenderer {
       if (P.landPred) return V(lerpN(B.x, P.landPred.x, 0.6), 0, lerpN(B.z, P.landPred.z, 0.6));
     }
     if (view.user >= 0 && m.controlled && m.controlled.team === view.user && m.phase === "live" && B.holder?.team !== view.user) {
-      if (P.thrown && P.kind === "scrimmage") return p;
+      if (this.cam.chase && P.thrown && P.kind === "scrimmage") return p;
       return V(lerpN(B.x, m.controlled.x, 0.35), 0, lerpN(B.z, m.controlled.z, 0.35));
     }
     return p;
@@ -854,10 +857,10 @@ export class GameRenderer {
     const P = m.play;
     const airKick = B.st === "air" && B.pass && B.pass.kind !== "pass";
     const live = m.phase === "live" || !!view.replay;
-    // A pass on defense: the camera goes with the ball, dropping back a little (5 yards at
+    // A pass on defense (chase view): the camera goes with the ball, dropping back a little (5 yards at
     // most) to keep your player in the picture when he's behind it.
     const c = m.controlled;
-    const pass = live && !view.replay && P?.thrown && P.kind === "scrimmage" && P.def === view.user && c?.team === view.user && B.holder !== c;
+    const pass = C.chase && live && !view.replay && P?.thrown && P.kind === "scrimmage" && P.def === view.user && c?.team === view.user && B.holder !== c;
     if (pass) {
       // stay with the ball: only a little ahead of it, toward where it's coming down
       focus.x = lerpN(B.x, focus.x, 0.4);
