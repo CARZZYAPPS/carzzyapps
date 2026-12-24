@@ -4,7 +4,7 @@ import { makeFieldTexture, makeCrowdTexture, badgeTexture, footballIconTexture, 
 import { TeamLook, PlayerModel } from "./players.js";
 import { RefCrew } from "./refs.js";
 import { Coaches } from "./coaches.js";
-import { buildCrowd, makeSeatTexture } from "./crowd.js";
+import { buildCrowd, makeStepsGeometry } from "./crowd.js";
 import { ROUTES, OFF_PLAY_BY_ID } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
 
@@ -143,6 +143,8 @@ export class GameRenderer {
   }
 
   disposeRoot() {
+    this.crowd?.dispose();
+    this.crowd = null;
     this.scene.remove(this.root);
     this.root.traverse((o) => {
       if (o.geometry && !Object.values(GEO_SHARED).includes(o.geometry)) o.geometry.dispose?.();
@@ -153,11 +155,10 @@ export class GameRenderer {
   }
 
   buildStadium(root, home, away, night, fieldStyle) {
-    // seats under the crowd; on Low quality the old painted crowd stands in for the fans
+    // concrete steps under the crowd; on Low quality a painted crowd stands in for the fans
     const low = this.quality === "low";
-    const crowdTex = low ? makeCrowdTexture(home, away, night) : makeSeatTexture(home, night);
-    this.crowdTex = low ? crowdTex : null;
-    const crowdMat = new THREE.MeshStandardMaterial({ map: crowdTex, roughness: 1, side: THREE.DoubleSide, emissive: night ? 0x111111 : 0x000000 });
+    this.crowdTex = low ? makeCrowdTexture(home, away, night) : null;
+    const crowdMat = new THREE.MeshStandardMaterial({ map: this.crowdTex, color: low ? 0xffffff : night ? 0x30343b : 0x7a7f88, roughness: 1, side: THREE.DoubleSide, emissive: night ? 0x111111 : 0x000000 });
     // Two tiers like a real stadium: a gentle lower bowl (about 22 degrees),
     // a walkway, then an upper deck (about 30 degrees) behind a ribbon board.
     // Distances are yards back from the front wall; heights are yards.
@@ -167,11 +168,18 @@ export class GameRenderer {
     const sx0 = HALF_W + 11, sx1 = sx0 + DEPTH, ez0 = END + 9, ez1 = ez0 + DEPTH, zl = 74, xl = 40;
     const sections = [];
     // A stand from its front edge (p0-p1) to its top edge (p3-p2), built in
-    // strips so the seat texture keeps its size where a corner fans out.
+    // strips so the crowd texture keeps its size where a corner fans out.
     const section = (p0, p1, p2, p3, mat = crowdMat, seats = true, uvs = null) => {
+      if (seats && !low) {
+        const steps = new THREE.Mesh(makeStepsGeometry(p0, p1, p2, p3), mat);
+        steps.receiveShadow = true;
+        root.add(steps);
+        sections.push({ p0, p1, p2, p3 });
+        return;
+      }
       const lerp3 = (u, v, t) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, u[2] + (v[2] - u[2]) * t];
       const depth = Math.hypot(p3[0] - p0[0], p3[1] - p0[1], p3[2] - p0[2]);
-      const uScale = uvs ? uvs.u : low ? 21 : 16, vScale = uvs ? depth : low ? 23.6 : 1.35 * 8;
+      const uScale = uvs ? uvs.u : 21, vScale = uvs ? depth : 23.6;
       const strips = Math.max(1, Math.ceil(depth / vScale));
       // text on a ribbon board reads left to right from the field
       const ox = (p0[0] + p1[0]) / 2, oz = (p0[2] + p1[2]) / 2;
@@ -193,7 +201,6 @@ export class GameRenderer {
       const m = new THREE.Mesh(g, mat);
       m.receiveShadow = true;
       root.add(m);
-      if (seats) sections.push({ p0, p1, p2, p3 });
     };
     // one call per tier: sideline (x = sx0 + d), end zone (z = ez0 + d) and the corners joining them
     const ring = (d0, y0, d1, y1, mat, seats, uvs) => {
@@ -214,7 +221,8 @@ export class GameRenderer {
     ring(WALK.d0, WALK.y, WALK.d1, WALK.y, concreteMat, false);
     ring(DEPTH, TIERS[1].y1, DEPTH, TIERS[1].y1 + 3, concreteMat, false);
     this.standRibbon = { ring, d: WALK.d1, y0: WALK.y, y1: TIERS[1].y0 };
-    this.crowd = low ? null : buildCrowd(root, { home, away, night, sections, density: this.quality === "medium" ? 0.55 : 1 });
+    const phone = matchMedia("(pointer: coarse)").matches;
+    this.crowd = low ? null : buildCrowd(root, { home, away, night, sections, density: this.quality === "medium" ? 0.6 : phone ? 0.8 : 1, light: phone || this.quality === "medium" });
     // front walls with banner
     const bc = document.createElement("canvas");
     bc.width = 1024; bc.height = 64;
@@ -487,8 +495,8 @@ export class GameRenderer {
     // crowd shimmer
     this.excite = Math.max(0, this.excite - dt * 0.35);
     if (this.crowdTex) this.crowdTex.offset.y = Math.sin(this.time * 18) * 0.004 * this.excite;
-    if (this.crowd) this.crowd.update(this.time, Math.min(1, this.excite));
     this.updateCamera(dt, m, view, B);
+    if (this.crowd) this.crowd.update(this.time, Math.min(1, this.excite), this.camera);
     this.renderer.render(this.scene, this.camera);
   }
 

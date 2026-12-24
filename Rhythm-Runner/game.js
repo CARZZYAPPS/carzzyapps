@@ -32,7 +32,7 @@ const VIEW_BEATS = 20;
 const MAX_LIVES = 3;
 const MAX_LEVEL = 4;
 const LEVEL_PTS = 20; // groove points per level
-const PRISM_BEATS = 8;
+const PRISM_BEATS = 24; // the last 4 beats of the solo, the 8-beat build and the start of the next zone
 const GRACE_S = 0.1; // seconds after a gate in which a late move or shift still counts
 const LOOK_S = 0.07; // seconds before a note or gate at which its sound is scheduled
 const SWIPE_PX = 24; // how far a finger moves before it counts as a swipe
@@ -48,7 +48,7 @@ const PHASES = PHASE_HEX.map((c) => new THREE.Color(c));
 const BLOCK_HEX = 0xff4a1c;
 const NOTE_HEX = 0xffe58a;
 const PICKUPS = {
-    prism: { color: 0xffffff, label: 'PRISM', sub: 'Both colors pass' },
+    prism: { color: 0xffffff, label: 'PRISM', sub: 'Nothing can hurt you' },
     life: { color: 0xff5c8a, label: 'EXTRA LIFE', sub: null },
 };
 
@@ -1358,7 +1358,7 @@ export class RhythmRunner {
         this.music.prismSting();
         this.renderPowers(beat);
         const secs = this.music.timeAtBeat(this.prismUntil) - this.music.timeAtBeat(beat);
-        this.banner("YOU'RE INVINCIBLE", `EVERY GATE LETS YOU THROUGH FOR ${secs.toFixed(1)}s`, 'is-prism');
+        this.banner("YOU'RE INVINCIBLE", `NOTHING CAN HURT YOU FOR ${secs.toFixed(1)}s`, 'is-prism');
         clearTimeout(this.resumeTimer);
         this.resumeTimer = setTimeout(() => {
             if (this.state !== 'frozen') return;
@@ -1636,7 +1636,7 @@ export class RhythmRunner {
             if (row.done) continue;
             const cell = row.cells[this.face];
             // Schedule the gate's chord so it sounds exactly on the beat.
-            const prism = this.prismUntil > row.b;
+            const prism = this.prismUntil >= row.b;
             if (!row.stabbed && (cell === 'a' || cell === 'b') && (cell === want || prism)) {
                 row.stabbed = true;
                 this.music.stab(this.music.timeAtBeat(row.b), row.b);
@@ -1644,7 +1644,13 @@ export class RhythmRunner {
             if (beat < row.b + grace) continue;
             row.done = true;
             if (stalled) continue;
-            if (cell === 'X') this.takeHit('BLOCKED');
+            if (prism && (cell === 'X' || cell === 'H')) {
+                // The prism smashes through blocks and carries you over holes.
+                this.score += PTS.gate * this.mult();
+                this.addStreak();
+                this.burst(0, -RIDE + 0.4, -0.3, BLOCK_HEX, 26, 7, 0.6, false);
+                this.gateFlash = 1;
+            } else if (cell === 'X') this.takeHit('BLOCKED');
             else if (cell === 'H') this.takeHit('FELL');
             else if (cell === 'a' || cell === 'b') {
                 if (cell === want || prism) {
@@ -2035,7 +2041,7 @@ export class RhythmRunner {
                     const col = PHASES[p];
                     const near = clamp(1 - ahead / 3, 0, 1);
                     // Gates you can pass right now glow and pulse; the others dim.
-                    const open = this.prismUntil > row.b || p === this.phase;
+                    const open = this.prismUntil >= row.b || p === this.phase;
                     m.userData.frameMat.color.copy(col).multiplyScalar(open ? 1.35 + pulse * 0.55 : 0.6 + pulse * 0.1);
                     m.userData.frame.scale.setScalar(open ? 1 + pulse * 0.025 : 1);
                     m.userData.fillMat.color.copy(col);

@@ -617,7 +617,7 @@ class App {
         case "snap": A.snap(); break;
         case "throw": A.noiseBurst({ freq: 1500, q: 0.7, peak: 0.12, dec: 0.18 }); break;
         case "catch": A.catch(); R.catchFlash(e.b, e.b && e.b.team === user); if (loud && user >= 0 && m.play && m.play.def === user && this.settings.autoSwitch) this.pendingSwitch = true; break;
-        case "hit": A.hit(e.power); if (e.power >= 0.85) R.shake(0.5 * e.power); break;
+        case "hit": A.hit(e.power); if (e.power >= 0.85) { R.shake(0.5 * e.power); A.ooh(); } break;
         case "kick": A.kick(); break;
         case "whistle": A.whistle(); break;
         case "phase": if (this.gameCfg?.mode === "season") this.saveLive(); break;
@@ -636,7 +636,7 @@ class App {
         }
         case "score": if (e.kind !== "td") { A.cheer(0.7); R.cheer(0.6); } break;
         case "fg": if (e.good) { A.cheer(0.8); R.cheer(0.7); R.setScoreboardMessage("IT'S GOOD!", 3); } else A.groan(); break;
-        case "int": case "fumble": A.crowd(0.9); R.cheer(0.8); R.shake(0.3); break;
+        case "int": case "fumble": A.cheer(0.6); R.cheer(0.8); R.shake(0.3); break;
         case "firstdown": A.crowd(0.45); R.setScoreboardMessage("FIRST DOWN", 2.5); break;
         case "crowd": A.crowd(e.level); break;
         case "quarter": A.horn(); break;

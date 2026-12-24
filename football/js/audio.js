@@ -1,10 +1,27 @@
-// Synthesised stadium audio (WebAudio): crowd bed, cheers, whistle, hits, kicks, horn, UI blips.
+// Stadium audio (WebAudio). The crowd is recordings of real people; the whistle,
+// hits, kicks, horn and UI blips are synthesized.
+
+// Crowd recordings, all public domain (CC0) from freesound.org, trimmed and leveled:
+// murmur 691975 (bmadore), cheering and cheer-1 397434 (FoolBoyMedia), cheer-2 328623
+// (timmyg62, a college football game), cheer-3 130568 (benfree), groan 763880
+// (ShangusBurger), ooh 324897.
+const CLIPS = ["murmur", "cheering", "cheer-1", "cheer-2", "cheer-3", "groan", "ooh"];
+const CLIP_URL = (name) => `/football/audio/${name}.mp3?v=1`;
+// Each loop file repeats its first half second at the end, so looping between
+// these points has no gap or click whatever padding the MP3 decoder adds.
+const LOOP_IN = 0.2;
+const LOOPS = { murmur: 17.5, cheering: 9.5 };
+
 export class Audio {
   constructor() {
     this.ctx = null;
     this.vol = 0.7;
     this.crowdLevel = 0.25;
     this.crowdTarget = 0.25;
+    this.clips = {};
+    this.lastCheer = -99;
+    this.lastOoh = -99;
+    this.cheerN = 0;
   }
 
   ensure() {
@@ -27,20 +44,65 @@ export class Audio {
       d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.18;
     }
     this.noise = buf;
-    // crowd bed: two filtered noise loops
-    this.crowdGain = ctx.createGain();
-    this.crowdGain.gain.value = 0;
-    this.crowdGain.connect(this.master);
-    for (const [f, q] of [[450, 0.6], [1400, 0.9]]) {
-      const src = ctx.createBufferSource();
-      src.buffer = buf; src.loop = true;
-      src.playbackRate.value = 0.8 + Math.random() * 0.3;
-      const bp = ctx.createBiquadFilter();
-      bp.type = "bandpass"; bp.frequency.value = f; bp.Q.value = q;
-      src.connect(bp); bp.connect(this.crowdGain);
-      src.start();
-    }
+    // the crowd goes through its own gain so cheers and the background sit together
+    this.crowdBus = ctx.createGain();
+    this.crowdBus.connect(this.master);
+    this.murmurGain = ctx.createGain();
+    this.cheeringGain = ctx.createGain();
+    for (const g of [this.murmurGain, this.cheeringGain]) { g.gain.value = 0; g.connect(this.crowdBus); }
+    this.loadCrowd();
     return true;
+  }
+
+  async loadCrowd() {
+    await Promise.all(CLIPS.map(async (name) => {
+      try {
+        const res = await fetch(CLIP_URL(name));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.arrayBuffer();
+        this.clips[name] = await new Promise((ok, no) => this.ctx.decodeAudioData(data, ok, no));
+      } catch (err) { console.warn(`Crowd sound ${name} didn't load.`, err); return; }
+      // Two copies of each loop, one per side and at slightly different speeds,
+      // so the crowd surrounds you and the repeat isn't noticeable.
+      if (name === "murmur") { this.loopClip(name, this.murmurGain, 1, -0.6, 0); this.loopClip(name, this.murmurGain, 0.94, 0.6, 0.5); }
+      if (name === "cheering") { this.loopClip(name, this.cheeringGain, 1, 0.6, 0); this.loopClip(name, this.cheeringGain, 0.93, -0.6, 0.5); }
+    }));
+  }
+
+  panned(to, pan) {
+    if (!this.ctx.createStereoPanner) return to;
+    const p = this.ctx.createStereoPanner();
+    p.pan.value = pan;
+    p.connect(to);
+    return p;
+  }
+
+  loopClip(name, to, rate, pan, startAt) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.clips[name];
+    src.loop = true;
+    src.loopStart = LOOP_IN;
+    src.loopEnd = LOOP_IN + LOOPS[name];
+    src.playbackRate.value = rate;
+    src.connect(this.panned(to, pan));
+    src.start(0, LOOP_IN + LOOPS[name] * startAt);
+  }
+
+  // One crowd reaction. A second, slightly slower copy on the other side makes
+  // a small group of people sound like a bigger one.
+  react(name, gain, { wide = false, rate = 1 } = {}) {
+    const buf = this.clips[name];
+    if (!this.ready() || !buf) return;
+    const t = this.ctx.currentTime;
+    for (const [r, pan, delay] of wide ? [[1, -0.5, 0], [0.92, 0.5, 0.07], [1.07, 0.1, 0.13]] : [[1, (Math.random() - 0.5) * 0.6, 0]]) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = rate * r * (0.97 + Math.random() * 0.06);
+      const g = this.ctx.createGain();
+      g.gain.value = gain;
+      src.connect(g); g.connect(this.panned(this.crowdBus, pan));
+      src.start(t + delay);
+    }
   }
 
   // sounds only play once a user gesture has started the audio context
@@ -52,7 +114,10 @@ export class Audio {
     if (!this.ctx) return;
     this.crowdLevel += (this.crowdTarget - this.crowdLevel) * Math.min(1, dt * 2.5);
     this.crowdTarget += (0.22 - this.crowdTarget) * Math.min(1, dt * 0.35);
-    this.crowdGain.gain.value = this.crowdLevel * 0.55;
+    // People chatting all the time; clapping, whistling and shouting comes in as it gets loud.
+    const up = Math.max(0, this.crowdLevel - 0.2);
+    this.murmurGain.gain.value = 0.3 + Math.min(0.2, up * 0.25);
+    this.cheeringGain.gain.value = 0.02 + Math.min(0.55, up * 0.5);
   }
 
   crowd(level) { this.crowdTarget = Math.max(this.crowdTarget, level); }
@@ -123,9 +188,20 @@ export class Audio {
   }
   cheer(level = 1) {
     this.crowd(Math.min(1.4, 0.6 + level));
-    this.noiseBurst({ freq: 1100, q: 0.5, peak: 0.25 * level, a: 0.15, dec: 1.8, rate: 1.1 });
+    if (!this.ready()) return;
+    // two scoring events in the same moment share one cheer
+    const t = this.ctx.currentTime;
+    if (t - this.lastCheer < 2.5) return;
+    this.lastCheer = t;
+    this.react(["cheer-1", "cheer-2", "cheer-3"][this.cheerN++ % 3], 0.75 * level);
   }
-  groan() { this.crowd(0.5); this.noiseBurst({ freq: 260, q: 0.6, peak: 0.2, a: 0.1, dec: 1.2, rate: 0.7 }); }
+  groan() { this.crowd(0.35); this.react("groan", 0.4, { wide: true }); }
+  // the crowd's "ooh" at a big hit
+  ooh() {
+    if (!this.ready() || this.ctx.currentTime - this.lastOoh < 6) return;
+    this.lastOoh = this.ctx.currentTime;
+    this.react("ooh", 0.25, { wide: true });
+  }
   flag() { this.tone({ freq: 880, type: "square", peak: 0.06, dec: 0.08 }); this.tone({ freq: 660, type: "square", peak: 0.06, dec: 0.12, delay: 0.1 }); }
   ui(kind = "click") {
     if (kind === "click") this.tone({ freq: 660, type: "triangle", peak: 0.08, dec: 0.05 });
