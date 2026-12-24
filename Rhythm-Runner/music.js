@@ -159,7 +159,6 @@ export class Music {
         this.volume = 0.8;
         this.muted = false;
         this.zoneStarts = [0];
-        this.tempo = 1; // under 1 slows everything down (set before a run starts)
         this.melodies = new Map();
         this.seed = 1;
         this.timer = null;
@@ -290,7 +289,7 @@ export class Music {
 
     bpmOf(z) {
         const base = ZONES[z % ZONES.length].bpm;
-        return Math.round(Math.min(MAX_BPM, base + Math.floor(z / ZONES.length) * LOOP_BPM_STEP) * this.tempo);
+        return Math.min(MAX_BPM, base + Math.floor(z / ZONES.length) * LOOP_BPM_STEP);
     }
 
     zoneStart(z) {

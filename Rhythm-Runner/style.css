@@ -1128,7 +1128,7 @@ body.rr-in-run #feedback-launcher-wrap { display: none !important; }
     right: calc(10px + env(safe-area-inset-right, 0px));
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: 1fr 1fr;
     gap: 10px;
   }
 
@@ -1145,16 +1145,6 @@ body.rr-in-run #feedback-launcher-wrap { display: none !important; }
     color: #fff;
     font-size: 32px;
   }
-
-  .rr-pad span {
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 2px;
-  }
-
-  /* the middle button is the color you are now */
-  .rr-pad.is-a { border-color: #19e6ff; color: #19e6ff; }
-  .rr-pad.is-b { border-color: #ff2bd6; color: #ff2bd6; }
 
   .rr-pad.is-down {
     background: rgba(255, 255, 255, 0.28);
@@ -1173,18 +1163,8 @@ body.rr-in-run #feedback-launcher-wrap { display: none !important; }
   }
   .hud-prism { bottom: calc(146px + env(safe-area-inset-bottom, 0px)); }
 
-  .hud-lives { flex-wrap: wrap; max-width: 104px; }
-  .heart { width: 17px; height: 16px; }
   .hud-pause { width: 46px; height: 46px; }
   .seg button { padding: 9px 16px; }
-}
-
-.rr-phone-note {
-  margin: 0 0 12px;
-  text-align: left;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #ffd60a;
 }
 
 /* Sideways phones: a run takes the navbar's space too (pause brings it back). */
@@ -1195,7 +1175,4 @@ body.rr-in-run #feedback-launcher-wrap { display: none !important; }
   .hud-beat { bottom: 84px; }
   .hud-hint { display: none; } /* it would cover the player; the buttons explain themselves */
   .hud-prism { top: 92px; bottom: auto; }
-}
-@media (pointer: coarse) {
-  p.rr-phone-note.only-touch { display: block; }
 }

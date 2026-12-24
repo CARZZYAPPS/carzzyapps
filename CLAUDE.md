@@ -29,7 +29,7 @@
 
 ## Phone controls
 - Football's touch stick and buttons are in `football/js/touch.js`; they press the same actions as the keyboard (`football/js/input.js`), so a new key action needs a button there too. `html.gp-touch` is on while a touch screen is in use.
-- Rhythm Runner is easier on touch devices (slower, more lives, fewer gates): tune it in `EASE` in `Rhythm-Runner/game.js`. Phone and computer scores share one leaderboard.
+- Rhythm Runner plays the same on phones as on computers (one leaderboard, same difficulty): only the controls differ, arrow buttons plus swipes (`initInput` in `Rhythm-Runner/game.js`).
 
 ## Realtime Database
 - Rules live in `database.rules.json` and are deployed by `.github/workflows/staff-roles.yml` (with `firestore.rules`). Deploying replaces every Realtime Database rule, so any new path must be added there. `lobbies` is Mastermind multiplayer; `footballRooms` is Football online multiplayer (`football/js/online.js`).

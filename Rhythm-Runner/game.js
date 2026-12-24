@@ -20,7 +20,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Music, ZONES, BEATS_PER_ZONE, mulberry32 } from './music.js?v=6';
+import { Music, ZONES, BEATS_PER_ZONE, mulberry32 } from './music.js?v=5';
 
 // ---------- Tuning ----------
 const U = 8; // world units per beat
@@ -29,23 +29,13 @@ const STEP = Math.PI * 2 / SIDES;
 const R = 4.6; // tunnel radius, axis to the middle of a face
 const RIDE = R - 0.95; // the player's distance from the axis
 const VIEW_BEATS = 20;
+const MAX_LIVES = 3;
 const MAX_LEVEL = 4;
 const LEVEL_PTS = 20; // groove points per level
 const PRISM_BEATS = 8;
-// Thumbs on glass are slower than keys, so phones and tablets get an easier game.
-//   lives   how many you start with (and the most you can have)
-//   grace   seconds after a gate in which a late move or shift still counts
-//   tempo   how fast the music (and so the tunnel) goes
-//   safe    beats without damage after a hit
-//   sparse  more room between gates and blocks
-const EASE = {
-    keys: { lives: 3, grace: 0.1, tempo: 1, safe: 2, sparse: false },
-    touch: { lives: 5, grace: 0.17, tempo: 0.85, safe: 3, sparse: true },
-};
-// Holding a turn button keeps turning: after this long, then once every this often (ms).
-const HOLD_DELAY = 280;
-const HOLD_EVERY = 150;
+const GRACE_S = 0.1; // seconds after a gate in which a late move or shift still counts
 const LOOK_S = 0.07; // seconds before a note or gate at which its sound is scheduled
+const SWIPE_PX = 24; // how far a finger moves before it counts as a swipe
 const PTS = { note: 25, gate: 30, clear: 10, perfect: 100, good: 40 };
 
 const LAYER_NAMES = ['DRUMS', 'BASS', 'CHORDS', 'CHIMES', 'OVERDRIVE'];
@@ -387,8 +377,6 @@ export class RhythmRunner {
         this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const coarse = window.matchMedia('(pointer: coarse)').matches;
         this.touchDevice = coarse;
-        this.ease = coarse ? EASE.touch : EASE.keys;
-        this.music.tempo = this.ease.tempo;
         this.quality = localStorage.getItem('rr_quality') || (coarse ? 'low' : 'high');
         // Best score comes from the leaderboard database (via window.rrBridge in
         // index.html); null while signed out or not loaded yet.
@@ -405,7 +393,7 @@ export class RhythmRunner {
         this.level = 0;
         this.prismUntil = -1;
         this.invulnUntil = -99;
-        this.lives = this.ease.lives;
+        this.lives = MAX_LIVES;
 
         this.initRenderer();
         this.initScene();
@@ -928,9 +916,7 @@ export class RhythmRunner {
             done: false, judged: false, stabbed: false, meshes: null,
         });
         const gAtLocal = (lb) => this.guideAt(base + lb);
-        const sparse = this.ease.sparse;
         const options = PATTERNS.filter((p) => {
-            if (sparse && p.id === 'offbeat') return false; // two color switches in one beat
             if (p.zone !== undefined) return p.zone === type ? p.min <= diff : z >= 4;
             return p.min <= diff;
         }).map((p) => ({ p, w: p.zone !== undefined ? (p.zone === type ? p.w * 2 : p.w * 0.6) : p.w }));
@@ -951,8 +937,7 @@ export class RhythmRunner {
                     put(lb + row.o, row);
                     last = row.o;
                 }
-                const gap = sparse ? (diff === 0 ? 3 : r() < (diff >= 3 ? 0.35 : 0) ? 1 : 2)
-                    : diff === 0 ? 2 : (r() < (diff >= 2 ? 0.65 : 0.4) ? 1 : 2);
+                const gap = diff === 0 ? 2 : (r() < (diff >= 2 ? 0.65 : 0.4) ? 1 : 2);
                 lb += Math.ceil(last) + gap;
             }
         };
@@ -962,7 +947,7 @@ export class RhythmRunner {
         this.pickups.push({ b: base + 52, face: this.guideAt(base + 52), type: z % 2 === 0 ? 'prism' : 'life', taken: false, mesh: null });
         // Bars 14-15: the build. Rings swap color every beat (every two in zone 1).
         let c = AB(r);
-        const every = z === 0 || (sparse && z < 3) ? 2 : 1;
+        const every = z === 0 ? 2 : 1;
         for (let lb = 56; lb <= 61; lb += every) {
             put(lb, { cells: diff >= 3 && lb >= 60 ? rotStr('aaaabbbb', Math.floor(r() * 8)) : ring(c) });
             c = other(c);
@@ -1085,7 +1070,7 @@ export class RhythmRunner {
 
     renderLives() {
         const html = [];
-        for (let i = 0; i < this.ease.lives; i++) html.push(`<span class="heart${i < this.lives ? '' : ' is-lost'}"></span>`);
+        for (let i = 0; i < MAX_LIVES; i++) html.push(`<span class="heart${i < this.lives ? '' : ' is-lost'}"></span>`);
         this.ui.lives.innerHTML = html.join('');
     }
 
@@ -1139,35 +1124,42 @@ export class RhythmRunner {
             }
         });
 
-        // Touch: the left and right thirds of the screen turn, the middle shifts
-        // color. Acting on touch-down keeps it in time with the music.
+        // Touch: the arrow buttons turn as soon as they're touched. Anywhere else, swipe:
+        // sideways turns, up or down switches color. A swipe counts once it has gone
+        // SWIPE_PX, without waiting for the finger to lift, to keep it in time with the music.
         const stage = $('rr-stage');
+        const pads = [[$('pad-left'), -1], [$('pad-right'), 1]];
+        const touches = new Map(); // pointerId -> { pad } or { x, y } where a swipe started
+        const inside = (el, e) => {
+            const r = el.getBoundingClientRect();
+            return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        };
         stage.addEventListener('pointerdown', (e) => {
             if (this.state !== 'playing') return;
-            const rect = stage.getBoundingClientRect();
-            const x = (e.clientX - rect.left) / rect.width;
-            const act = x < 0.34 ? 'left' : x > 0.66 ? 'right' : 'swap';
-            if (act === 'swap') this.shift(e.timeStamp);
-            else {
-                const dir = act === 'left' ? -1 : 1;
-                this.turn(dir, e.timeStamp);
-                this.holdTurn = { id: e.pointerId, dir, next: performance.now() + HOLD_DELAY };
-            }
-            const pad = $('pad-' + act);
-            pad.classList.add('is-down');
-            pads.set(e.pointerId, pad);
+            const hit = this.touchDevice && pads.find(([el]) => inside(el, e));
+            if (hit) {
+                this.turn(hit[1], e.timeStamp);
+                hit[0].classList.add('is-down');
+                touches.set(e.pointerId, { pad: hit[0] });
+            } else touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
             this.root.classList.add('touched');
         });
-        const pads = new Map(); // pointerId -> the button it lit up
+        window.addEventListener('pointermove', (e) => {
+            const t = touches.get(e.pointerId);
+            if (!t || t.pad) return;
+            const dx = e.clientX - t.x, dy = e.clientY - t.y;
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
+            touches.delete(e.pointerId); // one move per swipe
+            if (Math.abs(dx) > Math.abs(dy)) this.turn(dx < 0 ? -1 : 1, e.timeStamp);
+            else this.shift(e.timeStamp);
+        });
         const lift = (e) => {
-            if (this.holdTurn && this.holdTurn.id === e.pointerId) this.holdTurn = null;
-            const pad = pads.get(e.pointerId);
-            pads.delete(e.pointerId);
-            if (pad && ![...pads.values()].includes(pad)) pad.classList.remove('is-down');
+            touches.get(e.pointerId)?.pad?.classList.remove('is-down');
+            touches.delete(e.pointerId);
         };
         window.addEventListener('pointerup', lift);
         window.addEventListener('pointercancel', lift);
-        stage.addEventListener('contextmenu', (e) => e.preventDefault());
+        stage.addEventListener('contextmenu', (e) => { if (this.touchDevice) e.preventDefault(); });
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && this.state === 'playing') this.pause();
@@ -1270,7 +1262,7 @@ export class RhythmRunner {
         this.notesHit = 0;
         this.notesSeen = 0;
         this.perfects = 0;
-        this.lives = this.ease.lives;
+        this.lives = MAX_LIVES;
         this.level = 0;
         this.groove = 0;
         this.prismUntil = -1;
@@ -1281,7 +1273,6 @@ export class RhythmRunner {
         this.phase = 0;
         this.zone = 0;
         this.lastCount = -99;
-        this.holdTurn = null;
         this.shake = 0;
         this.clockInit = false;
         this.clock = this.music.now();
@@ -1301,7 +1292,6 @@ export class RhythmRunner {
     // you're invincible, with how long it lasts and the color you'll be after.
     prismFreeze(beat) {
         this.state = 'frozen';
-        this.holdTurn = null;
         this.music.pause();
         this.music.prismSting();
         this.renderPowers(beat);
@@ -1323,7 +1313,6 @@ export class RhythmRunner {
     pause() {
         if (this.state !== 'playing') return;
         this.state = 'paused';
-        this.holdTurn = null;
         this.music.pause();
         this.setScreen('pause');
         clearTimeout(this.resumeTimer);
@@ -1412,7 +1401,7 @@ export class RhythmRunner {
         this.lives--;
         this.streak = 0;
         this.loseGroove();
-        this.invulnUntil = this.beat + this.ease.safe;
+        this.invulnUntil = this.beat + 2;
         this.shake = 0.45;
         this.music.hit();
         this.flash('is-hit');
@@ -1502,10 +1491,6 @@ export class RhythmRunner {
         const prevBeat = this.beat;
         this.beat = Math.max(prevBeat, this.music.beatAt(this.clock));
         const beat = this.beat;
-        if (this.holdTurn && now >= this.holdTurn.next) {
-            this.turn(this.holdTurn.dir);
-            this.holdTurn.next = now + HOLD_EVERY;
-        }
 
         // Count-in and zone banners
         const whole = Math.floor(beat);
@@ -1545,7 +1530,7 @@ export class RhythmRunner {
     updateNotes(beat, stalled) {
         const spb = this.secsPerBeat(beat);
         const look = LOOK_S / spb;
-        const grace = this.ease.grace / spb;
+        const grace = GRACE_S / spb;
         for (let i = this.notePtr; i < this.notes.length; i++) {
             const n = this.notes[i];
             if (n.b > beat + look) break;
@@ -1579,7 +1564,7 @@ export class RhythmRunner {
     updateRows(beat, stalled) {
         const spb = this.secsPerBeat(beat);
         const look = LOOK_S / spb;
-        const grace = this.ease.grace / spb;
+        const grace = GRACE_S / spb;
         const want = this.phase === 0 ? 'a' : 'b';
         for (let i = this.rowPtr; i < this.rows.length; i++) {
             const row = this.rows[i];
@@ -1616,7 +1601,7 @@ export class RhythmRunner {
     }
 
     updatePickups(beat) {
-        const grace = this.ease.grace / this.secsPerBeat(beat);
+        const grace = GRACE_S / this.secsPerBeat(beat);
         for (const p of this.pickups) {
             if (p.b > beat + 0.1) break;
             if (p.taken || beat > p.b + grace) continue;
@@ -1627,7 +1612,7 @@ export class RhythmRunner {
                 this.prismFreeze(beat);
             } else {
                 this.music.powerup();
-                if (this.lives < this.ease.lives) {
+                if (this.lives < MAX_LIVES) {
                     this.lives++;
                     this.renderLives();
                 } else {
@@ -1685,7 +1670,6 @@ export class RhythmRunner {
         if (this.shown.phase !== ph) {
             this.shown.phase = ph;
             ui.phase.className = 'is-' + ph;
-            $('pad-swap').className = 'rr-pad is-' + ph + ($('pad-swap').classList.contains('is-down') ? ' is-down' : '');
         }
 
         // Beat ticks slide into the center on every beat.
