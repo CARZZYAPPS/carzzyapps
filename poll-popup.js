@@ -13,9 +13,9 @@
     It never interrupts: if they've already clicked or pressed a key on the
     page, it waits for the next time they open the home page.
 
-    Answers are anonymous: only the choice (or text) and the time are sent, with
-    no account, name or visitor ID. Visitors must never be signed in to the
-    ca-feedback-89122 project, where every account is an admin.
+    Each answer is sent with the visitor's username if they're signed in, or
+    "Guest" if not. Never sign visitors in to the ca-feedback-89122 project,
+    where every account is an admin.
     A poll can have several questions, shown one at a time and sent together.
     The rules for answers are in firestore.rules in the admin repo.
 */
@@ -110,15 +110,24 @@
     return polls;
   }
 
+  // nav-bar.js sets czNavFirebaseUser once Firebase has answered (null when
+  // signed out); until then, use the name it saved on the last page.
+  function visitorName() {
+    const user = window.czNavFirebaseUser;
+    const name = user === undefined ? read(localStorage, "czNavUser", null)?.name : user?.displayName;
+    return String(name || "").trim().slice(0, 60) || "Guest";
+  }
+
   // All in one commit, so either every answer is saved or none is. Each gets
   // its own random ID.
   function sendAnswers(poll, answers) {
+    const name = { stringValue: visitorName() };
     return post("commit", { writes: poll.questions.map(({ type }, number) => {
       const answer = answers[number];
       const id = Array.from(crypto.getRandomValues(new Uint8Array(15)), (byte) => byte.toString(16).padStart(2, "0")).join("");
       const fields = type === "text"
-        ? { text: { stringValue: answer } }
-        : { choices: { arrayValue: { values: answer.map((index) => ({ integerValue: String(index) })) } } };
+        ? { name, text: { stringValue: answer } }
+        : { name, choices: { arrayValue: { values: answer.map((index) => ({ integerValue: String(index) })) } } };
       const votes = number ? `questions/${number}/votes` : "votes";
       return {
         update: { name: `${DOCUMENTS}/polls/${poll.id}/${votes}/${id}`, fields },

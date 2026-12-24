@@ -60,7 +60,7 @@
 - Sign-in is shared across subdomains (`worker/shared-session.js` + the shared-session code in `nav-bar.js`). The navbar's name/photo go in the `cz_nav` cookie so subdomains can show them instantly. After a shared sign-in, only www pages reload; a subdomain page with its own Firebase should add `<meta name="cz-reload-on-shared-sign-in">` or listen for the `cz-shared-sign-in` event.
 
 ## Polls
-- Polls are made in the Polls workspace on `admin.carzzyapps.com` (admin repo) and stored in the `ca-feedback-89122` project. `/poll-popup.js` (loaded by `nav-bar.js`) shows open ones on the home page to returning visitors who haven't answered. Answers are anonymous: never send an account or visitor ID with them, and never sign visitors in to that project (every account there is an admin).
+- Polls are made in the Polls workspace on `admin.carzzyapps.com` (admin repo) and stored in the `ca-feedback-89122` project. `/poll-popup.js` (loaded by `nav-bar.js`) shows open ones on the home page to returning visitors who haven't answered. Each answer is saved with the visitor's username, or "Guest" if they're signed out. Never sign visitors in to that project (every account there is an admin).
 - A game in progress should set `data-cz-busy` on an element so the feedback and poll popups don't interrupt it.
 
 ## Dialogs
