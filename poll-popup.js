@@ -5,12 +5,13 @@
     edit here for a new poll: it appears once its status is "open" and stops
     when it's closed. Loaded by nav-bar.js, which also saves the first visit.
 
-    A poll opens shortly after a page loads, one per page, for visitors who:
+    A poll opens shortly after the home page loads, one per visit to it, for
+    visitors who:
      - aren't brand new (first visit at least NEW_VISITOR_MS ago),
      - haven't answered it in this browser,
      - haven't closed it in the last SNOOZE_MS.
     It never interrupts: if they've already clicked or pressed a key on the
-    page (like starting a game), it waits for the next page.
+    page, it waits for the next time they open the home page.
 
     Answers are anonymous: only the choice (or text) and the time are sent, with
     no account, name or visitor ID. Visitors must never be signed in to the
@@ -21,7 +22,8 @@
 (() => {
   if (window.self !== window.top || window.__carzzyPollPopup) return;
   window.__carzzyPollPopup = true;
-  if (/^\/(?:feedback|fdback|admin|football|auth|under-construction)(?:\/|$)/i.test(location.pathname)) return;
+  // Home page only.
+  if (!/^\/(?:index\.html)?$/i.test(location.pathname)) return;
 
   const DAY = 24 * 60 * 60 * 1000;
   const NEW_VISITOR_MS = DAY;
@@ -150,8 +152,7 @@
     #poll-popup textarea { width: 100%; min-height: 110px; margin: 18px 0 0; padding: 12px; border: 1px solid #34403c; border-radius: 10px; background: #141a18; color: #edf2ef; font: 400 15px/1.5 'Segoe UI', system-ui, sans-serif; resize: vertical; }
     #poll-popup textarea:focus { border-color: #00d1b2; outline: none; }
     #poll-popup .pp-error { min-height: 21px; margin-top: 8px; color: #ff9996; }
-    #poll-popup .pp-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 4px; }
-    #poll-popup .pp-foot p { font-size: 12.5px; }
+    #poll-popup .pp-foot { display: flex; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 4px; }
     #poll-popup button { width: auto; margin: 0; font-family: inherit; letter-spacing: normal; text-transform: none; cursor: pointer; }
     #poll-popup .pp-send { flex: none; min-height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: #00d1b2; color: #07110f; font-size: 15px; font-weight: 700; }
     #poll-popup .pp-send:disabled { opacity: .6; cursor: wait; }
@@ -252,7 +253,7 @@
     const buttons = el("div", "pp-buttons");
     buttons.append(back, send);
     const foot = el("div", "pp-foot");
-    foot.append(el("p", "", count > 1 ? "Anonymous" : "Your answer is anonymous."), buttons);
+    foot.append(buttons);
     dialog.append(tag, title, intro, multiHint, ...answers.map(({ node }) => node), error, foot, close);
 
     function showStep(next) {
@@ -316,7 +317,7 @@
       button.addEventListener("click", dismiss);
       const end = el("div", "pp-foot");
       end.style.marginTop = "18px";
-      end.append(el("span"), button);
+      end.append(button);
       dialog.replaceChildren(title, el("p", "", message), end, close);
       button.focus();
     }
