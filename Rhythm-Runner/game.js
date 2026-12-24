@@ -45,7 +45,10 @@ const PTS = { note: 25, gate: 30, clear: 10, perfect: 100, good: 40 };
 
 const LAYER_NAMES = ['DRUMS', 'BASS', 'CHORDS', 'CHIMES', 'OVERDRIVE'];
 const PHASE_HEX = [0x19e6ff, 0xff2bd6];
-const PHASES = PHASE_HEX.map((c) => new THREE.Color(c));
+// Blue gives off over twice as much light as pink, and the glow made it blinding
+// when you were on it. Turned down so both colors glow about the same.
+const PHASE_LIGHT = [0.55, 1];
+const PHASES = PHASE_HEX.map((c, i) => new THREE.Color(c).multiplyScalar(PHASE_LIGHT[i]));
 const BLOCK_HEX = 0xff4a1c;
 const NOTE_HEX = 0xffe58a;
 const PICKUPS = {
@@ -1376,7 +1379,7 @@ export class RhythmRunner {
         $('pad-color').classList.toggle('is-b', this.phase === 1);
         this.music.shift(this.phase === 1);
         this.burst(0, -RIDE, 0, PHASES[this.phase], 22, 4.5, 0.45, false);
-        this.shockwave(0, PHASE_HEX[this.phase], 1);
+        this.shockwave(0, PHASES[this.phase], 1);
         this.corePunch = 1;
         const fx = this.ui.shift;
         fx.className = '';
