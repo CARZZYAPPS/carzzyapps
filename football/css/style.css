@@ -13,8 +13,8 @@
 }
 #gp-app, #gp-app * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #05070b; color: var(--ink); font-family: var(--body); user-select: none; -webkit-user-select: none; }
-/* The game sits under the site's fixed 80px navbar. */
-#gp-app { position: fixed; top: 80px; left: 0; right: 0; bottom: 0; overflow: hidden; background: #05070b; touch-action: none; }
+/* The game sits under the site's fixed navbar. */
+#gp-app { position: fixed; top: var(--cz-nav-height, 80px); left: 0; right: 0; bottom: 0; overflow: hidden; background: #05070b; touch-action: none; }
 /* Full screen: no navbar, and the game takes its space (js/ui/fullscreen.js). */
 .fb-fullscreen #gp-app { top: 0; }
 .fb-fullscreen .cz-nav { display: none; }

@@ -1,6 +1,19 @@
 /* Shared navbar styles. Every selector is prefixed with .cz- so nothing here
    changes the rest of the page. */
 
+/* The bar's height. Pages that sit right under the bar should use
+   var(--cz-nav-height, 80px) so they follow it when it changes. */
+:root {
+    --cz-nav-height: 80px;
+}
+
+/* Phones held sideways are short, so the bar gets slimmer. */
+@media (orientation: landscape) and (max-height: 500px) {
+    :root {
+        --cz-nav-height: 48px;
+    }
+}
+
 /* Undo any page-wide styles (like `button { width: 100% }` or `a { ... }`)
    on the navbar's own elements, so every page shows the same navbar.
    The rules below this one then set the navbar's look. */
@@ -50,7 +63,7 @@
     left: 0;
     right: 0;
     z-index: 1000;
-    height: 80px;
+    height: var(--cz-nav-height);
     margin: 0;
     padding: 0 24px 0 18px;
     display: flex;
@@ -761,7 +774,7 @@
 
 .cz-xp-toast {
     position: fixed;
-    top: 76px;
+    top: calc(var(--cz-nav-height) - 4px);
     right: 16px;
     z-index: 2147482000;
     padding: 8px 14px;
@@ -835,5 +848,28 @@
     .cz-logo img {
         width: 130px;
         height: 39px;
+    }
+}
+
+/* Phones held sideways: fit everything in the slimmer bar. */
+@media (orientation: landscape) and (max-height: 500px) {
+    .cz-logo img {
+        width: 107px;
+        height: 32px;
+    }
+
+    .cz-menu-button {
+        width: 44px;
+        height: 40px;
+        border-radius: 10px;
+    }
+
+    .cz-menu-button svg {
+        width: 26px;
+        height: 26px;
+    }
+
+    .cz-account-button {
+        padding: 3px;
     }
 }

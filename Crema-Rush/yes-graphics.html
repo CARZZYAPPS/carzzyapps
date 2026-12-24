@@ -66,7 +66,7 @@ button{font:inherit;color:inherit}
 #tags{position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden}
 
 #ui{position:fixed;inset:0;z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:8px;
-  padding-top:calc(88px + env(safe-area-inset-top,0px)); /* 80px: site navbar */
+  padding-top:calc(var(--cz-nav-height, 80px) + 8px + env(safe-area-inset-top,0px)); /* site navbar */
   padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));
   padding-left:max(16px,env(safe-area-inset-left,0px));
   padding-right:max(16px,env(safe-area-inset-right,0px))}
