@@ -8,7 +8,7 @@
 // Online, a pick is a built-in club's id, or a custom team's look (no roster).
 // Custom teams play online with an average roster, so they're a fair match,
 // and with their uploaded logo picture (checked by the Worker when it was uploaded).
-import { TEAMS, makeTeam, overall, POSITIONS, FIRST_NAMES, LAST_NAMES } from "./engine/data.js";
+import { TEAMS, makeTeam, overall, depthChart, STARTERS, SIDE_OF, POSITIONS, FIRST_NAMES, LAST_NAMES } from "./engine/data.js";
 import { lookOf, setLook } from "./engine/looks.js";
 import { customTeamDef } from "./engine/season.js";
 import { validateTeamIdentity, validatePlayerName } from "./engine/names.js";
@@ -118,14 +118,53 @@ export function teamFromPick(pick, id, looks = null) {
 const MAX_LOOKS = 53;
 
 // What to send for a pick: [{ pos, rank (at his position), first, last, num, real, look }], or null.
-export function onlineLooks(key, league) {
+// pro: your Be a Pro player, who comes along to whichever team you pick.
+export function onlineLooks(key, league, pro = null) {
   const T = league?.teams?.find((t) => t.id === (key === CUSTOM_PREFIX + "season" ? league.userTeam : key));
-  if (!T?.roster) return null;
-  const list = T.roster.filter((p) => p.look).slice(0, MAX_LOOKS).map((p) => ({
+  const star = pro ? [{ pro: true, pos: pro.pos, first: pro.first, last: pro.last, num: pro.num, look: lookOf(pro) }] : [];
+  const others = (T?.roster || []).filter((p) => p.look && !(pro && p.first === pro.first && p.last === pro.last));
+  const list = star.concat(others.slice(0, MAX_LOOKS - star.length).map((p) => ({
     pos: p.pos, rank: T.roster.filter((x) => x.pos === p.pos && x !== p && overall(x) > overall(p)).length,
     first: p.first, last: p.last, num: p.num, ...(p.real ? { real: true } : {}), look: lookOf(p),
-  }));
+  })));
   return list.length ? list : null;
+}
+
+// Puts a Be a Pro player in the lineup. Only who the players are moves around: every roster spot
+// keeps its ratings, so the team plays the same.
+function wearStar(T, e) {
+  const mine = T.roster.find((x) => x.real && x.first === e.first && x.last === e.last && x.pos === e.pos); // he's one of this team's own
+  const first = depthChart(T)[e.pos].slice(0, STARTERS[e.pos]).filter((x) => x.pos === e.pos);
+  if (mine && first.includes(mine)) { setLook(mine, e.look); return mine; }
+  // the best starting spot of a made-up player; a real one only gives his up if there is no other
+  let spot = first.find((x) => !x.real) || first.filter((x) => !x.alt?.length).at(-1) || first.at(-1) || T.roster.find((x) => x.pos === e.pos);
+  const bench = mine || (spot.real ? T.roster.filter((x) => x.pos === e.pos && !x.real && x !== spot).sort((a, b) => overall(b) - overall(a))[0] : null);
+  if (spot.real && !bench) {
+    // everyone at his position is real: he comes in as an extra player just as good as the starter he replaces, who stays on the team
+    const extra = { ...spot, id: spot.id + "_pro", r: { ...spot.r } };
+    delete extra.alt;
+    T.roster.splice(T.roster.indexOf(spot), 0, extra);
+    if (T.starters?.[e.pos]) T.starters = { ...T.starters, [e.pos]: T.starters[e.pos].map((id) => (id === spot.id ? extra.id : id)) };
+    // he can still play the other side of the ball, but doesn't take another spot on this one
+    if (spot.alt) spot.alt = spot.alt.filter((x) => SIDE_OF[x] !== SIDE_OF[e.pos]);
+    spot = extra;
+  }
+  if (bench) {
+    const { first: f, last, num, real, captain } = spot, { skin, ...look } = lookOf(spot);
+    Object.assign(bench, { first: f, last, num, real, captain, skin, look });
+    if (!real) delete bench.real;
+    if (!captain) delete bench.captain;
+  }
+  if (mine) spot.real = true; else delete spot.real;
+  delete spot.captain;
+  spot.first = e.first; spot.last = e.last;
+  if (Number.isInteger(e.num) && e.num >= 0 && e.num <= 99) {
+    const had = T.roster.find((x) => x !== spot && x.num === e.num), old = spot.num;
+    spot.num = e.num;
+    if (had) had.num = [...Array(100).keys()].map((n) => (old + n) % 100).find((n) => !T.roster.some((x) => x.num === n));
+  }
+  setLook(spot, e.look);
+  return spot;
 }
 
 // Puts customized players on a standard roster. The list can come from the other player, so everything in it is checked.
@@ -135,6 +174,8 @@ function wearLooks(T, looks) {
     && typeof e.first === "string" && typeof e.last === "string" && !validatePlayerName(e.first, e.last));
   const used = new Set();
   const later = [];
+  const star = list.findIndex((e) => e.pro === true);
+  if (star >= 0) used.add(wearStar(T, list.splice(star, 1)[0]));
   // real players are on the standard roster too: just their look
   for (const e of list) {
     const p = T.roster.find((x) => x.real && x.first === e.first && x.last === e.last && !used.has(x));

@@ -2,9 +2,9 @@
 // head and a helmet. Local +z is the facing direction.
 import * as THREE from "three";
 import { contrastText, makeLogoTexture } from "./textures.js";
-import { SKIN_TONES, lookOf, bodyScale } from "../engine/looks.js";
+import { SKIN_TONES, lookOf, bodyScale, LOOK_CHOICES } from "../engine/looks.js";
 import { BONES, joints } from "./body.js";
-import { helmetGeometry, logoGeometry } from "./helmet.js";
+import { helmetGeometry, logoGeometry, visorGeometry } from "./helmet.js";
 import { Outfit } from "./outfit.js";
 
 const far = (a, b) => Math.abs(new THREE.Color(a).getHSL({}).l - new THREE.Color(b).getHSL({}).l);
@@ -35,6 +35,9 @@ export class TeamLook extends Outfit {
     this.mLogo = new THREE.MeshStandardMaterial({ map: makeLogoTexture(team, 128), roughness: 0.3, transparent: true, alphaTest: 0.2, envMap: env, envMapIntensity: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.helmets = [false, true].map((cage) => helmetGeometry(this.helmetColors, cage, detail));
     this.logos = logoGeometry();
+    this.visorShape = visorGeometry();
+    // clear, smoke, gold, blue
+    this.visors = [["#dfe9f2", 0.16], ["#0b0d10", 0.78], ["#d99a2b", 0.8], ["#2d6fd0", 0.75]].map(([color, opacity]) => new THREE.MeshStandardMaterial({ color, opacity, transparent: true, roughness: 0.06, metalness: 0.55, envMap: env, envMapIntensity: 1.5, side: THREE.DoubleSide, depthWrite: false }));
   }
 
   // Makes what a player needs before he comes in, so the game doesn't stutter then.
@@ -45,13 +48,18 @@ export class TeamLook extends Outfit {
 
   // What a player wears: gloves, sleeves, wristbands and cleats go by his position, and otherwise differ from player to player.
   kitOf(rp) {
-    const k = this.kit, n = hash(rp.id ?? rp.last), pick = (list, shift) => list[(n >>> shift) % list.length];
-    const kicker = rp.pos === "K" || rp.pos === "P", qb = rp.pos === "QB", skin = SKIN_TONES[lookOf(rp).skin];
-    const glove = kicker || qb ? skin : pick(k.gloves, 3);
-    const sleeve = !kicker && (n >>> 7) % 5 === 0 ? pick(k.sleeves, 9) : skin;
+    const k = this.kit, n = hash(rp.id ?? rp.last), pick = (list, shift) => list[(n >>> shift) % list.length], look = lookOf(rp);
+    // what was chosen in the look editor, by its name there; undefined for Automatic
+    const { primary, secondary } = this.team;
+    const chosen = (key) => ({ None: skin, White: "#eceef0", Black: "#17181a", "Team color": primary, "Second color": secondary || "#ffffff" })[LOOK_CHOICES[key][look[key]]];
+    const kicker = rp.pos === "K" || rp.pos === "P", qb = rp.pos === "QB", skin = SKIN_TONES[look.skin];
+    const glove = chosen("gloves") ?? (kicker || qb ? skin : pick(k.gloves, 3));
+    const sleeve = chosen("sleeves") ?? (!kicker && (n >>> 7) % 5 === 0 ? pick(k.sleeves, 9) : skin);
+    const band = chosen("band"), sock = chosen("socks");
     return {
-      skin, arm: sleeve, pants: k.pants, stripe: k.stripe, belt: k.belt, sock: k.sock, sockLow: k.sockLow, shoe: pick(k.shoes, 5), sole: "#c9ccd0",
-      glove, palm: glove === skin ? skin : new THREE.Color(glove).multiplyScalar(0.72).getStyle(), band: qb || (n >>> 11) % 3 === 0 ? pick(["#eceef0", "#17181a"], 13) : sleeve,
+      skin, arm: sleeve, pants: k.pants, stripe: k.stripe, belt: k.belt, sock: sock ?? k.sock, sockLow: sock ?? k.sockLow, shoe: chosen("shoes") ?? pick(k.shoes, 5), sole: "#c9ccd0",
+      glove, palm: glove === skin ? skin : new THREE.Color(glove).multiplyScalar(0.72).getStyle(), towel: look.towel ? chosen("towel") : null,
+      band: band ? (band === skin ? sleeve : band) : qb || (n >>> 11) % 3 === 0 ? pick(["#eceef0", "#17181a"], 13) : sleeve,
     };
   }
 }
@@ -92,6 +100,9 @@ export class PlayerModel {
       this.helmet.castShadow = shadows;
       this.helmetParts = [this.helmet, new THREE.Mesh(look.logos, look.mLogo)];
       this.head.add(...this.helmetParts);
+      this.visor = new THREE.Mesh(look.visorShape, look.visors[0]);
+      this.visor.visible = false;
+      this.head.add(this.visor);
     }
     this.faceMesh = new THREE.Mesh(new THREE.BufferGeometry(), look.mFace);
     this.head.add(this.faceMesh);
@@ -146,13 +157,19 @@ export class PlayerModel {
     this.root.scale.setScalar(tall);
     this.head.scale.setScalar((1.04 + (tall - 1) * 0.4 + (girth - 1) * 0.2) / tall);
     this.dress({ girth, kit: this.look.kitOf(rp), face: look, bare: !this.helmetOn });
-    if (this.helmet) this.helmet.geometry = this.look.helmets[rp.pos === "OL" || rp.pos === "DL" || rp.pos === "LB" ? 1 : 0];
+    if (this.helmet) {
+      const cage = look.mask ? look.mask === 2 : rp.pos === "OL" || rp.pos === "DL" || rp.pos === "LB";
+      this.helmet.geometry = this.look.helmets[cage ? 1 : 0];
+      this.visor.visible = this.helmetOn && look.visor > 0;
+      if (look.visor) this.visor.material = this.look.visors[look.visor - 1];
+    }
   }
 
   // Takes the helmet off or puts it back on (shown at the next setPlayer with a new player object).
   setHelmet(on) {
     this.helmetOn = on;
     for (const m of this.helmetParts) m.visible = on;
+    if (!on && this.visor) this.visor.visible = false;
   }
   dispose() { this.skeleton?.dispose(); }
 

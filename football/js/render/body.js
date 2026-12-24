@@ -71,10 +71,10 @@ export function jerseyGeometry(girth, pads, detail) {
 }
 
 // Everything else (bands: with wristbands), one mesh in these parts; a player's colors for them come from his kit (outfit.js).
-export const PARTS = ["skin", "arm", "pants", "stripe", "belt", "sock", "sockLow", "shoe", "sole", "glove", "palm", "band"];
+export const PARTS = ["skin", "arm", "pants", "stripe", "belt", "sock", "sockLow", "shoe", "sole", "glove", "palm", "band", "towel"];
 const PART = Object.fromEntries(PARTS.map((k, i) => [k, i]));
 
-export function gearGeometry(girth, pads, detail, bands) {
+export function gearGeometry(girth, pads, detail, bands, towel = false) {
   const M = new MeshBuilder(detail);
   const J = joints(girth, pads), g = girth, limb = 0.5 + g * 0.5, belly = Math.max(0, g - 1);
   const gray = (k) => new THREE.Color(k, k, k);
@@ -92,6 +92,12 @@ export function gearGeometry(girth, pads, detail, bands) {
   M.loft([[1.045, 0, 0, 0.19 * g, 0.117 * g + belly * 0.12, 0.124 * g, 2.2], [1.04, 0, 0, 0.2 * g, 0.125 * g + belly * 0.12, 0.132 * g, 2.2], [1.018, 0, 0, 0.2 * g, 0.124 * g + belly * 0.1, 0.133 * g, 2.2], [1.012, 0, 0, 0.194 * g, 0.12 * g + belly * 0.1, 0.129 * g, 2.2]], o("belt", { seg: 24, sub: 1, bones: body }));
   M.loft([[1.022, 0, 0, 0.196 * g, 0.121 * g + belly * 0.1, 0.13 * g, 2.2], [0.985, 0, -0.004, 0.207 * g, 0.124 * g + belly * 0.05, 0.146 * g, 2.2], [0.935, 0, -0.008, 0.211 * g, 0.121 * g, 0.156 * g, 2.2], [0.9, 0, -0.008, 0.19 * g, 0.111 * g, 0.15 * g, 2.1], [0.86, 0, -0.006, 0.14 * g, 0.095 * g, 0.128 * g, 2], [0.825, 0, 0, 0.07 * g, 0.07 * g, 0.085 * g, 2], [0.812, 0, 0, 0.01, 0.01]],
     o("pants", { seg: 24, sub: 2, bones: body, color: (i, j, p) => gray(1 - 0.45 * (1 - ss(p[1], 0.81, 0.9)) * (1 - ss(Math.abs(p[0]), 0.04, 0.12)) - 0.15 * ss(p[1], 0.99, 1.02)) }));
+  // a towel tucked into the front of the belt; it follows the leg behind it a little
+  if (towel) {
+    const tz = 0.128 * g + belly * 0.12;
+    M.loft([[1.035, 0.1 * g, tz - 0.03, 0.03, 0.012], [1.02, 0.1 * g, tz - 0.004, 0.036, 0.012], [0.96, 0.102 * g, tz + 0.006, 0.043, 0.011], [0.88, 0.104 * g, tz + 0.012, 0.05, 0.01], [0.79, 0.105 * g, tz + 0.014, 0.053, 0.009], [0.76, 0.105 * g, tz + 0.014, 0.053, 0.008], [0.757, 0.105 * g, tz + 0.014, 0.004, 0.002]],
+      o("towel", { seg: 20, sub: 2, bones: (i, j, p) => [B.body, B.hpL, 0.75 * (1 - ss(p.y, 0.82, 1))], shape: (p, an, y) => [p[0], p[1], p[2] + 0.006 * Math.sin(p[0] * 130) * (1 - ss(y, 0.9, 1.02))], color: (i, j, p) => gray(0.9 + 0.1 * Math.sin(p[0] * 130)) }));
+  }
   for (const side of [1, -1]) {
     const L = side > 0;
     // ---- arm: biceps, elbow, forearm, wrist

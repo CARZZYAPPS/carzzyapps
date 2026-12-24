@@ -62,6 +62,16 @@ export function helmetGeometry(C, cage, detail = 1) {
   return M.build();
 }
 
+// The visor, just inside the facemask.
+export function visorGeometry() {
+  const M = new MeshBuilder();
+  M.grid(6, 20, (i, j) => {
+    const a = (j / 20 - 0.5) * 2.05, t = i / 6; // from the brow down
+    return [Math.sin(a) * 0.129, 0.066 - t * 0.102 + 0.012 * Math.sin(a) ** 2 * t, -0.008 + Math.cos(a) * (0.153 + 0.04 * Math.sin(t * 1.9))];
+  });
+  return M.build();
+}
+
 // A logo patch on each side, following the shell.
 export function logoGeometry() {
   const M = new MeshBuilder();

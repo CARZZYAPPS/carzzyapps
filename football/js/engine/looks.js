@@ -4,27 +4,41 @@
 // the rest from his position and id, so every player looks the same each time.
 import { clamp, mulberry32, hashString } from "./util.js";
 
-export const SKIN_TONES = ["#f1c9a5", "#e0ac83", "#c68e63", "#a46b45", "#7a4b2e", "#5a3a26", "#fbdcc4", "#3d261a"];
-export const SKIN_NAMES = ["Light", "Tan", "Dark tan", "Medium brown", "Brown", "Dark brown", "Very light", "Deep brown"];
+export const SKIN_TONES = ["#f1c9a5", "#e0ac83", "#c68e63", "#a46b45", "#7a4b2e", "#5a3a26", "#fbdcc4", "#3d261a", "#d39c74", "#8e5a39"];
+export const SKIN_NAMES = ["Light", "Tan", "Dark tan", "Medium brown", "Brown", "Dark brown", "Very light", "Deep brown", "Golden tan", "Warm brown"];
 // the tones from lightest to darkest, for the picker (a saved player keeps his index)
-export const SKIN_ORDER = [6, 0, 1, 2, 3, 4, 5, 7];
+export const SKIN_ORDER = [6, 0, 1, 8, 2, 3, 9, 4, 5, 7];
 const DEFAULT_SKINS = 6; // tones given out by id
 
-export const HAIR_COLORS = ["#17120f", "#3b2618", "#6b4526", "#a8763e", "#dcbf7c", "#a23f1c", "#8d8d8d", "#ececec"];
-export const HAIR_COLOR_NAMES = ["Black", "Dark brown", "Brown", "Light brown", "Blond", "Red", "Gray", "White"];
-export const EYE_COLORS = ["#4a2c17", "#7a5a2c", "#4f7a3a", "#3f77b5", "#7f8c96"];
-export const EYE_COLOR_NAMES = ["Brown", "Hazel", "Green", "Blue", "Gray"];
+export const HAIR_COLORS = ["#17120f", "#3b2618", "#6b4526", "#a8763e", "#dcbf7c", "#a23f1c", "#8d8d8d", "#ececec", "#5e2416", "#e8dbb4", "#2553c4", "#24823f", "#d4458a", "#6b3bb8"];
+export const HAIR_COLOR_NAMES = ["Black", "Dark brown", "Brown", "Light brown", "Blond", "Red", "Gray", "White", "Auburn", "Platinum", "Blue", "Green", "Pink", "Purple"];
+export const EYE_COLORS = ["#4a2c17", "#7a5a2c", "#4f7a3a", "#3f77b5", "#7f8c96", "#b5782a", "#86b9dc", "#1f1512"];
+export const EYE_COLOR_NAMES = ["Brown", "Hazel", "Green", "Blue", "Gray", "Amber", "Light blue", "Black"];
 
 // Choices kept as an index (add new ones at the end: saved players hold the number).
 export const LOOK_CHOICES = {
-  face: ["Oval", "Round", "Square", "Long"],
-  hair: ["Bald", "Buzz cut", "Short", "Curly", "Afro", "Long", "Dreads", "Mohawk"],
-  beard: ["None", "Stubble", "Mustache", "Goatee", "Chin strap", "Full beard"],
-  brow: ["Normal", "Thin", "Thick", "Angled"],
-  eyes: ["Normal", "Wide", "Narrow"],
-  nose: ["Medium", "Small", "Wide", "Long"],
-  mouth: ["Neutral", "Smile", "Serious"],
+  face: ["Oval", "Round", "Square", "Long", "Heart", "Slim", "Wide"],
+  hair: ["Bald", "Buzz cut", "Short", "Curly", "Afro", "Long", "Dreads", "Mohawk", "Fade", "Slicked back", "Bun", "Ponytail", "Cornrows", "Mullet", "Flat top"],
+  beard: ["None", "Stubble", "Mustache", "Goatee", "Chin strap", "Full beard", "Short beard", "Long beard", "Soul patch", "Handlebar"],
+  brow: ["Normal", "Thin", "Thick", "Angled", "Bushy", "Arched", "Soft"],
+  eyes: ["Normal", "Wide", "Narrow", "Sleepy", "Upturned", "Downturned"],
+  nose: ["Medium", "Small", "Wide", "Long", "Button", "Broad", "Narrow"],
+  mouth: ["Neutral", "Smile", "Serious", "Big smile", "Full lips", "Thin lips", "Smirk"],
+  ears: ["Normal", "Small", "Big"],
+  marks: ["None", "Freckles", "Mole", "Cheek scar", "Brow scar"],
+  eyeblack: ["None", "Stripes", "Smudged"],
+  // equipment. "Automatic" is what the game gives him (some players wear gloves, sleeves and so on)
+  mask: ["Automatic", "Open", "Full cage"],
+  visor: ["None", "Clear", "Smoke", "Gold", "Blue"],
+  gloves: ["Automatic", "None", "White", "Black", "Team color", "Second color"],
+  sleeves: ["Automatic", "None", "White", "Black", "Team color", "Second color"],
+  band: ["Automatic", "None", "White", "Black", "Team color", "Second color"],
+  shoes: ["Automatic", "White", "Black", "Team color", "Second color"],
+  socks: ["Automatic", "White", "Black", "Team color", "Second color"],
+  towel: ["None", "White", "Black", "Team color"],
 };
+// What isn't part of his head (see faceGeo in render/outfit.js).
+export const BODY_KEYS = new Set(["h", "w", "mask", "visor", "gloves", "sleeves", "band", "shoes", "socks", "towel"]);
 const COUNTS = { ...Object.fromEntries(Object.entries(LOOK_CHOICES).map(([k, v]) => [k, v.length])), hairC: HAIR_COLORS.length, eyeC: EYE_COLORS.length };
 
 export const HEIGHT = [64, 84];  // inches
@@ -66,6 +80,7 @@ export function lookOf(p) {
   const skin = isIndex(p.skin, SKIN_TONES.length) ? p.skin : hashSkin(id);
   const rng = mulberry32(hashString("look" + id));
   const out = { skin, ...randomBuild(rng, p.pos), ...randomFace(rng, skin) };
+  for (const k in COUNTS) out[k] ??= 0; // plain, or what the game gives him
   if (p.real) { out.beard = 0; if (out.hair === 0 || out.hair > 3) out.hair = 2; } // real players start with a plain look
   const L = p.look && typeof p.look === "object" ? p.look : {};
   if (Number.isFinite(L.h)) out.h = Math.round(clamp(L.h, ...HEIGHT));
@@ -82,8 +97,12 @@ export function setLook(p, look) {
 }
 
 export function randomLook(pos, rng = Math.random) {
-  const skin = Math.floor(rng() * SKIN_TONES.length);
-  return { skin, ...randomBuild(rng, pos), ...randomFace(rng, skin) };
+  const at = (n) => Math.floor(rng() * n);
+  const out = { skin: at(SKIN_TONES.length), ...randomBuild(rng, pos) };
+  for (const k in COUNTS) out[k] = at(COUNTS[k]);
+  out.hairC = at(rng() < 0.15 ? HAIR_COLORS.length : 10); // bright colors now and then
+  for (const k of ["marks", "eyeblack", "visor", "towel", "beard"]) if (rng() < 0.45) out[k] = 0;
+  return out;
 }
 
 export function heightLabel(h) { return `${Math.floor(h / 12)}'${h % 12}"`; }

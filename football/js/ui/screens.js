@@ -384,16 +384,16 @@ export class Screens {
     const P = this.profile;
     const prevFocus = document.activeElement;
     const close = () => { window.removeEventListener("keydown", onKey, true); bg.remove(); prevFocus?.focus?.(); };
-    const field = (label, el) => h("div", { class: "opt" }, h("label", null, label), el);
-    const text = (value, label) => h("input", { type: "text", value: value || "", maxlength: String(PLAYER_NAME_MAX), "aria-label": label, autocomplete: "off", spellcheck: "false", style: { width: "200px" } });
+    const field = (label, el, wide = false) => h("div", { class: `pf-field${wide ? " wide" : ""}` }, h("span", { class: "pf-label" }, label), el);
+    const text = (value, label) => h("input", { type: "text", value: value || "", maxlength: String(PLAYER_NAME_MAX), "aria-label": label, autocomplete: "off", spellcheck: "false" });
     const first = text(c?.first, "First name"), last = text(c?.last, "Last name");
     const pos = h("select", { "aria-label": "Position" }, POSITIONS.map((x) => h("option", { value: x, selected: (c?.pos || "QB") === x }, x)));
-    const num = h("input", { type: "number", min: "0", max: "99", step: "1", value: c ? String(c.num) : "", "aria-label": "Jersey number", style: { width: "80px" } });
+    const num = h("input", { type: "number", min: "0", max: "99", step: "1", value: c ? String(c.num) : "", "aria-label": "Jersey number" });
     const err = h("p", { class: "center small", role: "alert", style: { color: "var(--red)", minHeight: "1.4em", margin: "6px 0 0" } });
     let look = null;
-    const lookBtn = h("button", { class: "btn small", type: "button", on: { click: () => openLookEditor({
+    const lookBtn = h("button", { class: "btn", type: "button", on: { click: () => openLookEditor({
       player: { ...c, id: c ? "pro_" + c.key : "new", pos: pos.value, num: Number(num.value) || 0, last: last.value || "Player", ...(look ? { skin: look.skin, look } : {}) },
-      team: TEAMS.find((t) => t.id === this.proQ?.user) || TEAMS[0], audio: this.audio, onSave: (v) => { look = v; lookBtn.textContent = "Change look"; } }) } }, "Customize look");
+      team: TEAMS.find((t) => t.id === this.proQ?.user) || TEAMS[0], audio: this.audio, onSave: (v) => { look = v; lookBtn.replaceChildren(icon("check"), " Look chosen · change it"); } }) } }, icon("user"), " Customize look");
     const save = () => {
       const f = tidyName(first.value), l = tidyName(last.value);
       const bad = validatePlayerName(f, l);
@@ -419,7 +419,7 @@ export class Screens {
     const bg = h("div", { class: "modal-bg", style: { position: "fixed", zIndex: "1000" }, role: "dialog", "aria-modal": "true", "aria-label": title },
       h("div", { class: "modal", style: { maxWidth: "480px" } },
         h("h2", null, title),
-        field("First name", first), field("Last name", last), field("Position", pos), field("Number", num), field("Look", lookBtn),
+        h("div", { class: "pform" }, field("First name", first), field("Last name", last), field("Position", pos), field("Number", num), field("Look", lookBtn, true)),
         h("p", { class: "center small muted" }, c ? "Changing his position gives him new ratings for that spot." : "He starts as a 22-year-old starter. He joins whichever team you pick and starts at his position."), err,
         h("div", { class: "choices" }, h("button", { class: "btn", on: { click: close } }, "Cancel"), h("button", { class: "btn primary", on: { click: save } }, c ? "Save" : "Create player"))));
     bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
@@ -488,6 +488,9 @@ export class Screens {
     // Your custom teams can be picked here too (made in Quick Game or a season); they play with an average roster.
     const league = app.franchise();
     const choices = customChoices(this.profile, league);
+    // and your Be a Pro player joins the team you pick: the one in your career, or else the last one you created
+    const career = app.league?.pro ? app.league : loadSeason(true);
+    const pro = (career && S.proPlayer(career)) || this.profile.pros?.at(-1) || null;
     const ids = [...TEAMS.map((t) => t.id), ...choices.map((c) => c.key)];
     const choiceOf = (key) => choices.find((c) => c.key === key);
     const pickOf = (key) => { const c = choiceOf(key); return c ? onlineIdentity(c.identity) : key; };
@@ -507,7 +510,7 @@ export class Screens {
     };
     const oppLook = () => lookOfPick(room.opponentPick);
     const clashes = (key) => teamsClash(lookOfPick(pickOf(key)), oppLook());
-    const choose = (key) => { this.lobbyPick = key; room.myKey = key; if (this.quick) this.quick.user = key; room.setPick(pickOf(key), onlineLooks(key, league)); };
+    const choose = (key) => { this.lobbyPick = key; room.myKey = key; if (this.quick) this.quick.user = key; room.setPick(pickOf(key), onlineLooks(key, league, this.profile.settings.onlinePro ? pro : null)); };
     // start on a team; a guest avoids the host's
     if (!room.myPick || !ids.includes(room.myKey)) {
       let key = (this.quick && this.quick.user) || "LV";
@@ -569,9 +572,17 @@ export class Screens {
         const qtr = room.isHost
           ? seg(QTRS, room.qtrMin, (v) => { room.setQtr(v); if (room.myReady) room.setReady(false); }, { audio: this.audio })
           : h("b", null, `${room.qtrMin} min`);
-        rows.push(h("div", { class: "panel", style: { marginTop: "16px", maxWidth: "760px" } },
+        rows.push(h("div", { class: "panel lobby-opts" },
+          pro ? h("div", { class: "opt" }, h("label", null, "Your pro"),
+            seg([{ id: true, name: "Playing" }, { id: false, name: "Not playing" }], this.profile.settings.onlinePro, (v) => {
+              this.profile.settings.onlinePro = v;
+              saveProfile(this.profile);
+              choose(this.lobbyPick);
+              if (room.myReady) room.setReady(false);
+            }, { audio: this.audio }), h("span", null, `#${pro.num} ${fullName(pro)} · ${pro.pos}`)) : null,
+          pro ? h("div", { class: "small muted" }, "Your Be a Pro player starts for whichever team you pick, with his own look. Ratings stay the same for both sides.") : null,
           h("div", { class: "opt" }, h("label", null, "Quarter length"), qtr),
-          h("div", { class: "small muted", style: { marginTop: "6px" } }, room.isHost ? "You're the host: you set the quarter length." : "The host sets the quarter length. Weather and kickoff time are random.")));
+          h("div", { class: "small muted" }, room.isHost ? "You're the host: you set the quarter length." : "The host sets the quarter length. Weather and kickoff time are random.")));
         const readyBtn = h("button", { class: "btn primary", disabled: mineDup, style: { fontSize: "18px", padding: "14px 34px" }, on: { click: () => { this.audio.ui("confirm"); room.setReady(!room.myReady); } } },
           room.myReady ? "NOT READY" : "READY ", room.myReady ? null : icon("play"));
         const msg = mineDup ? "You can't both play the same team. Pick another one."
@@ -1209,21 +1220,24 @@ export class Screens {
   playerForm(L, p, rerender) {
     const prevFocus = document.activeElement;
     const close = () => { window.removeEventListener("keydown", onKey, true); bg.remove(); prevFocus?.focus?.(); };
-    const field = (label, el) => h("div", { class: "opt" }, h("label", null, label), el);
-    const text = (value, label) => h("input", { type: "text", value: value || "", maxlength: String(S.PLAYER_NAME_MAX), "aria-label": label, autocomplete: "off", spellcheck: "false", style: { width: "200px" } });
+    const field = (label, el, wide = false) => h("div", { class: `pf-field${wide ? " wide" : ""}` }, h("span", { class: "pf-label" }, label), el);
+    const text = (value, label) => h("input", { type: "text", value: value || "", maxlength: String(S.PLAYER_NAME_MAX), "aria-label": label, autocomplete: "off", spellcheck: "false" });
     const first = text(p?.first, "First name"), last = text(p?.last, "Last name");
     const pos = h("select", { "aria-label": "Position" }, POSITIONS.map((x) => h("option", { value: x, selected: (p?.pos || "QB") === x }, x)));
     // other positions he can also play (one spot on each side of the ball at a time in a game)
     const altBoxes = POSITIONS.map((x) => h("input", { type: "checkbox", value: x, checked: !!p?.alt?.includes(x), "aria-label": `Also plays ${x}` }));
-    const alts = h("div", { style: { display: "flex", flexWrap: "wrap", gap: "4px 10px", maxWidth: "260px" } },
-      altBoxes.map((cb) => h("label", { class: "small", style: { whiteSpace: "nowrap", cursor: "pointer" } }, cb, " ", cb.value)));
-    const num = h("input", { type: "number", min: "0", max: "99", step: "1", value: p ? String(p.num) : "", "aria-label": "Jersey number", style: { width: "80px" } });
-    const age = h("input", { type: "number", min: "20", max: "38", step: "1", value: "22", "aria-label": "Age", style: { width: "80px" } });
+    const alts = h("div", { class: "pf-chips", role: "group", "aria-label": "Also plays" }, altBoxes.map((cb) => h("label", null, cb, h("span", null, cb.value))));
+    // (not his main one)
+    const hideMain = () => { for (const cb of altBoxes) cb.parentNode.hidden = cb.value === pos.value; };
+    pos.addEventListener("change", hideMain);
+    hideMain();
+    const num = h("input", { type: "number", min: "0", max: "99", step: "1", value: p ? String(p.num) : "", "aria-label": "Jersey number" });
+    const age = h("input", { type: "number", min: "20", max: "38", step: "1", value: "22", "aria-label": "Age" });
     const err = h("p", { class: "center small", role: "alert", style: { color: "var(--red)", minHeight: "1.4em", margin: "6px 0 0" } });
     let look = null;
-    const lookBtn = h("button", { class: "btn small", type: "button", on: { click: () => openLookEditor({
+    const lookBtn = h("button", { class: "btn", type: "button", on: { click: () => openLookEditor({
       player: { ...(p || { id: "new" }), pos: pos.value, num: Number(num.value) || p?.num || 0, last: last.value || "Player", ...(look ? { skin: look.skin, look } : {}) },
-      team: S.teamById(L, L.userTeam), audio: this.audio, onSave: (v) => { look = v; lookBtn.textContent = "Change look"; } }) } }, "Customize look");
+      team: S.teamById(L, L.userTeam), audio: this.audio, onSave: (v) => { look = v; lookBtn.replaceChildren(icon("check"), " Look chosen · change it"); } }) } }, icon("user"), " Customize look");
     const note = p
       ? `Changing his position keeps his overall (${overall(p)} OVR) and moves his ratings to fit the new spot.`
       : "His ratings are random: he could be a backup or a star.";
@@ -1244,8 +1258,8 @@ export class Screens {
     const bg = h("div", { class: "modal-bg", style: { position: "fixed", zIndex: "1000" }, role: "dialog", "aria-modal": "true", "aria-label": title },
       h("div", { class: "modal", style: { maxWidth: "480px" } },
         h("h2", null, title),
-        field("First name", first), field("Last name", last), field("Position", pos), field("Also plays", alts), field("Number", num), field("Look", lookBtn),
-        p ? null : field("Age", age),
+        h("div", { class: `pform${p ? "" : " three"}` }, field("First name", first), field("Last name", last), field("Position", pos), field("Number", num), p ? null : field("Age", age),
+          field("Also plays", alts, true), field("Look", lookBtn, true)),
         h("p", { class: "center small muted" }, note), err,
         h("div", { class: "choices" }, cancelBtn, okBtn)));
     bg.addEventListener("click", (e) => { if (e.target === bg) close(); });

@@ -21,15 +21,20 @@ function previewRenderer() {
   return gl;
 }
 
-const NAMES = { face: "Face shape", eyes: "Eyes", brow: "Eyebrows", nose: "Nose", mouth: "Mouth", hair: "Hair", beard: "Facial hair" };
+const NAMES = {
+  face: "Face shape", eyes: "Eyes", brow: "Eyebrows", nose: "Nose", mouth: "Mouth", ears: "Ears", marks: "Marks", hair: "Hairstyle", beard: "Facial hair",
+  mask: "Facemask", visor: "Visor", eyeblack: "Eye black", gloves: "Gloves", sleeves: "Sleeves", band: "Wristbands", shoes: "Cleats", socks: "Socks", towel: "Towel",
+};
+const TABS = [["body", "Body"], ["face", "Face"], ["hair", "Hair"], ["gear", "Equipment"]];
 
 export const lookEditorOpen = () => !!document.querySelector(".look-bg");
 
 // opts: { player (id, pos, num, last, skin, look), team, audio, onSave(look) }
 export function openLookEditor({ player, team, audio, onSave }) {
   const prevFocus = document.activeElement;
-  let look = lookOf(player);
-  let view = "face", helmet = false, yaw = 0.35, raf = 0, model = null, teamLook = null;
+  let look = lookOf(player), tab = "body";
+  const start = look;
+  let view = "body", helmet = false, yaw = 0.35, raf = 0, model = null, teamLook = null;
 
   // ---- preview
   let r = null;
@@ -67,7 +72,7 @@ export function openLookEditor({ player, team, audio, onSave }) {
     if (view === "face") {
       model.head.getWorldPosition(target);
       target.y -= 0.02;
-      camera.position.set(0, target.y + 0.02, target.z + 0.95);
+      camera.position.set(0, target.y + 0.02, target.z + 1.06);
     } else {
       // fixed, so height and weight changes show
       target.set(0, 1.08, 0);
@@ -84,50 +89,71 @@ export function openLookEditor({ player, team, audio, onSave }) {
 
   // ---- controls
   const change = (k, v) => { look = { ...look, [k]: v }; if (model) apply(); };
-  const controls = h("div", { class: "look-controls" });
-  const row = (label, ...el) => h("div", { class: "look-row" }, h("span", { class: "look-label" }, label), ...el);
-  const slider = (k, label, [min, max], step, show, onView) => {
-    const out = h("b", { class: "look-val" }, show(look[k]));
+  // what the camera shows for each choice: [view, helmet on]
+  const FACE = ["face", false], HELMET = ["face", true], BODY = ["body", true];
+  const row = (label, el, value) => h("div", { class: "look-row" }, h("div", { class: "look-label" }, label, value), el);
+  const slider = (k, label, [min, max], step, show) => {
+    const out = h("b", null, show(look[k]));
     const input = h("input", { type: "range", min: String(min), max: String(max), step: String(step), "aria-label": label, "aria-valuetext": show(look[k]) });
     input.value = String(look[k]);
-    input.addEventListener("input", () => { const v = Number(input.value); out.textContent = show(v); input.setAttribute("aria-valuetext", show(v)); change(k, v); onView(); });
+    input.addEventListener("input", () => { const v = Number(input.value); out.textContent = show(v); input.setAttribute("aria-valuetext", show(v)); change(k, v); setView("body", helmet); });
     return row(label, input, out);
   };
-  const swatches = (k, label, colors, names, order = colors.map((_, i) => i)) => {
-    const box = h("div", { class: "look-swatches", role: "group", "aria-label": label });
+  // One of several buttons, with the name of the chosen one next to the label for colors.
+  const picker = (k, label, names, cam, { cls, order = names.map((_, i) => i), color }) => {
+    const out = cls === "look-swatches" ? h("b", null, names[look[k]]) : null;
+    const box = h("div", { class: cls, role: "group", "aria-label": label });
     for (const i of order) {
-      box.appendChild(h("button", { type: "button", title: names[i], "aria-label": `${label}: ${names[i]}`, "aria-pressed": String(look[k] === i), style: { background: colors[i] }, on: { click: (e) => {
+      const c = color?.(i), dot = cls === "look-swatches";
+      box.appendChild(h("button", { type: "button", title: dot ? names[i] : null, "aria-label": `${label}: ${names[i]}`, "aria-pressed": String(look[k] === i), style: dot ? { background: c } : {}, on: { click: (e) => {
         change(k, i);
         for (const b of box.children) b.setAttribute("aria-pressed", String(b === e.currentTarget));
+        if (out) out.textContent = names[i];
+        if (cam) setView(...cam);
         audio?.ui("click");
-      } } }));
+      } } }, dot ? null : [c ? h("i", { style: { background: c } }) : null, names[i]]));
     }
-    return row(label, box);
+    return row(label, box, out);
   };
-  const choice = (k) => row(NAMES[k], h("select", { "aria-label": NAMES[k], on: { change: (e) => { change(k, Number(e.target.value)); showFace(); audio?.ui("click"); } } },
-    LOOK_CHOICES[k].map((name, i) => h("option", { value: String(i), selected: look[k] === i }, name))));
-  const drawControls = () => {
-    controls.replaceChildren(
-      slider("h", "Height", HEIGHT, 1, heightLabel, () => setView("body")),
-      slider("w", "Weight", WEIGHT, 5, (v) => `${v} lb`, () => setView("body")),
-      swatches("skin", "Skin color", SKIN_TONES, SKIN_NAMES, SKIN_ORDER),
-      choice("face"), choice("eyes"), swatches("eyeC", "Eye color", EYE_COLORS, EYE_COLOR_NAMES),
-      choice("brow"), choice("nose"), choice("mouth"),
-      choice("hair"), swatches("hairC", "Hair color", HAIR_COLORS, HAIR_COLOR_NAMES), choice("beard"));
+  const swatches = (k, label, colors, names, cam, order) => picker(k, label, names, cam, { cls: "look-swatches", order, color: (i) => colors[i] });
+  const teamColor = { White: "#eceef0", Black: "#17181a", "Team color": team.primary, "Second color": team.secondary || "#ffffff" };
+  const chips = (k, cam) => picker(k, NAMES[k], LOOK_CHOICES[k], cam, { cls: "look-chips", color: cam === BODY ? (i) => teamColor[LOOK_CHOICES[k][i]] : null });
+  const PANELS = {
+    body: () => [slider("h", "Height", HEIGHT, 1, heightLabel), slider("w", "Weight", WEIGHT, 5, (v) => `${v} lb`), swatches("skin", "Skin color", SKIN_TONES, SKIN_NAMES, null, SKIN_ORDER)],
+    face: () => [chips("face", FACE), chips("eyes", FACE), swatches("eyeC", "Eye color", EYE_COLORS, EYE_COLOR_NAMES, FACE), chips("brow", FACE), chips("nose", FACE), chips("mouth", FACE), chips("ears", FACE), chips("marks", FACE)],
+    hair: () => [chips("hair", FACE), swatches("hairC", "Hair color", HAIR_COLORS, HAIR_COLOR_NAMES, FACE), chips("beard", FACE)],
+    gear: () => [chips("mask", HELMET), chips("visor", HELMET), chips("eyeblack", HELMET), ...["gloves", "sleeves", "band", "shoes", "socks", "towel"].map((k) => chips(k, BODY))],
   };
-  const btn = (label, fn) => h("button", { class: "btn small", type: "button", on: { click: () => { fn(); audio?.ui("click"); } } }, label);
-  const faceBtn = btn("Face", () => setView("face")), bodyBtn = btn("Full body", () => setView("body"));
-  const helmetBtn = btn("Helmet", () => { helmet = !helmet; sync(); });
-  const sync = () => {
+  const controls = h("div", { class: "look-controls", role: "tabpanel", id: "look-panel" });
+  const drawControls = () => { controls.replaceChildren(...PANELS[tab]()); };
+  const tabs = TABS.map(([id, name]) => h("button", { type: "button", role: "tab", id: "look-tab-" + id, "aria-controls": "look-panel", on: { click: () => { openTab(id); audio?.ui("click"); } } }, name));
+  const openTab = (id) => {
+    tab = id;
+    TABS.forEach(([t], i) => { tabs[i].setAttribute("aria-selected", String(t === id)); tabs[i].tabIndex = t === id ? 0 : -1; });
+    controls.setAttribute("aria-labelledby", "look-tab-" + id);
+    drawControls();
+    controls.scrollTop = 0;
+    setView(...{ body: ["body", helmet], face: FACE, hair: FACE, gear: BODY }[id]);
+  };
+  const tabBar = h("div", { class: "look-tabs", role: "tablist", "aria-label": "What to change", on: { keydown: (e) => {
+    const d = e.code === "ArrowRight" ? 1 : e.code === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const i = (TABS.findIndex(([t]) => t === tab) + d + TABS.length) % TABS.length;
+    openTab(TABS[i][0]); tabs[i].focus();
+  } } }, tabs);
+
+  const btn = (label, fn, cls = "btn small") => h("button", { class: cls, type: "button", on: { click: () => { fn(); audio?.ui("click"); } } }, label);
+  const faceBtn = btn("Face", () => setView("face", helmet)), bodyBtn = btn("Full body", () => setView("body", helmet));
+  const helmetBtn = btn("Helmet", () => setView(view, !helmet));
+  const setView = (v, on) => {
+    view = v; helmet = on;
     faceBtn.setAttribute("aria-pressed", String(view === "face"));
     bodyBtn.setAttribute("aria-pressed", String(view === "body"));
     helmetBtn.setAttribute("aria-pressed", String(helmet));
     if (model) apply();
   };
-  const setView = (v) => { if (view !== v) { view = v; sync(); } };
-  const showFace = () => { if (helmet || view !== "face") { helmet = false; view = "face"; sync(); } };
-  drawControls();
-  sync();
+  const replace = (next) => { look = next; drawControls(); if (model) apply(); };
 
   // ---- dialog
   const close = () => {
@@ -140,26 +166,31 @@ export function openLookEditor({ player, team, audio, onSave }) {
   };
   const save = () => { audio?.ui("confirm"); close(); onSave(look); };
   const cancelBtn = h("button", { class: "btn", type: "button", on: { click: close } }, "Cancel");
+  const name = [player.first, player.last].filter(Boolean).join(" ");
   const bg = h("div", { class: "modal-bg look-bg", style: { position: "fixed", zIndex: "1001" }, role: "dialog", "aria-modal": "true", "aria-label": "Customize look" },
     h("div", { class: "modal look-modal" },
-      h("h2", null, "CUSTOMIZE LOOK"),
+      h("div", { class: "look-head" }, h("h2", null, "Customize look"), h("span", { class: "muted" }, `#${player.num} ${name} · ${player.pos}`)),
       h("div", { class: "look-main" },
-        h("div", { class: "look-left" }, stage,
-          h("div", { class: "look-views" }, faceBtn, bodyBtn, helmetBtn, btn([icon("dice"), " Random"], () => { look = randomLook(player.pos); drawControls(); apply0(); })),
-          h("div", { class: "small muted center" }, "Drag to turn him around. Looks don't change his ratings.")),
-        controls),
-      h("div", { class: "choices" }, cancelBtn, h("button", { class: "btn primary", type: "button", on: { click: save } }, "Save look"))));
-  function apply0() { if (model) apply(); }
+        h("div", { class: "look-left" }, stage, h("div", { class: "look-views" }, faceBtn, bodyBtn, helmetBtn)),
+        h("div", { class: "look-right" }, tabBar, controls)),
+      h("div", { class: "look-foot" },
+        btn([icon("dice"), " Random"], () => replace(randomLook(player.pos)), "btn"), btn([icon("replay"), " Reset"], () => replace(start), "btn"),
+        h("span", { class: "grow small muted" }, "Drag him to turn him around. Looks never change ratings."),
+        cancelBtn, h("button", { class: "btn primary", type: "button", on: { click: save } }, "Save look"))));
   bg.addEventListener("pointerdown", (e) => { if (e.target === bg) close(); });
   const onKey = (e) => {
-    e.stopImmediatePropagation(); // the menus underneath shouldn't react
-    if (e.code === "Escape") { e.preventDefault(); close(); return; }
-    if (e.code !== "Tab") return;
+    // the menus underneath shouldn't react, but the tabs and sliders here should
+    if (e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
+    if (e.code !== "Tab") { if (!bg.contains(e.target)) e.stopImmediatePropagation(); return; }
+    e.stopImmediatePropagation();
     // keep the focus in the dialog
-    const all = [...bg.querySelectorAll("button, input, select")];
+    const all = [...bg.querySelectorAll("button, input")].filter((x) => x.tabIndex >= 0);
     const i = all.indexOf(document.activeElement);
     if (i < 0 || (e.shiftKey ? i === 0 : i === all.length - 1)) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
   };
+  // keys pressed in here stop at the dialog
+  bg.addEventListener("keydown", (e) => e.stopPropagation());
+  openTab("body");
   window.addEventListener("keydown", onKey, true);
   document.body.appendChild(bg);
   cancelBtn.focus({ preventScroll: true });

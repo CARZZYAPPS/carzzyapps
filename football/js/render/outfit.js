@@ -5,16 +5,17 @@ import { jerseyGeometry, gearGeometry, PARTS } from "./body.js";
 import { buildFace } from "./face.js";
 import { recolor, shareAttributes } from "./mesh.js";
 import { jerseyTexture } from "./textures.js";
+import { BODY_KEYS } from "../engine/looks.js";
 
 // The shapes themselves, by build. The same for every team, so they're only made once.
 const shapes = new Map();
-function shape(kind, girth, pads, detail, bands = false) {
-  const k = [kind, girth.toFixed(2), pads, detail, bands].join();
-  if (!shapes.has(k)) shapes.set(k, kind === "jersey" ? jerseyGeometry(girth, pads, detail) : gearGeometry(girth, pads, detail, bands));
+function shape(kind, girth, pads, detail, bands = false, towel = false) {
+  const k = [kind, girth.toFixed(2), pads, detail, bands, towel].join();
+  if (!shapes.has(k)) shapes.set(k, kind === "jersey" ? jerseyGeometry(girth, pads, detail) : gearGeometry(girth, pads, detail, bands, towel));
   return shapes.get(k);
 }
 
-const ROUGH = { skin: 0.62, arm: 0.62, pants: 0.5, stripe: 0.5, belt: 0.4, sock: 0.9, sockLow: 0.9, shoe: 0.35, sole: 0.6, glove: 0.5, palm: 0.7, band: 0.9 };
+const ROUGH = { skin: 0.62, arm: 0.62, pants: 0.5, stripe: 0.5, belt: 0.4, sock: 0.9, sockLow: 0.9, shoe: 0.35, sole: 0.6, glove: 0.5, palm: 0.7, band: 0.9, towel: 0.95 };
 function roughnessMap() {
   const data = new Uint8Array(PARTS.length * 4);
   PARTS.forEach((p, i) => data.set([0, Math.round(ROUGH[p] * 255), 0, 255], i * 4)); // green is roughness
@@ -35,7 +36,7 @@ export class Outfit {
   }
   // Heads are kept too, so players can swap in and out without a stutter.
   faceGeo(face, helmet) {
-    const k = JSON.stringify([face, helmet], (n, v) => (n === "h" || n === "w" ? undefined : v));
+    const k = JSON.stringify([face, helmet], (n, v) => (BODY_KEYS.has(n) ? undefined : v));
     if (!this.faces.has(k)) this.faces.set(k, buildFace(face, helmet, this.hi));
     return this.faces.get(k);
   }
@@ -50,9 +51,9 @@ export class Outfit {
     return this.geos.get(k);
   }
   gearGeo(girth, kit) {
-    const bands = kit.band !== kit.arm, g = girth.toFixed(2) + bands, k = g + PARTS.map((p) => kit[p]).join();
+    const bands = kit.band !== kit.arm, towel = !!kit.towel, g = girth.toFixed(2) + bands + towel, k = g + PARTS.map((p) => kit[p]).join();
     if (!this.geos.has(k)) {
-      const base = shape("gear", girth, this.pads, this.detail, bands);
+      const base = shape("gear", girth, this.pads, this.detail, bands, towel);
       if (!this.shared.has(g)) this.shared.set(g, shareAttributes(base));
       this.geos.set(k, recolor(this.shared.get(g), base, PARTS.map((p) => kit[p])));
     }
@@ -60,7 +61,7 @@ export class Outfit {
   }
   // Frees everything on the graphics card, worn right now or not.
   dispose() {
-    const things = [...Object.values(this), ...this.shirts.values(), ...this.geos.values(), ...this.faces.values(), ...(this.helmets || [])];
+    const things = [...Object.values(this).flat(), ...this.shirts.values(), ...this.geos.values(), ...this.faces.values()];
     for (const o of things) {
       if (o?.isMaterial) { o.map?.dispose(); o.roughnessMap?.dispose(); o.dispose(); }
       if (o?.isBufferGeometry) o.dispose();
