@@ -806,6 +806,7 @@ export class GameRenderer {
     const c = m.controlled;
     if (view.replay || view.user < 0 || !c || c.team !== view.user) return null;
     if (m.phase !== "live" && m.phase !== "whistle") return null;
+    if (m.play?.thrown) return null; // once it's thrown, go with the ball
     return m.play?.def === view.user && B.holder?.team !== view.user && m.play.kind === "scrimmage" ? c : null;
   }
 
@@ -836,6 +837,7 @@ export class GameRenderer {
       if (P.landPred) return V(lerpN(B.x, P.landPred.x, 0.6), 0, lerpN(B.z, P.landPred.z, 0.6));
     }
     if (view.user >= 0 && m.controlled && m.controlled.team === view.user && m.phase === "live" && B.holder?.team !== view.user) {
+      if (P.thrown && P.kind === "scrimmage") return p;
       return V(lerpN(B.x, m.controlled.x, 0.35), 0, lerpN(B.z, m.controlled.z, 0.35));
     }
     return p;
@@ -852,6 +854,16 @@ export class GameRenderer {
     const P = m.play;
     const airKick = B.st === "air" && B.pass && B.pass.kind !== "pass";
     const live = m.phase === "live" || !!view.replay;
+    // A pass on defense: the camera goes with the ball, dropping back a little (5 yards at
+    // most) to keep your player in the picture when he's behind it.
+    const c = m.controlled;
+    const pass = live && !view.replay && P?.thrown && P.kind === "scrimmage" && P.def === view.user && c?.team === view.user && B.holder !== c;
+    if (pass) {
+      // stay with the ball: only a little ahead of it, toward where it's coming down
+      focus.x = lerpN(B.x, focus.x, 0.4);
+      focus.z = B.z + clampN(focus.z - B.z, -3, 3);
+      focus.z -= F.z * clampN((focus.z - c.z) * F.z - 6, 0, 5);
+    }
     let pos, look;
     const f = C.fwd;
     const z = C.zoom;
@@ -897,9 +909,9 @@ export class GameRenderer {
       const far = airKick ? 1.4 : P && P.kind === "kickoff" && m.phase === "presnap" ? 1.25 : 1;
       const pre = !live && P && P.kind !== "kickoff";
       // pre-snap sits higher and looks shorter so the backfield stays in frame above the scorebug
-      const back = (live ? 13.5 : pre ? 17 : 15) * far * z, h = (live ? 8.5 : pre ? 12.5 : 8) * far * z;
+      const back = (pass ? 11.5 : live ? 13.5 : pre ? 17 : 15) * far * z, h = (live ? 8.5 : pre ? 12.5 : 8) * far * z;
       const ahead = pre ? 5 : 7;
-      pos = V(focus.x * 0.75 - F.x * back, h, focus.z - F.z * back);
+      pos = V(focus.x * (pass ? 0.9 : 0.75) - F.x * back, h, focus.z - F.z * back);
       look = V(focus.x * 0.92 + F.x * ahead, 1.2, focus.z + F.z * ahead);
       // stay in front of the goalposts: slide up instead of back past the end line
       const lim = END - 2.5;
@@ -913,8 +925,8 @@ export class GameRenderer {
     const k = live ? 4.2 : 3.2;
     C.pos.x = damp(C.pos.x, pos.x, k, dt); C.pos.y = damp(C.pos.y, pos.y, k, dt); C.pos.z = damp(C.pos.z, pos.z, k * 1.1, dt);
     C.look.x = damp(C.look.x, look.x, k * 1.3, dt); C.look.y = damp(C.look.y, look.y, k, dt); C.look.z = damp(C.look.z, look.z, k * 1.3, dt);
-    // following a defender: slide sideways with him instead of tilting
-    if (me && !C.turning && (C.mode === "behind" || C.mode === "high")) C.look.x = damp(C.look.x, C.pos.x, k * 4, dt);
+    // on defense: slide sideways with the player or the ball instead of tilting
+    if ((me || pass) && !C.turning && (C.mode === "behind" || C.mode === "high")) C.look.x = damp(C.look.x, C.pos.x, k * 4, dt);
     this.camera.position.copy(C.pos);
     if (C.shake > 0) {
       C.shake = Math.max(0, C.shake - dt * 2.5);
