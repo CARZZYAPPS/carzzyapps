@@ -165,6 +165,7 @@
     #poll-popup button { width: auto; margin: 0; font-family: inherit; letter-spacing: normal; text-transform: none; cursor: pointer; }
     #poll-popup .pp-send { flex: none; min-height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: #00d1b2; color: #07110f; font-size: 15px; font-weight: 700; }
     #poll-popup .pp-send:disabled { opacity: .6; cursor: wait; }
+    #poll-popup .pp-sender { flex: 1; min-width: 0; font-size: 12.5px; }
     #poll-popup .pp-buttons { display: flex; flex: none; gap: 8px; }
     #poll-popup .pp-back { min-height: 42px; padding: 0 16px; border: 1px solid #34403c; border-radius: 999px; background: transparent; color: #edf2ef; font-size: 15px; font-weight: 700; }
     #poll-popup .pp-back:hover { border-color: #00d1b2; }
@@ -262,7 +263,17 @@
     const buttons = el("div", "pp-buttons");
     buttons.append(back, send);
     const foot = el("div", "pp-foot");
-    foot.append(buttons);
+    // Tells signed-in visitors that their username goes with the answer.
+    const sender = el("p", "pp-sender");
+    function showSender() {
+      const name = visitorName();
+      sender.textContent = `Sending as ${name}`;
+      sender.hidden = name === "Guest";
+    }
+    showSender();
+    // The navbar's sign-in check can finish after the popup opens.
+    window.addEventListener("cz-nav-user", showSender);
+    foot.append(sender, buttons);
     dialog.append(tag, title, intro, multiHint, ...answers.map(({ node }) => node), error, foot, close);
 
     function showStep(next) {
@@ -292,6 +303,7 @@
       if (!done) mark(SNOOZED_KEY, poll.id);
       overlay.remove();
       document.removeEventListener("keydown", onKeydown, true);
+      window.removeEventListener("cz-nav-user", showSender);
       document.documentElement.style.overflow = previousOverflow;
       previousFocus?.focus?.({ preventScroll: true });
     }
