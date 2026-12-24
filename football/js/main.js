@@ -116,6 +116,7 @@ class App {
     this.renderer.build({ home, away, weather: this.match.weather, time, fieldStyle: "classic", ballFx: "none", shadows: this.settings.shadows });
     this.renderer.setCameraMode("behind");
     this.mode = "menu";
+    this.audio.setCrowdSide("neutral");
     this.hud.hide();
   }
 
@@ -159,6 +160,8 @@ class App {
     this.acc = 0;
     this.input.clear();
     this.audio.ensure();
+    // louder in your own stadium, quieter on the road; the Carzzy Cup is neutral
+    this.audio.setCrowdSide(cfg.game?.final ? "neutral" : cfg.user === 0 ? "home" : cfg.user === 1 ? "away" : "neutral");
     this.audio.cheer(0.7);
     this.liveSavedAt = 0;
     let midPlay = false;

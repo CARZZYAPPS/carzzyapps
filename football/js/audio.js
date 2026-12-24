@@ -11,11 +11,14 @@ const CLIP_URL = (name) => `/football/audio/${name}.mp3?v=1`;
 // these points has no gap or click whatever padding the MP3 decoder adds.
 const LOOP_IN = 0.2;
 const LOOPS = { murmur: 17.5, cheering: 9.5 };
+// How loud the crowd is when you're the home team, the away team, or neither.
+const CROWD_VOL = { home: 1.3, away: 0.55, neutral: 0.9 };
 
 export class Audio {
   constructor() {
     this.ctx = null;
     this.vol = 0.7;
+    this.crowdVol = CROWD_VOL.neutral;
     this.crowdLevel = 0.25;
     this.crowdTarget = 0.25;
     this.clips = {};
@@ -46,6 +49,7 @@ export class Audio {
     this.noise = buf;
     // the crowd goes through its own gain so cheers and the background sit together
     this.crowdBus = ctx.createGain();
+    this.crowdBus.gain.value = this.crowdVol;
     this.crowdBus.connect(this.master);
     this.murmurGain = ctx.createGain();
     this.cheeringGain = ctx.createGain();
@@ -109,6 +113,12 @@ export class Audio {
   ready() { return !!this.ctx && this.ctx.state === "running"; }
 
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
+
+  // side: "home", "away" or "neutral"
+  setCrowdSide(side) {
+    this.crowdVol = CROWD_VOL[side] ?? CROWD_VOL.neutral;
+    if (this.crowdBus) this.crowdBus.gain.value = this.crowdVol;
+  }
 
   update(dt) {
     if (!this.ctx) return;
