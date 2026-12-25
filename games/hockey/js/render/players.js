@@ -62,7 +62,7 @@ export class TeamLook {
   }
   faceGeo(look, bare = false) {
     const k = [bare, look.skin, look.face, look.hair, look.beard, look.hairC, look.eyeC, look.nose, look.mouth, look.brow, look.eyes, look.ears, look.marks].join();
-    if (!this.faces.has(k)) this.faces.set(k, buildFace({ ...look, eyeblack: 0 }, !bare, this.hi));
+    if (!this.faces.has(k)) this.faces.set(k, buildFace({ ...look, eyeblack: 0 }, !bare));   // the plainer head: the detailed one takes too long to make during a game
     return this.faces.get(k);
   }
   // Makes what a player needs before he comes on, so the game doesn't stutter then.

@@ -151,12 +151,17 @@ export class Arena {
     for (const l of this.lamps) { l.t = Math.max(0, l.t - dt); const on = l.t > 0 ? 0.6 + 0.4 * Math.sin(time * 16) : 0; l.m.material.emissiveIntensity = 0.05 + on * 4; l.glow.material.opacity = on * 0.75; l.glow.quaternion.copy(camera.quaternion); }
     if (this.jumbo.visible) this.jumbo.children.forEach((c) => { c.visible = camera.position.y < 11.5 || Math.hypot(camera.position.x, camera.position.z) > 14; });
     const key = v && [v.score.join(), v.clock, v.period, v.msg].join("|");
-    if (key && key !== this.boardKey) { this.boardKey = key; drawScoreboard(this.board, v); this.boardTex.needsUpdate = true; }
+    // drawing it is slow, so only while it's in the picture, and the clock no more than twice a second
+    if (key && key !== this.boardKey && this.jumbo.visible && (time - this.boardAt > 0.5 || time < this.boardAt || this.boardAt === undefined)) {
+      seen.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      if (seen.intersectsSphere(ball.set(this.jumbo.position, 6))) { this.boardKey = key; this.boardAt = time; drawScoreboard(this.board, v); this.boardTex.needsUpdate = true; }
+    }
     if (this.snow) { const p = this.snow.geometry.attributes.position; for (let i = 0; i < p.count; i++) { let y = p.getY(i) - dt * (0.9 + (i % 5) * 0.12); if (y < 0) y += 18; p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(time + i) * dt * 0.25); } p.needsUpdate = true; }
   }
   dispose() { this.crowd?.dispose(); }
 }
 
+const seen = new THREE.Frustum(), clip = new THREE.Matrix4(), ball = new THREE.Sphere();
 let glow = null;
 export function glowTexture() {
   if (glow) return glow;
