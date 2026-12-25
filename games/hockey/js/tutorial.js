@@ -10,7 +10,7 @@ import { RINK } from "./engine/data.js";
 // A goal with `goalie` has their goalie in net.
 export const LESSONS = [
   { id: "skate", title: "Skating", sub: "Move, sprint and deke", puck: "you", us: [0], them: [], goals: [
-    { id: "move", text: "Skate to 3 yellow lights", n: 3 }, { id: "sprint", text: "Sprint to a far one" }, { id: "deke", text: "Deke with the puck" }] },
+    { id: "move", text: "Skate to 3 yellow lights", n: 3 }, { id: "sprint", text: "Sprint to a far one" }, { id: "dekeL", text: "Deke left" }, { id: "dekeR", text: "Deke right" }] },
   { id: "pass", title: "Passing", sub: "Move the puck and set up one-timers", puck: "you", us: [0, 1, 2, 3, 4], them: [], goals: [
     { id: "pass", text: "Complete 3 passes", n: 3 }, { id: "onetimer", text: "Take a one-timer" }] },
   { id: "shoot", title: "Shooting", sub: "Wrist shots, slap shots and picking corners", puck: "you", us: [0], them: [], goals: [
@@ -24,12 +24,12 @@ export const LESSONS = [
 
 // what each action is called on each kind of controls
 const KEYS = {
-  mouse: { shoot: "LEFT CLICK", pass: "RIGHT CLICK", check: "F", deke: "Q", sprint: "SHIFT" },
-  keys: { shoot: "SPACE", pass: "E", check: "F", deke: "Q", sprint: "SHIFT" },
-  pad: { shoot: "X", pass: "A", check: "B", deke: "Y", sprint: "LT" },
+  mouse: { shoot: "LEFT CLICK", pass: "RIGHT CLICK", check: "F", dekeL: "Q", dekeR: "E", sprint: "SHIFT" },
+  keys: { shoot: "SPACE", pass: "RIGHT CLICK", check: "F", dekeL: "Q", dekeR: "E", sprint: "SHIFT" },
+  pad: { shoot: "X", pass: "A", check: "B", dekeL: "LB", dekeR: "RB", sprint: "LT" },
 };
-const TOUCH = { shoot: "Shoot", pass: "Pass", check: "Check", deke: "Deke", poke: "Poke", switch: "Switch", block: "Block", dump: "Dump", draw: "Draw", onetimer: "One-timer" };
-const LINKS = { poke: "shoot", draw: "shoot", onetimer: "shoot", switch: "pass", block: "deke", dump: "check" };  // the same button, named for what it does right now
+const TOUCH = { shoot: "Shoot", pass: "Pass", check: "Check", dekeL: "Deke", dekeR: "Deke", poke: "Poke", switch: "Switch", block: "Block", dump: "Dump", draw: "Draw", onetimer: "One-timer" };
+const LINKS = { poke: "shoot", draw: "shoot", onetimer: "shoot", switch: "pass", block: "dekeL", dump: "check" };  // the same button, named for what it does right now
 
 // a mouse with the button to press lit up
 const mouse = (side) => h("span", { class: "tut-mousepic", html: `<svg width="1em" height="1.3em" viewBox="0 0 20 26" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${side === "left" ? "M10 2v9H3V9a7 7 0 017-7z" : "M10 2v9h7V9a7 7 0 00-7-7z"}" fill="#ffd23f" stroke="none"/><rect x="3" y="2" width="14" height="22" rx="7"/><path d="M10 2v9M3 11h14"/></svg>` });
@@ -96,7 +96,7 @@ export class Tutorial {
     const M = this.app.match, u = this.app.side;
     for (const e of ev) {
       const mine = e.side === u;
-      if (e.t === "deke" && M.bodies[e.i]?.side === u) this.add("deke");
+      if (e.t === "deke" && M.bodies[e.i]?.side === u) this.add(e.dir > 0 ? "dekeL" : "dekeR");
       if (e.t === "catch" && mine) this.add("pass");
       if (e.t === "shot" && mine) this.add("shot");
       if ((e.t === "steal" || e.t === "hit") && mine) this.add("steal");
@@ -136,7 +136,10 @@ export class Tutorial {
         : pointer ? ["Point far away to sprint. Race to the yellow light!"] : dev === "touch" ? ["Push the stick all the way out to sprint to the yellow light"] : ["Hold ", b("sprint"), " and race to the yellow light"] };
     }
     if (id === "dump") return have ? { say: ["Press ", b("dump"), " to send the puck down the ice, then go take it from them"], hot: true } : loose;
-    if (id === "deke") return have ? { say: ["Press ", b("deke"), " to deke around a defender"], hot: true } : loose;
+    if (id === "dekeL" || id === "dekeR") {
+      const way = id === "dekeL" ? "left" : "right";
+      return !have ? loose : { say: dev === "touch" ? [`Steer ${way} and tap `, b(id), ` to cut ${way} around a defender`] : ["Press ", b(id), ` to cut ${way} around a defender`], hot: true };
+    }
     if (id === "pass" || id === "onetimer") {
       const ot = id === "onetimer";
       if (P.pass && P.side === u) return ot ? { say: ["NOW! ", b("onetimer"), " before the puck gets there"], hot: true, slow: true, mark: at(0, G, 1.5) } : { say: ["Here it comes..."] };

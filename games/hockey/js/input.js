@@ -1,8 +1,9 @@
 // Keyboard, mouse, gamepad and touch input (touch.js fills in this.touch). The mouse steers toward the pointer until a
 // movement key is pressed, and moving the mouse takes over again. Each frame it becomes what the engine takes:
-// { mx, mz, sprint, pressed: Set, held: Set, mouse, aim }, with the actions shoot, pass, check, deke, change and pull.
+// { mx, mz, sprint, pressed: Set, held: Set, mouse, aim }, with the actions shoot, pass, check, dekeL, dekeR (left and
+// right), deke (whichever way he's steering, for one button), change and pull.
 const KEYS = {
-  Space: "shoot", KeyE: "pass", KeyF: "check", KeyQ: "deke", KeyC: "change", KeyG: "pull",
+  Space: "shoot", KeyR: "pass", KeyF: "check", KeyQ: "dekeL", KeyE: "dekeR", KeyC: "change", KeyG: "pull",
   KeyJ: "shoot", KeyK: "pass", KeyL: "check", KeyI: "deke",
 };
 const MOVE = {
@@ -11,7 +12,7 @@ const MOVE = {
 };
 const MOUSE = { 0: "shoot", 2: "pass", 1: "check" };
 // gamepad buttons (standard layout)
-const PAD = { 0: "pass", 1: "check", 2: "shoot", 3: "deke", 4: "deke", 5: "pass", 7: "shoot", 8: "change", 12: "pull" };
+const PAD = { 0: "pass", 1: "check", 2: "shoot", 3: "deke", 4: "dekeL", 5: "dekeR", 7: "shoot", 8: "change", 12: "pull" };
 const PAD_MENU = { 0: "Enter", 1: "Escape", 9: "Escape", 12: "ArrowUp", 13: "ArrowDown", 14: "ArrowLeft", 15: "ArrowRight" };
 
 export class Input {

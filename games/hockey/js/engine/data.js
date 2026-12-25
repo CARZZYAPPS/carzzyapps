@@ -5,6 +5,7 @@ import { mulberry32, gauss, pick, clamp, hashString } from "../../../football/js
 // An NHL sheet (200 x 85 feet) with everything but the nets and creases SCALE times bigger: at true size the ice
 // felt cramped, because the players are drawn and move a little larger than life.
 export const SCALE = 1.2;
+export const DEKE_TIME = 0.6;   // seconds a deke takes
 export const NHL = { L: 33.33, W: 14.17, GOAL: 29.67, BLUE: 8.33 };
 export const RINK = {
   L: NHL.L * SCALE,         // center to the end boards

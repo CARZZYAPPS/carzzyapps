@@ -369,20 +369,20 @@ export class Screens {
     const table = (title, rows) => [h("h3", { style: { marginTop: "12px" } }, title), h("table", null, h("tbody", null, rows.map(([keys, text]) => h("tr", null, h("td", null, keys), h("td", null, text)))))];
     const touch = h("div", { class: "help touch-only" }, table("Touch controls", [
       [K("Stick"), "Put your left thumb on the left half of the ice and slide to skate. Push all the way out to sprint"], [K("Shoot"), "Tap for a wrist shot, hold for a slap shot. Steer while holding to pick a corner"], [K("Pass"), "To the teammate you're steering at"], [K("One-timer"), "While a pass is on its way: shoot it first touch"],
-      [K("Deke"), "Slip past a defender"], [K("Poke"), "Knock the puck away. Facing him is safe; from behind you might trip him"], [K("Check"), "Hit the puck carrier"], [K("Block"), "Drop to block a shot"], [K("Change"), "Send on a fresh line"], [K("Draw"), "Face-off: tap right when the puck drops"]]));
+      [K("Deke"), "Cut wide around a defender, to the side you're steering"], [K("Poke"), "Knock the puck away. Facing him is safe; from behind you might trip him"], [K("Check"), "Hit the puck carrier"], [K("Block"), "Drop to block a shot"], [K("Change"), "Send on a fresh line"], [K("Draw"), "Face-off: tap right when the puck drops"]]));
     return h("div", null, touch, h("div", { class: "help keyhelp" }, table("With the mouse (the easiest way)", [
       [K("POINT"), "He skates to where you point. Point farther away to sprint"], [K("LEFT CLICK"), "With the puck: shoot. Click for a wrist shot, hold and let go for a slap shot, and point at the part of the net you want. Without it: poke check. On a face-off: win the draw"],
-      [K("RIGHT CLICK"), "With the puck: pass to the teammate you're pointing at. Without it: switch to another player"], [K("Q", "F"), "Deke and body check, with your other hand (the wheel button also checks)"]])),
+      [K("RIGHT CLICK"), "With the puck: pass to the teammate you're pointing at. Without it: switch to another player"], [K("Q", "E"), "With your other hand: deke left or right"], [K("F"), "Body check (the wheel button works too)"]])),
     h("div", { class: "help grid2 keyhelp" },
       h("div", null, table("With the puck", [
         [K("W", "A", "S", "D"), "Skate (arrow keys work too)"], [K("SHIFT"), "Sprint. It uses up energy"], [K("SPACE"), "Shoot. Tap for a wrist shot, hold and let go for a slap shot. While holding, left and right pick a corner, up is high, down is low"],
-        [K("E"), "Pass to the teammate in the ring"], [K("Q"), "Deke left or right"], [K("F"), "Dump the puck deep into their end"]]),
+        [K("RIGHT CLICK"), "Pass to the teammate in the ring (R works too)"], [K("Q", "E"), "Deke left or right: a wide cut that can fool the defender in front of you"], [K("F"), "Dump the puck deep into their end"]]),
       table("While a pass is on its way", [[K("SPACE"), "One-timer: the closer to the puck's arrival, the better the shot"]]),
       table("Face-offs", [[K("SPACE"), "Right when the puck drops. Hold a direction to choose where it goes"]])),
       h("div", null, table("Without the puck", [
-        [K("SPACE"), "Poke check"], [K("F"), "Body check. Only the puck carrier: hitting anyone else can cost you a penalty"], [K("Q"), "Drop to block a shot"], [K("E"), "Switch to another player (in Be a Pro: call for a pass)"], [K("C"), "Change lines"], [K("G"), "Pull the goalie, or send him back"]]),
+        [K("SPACE"), "Poke check"], [K("F"), "Body check. Only the puck carrier: hitting anyone else can cost you a penalty"], [K("Q", "E"), "Drop to block a shot"], [K("RIGHT CLICK"), "Switch to another player, or R (in Be a Pro: call for a pass)"], [K("C"), "Change lines"], [K("G"), "Pull the goalie, or send him back"]]),
       table("Other keys", [[K("V"), "Change the camera"], [K("Y"), "Watch the last play again"], [K("M"), "Minimap"], [K("U"), "Full screen"], [K("P"), "Pause (or ESC)"]]),
-      h("div", { class: "small muted", style: { marginTop: "6px" } }, "Gamepad: left stick to skate, X or RT shoots, A passes, B checks, Y dekes, LT sprints, View changes lines, up on the D-pad pulls the goalie, Menu pauses."))),
+      h("div", { class: "small muted", style: { marginTop: "6px" } }, "Gamepad: left stick to skate, X or RT shoots, A passes, B checks, LB and RB deke left and right, LT sprints, View changes lines, up on the D-pad pulls the goalie, Menu pauses."))),
     h("div", { class: "help" }, table("Star skills", Object.values(STARS).map((s) => [h("span", { class: "gold" }, icon(s.icon), ` ${s.name}`), s.desc])), table("Rules", [
       ["Offside", "Your team can't be over their blue line before the puck. If it happens, everyone back out"], ["Icing", "Don't shoot the puck from your half past their goal line, unless you're short-handed"], ["Penalties", "Tripping, late hits and hits from behind cost you a player for 2 minutes"], ["Overtime", "5 minutes of 3 on 3, next goal wins, then a shootout. In the playoffs and the Carzzy Cup Final there's no shootout: it's 5 on 5 until someone scores"]])));
   }

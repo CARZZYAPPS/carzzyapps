@@ -96,7 +96,7 @@ function carry(M, b, dt) {
       if (u < -BLUE && M.rng() < 0.2) return M.dump(b, sx * W, A * (M.onPP(1 - b.side) ? GOAL : BLUE), M.onPP(1 - b.side) ? 30 : 17);
       if (u > 0.5 && u < BLUE + 1 && M.rng() < 0.28) return M.dump(b, -sx * 6, A * L, 21);
     }
-    if (pr > 0.55 && b.dekeCd <= 0 && M.rng() < 0.05 + D.poke * 0.09 + (b.p.r.hnd - 70) * 0.006) M.deke(b, M.rng() < 0.5 ? 1 : -1);
+    if (pr > 0.55 && b.dekeCd <= 0 && M.rng() < 0.05 + D.poke * 0.09 + (b.p.r.hnd - 70) * 0.006) M.deke(b, M.openSide(b));
     steer(M, b, A, u);
   }
   // wait for the wings to get onside rather than skating in alone past them

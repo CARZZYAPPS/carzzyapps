@@ -65,6 +65,7 @@
 - The rink (`RINK` in `js/engine/data.js`) is an NHL sheet drawn `SCALE` times bigger, because at true size it felt cramped. Take distances from `RINK`, never typed-in numbers; the AI's positions (`js/engine/ai.js`) are worked out at true size and scaled.
 - Ties aren't a setting: 5 minutes of 3-on-3 overtime and then a shootout everywhere but the playoffs and Carzzy Cup Final, which are played until someone scores (`playoff` in the match config).
 - The mouse steers toward the pointer (`steerTo` in `js/main.js`, `device` in `js/input.js`) until a movement key is pressed. Anything that names a button needs a label for mouse, keys, gamepad and touch (`KEYS` and `TOUCH` in `js/tutorial.js`, `MOUSE_KEYS` in `js/ui/hud.js`).
+- Q and E deke left and right (`dekeL`, `dekeR`; `deke` is the one-button version touch uses), and right click or R passes and switches. A deke is a wide cut added on top of skating (`deke`, `dekeStep` in `js/engine/match.js`) that can fool computer defenders (`fooled`).
 - Tutorial lessons say one thing to press at a time (`now` in `js/tutorial.js`); `cfg.easy` is only for them. Crowds and goal horns are hockey's own recordings in `audio/` (sources in `js/audio.js`); raise the `?v=` there when one changes.
 - Online, the host runs the game (`js/online-game.js`): anything new that the guest has to see must be added to `packState` and `Mirror`. The match must stay repeatable from its seed and snapshot (use its own random numbers, never `Math.random`), since saved games depend on it.
 

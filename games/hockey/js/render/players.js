@@ -1,6 +1,7 @@
 // Animated hockey players, goalies and the referee. The legs skate (the planted foot stays on the ice), and the
 // arms reach for wherever the stick is, so shots, passes and pokes only have to say where the stick goes.
 import * as THREE from "three";
+import { DEKE_TIME } from "../engine/data.js";
 import { SKIN_TONES, lookOf, bodyScale } from "../../../football/js/engine/looks.js";
 import { BONES, joints } from "../../../football/js/render/body.js";
 import { buildFace } from "../../../football/js/render/face.js";
@@ -158,7 +159,7 @@ export class PlayerModel {
     // where the stick is: blade on the ice in front, butt by the far hip
     const blade = t1.set(hand * 0.24, 0.0, 0.92), butt = t2.set(-hand * 0.24, 1.02, 0.3);
     if (has && sp > 1) blade.x += Math.sin(time * 9 + (b.i || 0)) * 0.05;
-    if (b.dekeT > 0) { const k = Math.sin((1 - b.dekeT / 0.45) * Math.PI) * b.dekeDir; blade.x += k * 0.75; P.roll -= k * 0.25; butt.x += k * 0.25; }
+    if (b.dekeT > 0) { const k = Math.sin((1 - b.dekeT / DEKE_TIME) * Math.PI) * b.dekeDir; blade.x += k * 0.95; P.roll -= k * 0.42; butt.x += k * 0.25; }
     const a = b.act, k = a ? a.t : 0;
     let quick = 14;
     if (b.wind >= 0) {              // winding up
