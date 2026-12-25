@@ -1,15 +1,18 @@
-"""Records the Football commentators with Kokoro (an open voice model, Apache 2.0).
+"""Records the Football commentators with Chatterbox Turbo (an open voice model, MIT license).
+
+The model copies the voice and the mood of a sample: refs/ has a calm and a shouting one for
+each commentator (made with voice models too; they're nobody's real voice).
 
 Run it after changing js/commentary-lines.js or the player and team names:
 
-    pip install kokoro soundfile          (Python 3.10 to 3.12; also needs ffmpeg and node)
+    pip install chatterbox-tts faster-whisper "setuptools<81"     (Python 3.11; also needs ffmpeg and node)
     python games/football/voice-src/make-voices.py CACHE_FOLDER
 
-Sentences already in the cache folder aren't recorded again, so only what changed takes
-time. All of it takes about half an hour. "--record 2/4" records only the second quarter,
-to run four at once; finish with a plain run. Then change VERSION in js/voice.js.
+Every take is checked with speech recognition and said again if words went wrong. Takes
+already in the cache folder aren't recorded again. All of it takes about an hour, on every
+processor core at once. Then change VERSION in js/voice.js.
 """
-import hashlib, json, os, re, shutil, subprocess, sys
+import difflib, hashlib, json, os, re, shutil, subprocess, sys
 
 import numpy as np
 import soundfile as sf
@@ -17,68 +20,171 @@ import soundfile as sf
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "voice")
 RATE = 24000
-# voice, normal speed, big-play speed
-VOICES = {"cal": ("am_fenrir", 1.12, 1.2), "duke": ("am_michael", 1.06, 1.06)}
-# names the model gets wrong: how to say them (Kokoro's phonemes)
+TRIES = 4
+# names the model gets wrong: how to spell them so it says them right
 SAY = {}
 
 cache = sys.argv[1]
 os.makedirs(cache, exist_ok=True)
 jobs = json.loads(subprocess.check_output(["node", "--no-warnings", os.path.join(HERE, "jobs.mjs")]))
 
+ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = "x x twenty thirty forty fifty sixty seventy eighty ninety".split()
 
-def setup(job):
-    voice, normal, fast = VOICES["duke" if job["who"] == "duke" else "cal"]
-    return voice, fast if job["fast"] else normal
+
+def number(n):
+    if n >= 100:
+        return ("two hundred" if n >= 200 else "a hundred") + (" " + number(n % 100) if n % 100 else "")
+    return ONES[n] if n < 20 else TENS[n // 10] + ("-" + ONES[n % 10] if n % 10 else "")
+
+
+def spoken(text):
+    """The text as the model should read it: numbers in words, and no words in capitals (it spells those)."""
+    text = re.sub(r"\d+", lambda m: number(int(m[0])), text)
+    text = re.sub(r"\b[A-Z]{3,}\b", lambda m: m[0].capitalize(), text)
+    for name, how in SAY.items():
+        text = re.sub(rf"\b{re.escape(name)}\b", how, text)
+    return text[0].upper() + text[1:]
+
+
+def said(job):
+    return " ".join(spoken(i["text"]) for i in job["items"])
 
 
 def path(job):
-    return os.path.join(cache, hashlib.sha1(repr((setup(job), job["text"], SAY)).encode()).hexdigest()[:20])
+    return os.path.join(cache, hashlib.sha1(repr((job["who"], job["tone"], said(job))).encode()).hexdigest()[:20])
 
 
-pipe = None
+def plain(text):
+    text = re.sub(r"\[\w+\]", "", text.lower())
+    for short, long in {"1st": "first", "2nd": "second", "3rd": "third", "4th": "fourth", " in goal": " and goal", " in inches": " and inches",
+                        "a piece": "apiece", " in a long way": " and a long way"}.items():
+        text = text.replace(short, long)
+    text = re.sub(r"\d+", lambda m: " " + number(int(m[0])) + " " if int(m[0]) < 300 else m[0], text)
+    return re.sub(r"[^a-z]+", " ", text).split()
+
+
+def loudness(a, step=240):
+    n = len(a) // step
+    return np.sqrt(np.mean(a[:n * step].reshape(n, step) ** 2, axis=1)) + 1e-6, step
+
+
+def split(a, items):
+    """Cuts a take into its items at the longest silences. None if it isn't clear where they are."""
+    e, step = loudness(a)
+    quiet = e < max(np.percentile(e, 95) * 0.06, 0.0015)
+    heard = np.where(~quiet)[0]
+    if not len(heard):
+        return None
+    first, last = heard[0], heard[-1] + 1
+    gaps, start = [], None
+    for i in range(first, last + 1):
+        q = i < last and quiet[i]
+        if q and start is None:
+            start = i
+        if not q and start is not None:
+            gaps.append((i - start, start, i))
+            start = None
+    need = len(items) - 1
+    gaps.sort(reverse=True)
+    if len(gaps) < need or (need and gaps[need - 1][0] < 7):
+        return None
+    if need and len(gaps) > need and gaps[need][0] > gaps[need - 1][0] * 0.85:
+        return None
+    marks = [first] + [x for g in sorted(gaps[:need], key=lambda g: g[1]) for x in g[1:]] + [last]
+    parts = [(marks[i] * step, marks[i + 1] * step) for i in range(0, len(marks), 2)]
+    # every part has to be about as long as its words
+    pace = sum(b - s for s, b in parts) / sum(len(spoken(i["text"])) + 4 for i in items)
+    for (s, b), i in zip(parts, items):
+        if need and not 0.45 < (b - s) / (len(spoken(i["text"])) + 4) / pace < 2.2:
+            return None
+    pad = int(0.03 * RATE)
+    return [[int(max(0, s - pad)), int(min(len(a), b + pad))] for s, b in parts]
+
+
+model = ears = None
+moods = {}
+
+
+def load():
+    global model
+    import torch
+    torch.set_num_threads(1)
+    from chatterbox.tts_turbo import ChatterboxTurboTTS
+    from huggingface_hub import snapshot_download
+    model = ChatterboxTurboTTS.from_local(snapshot_download("ResembleAI/chatterbox-turbo", allow_patterns=["*.safetensors", "*.json", "*.txt", "*.pt", "*.model"]), "cpu")
+    for mood in ("cal-hi", "cal-lo", "duke-hi", "duke-lo"):
+        model.prepare_conditionals(os.path.join(HERE, "refs", mood + ".mp3"))
+        moods[mood] = model.conds
 
 
 def record(job):
-    global pipe
-    if pipe is None:
-        import torch
-        if not hasattr(torch.jit, "script"):  # gone in the newest torch, but spaCy still wants it
-            torch.jit.script = lambda f=None, *a, **k: f
-        from kokoro import KPipeline
-        torch.set_num_threads(int(os.environ.get("THREADS", os.cpu_count())))
-        pipe = KPipeline(lang_code="a", repo_id="hexgrad/Kokoro-82M")
-    voice, speed = setup(job)
-    text = job["text"]
-    said = text
-    for name, ph in SAY.items():
-        said = re.sub(rf"\b{re.escape(name)}\b", f"[{name}](/{ph}/)", said)
-    audio, words, at, t0 = [], [], 0, 0.0
-    for r in pipe(said, voice=voice, speed=speed):
-        for t in r.tokens:
-            i = text.index(t.text, at)
-            at = i + len(t.text)
-            if t.start_ts is not None:
-                words.append([i, at, t0 + t.start_ts, t0 + (t.end_ts or t.start_ts)])
-        a = r.audio.numpy()
-        audio.append(a)
-        t0 += len(a) / RATE
-    a = np.concatenate(audio)
-    loud = a[np.abs(a) > 0.02]
-    a = np.clip(a * (0.13 / np.sqrt(np.mean(loud ** 2))), -0.97, 0.97)
+    import torch
+    model.conds = moods[f"{job['who']}-{job['tone']}"]
+    want, names, best = plain(said(job)), job["items"][0]["key"].startswith("name:"), None
+    good = 0.8 if names else 0.93 if len(job["items"]) == 1 else 0.97
+    for seed in range(TRIES):
+        torch.manual_seed(seed + 1)
+        a = model.generate(said(job)).squeeze().numpy()
+        parts = split(a, job["items"])
+        if not parts:
+            continue
+        small = np.interp(np.arange(0, len(a), RATE / 16000), np.arange(len(a)), a).astype(np.float32)
+        got = plain(" ".join(s.text for s in ears.transcribe(small, beam_size=1)[0]))
+        # unusual names are spelled in many ways, so compare letters and not words
+        score = difflib.SequenceMatcher(None, "".join(want), "".join(got)).ratio()
+        if best is None or score > best[0]:
+            best = (score, a, parts, " ".join(got))
+        if score > good:
+            break
+    if best is None or (len(job["items"]) > 1 and best[0] < good):
+        # couldn't be cut, or something was left out or said twice: say them one at a time
+        if len(job["items"]) == 1:
+            raise RuntimeError(f"No take for {said(job)}")
+        whole, parts, at, score, heard = [], [], 0, 1, []
+        for i in job["items"]:
+            sub = {**job, "items": [i]}
+            record(sub)
+            a, _ = sf.read(path(sub) + ".wav", dtype="float32")
+            d = json.load(open(path(sub) + ".json"))
+            parts.append([d["parts"][0][0] + at, d["parts"][0][1] + at])
+            whole.append(a)
+            at += len(a)
+            score = min(score, d["score"])
+            heard.append(d["heard"])
+        best = (score, np.concatenate(whole), parts, " / ".join(heard))
+    score, a, parts, heard = best
     sf.write(path(job) + ".wav", a, RATE)
     with open(path(job) + ".json", "w") as f:
-        json.dump(words, f)
+        json.dump({"score": round(score, 3), "said": said(job), "heard": heard, "parts": parts}, f)
 
 
-part, parts = 1, 1
-if "--record" in sys.argv:
-    part, parts = map(int, sys.argv[sys.argv.index("--record") + 1].split("/"))
-for n, job in enumerate(jobs):
-    if n % parts == part - 1 and not os.path.exists(path(job) + ".json"):
-        record(job)
-if "--record" in sys.argv:
-    sys.exit()
+missing = [j for j in jobs if not os.path.exists(path(j) + ".json")]
+if missing:
+    load()
+    # the workers are copies of this process, so they share one copy of the big model
+    workers, count = [], min(os.cpu_count(), len(missing))
+    for w in range(count):
+        pid = os.fork()
+        if pid:
+            workers.append(pid)
+            continue
+        ok = 1
+        try:
+            from faster_whisper import WhisperModel
+            ears = WhisperModel("base.en", compute_type="int8", cpu_threads=1)
+            for job in missing[w::count]:
+                record(job)
+            ok = 0
+        except BaseException:
+            import traceback
+            traceback.print_exc()
+        finally:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(ok)
+    if any([os.waitpid(p, 0)[1] for p in workers]):
+        sys.exit("Some takes weren't recorded: run it again.")
 
 
 def mp3(pcm):
@@ -92,25 +198,16 @@ os.makedirs(os.path.join(OUT, "names"))
 packs, index = {}, {}
 for job in jobs:
     a, _ = sf.read(path(job) + ".wav", dtype="float32")
-    words = json.load(open(path(job) + ".json"))
-    for cut in job["cuts"]:
-        inside = [w for w in words if w[0] >= cut["from"] and w[1] <= cut["to"]]
-        # cut exactly between two words; the first and last pieces keep the sentence's edges
-        start = 0 if cut["from"] == 0 else inside[0][2]
-        end = len(a) / RATE if cut["to"] == len(job["text"]) else inside[-1][3]
-        pcm = a[int(start * RATE):int(end * RATE)].copy()
-        # leave out silence, but keep what leads into the first sound
-        heard = np.where(np.abs(pcm) > 0.004)[0]
-        pcm = pcm[max(0, heard[0] - int(0.03 * RATE)):heard[-1] + int(0.03 * RATE)]
-        fade = min(len(pcm) // 4, int(0.006 * RATE))
+    for item, (start, end) in zip(job["items"], json.load(open(path(job) + ".json"))["parts"]):
+        pcm = a[start:end].copy()
+        # the same loudness for everything; shouting is louder
+        loud = pcm[np.abs(pcm) > 0.02]
+        pcm = np.clip(pcm * ((0.16 if job["tone"] == "hi" else 0.115) / np.sqrt(np.mean(loud ** 2))), -0.97, 0.97)
+        fade = int(0.008 * RATE)
         pcm[:fade] *= np.linspace(0, 1, fade)
         pcm[-fade:] *= np.linspace(1, 0, fade)
-        key = cut["key"]
-        if job["who"] == "name":
-            f = "names/" + re.sub(r"[^a-z0-9]+", "-", key.split(":")[1].lower()) + ".bin"
-        else:
-            f = job["who"] + ".bin"
-            key = key if key.startswith("team:") else job["who"] + "|" + key
+        key = item["key"]
+        f = f"names/{re.sub(r'[^a-z0-9]+', '-', key.split(':')[1].lower())}.bin" if key.startswith("name:") else job["who"] + ".bin"
         data = mp3(pcm)
         pack = packs.setdefault(f, bytearray())
         index[key] = [f, len(pack), len(data)]

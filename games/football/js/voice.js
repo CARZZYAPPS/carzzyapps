@@ -3,10 +3,10 @@
 // in files that are many short MP3s one after the other. Each player's name is a file of
 // its own, so a game only loads the names on its two rosters.
 const DIR = "/games/football/voice/";
-const VERSION = 1; // change it when the recordings change
+const VERSION = 2; // change it when the recordings change
 const QUIET = 0.0015;      // anything softer at a piece's edges is silence the MP3 added
-const JOIN = 0.02;        // seconds between two pieces of a sentence
-const PAUSE = 0.2;         // and after a sentence
+const JOIN = 0.09;        // seconds between two pieces of a sentence: a short breath
+const PAUSE = 0.2;        // and after a sentence
 
 const url = (f) => `${DIR}${f}?v=${VERSION}`;
 
@@ -48,7 +48,7 @@ export class Voice {
         this.index = await res.json();
       }
       const files = new Set(["cal.bin", "duke.bin"]);
-      for (const n of names) { const at = this.index[`name:${n}:s`]; if (at) files.add(at[0]); }
+      for (const n of names) { const at = this.index[`name:${n}:lo`]; if (at) files.add(at[0]); }
       const list = [...files].filter((f) => !this.files.has(f));
       const next = async () => { while (list.length) await this.file(list.shift()); };
       await Promise.all(Array.from({ length: 6 }, next));
