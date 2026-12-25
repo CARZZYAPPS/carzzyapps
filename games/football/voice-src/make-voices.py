@@ -11,6 +11,9 @@ Run it after changing js/commentary-lines.js or the player and team names:
 Every take is checked with speech recognition and said again if words went wrong. Takes
 already in the cache folder aren't recorded again. All of it takes about an hour, on every
 processor core at once. Then change VERSION in js/voice.js.
+
+To fix how one player's name is said, add it to SAY below and put the name after the cache
+folder. Only that name is recorded, and every other recording stays as it is.
 """
 import difflib, hashlib, json, os, re, shutil, subprocess, sys
 
@@ -22,11 +25,16 @@ OUT = os.path.join(HERE, "..", "voice")
 RATE = 24000
 TRIES = 4
 # names the model gets wrong: how to spell them so it says them right
-SAY = {}
+SAY = {"Kamienny": "Kommi-Enny"}  # KAH-mee-EH-nee
 
 cache = sys.argv[1]
 os.makedirs(cache, exist_ok=True)
 jobs = json.loads(subprocess.check_output(["node", "--no-warnings", os.path.join(HERE, "jobs.mjs")]))
+only = sys.argv[2] if len(sys.argv) > 2 else None
+if only:
+    jobs = [{**j, "items": [i]} for j in jobs for i in j["items"] if i["key"].startswith(f"name:{only}:")]
+    if not jobs:
+        sys.exit(f"No player is called {only}.")
 
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 TENS = "x x twenty thirty forty fifty sixty seventy eighty ninety".split()
@@ -193,9 +201,12 @@ def mp3(pcm):
     return r.stdout
 
 
-shutil.rmtree(OUT, ignore_errors=True)
-os.makedirs(os.path.join(OUT, "names"))
 packs, index = {}, {}
+if only:
+    index = json.load(open(os.path.join(OUT, "index.json")))
+else:
+    shutil.rmtree(OUT, ignore_errors=True)
+    os.makedirs(os.path.join(OUT, "names"))
 for job in jobs:
     a, _ = sf.read(path(job) + ".wav", dtype="float32")
     for item, (start, end) in zip(job["items"], json.load(open(path(job) + ".json"))["parts"]):
