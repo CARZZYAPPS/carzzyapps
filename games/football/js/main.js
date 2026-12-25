@@ -10,7 +10,7 @@ import { fmtClock } from "./engine/util.js";
 import { ROUTE_LABELS } from "./engine/playbook.js";
 import * as S from "./engine/season.js";
 import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, loadSeason, deleteSeason, setStorage, loadLiveGame, saveLiveGame, clearLiveGame } from "./engine/progress.js";
-import { loadCloudSave, cloudStore, setCloudErrorHandler, setBeforeHide, isSignedIn } from "./cloud.js";
+import { loadCloudSave, cloudStore, setCloudErrorHandler, setBeforeHide, isSignedIn, shouldShowTutorial, markTutorialShown } from "./cloud.js";
 import { pointsGameStarted, pointsGameFinished } from "./score.js";
 import { Hud } from "./ui/hud.js";
 import { deleteLogos, uploadedLogoOf } from "./logo-upload.js";
@@ -1223,6 +1223,11 @@ try {
       if (res === "none") toast("That game is no longer open. Ask your friend for a new code.", "bad", 4500);
       else if (res === "error") toast("Couldn't join the game. Check your connection and try again.", "bad", 4500);
     });
+  } else if (shouldShowTutorial()) {
+    // first time playing: open the tutorial (once; signed in, the saved profile remembers it)
+    window.carzzyFootball.screens.show("tutorial", { first: true });
+    markTutorialShown();
+    if (isSignedIn()) saveProfile(window.carzzyFootball.profile);
   }
   if (!isSignedIn()) toast("Sign in to save your progress and seasons.", "info");
 } catch (err) {

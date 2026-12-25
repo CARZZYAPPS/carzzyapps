@@ -18,7 +18,7 @@ import { clubTeam, teamFromPick, cleanOnlineTeam, teamsClash, lookOfPick } from 
 import { h, toast } from "../../football/js/ui/dom.js";
 import { fmtClock } from "../../football/js/engine/util.js";
 import { setupFullscreen } from "../../football/js/ui/fullscreen.js";
-import { cloudStore, configureCloud, setCloudErrorHandler, isSignedIn, loadCloudSave, setBeforeHide } from "../../football/js/cloud.js";
+import { cloudStore, configureCloud, setCloudErrorHandler, isSignedIn, loadCloudSave, setBeforeHide, shouldShowTutorial, markTutorialShown } from "../../football/js/cloud.js";
 import { cleanCode, quickMatch, createPrivate, joinCode, setRooms } from "../../football/js/online.js";
 import { loadLogoImage } from "../../football/js/render/logos.js";
 import { deleteLogos, uploadedLogoOf } from "../../football/js/logo-upload.js";
@@ -703,6 +703,11 @@ try {
     app.screens.show("online");
     toast(`Joining game ${join}...`);
     app.goOnline("join", join).then((r) => { if (r !== "ok") toast(r === "none" ? "That game is no longer open. Ask your friend for a new code." : "Couldn't join the game. Check your connection and try again.", "bad", 4500); });
+  } else if (shouldShowTutorial()) {
+    // first time playing: open the tutorial (once; signed in, the saved profile remembers it)
+    app.screens.show("tutorial", { first: true });
+    markTutorialShown();
+    if (isSignedIn()) saveProfile(app.profile);
   }
   if (!isSignedIn()) toast("Sign in to save your progress and seasons.", "info");
 } catch (err) {
