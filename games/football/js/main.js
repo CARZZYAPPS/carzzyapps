@@ -594,8 +594,8 @@ class App {
     let want = null;
     const two = !!this.online;
     // online: the visiting team calls the toss and the other player waits
-    if (m.phase === "cointoss") want = !two || u === 1 ? "coin" : "coinwait";
-    else if (m.phase === "coinchoice" && m.coinWinner === u) want = "choice";
+    if (m.phase === "cointoss") want = two ? (u === 1 ? "coin" : "coinwait") : m.userTosses(u) ? "coin" : null;
+    else if (m.phase === "coinchoice" && m.coinWinner === u && m.userTosses(u)) want = "choice";
     else if (m.phase === "coinchoice" && two) want = "choicewait";
     else if (m.phase === "playcall") { const need = m.needsUserCall(); if (need) want = `pc-${need}`; }
     else if (m.phase === "pat" && m.patTeam === u && m.userCalls(u)) want = "pat";
