@@ -5,7 +5,8 @@ Parameters: game (its name), lead (the line under the title), play (its address)
 board (leaderboards/{board}), scores and field (where a player's own score is kept),
 label (what that score is: "Best" or "Total"). Boards are listed in worker/leaderboard.js.
 Optional: playlabel (the play button's text, default "Play {game}"), scorehead (the
-score column's heading, default SCORE).
+score column's heading, default SCORE; also the word under each score), tiers="yes"
+(show each player's Carzzy XP rank as a tag, by score; for the XP board).
 {% endcomment %}
   <main class="lb">
     <header class="lb-hero">
@@ -137,9 +138,32 @@ score column's heading, default SCORE).
       return tag;
     }
 
+    // Carzzy XP ranks (keep in step with TIERS in worker/xp.js).
+    const TIERS = {% if include.tiers == "yes" %}[
+      { name: "Rookie", min: 0, color: "#a6a6a6" },
+      { name: "Challenger", min: 10000, color: "#4ade80" },
+      { name: "Pro", min: 50000, color: "#38bdf8" },
+      { name: "Elite", min: 150000, color: "#a78bfa" },
+      { name: "Master", min: 400000, color: "#f59e0b" },
+      { name: "Legend", min: 1000000, color: "#00d1b2" },
+    ]{% else %}null{% endif %};
+
+    function rankTag(score) {
+      if (!TIERS || !Number.isFinite(score)) return null;
+      const tier = TIERS.filter((t) => score >= t.min).pop() || TIERS[0];
+      const tag = el("span", `rank-tag rank-${tier.name.toLowerCase()}`);
+      tag.style.setProperty("--c", tier.color);
+      tag.title = `Carzzy XP rank: ${tier.name}`;
+      tag.appendChild(svgIcon("M8 1.2l6 3.4v6.8L8 14.8 2 11.4V4.6z", true));
+      tag.appendChild(document.createTextNode(tier.name));
+      return tag;
+    }
+
     function nameWithTag(tagName, player) {
       const name = el(tagName, "name");
       name.appendChild(el("span", "nm", player.name));
+      const rank = rankTag(player.score);
+      if (rank) name.appendChild(rank);
       const tag = roleTag(player.role);
       if (tag) name.appendChild(tag);
       return name;
@@ -166,7 +190,7 @@ score column's heading, default SCORE).
           pod.appendChild(el("div", "name", "Open spot"));
           pod.appendChild(el("div", "score", "—"));
         }
-        pod.appendChild(el("div", "pts", "points"));
+        pod.appendChild(el("div", "pts", "{% if include.scorehead %}{{ include.scorehead }}{% else %}points{% endif %}"));
         if (player && players[place - 2]) {
           const gap = players[place - 2].score - player.score;
           pod.appendChild(el("div", "gap", gap > 0 ? `${fmt(gap)} behind #${place - 1}` : `Tied with #${place - 1}`));
@@ -194,7 +218,7 @@ score column's heading, default SCORE).
         li.appendChild(who);
         const right = el("div", "right");
         right.appendChild(el("div", "score", fmt(player.score)));
-        right.appendChild(el("div", "pts", "points"));
+        right.appendChild(el("div", "pts", "{% if include.scorehead %}{{ include.scorehead }}{% else %}points{% endif %}"));
         li.appendChild(right);
         list.appendChild(li);
       });
