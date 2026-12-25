@@ -77,7 +77,7 @@ export class TeamLook {
 const buildOf = (p, look) => (p.pos === "G" ? 1.2 : Math.round(Math.min(1.25, Math.max(0.95, bodyScale(look).girth + 0.05)) / 0.05) * 0.05).toFixed(2) * 1;
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
+const ankle = V(), t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
 const UPPER = 0.33, FORE = 0.36;
 const THIGH = 0.45, SHIN = 0.49 - ANKLE;
 
@@ -194,13 +194,27 @@ export class PlayerModel {
     if (b.dekeT > 0) { const k = Math.sin((1 - b.dekeT / DEKE_TIME) * Math.PI) * b.dekeDir; blade.x += k * 0.95; P.roll -= k * 0.42; butt.x += k * 0.25; }
     const a = b.act, k = a ? a.t : 0;
     let quick = 14;
-    if (b.wind >= 0) {              // winding up
-      const u = Math.min(1, b.wind * 1.6);
-      blade.set(hand * (0.3 + 0.6 * u), 1.15 * u, 0.7 - 1.25 * u); butt.set(-hand * 0.1, 1.15, 0.35); P.twist = -hand * 0.55 * u; P.headY = hand * 0.5 * u;
-    } else if (a?.k === "slap" || a?.k === "wrist") {
-      const u = Math.min(1, k / 0.12), f = Math.max(0, Math.min(1, (k - 0.1) / 0.2)), big = a.k === "slap" ? 1 : 0.6;
-      blade.set(hand * (0.25 - 0.75 * f), 0.05 + 1.05 * f * big, 0.6 + 0.6 * u + 0.1 * f); butt.set(-hand * 0.15, 1.05 + 0.08 * f, 0.35); P.twist = hand * 0.45 * u * big; P.pitch += 0.12 * u; quick = 30;
-      if (hand > 0) R = { x: -0.1 + 0.4 * u, z: 0.18, kn: 0.7 }; else L = { x: -0.1 + 0.4 * u, z: 0.18, kn: 0.7 };
+    const foot = (blade, L1) => { if ((hand > 0) === blade) L = L1; else R = L1; };      // the leg on the blade's side, or the other
+    if ((b.wind >= 0 && b.slap) || (b.ot && !has && b.wind < 0 && !(b.act?.t < 0.3))) {
+      // A slap shot (or waiting to hit a pass): the stick goes high behind him as he turns and loads his back leg, then
+      // he steps into it and it comes down through the puck.
+      const u = b.wind >= 0 ? THREE.MathUtils.smoothstep(b.wind, 0, 0.5) : 0.75, d = b.wind >= 0 ? b.swing || 0 : 0, c = u * (1 - d);
+      blade.set(hand * (0.26 + 0.74 * u * (1 - d ** 1.5)), 1.85 * u * (1 - d) ** 2, 0.8 - 1.5 * c);
+      butt.set(-hand * (0.16 - 0.12 * c), 1.08 + 0.24 * c, 0.34);
+      P.twist = hand * (0.95 * c - 0.3 * d); P.roll = hand * 0.12 * c; P.pitch += 0.1 * d; P.headX = -0.3;
+      foot(true, legTo(0.15, 0.58 + 0.02 * d, -0.22 * u - 0.08 * d, 0.35)); foot(false, legTo(0.13, 0.58 - 0.09 * c, 0.1 + 0.24 * u, 0.1));
+      P.legs = 18; quick = d ? 48 : 16;
+    } else if (b.wind >= 0) {       // a wrist shot: he draws the puck back along the ice
+      const u = Math.min(1, b.wind * 3);
+      blade.set(hand * (0.24 + 0.16 * u), 0, 0.92 - 0.42 * u); butt.set(-hand * 0.12, 1.06, 0.36); P.twist = hand * 0.4 * u;
+    } else if (a?.k === "slap") {   // the follow-through, high across his body
+      const f = THREE.MathUtils.smoothstep(k, 0, 0.2);
+      blade.set(hand * (0.26 - 1.0 * f), 0.05 + 1.4 * f * f, 0.95 + 0.25 * Math.sin(f * Math.PI)); butt.set(-hand * 0.2, 1.1 + 0.1 * f, 0.36);
+      P.twist = -hand * (0.3 + 0.45 * f); P.pitch += 0.14; quick = 32;
+      foot(true, legTo(0.17, 0.6 - 0.07 * f, -0.3 - 0.12 * f, 0.45)); foot(false, legTo(0.12, 0.57, 0.26, 0.1)); P.legs = 18;
+    } else if (a?.k === "wrist") {
+      const f = Math.max(0, Math.min(1, (k - 0.04) / 0.18));
+      blade.set(hand * (0.3 - 0.6 * f), 0.05 + 0.6 * f, 0.7 + 0.5 * Math.min(1, k / 0.1)); butt.set(-hand * 0.15, 1.08, 0.35); P.twist = -hand * 0.3 * f; P.pitch += 0.1; quick = 30;
     } else if (a?.k === "pass") { const u = Math.sin(Math.min(1, k / 0.35) * Math.PI); blade.z += 0.3 * u; blade.x -= hand * 0.35 * u; blade.y += 0.18 * u; quick = 25; }
     else if (a?.k === "poke") { const u = Math.sin(Math.min(1, k / 0.4) * Math.PI); blade.z += 0.6 * u; blade.x *= 1 - u * 0.6; butt.z += 0.42 * u; butt.y -= 0.12 * u; P.pitch += 0.28 * u; quick = 25; }
     else if (a?.k === "check") { const u = Math.sin(Math.min(1, k / 0.4) * Math.PI); P.pitch += 0.3 * u; P.roll += 0.35 * u * hand; P.twist = hand * 0.5 * u; blade.set(hand * 0.7, 0.35, 0.65); butt.set(-hand * 0.3, 1.15, 0.45); }
@@ -271,7 +285,7 @@ export class PlayerModel {
     // leaning tips the outside of him down: lift him until his lower skate is back on the ice
     if (!P.rx && !P.rz && fly < 0.05) {
       let low = 9;
-      for (const l of this.legs) low = Math.min(low, t1.set(0, -SHIN, 0).applyQuaternion(l.kn.quaternion).add(l.kn.position).applyQuaternion(l.hp.quaternion).add(l.hp.position).applyQuaternion(this.body.quaternion).add(this.body.position).applyEuler(e4.set(r.rotation.x, 0, r.rotation.z, "YXZ")).y);
+      for (const l of this.legs) low = Math.min(low, ankle.set(0, -SHIN, 0).applyQuaternion(l.kn.quaternion).add(l.kn.position).applyQuaternion(l.hp.quaternion).add(l.hp.position).applyQuaternion(this.body.quaternion).add(this.body.position).applyEuler(e4.set(r.rotation.x, 0, r.rotation.z, "YXZ")).y);
       r.position.y += (ANKLE - low) * this.tall;
     }
     this.inner = go("slide", P.slide || 0, kq);

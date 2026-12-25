@@ -72,8 +72,22 @@ export class Audio extends Base {
   glass(n = 7) { for (let i = 0; i < n; i++) this.tone({ freq: 85 + Math.random() * 45, type: "triangle", peak: 0.1 + Math.random() * 0.12, a: 0.004, dec: 0.12, slide: 0.7, delay: 0.1 + i * 0.12 + Math.random() * 0.07 }); }
   boo() { this.crowd(0.4); this.react("boo", 0.6, { wide: true }); }
   // the puck on a stick, harder the faster it goes
-  shot(v) { const k = Math.min(1, v / 40); this.noiseBurst({ freq: 1700, q: 1.4, peak: 0.2 + k * 0.45, dec: 0.05 + k * 0.05 }); this.tone({ freq: 240, type: "triangle", peak: 0.2 + k * 0.35, dec: 0.07, slide: 0.5 }); }
-  pass() { this.noiseBurst({ freq: 2100, q: 2, peak: 0.16, dec: 0.04 }); this.tone({ freq: 380, type: "triangle", peak: 0.08, dec: 0.04, slide: 0.7 }); }
+  shot(v, slap = false) {
+    const k = Math.min(1, v / 40);
+    this.knock(slap ? 0.85 : 0.8, (slap ? 0.6 : 0.34) + k * 0.25);
+    this.noiseBurst({ freq: slap ? 2600 : 3600, q: 0.5, peak: (slap ? 0.5 : 0.2) + k * 0.15, a: 0.001, dec: slap ? 0.09 : 0.05 });        // the crack
+    if (slap) this.tone({ freq: 150, type: "triangle", peak: 0.5, a: 0.002, dec: 0.13, slide: 0.45 });
+    this.noiseBurst({ freq: 1500, q: 0.8, peak: 0.05 + k * 0.05, a: 0.05, dec: 0.22, rate: 1.2 });       // the puck leaving over the ice
+  }
+  pass(v = 18) { this.knock(1.05, 0.26 + Math.min(0.14, v / 160)); this.noiseBurst({ freq: 3000, q: 0.7, peak: 0.1, a: 0.012, dec: 0.13, rate: 1.2 }); }
+  // a pass arriving on the tape: duller than sending one, with a little rattle
+  receive() { this.knock(0.72, 0.34); this.tone({ freq: 520, type: "triangle", peak: 0.09, a: 0.001, dec: 0.03, delay: 0.055 }); }
+  // Rubber on a hollow stick: a click and the shaft ringing for a moment. pitch: 1 is a pass.
+  knock(pitch, peak) {
+    const p = pitch * (0.95 + Math.random() * 0.1);
+    this.noiseBurst({ freq: 1900 * p, q: 1.1, peak: peak * 0.9, a: 0.001, dec: 0.035 });
+    for (const [f, g, d] of [[410, 0.8, 0.06], [905, 0.5, 0.045], [1630, 0.26, 0.03]]) this.tone({ freq: f * p, type: "sine", peak: peak * g, a: 0.001, dec: d, slide: 0.92 });
+  }
   tap() { this.noiseBurst({ freq: 2600, q: 2.5, peak: 0.1, dec: 0.03 }); }
   boards(v) { const k = Math.min(1, v / 26); this.noiseBurst({ freq: 260, q: 0.8, type: "lowpass", peak: 0.2 + k * 0.5, dec: 0.16 }); this.tone({ freq: 110, peak: 0.12 + k * 0.25, dec: 0.14, slide: 0.7 }); }
   post() { for (const [f, p, d] of [[1240, 0.35, 0.9], [2480, 0.16, 0.6], [3310, 0.1, 0.4]]) this.tone({ freq: f, type: "sine", peak: p, a: 0.002, dec: d, slide: 0.995 }); }

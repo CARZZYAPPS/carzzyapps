@@ -13,7 +13,8 @@ const OT_LEN = 300;
 export const RULES = { penalties: true, offside: true, icing: true };
 export const FOULS = { trip: "Tripping", hook: "Hooking", board: "Boarding", interfere: "Interference", charge: "Charging" };
 // how far a person winds up before the shot goes: a wrist shot (0.3 seconds, time for a second press) and a slap shot
-const WRIST_AT = 0.375, WRIST_MAX = 0.44, SLAP_AT = 0.75;
+const WRIST_AT = 0.375, WRIST_MAX = 0.44, SLAP_AT = 0.72;
+const SWING = 0.13;            // seconds a slap shot takes to come down on the puck
 const NO_INPUT = { mx: 0, mz: 0, sprint: false, pressed: new Set(), held: new Set() };
 
 const newLine = () => ({ g: 0, a: 0, sog: 0, hit: 0, blk: 0, pim: 0, toi: 0, fow: 0, fol: 0, pm: 0, tk: 0, ppg: 0, sv: 0, sa: 0, ga: 0 });
@@ -79,7 +80,7 @@ export class Match {
   }
 
   newBody(side, k) {
-    return { i: side * 6 + k, side, k, p: null, on: true, x: 0, z: 0, vx: 0, vz: 0, face: 0, act: null, wind: -1, down: 0, cool: 0, dekeT: 0, dekeDir: 1, dekeX: 0, dekeZ: 0, dekeCd: 0, fooled: 0, noTake: 0, tried: -1, blockT: 0, hitT: 0, change: null, ot: null, holdT: 0, ai: { t: 0 }, sprint: false, had: 0 };
+    return { i: side * 6 + k, side, k, p: null, on: true, x: 0, z: 0, vx: 0, vz: 0, face: 0, act: null, wind: -1, down: 0, cool: 0, dekeT: 0, dekeDir: 1, dekeX: 0, dekeZ: 0, dekeCd: 0, slap: false, swing: 0, poked: -9, fooled: 0, noTake: 0, tried: -1, blockT: 0, hitT: 0, change: null, ot: null, holdT: 0, ai: { t: 0 }, sprint: false, had: 0 };
   }
 
   // ---------------------------------------------------------------- small helpers
@@ -812,16 +813,18 @@ export class Match {
     if (this.isG(b)) return this.controlGoalie(b, inp, dt);
     if (has) {
       // One press is a wrist shot (it waits a moment for a second press, and holding it gives time to aim). Two are a slap shot.
-      const slap = inp.pressed.has("slap");
-      if (b.wind < 0 && (slap || inp.pressed.has("shoot") || (inp.held.has("shoot") && b.armed))) { b.wind = 0; b.slap = false; }
-      if (slap) b.slap = true;
-      b.armed = false;
+      // Only a press made with the puck counts: not a button still down from a poke, or the last of several pokes.
+      const late = this.time - b.poked < 0.45, slap = !late && inp.pressed.has("slap");
+      if (b.wind < 0 && !late && (slap || inp.pressed.has("shoot"))) { b.wind = 0; b.slap = false; b.swing = 0; }
+      if (slap && b.wind >= 0) b.slap = true;
       if (b.wind >= 0) {
         b.wind = Math.min(b.slap ? 1 : WRIST_MAX, b.wind + dt / 0.8);
-        if (!inp.held.has("shoot") && b.wind >= (b.slap ? SLAP_AT : WRIST_AT)) {
+        const go = b.swing > 0 || (!inp.held.has("shoot") && b.wind >= (b.slap ? SLAP_AT - SWING / 0.8 : WRIST_AT));
+        if (go && b.slap) b.swing = Math.min(1, b.swing + dt / SWING);
+        if (go && (!b.slap || b.swing >= 1)) {
           const [ax, ay] = this.userAim(b, inp, A);
           this.skate(b, mx, mz, false, dt);
-          return this.shoot(b, { power: b.wind, ax, ay });
+          return this.shoot(b, { power: b.slap ? Math.max(b.wind, SLAP_AT) : b.wind, ax, ay });
         }
       }
       if (inp.pressed.has("pass") && this.phase !== "shootout") {
@@ -841,13 +844,13 @@ export class Match {
       const coming = this.puck.owner < 0 && (this.puck.pass?.to === b.i || dist(b.x, b.z, this.puck.x, this.puck.z) < 5 && this.puck.side === b.side);
       const mate = this.owner()?.side === b.side ? this.owner() : null;
       if (inp.pressed.has("shoot")) {
-        if (coming) { const [ax, ay] = this.userAim(b, inp, A); b.ot = { ax, ay, t: this.time }; } else if (!mate) this.poke(b);
+        // a puck he just knocked loose himself isn't a pass to shoot
+        if (coming && (this.puck.pass || this.time - b.poked > 0.8)) { const [ax, ay] = this.userAim(b, inp, A); b.ot = { ax, ay, t: this.time }; } else if (!mate) { b.poked = this.time; this.poke(b); }
       }
-      if (b.ot && this.time - b.ot.t > 1.3) b.ot = null;
+      if (b.ot && this.time - b.ot.t > (this.puck.pass ? 1.3 : 0.6)) b.ot = null;     // a loose puck has to be close when he presses
       if (inp.pressed.has("check")) this.check(b);
       if (["deke", "dekeL", "dekeR"].some((k) => inp.pressed.has(k)) && !mate) this.block(b);
       if (this.cfg.pro && mate && inp.pressed.has("pass")) { mate.ai.call = this.time; this.emit("call", { i: b.i }); }
-      b.armed = !b.ot;
       // he skates to a pass by himself while you aim: always with the mouse, and once you've called for a one-timer
       if (this.puck.pass?.to === b.i && (inp.mouse || b.ot)) return receive(this, b, dt);
     }
