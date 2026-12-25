@@ -19,6 +19,7 @@ exclude:
   - functions
   - games/football/voice-src
   - games/hockey/audio/make-murmur.py
+  - games/hockey/audio/make-sticks.py
   - worker
   - wrangler.jsonc
   - package.json
