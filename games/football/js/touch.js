@@ -63,7 +63,7 @@ export class TouchControls {
     if (c.hasBall) return "run";
     if (ball.st === "air" && ball.pass?.kind === "pass") return "air";
     if (placeKick && P.def === u && !P.kicked && !P.blocked) return "block";
-    if (P.kind === "punt" && ball.st === "air" && P.def === u) return "return";
+    if ((P.kind === "punt" || P.kind === "kickoff") && ball.st === "air" && P.def === u) return "return";
     // chasing the runner; on defense the buttons also stay up while nobody holds the ball
     if (ball.holder ? ball.holder.team !== u : P.def === u && P.kind === "scrimmage") return "tackle";
     return "idle";

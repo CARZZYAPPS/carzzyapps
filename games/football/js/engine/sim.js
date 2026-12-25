@@ -13,7 +13,7 @@ export const SIM = {
   stepLive(dt) {
     const P = this.play;
     P.t += dt;
-    if (!P.isPAT && !P.isTwoPt && !(P.kind === "kickoff" && !P.kicked)) {
+    if (!P.isPAT && !P.isTwoPt && !(P.kind === "kickoff" && this.kickoffClockWaits())) {
       this.clock = Math.max(0, this.clock - dt);
     }
     this.teams[P.possTeam].stats.top += dt;
@@ -54,6 +54,15 @@ export const SIM = {
       const c = this.ball.holder;
       this.endPlay(c ? { kind: "tackle", z: c.z, x: c.x, team: c.team, text: "Play blown dead." } : { kind: "incomplete", z: P.losZ, x: this.ballX, text: "Play blown dead." });
     }
+  },
+
+  // On a kickoff the clock starts when the receiving team touches the ball in the field
+  // of play, so a touchback or a kick out of bounds takes no time.
+  kickoffClockWaits() {
+    const P = this.play;
+    if (!P.touchedByRecv) return true;
+    const c = this.ball.holder;
+    return !!c && c.team === P.def && P.gainedInEndzone && !c.leftField;
   },
 
   stateExpired(b) {
@@ -243,8 +252,8 @@ export const SIM = {
       else if (pr.has("giveup")) this.giveUp(c);
       return;
     }
-    // receiving a kick: fair catch / kneel
-    if (pr.has("giveup") && c.role?.type === "returner") { c.role.fair = true; this.emit({ t: "fair" }); }
+    // receiving a kick: fair catch (signaled while the kick is in the air)
+    if (pr.has("giveup") && c.role?.type === "returner" && P.kicked && this.ball.st === "air") { c.role.fair = true; this.emit({ t: "fair" }); }
     // defense or receiver without the ball
     // SPACE does the obvious thing: jump for a pass in the air, dive at a
     // runner who's close, or switch to the defender nearest the ball
@@ -893,6 +902,11 @@ export const SIM = {
     B.x += B.vx * dt; B.y += B.vy * dt; B.z += B.vz * dt;
     if (B.st === "air") {
       const pk = B.pass.kind;
+      // a kick that flies out is spotted where it crossed the sideline, not where it lands
+      if (pk === "punt" || pk === "kickoff" || pk === "onside") {
+        if (Math.abs(B.x) <= HALF_W) P.oobZ = null;
+        else if (P.oobZ == null) P.oobZ = B.z;
+      }
       if ((pk === "fg" || pk === "punt") && !P.blocked && P.t - B.pass.t0 < 0.6) { this.checkKickBlock(); if (B.st !== "air") return; }
       if (pk === "fg") this.checkGoalPosts(prevZ);
       if (P.ended) return;
@@ -1155,11 +1169,14 @@ export const SIM = {
     P.returnStartZ = b.z;
     if (this.yfog(b.team, b.z) <= 0) P.gainedInEndzone = true;
     this.emit({ t: "catch", b });
-    if (!(P.kind === "punt" && b.role?.fair)) this.catchCallout(b);
-    if (P.kind === "punt" && b.role?.fair) {
-      this.endPlay({ kind: "fair", team: b.team, z: b.z, x: b.x });
+    if (b.role?.fair) {
+      // in the end zone it's a touchback, and so is a kickoff fair caught inside the 25
+      const yf = this.yfog(b.team, b.z);
+      if (yf <= 0 || (P.kind === "kickoff" && yf < 25)) this.endPlay({ kind: "touchback", team: b.team, z: b.z, x: b.x, text: "Fair catch. Touchback." });
+      else this.endPlay({ kind: "fair", team: b.team, z: b.z, x: b.x });
       return;
     }
+    this.catchCallout(b);
     // CPU decides on kneeling deep in the end zone
     if (P.kind === "kickoff" && !this.isUser(b.team) && this.yfog(b.team, b.z) < -3.5) {
       this.endPlay({ kind: "touchback", team: b.team, z: b.z, x: b.x });
@@ -1197,8 +1214,12 @@ export const SIM = {
     const yRecv = this.yfog(recv, B.z);
     P.landZ = B.z;
     if (Math.abs(B.x) > HALF_W) {
-      if (P.kind === "kickoff") this.endPlay({ kind: "kick_oob", team: recv, z: B.z, x: 0 });
-      else this.endPlay({ kind: "downed", team: recv, z: B.z, x: B.x });
+      const z = P.oobZ ?? B.z;
+      P.landZ = z;
+      // over the sideline past the goal line: a touchback, not a kick out of bounds
+      if (this.yfog(recv, z) <= 0) this.endPlay({ kind: "touchback", team: recv, z, x: 0 });
+      else if (P.kind === "kickoff") this.endPlay({ kind: "kick_oob", team: recv, z, x: 0 });
+      else this.endPlay({ kind: "downed", team: recv, z, x: B.x, oob: true });
       return;
     }
     if (yRecv <= 0 && !P.touchedByRecv) {
@@ -1216,20 +1237,30 @@ export const SIM = {
     const P = this.play;
     // out of bounds
     if (Math.abs(B.x) > HALF_W || Math.abs(B.z) > END) {
-      const team = P.kind === "scrimmage" ? B.lastTeam : P.kind === "kickoff" ? P.def : P.def;
-      if (P.kind === "kickoff" && !P.touchedByRecv) { this.endPlay({ kind: "kick_oob", team: P.def, z: B.z, x: 0 }); return; }
+      // a kick nobody has possessed yet (muffs included) belongs to the receiving team
+      const freeKick = P.kind !== "scrimmage" && !P.fumbleBy;
+      const team = freeKick ? P.def : B.lastTeam;
       const yf = this.yfog(team, clamp(B.z, -END, END));
+      if (P.kind === "kickoff" && !P.touchedByRecv && yf > 0) { this.endPlay({ kind: "kick_oob", team: P.def, z: B.z, x: 0 }); return; }
       if (yf <= 0) {
-        if (P.kind === "punt" && !P.touchedByRecv) this.endPlay({ kind: "touchback", team: P.def, z: B.z, x: 0 });
+        // the kick itself carried it into the end zone, even if it was muffed on the way: touchback
+        if (freeKick) this.endPlay({ kind: "touchback", team: P.def, z: B.z, x: 0 });
         else this.endPlay({ kind: P.gainedInEndzone ? "touchback" : "safety", team, z: B.z, x: 0 });
         return;
       }
       if (yf >= 100) {
+        // a blocked kick out of the kicking team's own end zone: safety
+        if (freeKick && P.blocked) { this.endPlay({ kind: "safety", team: P.off, z: B.z, x: 0, text: "Blocked kick out of the end zone. Safety!" }); return; }
         // fumble out of the opponent's end zone: touchback
         this.endPlay({ kind: "touchback", team: this.other(team), z: B.z, x: 0 });
         return;
       }
-      this.endPlay({ kind: P.kind === "punt" ? "downed" : "oob", team, z: B.z, x: B.x, text: "Ball out of bounds." });
+      this.endPlay({ kind: P.kind === "punt" && freeKick ? "downed" : "oob", team, z: B.z, x: B.x, oob: true, text: "Ball out of bounds." });
+      return;
+    }
+    // a kickoff that touches the ground in the end zone is dead: touchback
+    if (P.kind === "kickoff" && P.kicked && !P.touchedByRecv && B.y <= 0.12 && this.yfog(P.def, B.z) <= 0) {
+      this.endPlay({ kind: "touchback", team: P.def, z: B.z, x: 0 });
       return;
     }
     // punt rolling into the end zone
@@ -1243,6 +1274,10 @@ export const SIM = {
           this.endPlay({ kind: "downed", team: P.def, z: B.z, x: B.x, text: "Punt downed." });
           return;
         }
+      }
+      // the CPU leaves a bouncing punt alone, but the player you control can pick it up and run
+      for (const b of this.teamBodies(P.def)) {
+        if (b.ctrl && b.state === "ok" && Math.hypot(b.x - B.x, b.z - B.z) < 0.85 && B.y < 0.9) { this.recoverBall(b); return; }
       }
       return;
     }
@@ -1282,15 +1317,23 @@ export const SIM = {
         if (!P.returner) { P.returner = b; P.returnStartZ = b.z; }
       } else {
         P.possTeam = b.team;
-        // kicking team recovers: dead ball at the spot
         this.emit({ t: "recover", team: b.team });
-        this.endPlay({ kind: "recovered", team: b.team, z: b.z, x: b.x, text: "Recovered by the kicking team!" });
-        return;
+        // A kick or a muff can't be advanced by the kicking team: dead ball at the spot, a touchdown
+        // in the receiving team's end zone, or a safety if it's a blocked kick in their own.
+        // A fumble by the return man (he had possession) is live, so play goes on.
+        if (!P.fumbleBy) {
+          const yf = this.yfog(b.team, b.z);
+          if (yf >= 100) this.endPlay({ kind: "td", team: b.team, z: b.z, x: b.x, text: `${shortName(b.rp)} recovers the muffed kick in the end zone. Touchdown!` });
+          else if (yf <= 0) this.endPlay({ kind: "safety", team: b.team, z: b.z, x: b.x, text: "Blocked kick recovered in the end zone. Safety!" });
+          else this.endPlay({ kind: "recovered", team: b.team, z: b.z, x: b.x, text: "Recovered by the kicking team!" });
+          return;
+        }
       }
     } else {
       P.possTeam = b.team;
     }
-    if (this.yfog(b.team, b.z) <= 0) P.gainedInEndzone = true;
+    // (the kicking team falling on its own blocked field goal in its end zone is a safety)
+    if (this.yfog(b.team, b.z) <= 0 && !(P.blocked && b.team === P.off)) P.gainedInEndzone = true;
     if (changed || b.team !== prevTeam) {
       P.fumbleRecoverer = b;
       this.ps(b.rp).fr++;

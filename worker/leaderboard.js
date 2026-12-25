@@ -2,6 +2,7 @@
 // leaderboard page loads it with a single read instead of one per player.
 //
 //   leaderboards/rhythmRunner  { entries: [{ uid, name, photo, role, score }], updatedAt }
+//   leaderboards/football      the same; its scores are kept by worker/football.js
 //
 // role is the player's staff role (staffRoles/{uid}, from .github/staff.json),
 // or "" for none; the page shows it as a tag. The staff-roles workflow also
@@ -12,9 +13,9 @@
 //   POST /api/leaderboard/sync   body: { idToken }
 // (via /auth/leaderboards.js) after anything that changes the player's entry:
 // a new best score, a new username or picture, or deleting their data. It
-// rereads that one player's score (carzzyPlayers/{uid}.RRBest), username and
+// rereads that one player's scores (see BOARDS), username and
 // picture (usernames/{uid}) and puts them in, moves them or takes them out.
-// If the document doesn't exist yet it's built from carzzyPlayers.
+// If a document doesn't exist yet it's built from everyone's scores.
 
 import { verifyIdToken, serviceAccount, b64urlEncode } from "./shared-session.js";
 
@@ -23,6 +24,7 @@ const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databas
 const SIZE = 100;
 const BOARDS = [
   { doc: "leaderboards/rhythmRunner", scores: "carzzyPlayers", field: "RRBest" },
+  { doc: "leaderboards/football", scores: "footballScores", field: "points" },
 ];
 
 export const leaderboardRoutes = {
@@ -45,6 +47,11 @@ export const leaderboardRoutes = {
 };
 
 // ---------- Updating a board ----------
+
+// Updates one board only, by its document path.
+export function syncBoard(token, doc, claims) {
+  return syncPlayer(token, BOARDS.find((b) => b.doc === doc), claims);
+}
 
 async function syncPlayer(token, board, claims) {
   const uid = claims.sub;

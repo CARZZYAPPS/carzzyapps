@@ -40,6 +40,7 @@ const PALETTE = [
 const leagueDefaults = (id) => TEAMS.filter((t) => t.id !== id).map((t) => ({ ...t, abbr: t.id }));
 
 const TIMES = [{ id: "day", name: "Day" }, { id: "dusk", name: "Dusk" }, { id: "night", name: "Night" }];
+const LEADERBOARD_URL = "/games/Leaderboards/Football/";
 const QTRS = [2, 3, 4, 5, 8].map((v) => ({ id: v, name: `${v} min` }));
 const STAT_COLS = {
   pass: [["pCmp", "CMP"], ["pAtt", "ATT"], ["pYds", "YDS"], ["pTD", "TD"], ["pInt", "INT"]],
@@ -117,6 +118,7 @@ export class Screens {
       saved ? mb("plus", "New Season", "Start a new franchise (replaces your save)", () => this.show("seasonNew")) : null,
       saved ? mb("trash", "Delete Season", "Erase your saved franchise for good", () => this.confirmDeleteSeason(saved)) : null,
       mb("user", "Coach Profile", "Level, achievements, records and unlocks", () => this.show("profile")),
+      mb("medal", "Leaderboard", "The top 100 by Football points", () => { location.href = LEADERBOARD_URL; }),
       mb("gear", "Settings", "Audio, camera, graphics, gameplay", () => this.show("settings")),
       mb("target", "Tutorial", "Learn to play step by step, on the field", () => this.show("tutorial")),
       mb("help", "How to Play", "Controls and tips", () => this.show("help")),
@@ -1596,6 +1598,7 @@ export class Screens {
       R.levelUps.length ? h("div", { class: "levelup" }, `LEVEL UP! Now coach level ${R.levelUps[R.levelUps.length - 1]}`) : null,
       R.unlocked.map((u) => h("div", { class: "small gold" }, icon("unlock"), ` Unlocked: ${u.name}`)),
       R.achievements.map((a) => h("div", { class: "ach", style: { marginTop: "6px" } }, h("span", { class: "i" }, icon(a.icon)), h("div", null, h("b", null, a.name), h("div", { class: "small muted" }, a.desc))))) : null;
+    const pointsPanel = info.points ? this.pointsPanel(info.points) : null;
     const buttons = [];
     if (info.mode === "season") buttons.push(h("button", { class: "btn primary", on: { click: () => this.show("hub") } }, "CONTINUE TO SEASON ", icon("play")));
     else if (info.mode === "online") {
@@ -1611,6 +1614,7 @@ export class Screens {
         info.subtitle ? h("div", { class: "muted" }, info.subtitle) : null),
       h("div", { class: "finalscore" }, sc(T1, 1), h("div", { class: "vs" }, m.ot ? "OT" : "FINAL"), sc(T0, 0)),
       qTable,
+      pointsPanel,
       proPanel,
       h("div", { class: "grid3", style: { marginTop: "16px", gridTemplateColumns: "1.1fr 1fr 1fr" } },
         h("div", { class: "panel" }, statTable),
@@ -1619,6 +1623,25 @@ export class Screens {
       h("div", { class: "row", style: { justifyContent: "center", marginTop: "16px" } }, buttons));
     this.root.appendChild(el);
     this.keyHandler = (code) => { if (code === "Enter") { buttons[0].click(); return true; } return false; };
+  }
+
+  // Football points: what this game added to the leaderboard (see engine/points.js).
+  pointsPanel(p) {
+    const signed = (n) => `${n < 0 ? "-" : "+"}${Math.abs(n).toLocaleString("en-US")}`;
+    const line = (label, value, cls) => h("div", { class: "xpline" }, h("span", null, label), h("b", { class: cls }, value));
+    const status = h("div", { class: "small muted", role: "status" }, "Adding to the leaderboard...");
+    p.saved.then((r) => {
+      status.textContent = r.status === "saved" ? `Leaderboard total: ${r.points.toLocaleString("en-US")} points.`
+        : r.status === "signed-out" ? "Sign in to earn points on the leaderboard."
+        : "Couldn't add this game to the leaderboard.";
+    });
+    return h("div", { class: "panel", style: { maxWidth: "420px", margin: "12px auto 0" } },
+      h("h3", null, "Football points"),
+      line("Your score", signed(p.score), "gold"),
+      line("Point differential", signed(p.diff), p.diff < 0 ? "red" : "gold"),
+      line(`${p.difficulty} difficulty`, `x${p.mult}`, "gold"),
+      h("div", { class: "xpline", style: { borderTop: "1px solid rgba(255,255,255,.15)", margin: "6px 0", paddingTop: "6px" } }, h("b", null, "TOTAL"), h("b", { class: "gold" }, signed(p.total))),
+      status);
   }
 
   // ---------------------------------------------------------------- profile
@@ -1780,7 +1803,7 @@ export class Screens {
           row([K("R")], "Spin move"),
           row([K("F")], "Stiff-arm"),
           row([K("SPACE")], "Dive for extra yards"),
-          row([K("X")], "Slide / give yourself up · fair catch on punts"))),
+          row([K("X")], "Slide / give yourself up · fair catch on punts and kickoffs"))),
         h("h3", { style: { marginTop: "12px" } }, "Catching"),
         h("table", null, h("tbody", null,
           row([], "When you throw, you take over the receiver and he runs to the ball on his own. Steer him if you want."),
@@ -1838,6 +1861,7 @@ export class Screens {
           h("li", null, "Linebackers read run plays: play-action and counters make them pay for guessing."),
           h("li", null, "On defense, control a linebacker or safety. Diving tackles are sure but you'll stay down if you miss."),
           h("li", null, "Wind and weather affect kicks and ball security. Check the wind indicator before long field goals."),
+          h("li", null, "Quick, season and Be a Pro games earn Football points for the leaderboard: 10 for each point you score, plus or minus 10 for each point you win or lose by, times the difficulty (Rookie x0.5, Pro x1, All-Pro x1.5, Legend x2)."),
           h("li", null, "Win games to earn coach XP: level up to unlock trick plays, Legend difficulty and new fields."))));
     this.root.appendChild(el);
     this.keyHandler = (code) => { if (code === "Escape") { this.show("main"); return true; } return false; };

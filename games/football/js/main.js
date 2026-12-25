@@ -10,6 +10,7 @@ import { ROUTE_LABELS } from "./engine/playbook.js";
 import * as S from "./engine/season.js";
 import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, loadSeason, deleteSeason, setStorage, loadLiveGame, saveLiveGame, clearLiveGame } from "./engine/progress.js";
 import { loadCloudSave, cloudStore, setCloudErrorHandler, setBeforeHide, isSignedIn } from "./cloud.js";
+import { pointsGameStarted, pointsGameFinished } from "./score.js";
 import { Hud } from "./ui/hud.js";
 import { deleteLogos, uploadedLogoOf } from "./logo-upload.js";
 import { loadLogoImage, BUILTIN_LOGO_URLS } from "./render/logos.js";
@@ -173,6 +174,7 @@ class App {
       } catch (err) { console.error("Couldn't resume the saved game.", err); }
     }
     if (cfg.mode === "season") this.saveLive();
+    pointsGameStarted(cfg);
     const T = this.match.teams;
     this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) + (this.match.proPlayer() ? ` · Be a Pro: #${this.match.proPlayer().num} ${this.match.proPlayer().last}` : "") : cfg.mode === "tutorial" ? "Tutorial" : cfg.mode === "online" ? `Online vs ${this.room?.opponentName || "Guest"}` : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
     // Picking up in the middle of a play: start paused so the player can get ready.
@@ -375,6 +377,7 @@ class App {
     const m = this.match;
     const cfg = this.gameCfg;
     const rewards = recordGame(this.profile, m, { mode: cfg.mode, playoff: cfg.playoff });
+    const points = pointsGameFinished(cfg, m);
     let subtitle = "";
     if (cfg.mode === "season") {
       const L = this.league;
@@ -401,7 +404,7 @@ class App {
     this.mode = "post";
     this.paused = false;
     if (rewards.levelUps.length) this.audio.ui("level");
-    this.screens.show("post", { match: m, rewards, mode: cfg.mode, subtitle });
+    this.screens.show("post", { match: m, rewards, points, mode: cfg.mode, subtitle });
     if (this.online) this.endOnlineGame();
   }
 

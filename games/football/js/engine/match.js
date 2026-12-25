@@ -680,7 +680,8 @@ export class Match {
       const rp = form.snapTo && slot === "C" ? this.pickSnapper(off, used) : this.pickPersonnel(off, slot, used);
       this.assignBody(b, rp, slot, (SLOT_PERSONNEL[slot] || [])[0]);
       const [lat, depth] = form.slots[slot];
-      this.place(b, lat * flip, depth);
+      // backed up near his own goal line, the punter stands closer so he isn't past the end line
+      this.place(b, lat * flip, slot === "P" ? Math.max(depth, -(this.los + 8.5)) : depth);
       this.faceDir(b, this.dir[off]);
       b.state = "stance";
     }
@@ -1612,23 +1613,28 @@ export class Match {
       next = { type: "kickoff", team: res.team, free: true };
       this.result = { text: "Safety on the return." };
     } else if (res.kind === "touchback") {
-      this.startPossession(recv, 25, "Kickoff");
+      // (a fumble out of the other end zone gives the kicking team the touchback)
+      this.startPossession(endTeam, endTeam === recv ? 25 : 20, "Kickoff");
       this.ballX = 0;
-      this.result = { text: "Touchback." };
+      this.result = { text: res.text || "Touchback." };
     } else if (res.kind === "kick_oob") {
-      this.startPossession(recv, 40, "Kickoff");
+      // 25 yards from where it was kicked (the 40 on a normal kickoff), or where it went out if that's better
+      this.startPossession(recv, Math.max(100 - (P.kickY + 25), this.yfog(recv, res.z)), "Kickoff");
       this.ballX = 0;
-      this.result = { text: "Kickoff out of bounds. Ball at the 40." };
+      this.result = { text: `Kickoff out of bounds. Ball at the ${this.yardLineText(recv, this.los)}.` };
     } else {
       this.startPossession(endTeam, this.yfog(endTeam, res.z), "Kickoff");
       this.ballX = this.spotX(res.x);
-      if (endTeam === kick) {
+      if (endTeam === kick && P.fumbleBy) {
+        this.banner("FUMBLE RECOVERED!", this.teams[kick].abbr + " ball", "turnover", 2.4);
+        this.result = { text: "The return man fumbled and the kicking team recovered!" };
+      } else if (endTeam === kick) {
         const onside = P.onside;
         this.banner(onside ? "ONSIDE RECOVERED!" : "KICKING TEAM RECOVERS!", this.teams[kick].abbr + " ball", "turnover", 2.4);
         if (onside) this.achievementFlags.add("onside_" + kick);
         this.result = { text: onside ? "Onside kick recovered by the kicking team!" : "Muffed kickoff recovered by the kicking team!" };
       }
-      else this.result = { text: res.text || `Return to the ${this.yardLineText(endTeam, this.los)}.` };
+      else this.result = { text: res.kind === "fair" ? `Fair catch at the ${this.yardLineText(recv, this.los)}.` : res.text || `Return to the ${this.yardLineText(endTeam, this.los)}.` };
     }
     this.logPlay(this.result.text);
     this.pendingNext = next;
@@ -1661,25 +1667,27 @@ export class Match {
       this.emit({ t: "td", team: res.team }); this.play.tdScored = true;
       this.poss = res.team;
       next = { type: "pat", team: res.team };
-      this.result = { text: "Punt returned for a touchdown!" };
+      this.result = { text: res.team === recv ? "Punt returned for a touchdown!" : res.text || "Touchdown!" };
     } else if (res.kind === "safety") {
       this.score(this.other(res.team), 2, "safety");
       this.banner("SAFETY!", "", "td", 2.4);
       next = { type: "kickoff", team: res.team, free: true };
-      this.result = { text: "Safety!" };
+      this.result = { text: res.text || "Safety!" };
     } else if (res.kind === "touchback") {
-      this.startPossession(recv, 20, "Punt");
+      // (a fumble out of the other end zone gives the kicking team the touchback)
+      this.startPossession(endTeam, 20, "Punt");
       this.ballX = 0;
-      this.result = { text: "Punt into the end zone. Touchback." };
-    } else if (res.kind === "fake_fail" || (endTeam === kick && !P.kicked)) {
+      this.result = { text: res.text || "Punt into the end zone. Touchback." };
+    } else if (res.kind === "fake_fail" || (endTeam === kick && !P.kicked && !P.fumbleBy)) {
       // fake punt or blocked/recovered by kicking team behind the line
       return this.resolveScrimmageFromPunt(res);
     } else {
       const y = this.yfog(endTeam, res.z);
       this.startPossession(endTeam, y, "Punt");
       this.ballX = this.spotX(res.x);
-      if (endTeam === kick) { this.banner("MUFFED PUNT!", this.teams[kick].abbr + " recovers", "turnover", 2.4); this.result = { text: "Muffed punt recovered by the kicking team!" }; }
-      else this.result = { text: res.kind === "fair" ? `Fair catch at the ${this.yardLineText(recv, this.los)}.` : res.kind === "downed" ? `Punt downed at the ${this.yardLineText(recv, this.los)}.` : `Punt returned to the ${this.yardLineText(recv, this.los)}.` };
+      if (endTeam === kick && P.fumbleBy) { this.banner("FUMBLE RECOVERED!", this.teams[kick].abbr + " ball", "turnover", 2.4); this.result = { text: "The return man fumbled and the kicking team recovered!" }; }
+      else if (endTeam === kick) { this.banner("MUFFED PUNT!", this.teams[kick].abbr + " recovers", "turnover", 2.4); this.result = { text: "Muffed punt recovered by the kicking team!" }; }
+      else this.result = { text: res.kind === "fair" ? `Fair catch at the ${this.yardLineText(recv, this.los)}.` : res.oob ? `Out of bounds at the ${this.yardLineText(recv, this.los)}.` : res.kind === "downed" ? `Punt downed at the ${this.yardLineText(recv, this.los)}.` : `Punt returned to the ${this.yardLineText(recv, this.los)}.` };
     }
     this.logPlay(this.result.text);
     this.pendingNext = next;

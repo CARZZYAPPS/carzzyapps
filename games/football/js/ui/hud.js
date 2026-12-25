@@ -203,7 +203,7 @@ export class Hud {
         } else if ((P.kind === "fg" || P.kind === "punt") && P.def === u && !P.kicked && !P.blocked) {
           lines.push(`${K("SPACE")} jump to block the kick`);
         } else if ((P.kind === "punt" || P.kind === "kickoff") && B.st === "air" && P.def === u) {
-          lines.push(`Your returner moves under the ball on his own${P.kind === "punt" ? ` · ${K("X")} fair catch` : ""}`);
+          lines.push(`Your returner moves under the ball on his own · ${K("X")} fair catch`);
         } else if (B.holder && B.holder.team !== u) {
           lines.push(`Your defender plays on his own until you move him · ${K("SPACE")} tackle${m.pro ? "" : " (switches player if you're far away)"}`);
           lines.push(`${K("WASD")} or hold the mouse to run at the pointer${m.pro ? "" : " · click a player to switch"} · ${K("SHIFT")} sprint`);

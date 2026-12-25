@@ -29,6 +29,7 @@
 
 import { verifyIdToken } from "./shared-session.js";
 import { accessToken, getDoc, getDocs } from "./leaderboard.js";
+import { MAX_POINTS } from "../games/football/js/engine/points.js";
 
 const PROJECT_ID = "carzzy-apps";
 const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
@@ -58,10 +59,14 @@ export const GAMES = {
   // Score is 11 minus the guesses used (0 for a loss). Full 1,000 XP only
   // for cracking it in 2 guesses or fewer; 3 guesses ~810, 5 ~500, 7 ~280.
   mastermind: { par: 9, max: 10, minSeconds: 15, maxXp: 1000, curve: 2 },
+  // Score is the game's Football points (games/football/js/engine/points.js):
+  // 800 is a 45-10 win on Pro or a 30-20 win on Legend. A season game can be continued
+  // near its end, so a round can be short.
+  football: { par: 800, max: MAX_POINTS, minSeconds: 30 },
 };
 
 // Pages where time counts as play (path prefixes, matched case-insensitively).
-// Rhythm Runner and Mastermind singleplayer earn XP by rounds instead.
+// Rhythm Runner, Mastermind singleplayer and Football earn XP by rounds instead.
 const GAME_PAGES = [
   "/games/basketball/", "/games/hockey-shootout/", "/games/hockey/", "/games/mastermind/multiplayer/",
   "/games/decrossybus/", "/games/crema-rush/", "/games/card-games/", "/other/radical-clicker/", "/games/trivia/",
@@ -284,7 +289,7 @@ async function handle(request, env, change) {
   return reply({ error: "Busy, try again" }, 409);
 }
 
-async function commit(token, path, state, precondition) {
+export async function commit(token, path, state, precondition) {
   const res = await fetch(`${DOCS}:commit`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -326,7 +331,7 @@ function fromValue(v) {
   return null;
 }
 
-function fromFields(fields) {
+export function fromFields(fields) {
   const out = {};
   for (const [k, v] of Object.entries(fields)) out[k] = fromValue(v);
   return out;

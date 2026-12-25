@@ -17,7 +17,10 @@
 - Usernames and Football team/player names use the same word filter, `isInappropriate` in `/auth/name-filter.js`. Uploaded profile pictures (`POST /api/profile/photo`) and Football logos (`POST /api/football/logo`) are checked by the same Workers AI picture check in `worker/picture-check.js` before they're uploaded to Cloudinary; add any new picture upload there too.
 
 ## Leaderboards
-- Each game's top 100 is one Firestore document (`leaderboards/rhythmRunner`), so a leaderboard page loads with one read. Only the Worker writes it (`worker/leaderboard.js`, `POST /api/leaderboard/sync`). Pages call `syncLeaderboards(user)` from `/auth/leaderboards.js` after a new best score, a username or picture change, or deleting player data; don't read player docs one by one on leaderboard pages.
+- Each game's top 100 is one Firestore document (`leaderboards/rhythmRunner`, `leaderboards/football`), so a leaderboard page loads with one read. Only the Worker writes it (`worker/leaderboard.js`, `POST /api/leaderboard/sync`). Pages call `syncLeaderboards(user)` from `/auth/leaderboards.js` after a new best score, a username or picture change, or deleting player data; don't read player docs one by one on leaderboard pages.
+
+- The leaderboard pages share `_includes/leaderboard-style.html` and `_includes/leaderboard-board.html`; add a board to `BOARDS` in `worker/leaderboard.js`.
+- Football points (score, point differential, difficulty) are defined only in `games/football/js/engine/points.js`, used by both the page and `worker/football.js`, which adds each quick, season and Be a Pro game to `footballScores/{uid}`. Online, simulated and tutorial games don't count.
 
 ## Writing
 - Use American English spelling in everything on the site and in code comments (color, center, favorite, canceled), not British (colour, centre, favourite, cancelled).
@@ -29,7 +32,7 @@
 
 ## Carzzy XP (testing, staff only)
 - XP is kept and awarded only by the Worker (`worker/xp.js`, `xpPlayers/{uid}`); `/carzzy-xp.js` (loaded by `nav-bar.js`) shows it in the navbar and reports play. Non-staff get 403 until it launches.
-- Games report rounds with `cz-xp-round-start` / `cz-xp-round-end` window events; add a game's id, par score, max score and minimum round length to `GAMES` in `worker/xp.js`. Only Rhythm Runner and Mastermind singleplayer report rounds; other game pages earn active-minute XP (`GAME_PAGES` there and `isGamePage` in `/carzzy-xp.js`). Autoclicker and automated-mouse checks are in `judgeActivity` there.
+- Games report rounds with `cz-xp-round-start` / `cz-xp-round-end` window events; add a game's id, par score, max score and minimum round length to `GAMES` in `worker/xp.js`. Only Rhythm Runner, Mastermind singleplayer and Football (quick, season and Be a Pro games, scored by their Football points) report rounds; other game pages earn active-minute XP (`GAME_PAGES` there and `isGamePage` in `/carzzy-xp.js`). Autoclicker and automated-mouse checks are in `judgeActivity` there.
 
 ## Football player looks
 - Height, weight, skin and face are cosmetic (never ratings): `games/football/js/engine/looks.js` (choices and defaults), `games/football/js/render/face.js` (the 3D head), `games/football/js/ui/look-editor.js` (the editor). The rest of the model is `render/body.js` (jersey and body shapes, on a skeleton), `render/helmet.js`, `render/outfit.js` (materials and colors) and `render/players.js` (animation); officials and coaches use the same parts. Online, custom looks travel with the team pick (`onlineLooks` and `wearLooks` in `custom-teams.js`) and are put on a standard roster, so ratings stay fair. Your Be a Pro player joins whichever team you pick online (`wearStar`), as a starter with that spot's ratings; the lobby can turn it off (`settings.onlinePro`). Look choices that aren't part of the head (equipment, height, weight) go in `BODY_KEYS`; in equipment lists, 0 is what the game gives him. Saved players hold choices as list indexes, so only add new ones at the end of a list.

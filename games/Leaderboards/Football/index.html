@@ -1,0 +1,63 @@
+---
+layout: null
+---
+<!DOCTYPE html>
+<html>
+<head>
+
+    <meta charset="utf-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Football Leaderboard | Carzzy Apps</title>
+
+    <meta name="description" content="See the top 100 Carzzy Football players by total points and compare yours with theirs.">
+    <meta name="keywords" content="Football leaderboard, global scores, football game">
+    <meta name="author" content="Avis, DeBus">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="theme-color" content="#0a0a0a">
+    <meta name="color-scheme" content="dark">
+    <meta name="application-name" content="Carzzy Apps">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Carzzy Apps">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="Football Leaderboard | Carzzy Apps">
+    <meta property="og:description" content="See the top 100 Carzzy Football players by total points and compare yours with theirs.">
+    <meta property="og:url" content="https://www.carzzyapps.com/games/Leaderboards/Football/">
+    <meta property="og:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta property="og:image:alt" content="Carzzy Apps logo">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Football Leaderboard | Carzzy Apps">
+    <meta name="twitter:description" content="See the top 100 Carzzy Football players by total points and compare yours with theirs.">
+    <meta name="twitter:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta name="twitter:image:alt" content="Carzzy Apps logo">
+    <link rel="canonical" href="https://www.carzzyapps.com/games/Leaderboards/Football/">
+
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+
+  <!-- Google tag (gtag.js) -->
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-VD38580YSL"></script>	
+	<script>
+  		window.dataLayer = window.dataLayer || [];
+  		function gtag(){dataLayer.push(arguments);}
+  		gtag('js', new Date());
+  		gtag('config', 'G-VD38580YSL');
+	</script>
+
+{% include leaderboard-style.html %}
+<script src="/shabbos-gate.js"></script>
+</head>
+<body>
+{% include navbar.html %}
+  
+  <script src="/nav-bar.js"></script>
+
+
+{% include leaderboard-board.html
+  game="Football"
+  lead="Earn points in quick games, CFL seasons and Be a Pro. Score more, win by more and play on a harder difficulty to climb faster."
+  play="/games/football/"
+  board="football" scores="footballScores" field="points" label="Total" %}
+
+{% include site-footer.html %}
+</body>
+</html>

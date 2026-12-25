@@ -12,6 +12,7 @@ import { leaderboardRoutes, adminLeaderboardRoutes, adminPreflight } from "./lea
 import { cloudinaryRoutes } from "./cloudinary.js";
 import { xpRoutes } from "./xp.js";
 import { pictureCheckRoutes } from "./picture-check.js";
+import { footballRoutes } from "./football.js";
 import { contactRoutes } from "./contact.js";
 
 const routes = {
@@ -22,6 +23,7 @@ const routes = {
   ...cloudinaryRoutes,
   ...xpRoutes,
   ...pictureCheckRoutes,
+  ...footballRoutes,
   ...contactRoutes,
 };
 
