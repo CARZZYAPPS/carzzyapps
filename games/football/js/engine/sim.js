@@ -713,7 +713,7 @@ export const SIM = {
       rec.role = { type: "catchBall", prev: rec.role, x: tx, z: tz, t: P.t + flight };
       if (this.isUser(rec.team)) this.setControl(rec);
     }
-    this.emit({ t: "throw" });
+    this.emit({ t: "throw", qb: qb.rp?.last || "", to: opts.away ? "" : rec.rp?.last || "", air: Math.round(this.depthOf(tz)), hail: !!P.hail });
     // batted at the line
     const fx = (tx - rx) / d, fz = (tz - rz) / d;
     for (const dl of this.teamBodies(this.other(qb.team))) {
@@ -874,6 +874,7 @@ export const SIM = {
     B.pass = null;
     P.looseT = P.t;
     this.ps(rusher.rp).pd++;
+    this.emit({ t: "blocked", name: rusher.rp?.last || "" });
     this.banner("BLOCKED!", `#${rusher.num} ${shortName(rusher.rp)} gets a hand on it`, "turnover", 1.8);
     this.emit({ t: "deflect" });
     this.emit({ t: "crowd", level: 1 });
@@ -1071,6 +1072,7 @@ export const SIM = {
     if (r < pInt + pDef) {
       B.vx = B.vx * 0.25 + gauss(this.rng) * 1.6; B.vz = B.vz * 0.25 + gauss(this.rng) * 1.6; B.vy = 1.5 + this.rng() * 2.5;
       this.tipBall(b);
+      P.brokenUpBy = b;
       this.ps(b.rp).pd++;
       this.emit({ t: "deflect" });
       if (this.humans) this.emit({ t: "banner", text: "PASS BROKEN UP", sub: "", kind: "info", dur: 1, only: b.team });
@@ -1348,6 +1350,7 @@ export const SIM = {
   onNewCarrier(b, how) {
     const P = this.play;
     P.carrier = b;
+    this.emit({ t: "carry", how, team: b.team, name: b.rp?.last || "", qb: b === P.passer });
     // your defense: jump to the defender nearest a new runner
     this.eachHuman(() => { if (this.autoSwitch && b.team !== this.userTeam && how === "handoff") this.pendingAutoSwitch = true; });
     const runPlay = how === "handoff";

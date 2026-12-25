@@ -38,6 +38,10 @@
 - Football's touch stick and buttons are in `games/football/js/touch.js`; they press the same actions as the keyboard (`games/football/js/input.js`), so a new key action needs a button there too. `html.gp-touch` is on while a touch screen is in use.
 - Rhythm Runner plays the same on phones as on computers (one leaderboard, same difficulty): only the controls differ, arrow and color buttons, plus swipes to turn and taps to switch color; holding an arrow or a swipe keeps turning (`initInput` in `games/Rhythm-Runner/game.js`).
 
+## Football commentators
+- Cal Whitlock (play-by-play) and Duke Marlow (analyst) are in `games/football/js/commentary.js`. They only react to engine events: `call` (made in `callOf` in `engine/match.js`) after every play, and `carry`, `throw` and the like during it. Event values must stay plain (names, numbers) so an online guest gets them too, and lines must never give away what only one side knows (the play called, hot routes, an onside kick before it's kicked).
+- They speak with the device's own voices (`speechSynthesis`, `localService` voices only, so player names aren't sent to a voice server), with captions in `#booth`.
+
 ## Football saves
 - Be a Pro is a career over many seasons: a second league saved next to the franchise, marked by `L.pro` (`games/football/js/engine/season.js`). A trade request can change `L.userTeam` mid-season, so never assume it is the club he started with. Signed-in saves are fields of `footballSaves/{uid}` (`profile`, `season`, `live`, `proSeason`, `proLive`); a new field must be added to `games/football/js/cloud.js` and `firestore.rules`.
 

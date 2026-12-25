@@ -3,6 +3,7 @@ import { GameRenderer } from "./render/renderer.js";
 import { Input } from "./input.js";
 import { TouchControls } from "./touch.js";
 import { Audio } from "./audio.js";
+import { Booth } from "./commentary.js";
 import { Match, STEP, EMPTY_INPUT } from "./engine/match.js";
 import { TEAMS, makeTeam, setPlayerSerial } from "./engine/data.js";
 import { fmtClock } from "./engine/util.js";
@@ -41,6 +42,7 @@ class App {
     this.renderer = new GameRenderer(document.getElementById("gl"));
     this.input = new Input();
     this.audio = new Audio();
+    this.booth = new Booth(this.audio);
     this.hud = new Hud(this);
     this.screens = new Screens(this);
     this.touch = new TouchControls(this);
@@ -60,7 +62,7 @@ class App {
     this.online = null;    // online game in progress: { host|guest, team, opp, ... }
     this.applySettings();
     this.input.onKeyDown((code, e) => this.onKey(code, e));
-    const wake = () => this.audio.ensure();
+    const wake = () => { this.audio.ensure(); this.booth.unlock(); };
     window.addEventListener("pointerdown", wake);
     window.addEventListener("keydown", wake);
     // phones only allow sound from the end of a touch
@@ -68,6 +70,7 @@ class App {
     window.addEventListener("resize", () => this.renderer.resize());
     // the field also changes size without the window doing so (the navbar hides during a game on short screens)
     if (window.ResizeObserver) new ResizeObserver(() => this.renderer.resize()).observe(document.getElementById("gp-app"));
+    document.addEventListener("visibilitychange", () => { if (document.hidden) this.booth.hush(); });
     document.addEventListener("visibilitychange", () => { if (document.hidden && this.mode === "game" && !this.paused && !this.online) this.pause(); });
     // Closing or leaving the page: leave the online room right away, so a host's empty
     // room is deleted and the other player is told at once (not 10 minutes later).
@@ -76,6 +79,7 @@ class App {
       if (this.online) this.room.send({ t: "bye" });
       this.leaveOnline();
     });
+    window.addEventListener("pagehide", () => this.booth.hush());
     // clubs' picture logos: menus that show them are redrawn once they've loaded
     for (const url of BUILTIN_LOGO_URLS) loadLogoImage(url).then((ok) => {
       if (!ok) return;
@@ -98,6 +102,7 @@ class App {
   applySettings() {
     const st = this.settings;
     this.audio.setVolume(st.volume);
+    this.booth.configure({ mode: st.commentary, volume: st.volume, own: st.commentaryVol });
     this.renderer.setQuality({ shadows: st.shadows, quality: st.quality });
     if (this.mode === "game") this.renderer.setCameraMode(st.camera);
     this.renderer.setDefenseView(st.defenseView);
@@ -116,6 +121,7 @@ class App {
     this.renderer.build({ home, away, weather: this.match.weather, time, fieldStyle: "classic", ballFx: "none", shadows: this.settings.shadows });
     this.renderer.setCameraMode("behind");
     this.mode = "menu";
+    this.booth.stop();
     this.audio.setCrowdSide("neutral");
     this.hud.hide();
   }
@@ -173,6 +179,9 @@ class App {
       } catch (err) { console.error("Couldn't resume the saved game.", err); }
     }
     if (cfg.mode === "season") this.saveLive();
+    // the tutorial has its own instructions, so the commentators sit it out
+    if (cfg.mode === "tutorial") this.booth.stop();
+    else this.booth.start(this.match, { resumed: !!cfg.resume, playoff: cfg.mode === "season" && !!cfg.playoff, final: !!cfg.game?.final, weather: cfg.weather });
     const T = this.match.teams;
     this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) + (this.match.proPlayer() ? ` · Be a Pro: #${this.match.proPlayer().num} ${this.match.proPlayer().last}` : "") : cfg.mode === "tutorial" ? "Tutorial" : cfg.mode === "online" ? `Online vs ${this.room?.opponentName || "Guest"}` : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
     // Picking up in the middle of a play: start paused so the player can get ready.
@@ -471,6 +480,7 @@ class App {
   pause() {
     if (this.mode !== "game" || this.paused) return;
     this.paused = true;
+    if (!this.online) this.booth.hush();
     this.audio.ui("back");
     this.showPauseMenu();
   }
@@ -620,6 +630,7 @@ class App {
       }
       return;
     }
+    this.booth.onEvents(this.online ? events.filter((e) => (e.only == null || e.only === user) && (e.side == null || e.side === user)) : events);
     for (const e of events) {
       // online: the other player's own callouts and sounds
       if (this.online && ((e.only != null && e.only !== user) || (e.side != null && e.side !== user))) continue;
@@ -989,6 +1000,7 @@ class App {
   opponentLeft(text) {
     if (!this.online || this.mode !== "game") return;
     this.leaveOnline();
+    this.booth.stop();
     this.paused = true;
     this.hud.showModal("GAME OVER", text, [{ label: "Main menu", fn: () => { this.paused = false; this.quitGame(); } }]);
     this.prompt = "pause";
@@ -1139,6 +1151,7 @@ class App {
       this.hud.update(dt, { user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.viewFwd, pad: this.input.usingPad, touch: this.input.touchMode, project: this.replay ? null : (x, y, z) => this.renderer.project(x, y, z) });
     }
     this.renderer.frame(dt, view);
+    this.booth.update(dt, { inGame: this.mode === "game", watching: this.mode === "game" && !this.replay && (!this.paused || !!this.online), top: !!(this.hud.pc || this.hud.modal) });
     this.audio.update(dt);
   }
 
