@@ -34,22 +34,25 @@ layout: null
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 
+  <script>
+    // Shown inside the "Send Feedback" popup (/feedback-popup.js), which draws
+    // the card itself. Set before the first paint so nothing jumps.
+    if (window.self !== window.top) document.documentElement.classList.add("cz-framed");
+  </script>
   <style>
-    @property --gradient-angle {
-      syntax: "<angle>";
-      inherits: false;
-      initial-value: 0deg;
-    }
-
     :root {
       color-scheme: dark;
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      background: transparent;
-      color: #00d1b2;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #080a09;
+      color: #edf2ef;
     }
 
     * {
       box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
     }
 
     body {
@@ -57,116 +60,90 @@ layout: null
       min-width: 0;
       min-height: 100dvh;
       margin: 0;
-      padding: 12px;
+      padding: 92px 12px 12px; /* room for the site navbar */
       place-items: center;
-      background: transparent;
     }
 
     .feedback-card {
-      width: min(100%, 464px);
-      max-height: calc(100dvh - 24px);
-      overflow-y: auto;
-      padding: 26px;
-      border: 4px solid transparent;
+      width: min(100%, 480px);
+      padding: 26px 24px 22px;
+      border: 1px solid #00d1b2;
       border-radius: 16px;
-      background:
-        linear-gradient(#080a09, #080a09) padding-box,
-        conic-gradient(
-          from var(--gradient-angle),
-          #00d1b2,
-          #007e70,
-          #9affed,
-          #008f7d,
-          #00d1b2
-        ) border-box;
-      box-shadow: 0 14px 40px rgb(0 0 0 / 24%);
-      animation: rotate-gradient 6s linear infinite;
+      background: #0d1110;
     }
 
-    @keyframes rotate-gradient {
-      to {
-        --gradient-angle: 360deg;
-      }
+    /* In the popup, the popup is the card and sizes itself to this page. */
+    html.cz-framed {
+      background: #0d1110;
+    }
+
+    html.cz-framed body {
+      display: block;
+      min-height: 0;
+      padding: 0;
+    }
+
+    html.cz-framed .feedback-card {
+      width: 100%;
+      border: 0;
+      border-radius: 0;
+    }
+
+    /* Site footer runs edge to edge under the 12px body padding. */
+    body .site-footer {
+      margin: 60px -12px -12px;
+      width: calc(100% + 24px);
     }
 
     h1 {
-      margin: 0 0 22px;
-      font-size: clamp(1.55rem, 6vw, 1.9rem);
-      line-height: 1.2;
+      margin: 0 44px 6px 0; /* clear of the popup's close button */
+      color: #fff;
+      font-size: 22px;
+      line-height: 1.3;
+    }
+
+    h1:focus {
+      outline: none;
+    }
+
+    .intro {
+      margin: 0 0 20px;
+      color: #a9b4af;
+      font-size: 14px;
+      line-height: 1.5;
     }
 
     .field {
-      margin: 0 0 22px;
+      min-width: 0;
+      margin: 0 0 18px;
+      padding: 0;
+      border: 0;
     }
 
-    .field-label,
-    legend {
+    .field-label {
       display: block;
-      margin-bottom: 10px;
+      margin: 0 0 8px;
       padding: 0;
-      color: #00d1b2;
-      font-size: 0.95rem;
+      font-size: 14px;
       font-weight: 700;
     }
 
-    .label-row {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      margin-bottom: 10px;
-    }
-
-    .label-row .field-label {
-      margin: 0;
-    }
-
-    .info-control {
-      position: relative;
-      display: inline-flex;
-    }
-
-    .info-button {
-      display: grid;
-      width: 18px;
-      height: 18px;
-      padding: 0;
-      place-items: center;
-      border: 1px solid #00d1b2;
-      border-radius: 50%;
-      background: transparent;
-      color: #00d1b2;
-      font: inherit;
-      font-size: 0.75rem;
-      font-weight: 700;
-      line-height: 1;
-      cursor: pointer;
-    }
-
-    .info-button:focus-visible {
-      outline: 2px solid #f3fffc;
-      outline-offset: 2px;
-    }
-
-    .info-popover {
-      position: absolute;
-      z-index: 1;
-      top: calc(100% + 8px);
-      left: 0;
-      width: max-content;
-      max-width: min(260px, calc(100vw - 80px));
-      padding: 10px 12px;
-      border: 1px solid #00d1b2;
-      border-radius: 8px;
-      background: #10211e;
-      box-shadow: 0 8px 20px rgb(0 0 0 / 35%);
-      color: #e8fffa;
-      font-size: 0.82rem;
+    .optional,
+    .hint {
+      color: #a9b4af;
+      font-size: 12.5px;
       font-weight: 400;
+    }
+
+    .hint {
+      margin: 6px 0 0;
       line-height: 1.4;
     }
 
-    .info-popover[hidden] {
-      display: none;
+    .field-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 12px;
     }
 
     input[type="email"],
@@ -174,39 +151,37 @@ layout: null
     textarea {
       display: block;
       width: 100%;
-      border: 1px solid #14574d;
-      border-radius: 9px;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid #34403c;
+      border-radius: 10px;
       outline: none;
-      background: #0b0f0e;
-      color: #f3fffc;
+      background: #141a18;
+      color: #edf2ef;
       font: inherit;
+      font-size: 16px; /* smaller makes iPhones zoom in */
       transition: border-color 150ms ease, box-shadow 150ms ease;
     }
 
-    input[type="email"],
-    input[type="text"] {
-      min-height: 42px;
-      padding: 9px 11px;
-    }
-
     textarea {
-      min-height: 78px;
-      padding: 10px 11px;
+      min-height: 88px;
+      line-height: 1.45;
       resize: vertical;
     }
 
-    input[type="email"]:focus,
-    input[type="text"]:focus,
-    textarea:focus {
-      border-color: #00d1b2;
-      box-shadow: 0 0 0 3px rgb(0 209 178 / 16%);
+    ::placeholder {
+      color: #87938e;
+      opacity: 1;
     }
 
-    fieldset {
-      min-width: 0;
-      margin: 0 0 22px;
-      padding: 0;
-      border: 0;
+    input:focus,
+    textarea:focus {
+      border-color: #00d1b2;
+      box-shadow: 0 0 0 3px rgb(0 209 178 / 18%);
+    }
+
+    [aria-invalid="true"] {
+      border-color: #ff9996 !important;
     }
 
     .ratings {
@@ -218,216 +193,211 @@ layout: null
     .rating-option {
       position: relative;
       display: grid;
-      min-width: 0;
-      min-height: 64px;
+      min-height: 60px;
       place-items: center;
-      border: 1px solid transparent;
+      border: 1px solid #34403c;
       border-radius: 10px;
-      background: #0c2420;
-      color: #00d1b2;
+      background: #141a18;
+      color: #a9b4af;
       cursor: pointer;
-      transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+      transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
     }
 
     .rating-option:hover {
-      transform: translateY(-2px);
-      background: #10352e;
+      border-color: #00d1b2;
+      color: #edf2ef;
     }
 
     .rating-option:has(input:checked) {
       border-color: #00d1b2;
-      background: #12453b;
-      box-shadow: 0 0 0 2px rgb(0 209 178 / 14%);
+      background: #0c2f2a;
+      color: #00d1b2;
     }
 
-    .rating-option:focus-within {
-      outline: 2px solid #f3fffc;
+    .rating-option:has(input:focus-visible) {
+      outline: 2px solid #fff;
       outline-offset: 2px;
     }
 
     .rating-option input {
       position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      clip-path: inset(50%);
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
     }
 
     .rating-option svg {
-      width: 25px;
-      height: 25px;
+      width: 32px;
+      height: 32px;
       fill: none;
       stroke: currentColor;
       stroke-linecap: round;
       stroke-linejoin: round;
-      stroke-width: 1.7;
+      stroke-width: 1.6;
+    }
+
+    .rating-scale {
+      display: flex;
+      justify-content: space-between;
+      min-height: 18px;
+      margin: 6px 0 0;
+      color: #a9b4af;
+      font-size: 12.5px;
+      line-height: 18px;
+    }
+
+    .rating-scale.is-picked {
+      justify-content: center;
+      color: #00d1b2;
+      font-weight: 700;
     }
 
     .submit-button {
+      display: block;
       width: 100%;
-      min-height: 44px;
-      padding: 10px 16px;
+      min-height: 46px;
+      padding: 10px 20px;
       border: 0;
       border-radius: 999px;
       background: #00d1b2;
-      color: #06110f;
+      color: #07110f;
       font: inherit;
-      font-weight: 750;
+      font-size: 15px;
+      font-weight: 700;
       cursor: pointer;
-      transition: background 150ms ease, transform 150ms ease;
+      transition: background 150ms ease;
     }
 
     .submit-button:hover:not(:disabled) {
-      transform: translateY(-2px);
       background: #16e0c2;
     }
 
     .submit-button:focus-visible {
-      outline: 2px solid #f3fffc;
-      outline-offset: 3px;
+      outline: 2px solid #fff;
+      outline-offset: 2px;
     }
 
     .submit-button:disabled {
       cursor: not-allowed;
-      opacity: 0.65;
+      opacity: 0.6;
     }
 
     .status {
-      min-height: 1.25em;
-      margin: 12px 0 0;
-      color: #b9fff1;
-      font-size: 0.88rem;
+      margin: 0 0 12px;
+      color: #ff9996;
+      font-size: 14px;
       line-height: 1.4;
+    }
+
+    .status:empty {
+      display: none;
+    }
+
+    .thanks {
+      padding: 18px 0 4px;
       text-align: center;
     }
 
-    .visually-hidden {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
+    .thanks h1 {
+      margin: 14px 0 6px;
     }
 
-    .status[data-state="error"] {
-      color: #ffb6ad;
+    .thanks-icon {
+      width: 60px;
+      height: 60px;
+      padding: 15px;
+      border-radius: 50%;
+      background: #0c2f2a;
+      color: #00d1b2;
     }
 
-    @media (max-width: 360px) {
+    @media (max-width: 420px) {
       .feedback-card {
-        padding: 22px 18px;
+        padding: 22px 16px 18px;
+      }
+
+      .field-row {
+        grid-template-columns: minmax(0, 1fr);
       }
 
       .ratings {
-        gap: 5px;
-      }
-
-      .rating-option {
-        min-height: 58px;
+        gap: 6px;
       }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      *,
-      *::before,
-      *::after {
-        scroll-behavior: auto !important;
-        transition-duration: 0.01ms !important;
-      }
-
-      .feedback-card {
-        animation: none;
+      * {
+        transition: none !important;
       }
     }
-  </style>
-  <style>
-    /* Room for the site navbar. When this form is shown inside the
-       "Send Feedback" popup, nav-bar.js hides the navbar and adds
-       .cz-framed, so the form keeps its original spacing there. */
-    body { padding-top: 92px; }
-    html.cz-framed body { padding-top: 12px; }
-
-    /* Site footer runs edge to edge under the 12px body padding. */
-    body .site-footer { margin: 60px -12px -12px; width: calc(100% + 24px); }
   </style>
 <script src="/shabbos-gate.js"></script>
 </head>
 <body>
 {% include navbar.html %}
 <script src="/nav-bar.js"></script>
-  <main class="feedback-card">
-    <h1>Feedback Survey</h1>
-    <form id="feedback-form">
-      <div class="field">
-        <div class="label-row">
-          <label class="field-label" for="username">Your username*</label>
-          <span class="info-control">
-            <button
-              class="info-button"
-              id="username-info-button"
-              type="button"
-              aria-label="About your username"
-              aria-controls="username-info"
-              aria-expanded="false"
-            >i</button>
-            <span class="info-popover" id="username-info" role="tooltip" hidden>
-              Use the same username shown on the Rhythm Runner leaderboard.
-            </span>
-          </span>
-        </div>
-        <input id="username" name="username" type="text" autocomplete="username" maxlength="100" required>
-      </div>
+  <main class="feedback-card" id="feedback-card">
+    <form id="feedback-form" novalidate>
+      <h1>How are we doing?</h1>
+      <p class="intro">Tell us what you like and what we should fix.</p>
 
-      <div class="field">
-        <label class="field-label" for="email">Your email*</label>
-        <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
-      </div>
-
-      <fieldset>
-        <legend>How would you rate your experience?*</legend>
+      <fieldset class="field">
+        <legend class="field-label">How would you rate your experience?</legend>
         <div class="ratings">
-          <label class="rating-option" title="Very unhappy">
-            <input type="radio" name="rating" value="1" required>
+          <label class="rating-option">
+            <input type="radio" name="rating" value="1" aria-label="Very unhappy">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 9.5h.01M15.5 9.5h.01M8 17c1-2 2.4-3 4-3s3 1 4 3"></path></svg>
-            <span class="visually-hidden">Very unhappy</span>
           </label>
-          <label class="rating-option" title="Unhappy">
-            <input type="radio" name="rating" value="2">
+          <label class="rating-option">
+            <input type="radio" name="rating" value="2" aria-label="Unhappy">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 9.5h.01M15.5 9.5h.01M8.5 16c1-1.5 2.2-2.2 3.5-2.2s2.5.7 3.5 2.2"></path></svg>
-            <span class="visually-hidden">Unhappy</span>
           </label>
-          <label class="rating-option" title="Neutral">
-            <input type="radio" name="rating" value="3">
+          <label class="rating-option">
+            <input type="radio" name="rating" value="3" aria-label="Neutral">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 9.5h.01M15.5 9.5h.01M9 15h6"></path></svg>
-            <span class="visually-hidden">Neutral</span>
           </label>
-          <label class="rating-option" title="Happy">
-            <input type="radio" name="rating" value="4">
+          <label class="rating-option">
+            <input type="radio" name="rating" value="4" aria-label="Happy">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 9.5h.01M15.5 9.5h.01M8 13.5c1 2 2.4 3 4 3s3-1 4-3"></path></svg>
-            <span class="visually-hidden">Happy</span>
           </label>
-          <label class="rating-option" title="Very happy">
-            <input type="radio" name="rating" value="5">
+          <label class="rating-option">
+            <input type="radio" name="rating" value="5" aria-label="Very happy">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 9.5h.01M15.5 9.5h.01M7.5 13c1 2.7 2.6 4 4.5 4s3.5-1.3 4.5-4"></path></svg>
-            <span class="visually-hidden">Very happy</span>
           </label>
         </div>
+        <p class="rating-scale" id="rating-scale" aria-hidden="true"><span>Very unhappy</span><span>Very happy</span></p>
       </fieldset>
 
       <div class="field">
-        <label class="field-label" for="reason">Please share the reason for your rating.</label>
-        <textarea id="reason" name="reason" maxlength="5000"></textarea>
+        <label class="field-label" for="reason">Why did you pick that? <span class="optional">(optional)</span></label>
+        <textarea id="reason" name="reason" maxlength="5000" placeholder="What's working, what isn't, or what you'd add"></textarea>
       </div>
 
-      <button class="submit-button" id="submit-button" type="submit">Submit Feedback</button>
-      <p class="status" id="form-status" role="status" aria-live="polite"></p>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="username">Username</label>
+          <input id="username" name="username" type="text" autocomplete="username" maxlength="100" aria-describedby="username-hint" required>
+          <p class="hint" id="username-hint">The one shown on leaderboards.</p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+        </div>
+      </div>
+
+      <p class="status" id="form-status" role="alert"></p>
+      <button class="submit-button" id="submit-button" type="submit">Send feedback</button>
     </form>
+
+    <div class="thanks" id="thanks" hidden>
+      <svg class="thanks-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg>
+      <h1 id="thanks-title" tabindex="-1">Thanks for your feedback!</h1>
+      <p class="intro">It helps us decide what to work on next.</p>
+      <button class="submit-button" id="done-button" type="button">Done</button>
+    </div>
   </main>
 
   <script src="./firebase-config.js"></script>
@@ -443,8 +413,11 @@ layout: null
     const form = document.querySelector("#feedback-form");
     const submitButton = document.querySelector("#submit-button");
     const status = document.querySelector("#form-status");
-    const usernameInfoButton = document.querySelector("#username-info-button");
-    const usernameInfo = document.querySelector("#username-info");
+    const card = document.querySelector("#feedback-card");
+    const thanks = document.querySelector("#thanks");
+    const doneButton = document.querySelector("#done-button");
+    const ratingScale = document.querySelector("#rating-scale");
+    const isFramed = window.self !== window.top;
     const config = window.CARZZY_FEEDBACK_FIREBASE_CONFIG
       || window.firebaseConfig
       || (typeof firebaseConfig !== "undefined" ? firebaseConfig : null);
@@ -452,35 +425,70 @@ layout: null
       (value) => typeof value === "string" && value.length > 0 && !value.startsWith("REPLACE_WITH")
     );
 
-    function setStatus(message, state = "success") {
-      status.textContent = message;
-      status.dataset.state = state;
+    // Talks to /feedback-popup.js when this page is inside the popup.
+    function tellPopup(message) {
+      if (isFramed) window.parent.postMessage(message, window.location.origin);
     }
 
-    usernameInfoButton.addEventListener("click", () => {
-      const isExpanded = usernameInfoButton.getAttribute("aria-expanded") === "true";
-      usernameInfoButton.setAttribute("aria-expanded", String(!isExpanded));
-      usernameInfo.hidden = isExpanded;
-    });
+    if (isFramed) {
+      new ResizeObserver(() => {
+        tellPopup({ type: "carzzy-feedback-height", height: Math.ceil(card.getBoundingClientRect().height) });
+      }).observe(card);
+      // Key presses in here don't reach the page around the popup.
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") tellPopup({ type: "carzzy-feedback-close" });
+      });
+    } else {
+      doneButton.hidden = true;
+    }
+    doneButton.addEventListener("click", () => tellPopup({ type: "carzzy-feedback-close" }));
 
-    document.addEventListener("click", (event) => {
-      if (!event.target.closest(".info-control")) {
-        usernameInfoButton.setAttribute("aria-expanded", "false");
-        usernameInfo.hidden = true;
-      }
-    });
+    // Fill in the username of someone signed in (saved by nav-bar.js).
+    try {
+      const name = JSON.parse(localStorage.getItem("czNavUser"))?.name;
+      if (name && !form.elements.username.value) form.elements.username.value = String(name).slice(0, 100);
+    } catch (error) { /* they can type it */ }
 
-    usernameInfoButton.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        usernameInfoButton.setAttribute("aria-expanded", "false");
-        usernameInfo.hidden = true;
-        usernameInfoButton.focus();
-      }
-    });
+    function setStatus(message) {
+      status.textContent = message;
+    }
+
+    function clearErrors() {
+      setStatus("");
+      form.querySelectorAll("[aria-invalid]").forEach((field) => field.removeAttribute("aria-invalid"));
+    }
+
+    function showError(field, message) {
+      setStatus(message);
+      if (field.type !== "radio") field.setAttribute("aria-invalid", "true");
+      field.focus();
+    }
+
+    // Returns whether everything needed is filled in.
+    function checkForm() {
+      const { username, email, rating } = form.elements;
+      clearErrors();
+      if (!rating.value) showError(rating[0], "Pick a face to rate your experience.");
+      else if (!username.value.trim()) showError(username, "Enter your username.");
+      else if (!email.value.trim() || !email.validity.valid) showError(email, "Enter a valid email address.");
+      else return true;
+      return false;
+    }
+
+    function showRating() {
+      const picked = form.querySelector("input[name=rating]:checked");
+      if (!picked) return;
+      ratingScale.textContent = picked.getAttribute("aria-label");
+      ratingScale.classList.add("is-picked");
+    }
+
+    form.addEventListener("input", clearErrors);
+    form.addEventListener("change", showRating);
+    showRating(); // browsers can restore the choice after a reload
 
     if (!isConfigured) {
       submitButton.disabled = true;
-      setStatus("Feedback is temporarily unavailable.", "error");
+      setStatus("Feedback is temporarily unavailable.");
       console.error("Firebase is not configured; feedback submissions are disabled.");
     } else {
       const app = initializeApp(config);
@@ -488,7 +496,7 @@ layout: null
 
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
-        if (!form.reportValidity()) return;
+        if (submitButton.disabled || !checkForm()) return;
 
         const formData = new FormData(form);
         const username = String(formData.get("username") || "").trim();
@@ -496,7 +504,7 @@ layout: null
         const reason = String(formData.get("reason") || "").trim();
         const rating = Number(formData.get("rating"));
         submitButton.disabled = true;
-        setStatus("Sending your feedback…");
+        submitButton.textContent = "Sending…";
 
         try {
           await addDoc(collection(database, "feedbackSubmissions"), {
@@ -506,13 +514,16 @@ layout: null
             reason,
             createdAt: serverTimestamp()
           });
-          form.reset();
-          setStatus("Thanks for sharing your feedback!");
+          form.hidden = true;
+          thanks.hidden = false;
+          document.querySelector("#thanks-title").focus();
+          tellPopup({ type: "carzzy-feedback-submitted" });
         } catch (error) {
           console.error("Unable to save feedback submission", error);
-          setStatus("We couldn't send your feedback. Please try again.", "error");
+          setStatus("We couldn't send your feedback. Check your connection and try again.");
         } finally {
           submitButton.disabled = false;
+          submitButton.textContent = "Send feedback";
         }
       });
     }
