@@ -5,7 +5,10 @@ import { PlayerModel } from "./players.js";
 
 const GOLD = 0xffd23f;
 // where a few teammates stand around him: [toward the bench, along the sideline]
-const MATES = [[0.9, 2.3], [0.2, 4.2], [1.3, -4.4], [0.4, -6.2]];
+// (the last two pass in front of the coach, not through him)
+const MATES = [[0.9, 2.3], [0.2, 4.2], [0, -4.4], [-0.1, -6.2]];
+
+const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 export class Sideline {
   constructor(root, { look, shadows, blobGeo, blobMat }) {
@@ -43,14 +46,20 @@ export class Sideline {
       // the coach stands near the middle: they line up a few yards down from him
       const tx = spot.x - spot.side * (1.4 - dx), tz = spot.z * 0.9 + 6 + dz;
       if (!this.on) { b.x = tx; b.z = tz; b.vx = b.vz = 0; b.face = Math.atan2(-spot.side, 0); }
-      // follow the ball up and down the sideline
-      const d = tz - b.z, sp = Math.abs(d) > 1.2 ? Math.sign(d) * Math.min(2.8, Math.abs(d)) : 0;
-      b.vz += (sp - b.vz) * Math.min(1, dt * 4);
+      // follow the ball up and down the sideline: set off once it's a few yards away (not all at
+      // the same moment), jog if it's far, and stop when level with it
+      const d = tz - b.z, far = Math.abs(d);
+      if (!this.on) p.go = false;
+      p.go = far > (p.go ? 0.5 : 2.2 + (i * 0.7) % 1.5);
+      const sp = p.go ? Math.sign(d) * Math.min(far > 9 ? 4.5 : 2, 0.4 + far * 0.7) : 0;
+      b.vz += (sp - b.vz) * Math.min(1, dt * 3);
+      if (!p.go && Math.abs(b.vz) < 0.05) b.vz = 0;
       b.x = tx; b.z += b.vz * dt;
-      let diff = Math.atan2(B.x - b.x, (B.z - b.z) * 0.6) - b.face;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      b.face += diff * Math.min(1, dt * 4);
+      // he turns the way he's walking and keeps his eyes on the ball
+      b.look = Math.atan2(B.x - b.x, (B.z - b.z) * 0.6);
+      const along = wrap((b.vz < 0 ? Math.PI : 0) - b.look) * Math.min(1, Math.abs(b.vz) / 1.2);
+      const want = b.look + Math.max(-0.95, Math.min(0.95, along));
+      b.face += wrap(want - b.face) * Math.min(1, dt * 4);
       b.state = m.phase === "final" && m.winner >= 0 ? (m.winner === m.userTeam ? "celebrate" : "dejected") : "ok";
       p.md.root.visible = !!p.rp;
       p.blob.visible = !!p.rp && !shadows;

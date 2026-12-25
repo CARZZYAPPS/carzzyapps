@@ -64,6 +64,47 @@ export class TeamLook extends Outfit {
   }
 }
 
+// ---- the walk and run cycle. Speeds are yards per second.
+const TAU = Math.PI * 2;
+const STEPS = [[0, 0.9], [0.5, 1.2], [1, 1.6], [1.5, 2], [2.5, 2.7], [5, 3.5], [7, 4.1], [10, 4.8]]; // steps per second
+const DUTY = [[0, 0.66], [1, 0.62], [1.5, 0.6], [2.5, 0.5], [5, 0.36], [7, 0.32], [10, 0.29]]; // share of the cycle a foot is down
+const GAIT = new Set(["ok", "throw", "juke", "spin", "stiff", "stumble", "dejected", "dump", "soaked", "signal"]);
+const THIGH = 0.45, SHIN = 0.49, HIP = 0.04; // hip to knee, knee to sole, and how far the hips are below the body's origin
+
+const wrap = (a) => a - TAU * Math.round(a / TAU);
+
+function curveAt(pts, x) {
+  let i = 1;
+  while (i < pts.length - 1 && x > pts[i][0]) i++;
+  const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+  return y0 + (y1 - y0) * Math.max(0, Math.min(1, (x - x0) / (x1 - x0)));
+}
+
+// Where a foot is in its cycle: [distance ahead of the hips, height]. On the ground it moves
+// back exactly as fast as he goes forward, so it stays put on the field.
+function footAt(u, duty, reach, lift) {
+  u += duty / 2;
+  u -= Math.floor(u);
+  if (u < duty) return [reach * (1 - 2 * u / duty), 0];
+  const t = (u - duty) / (1 - duty), m = -Math.min(1.6, 2 * (1 - duty) / duty) * reach;
+  const t2 = t * t, t3 = t2 * t;
+  // leaves and lands at the speed of the ground
+  const x = reach * (6 * t2 - 4 * t3 - 1) + m * (2 * t3 - 3 * t2 + t);
+  return [x, lift * Math.sin(Math.PI * Math.pow(t, 0.8))];
+}
+
+// The hip and knee angles that put a foot there: [hip, knee, hip sideways].
+// way: the direction he's going, from where his hips point.
+function legTo([dist, up], way, bodyY, lean) {
+  const x = dist * Math.cos(way), side = dist * Math.sin(way);
+  // rolling onto the toes behind him, and onto the heel ahead
+  const h = bodyY - HIP - up - (x < 0 ? -x * 0.17 : x * 0.07);
+  const d = Math.min(THIGH + SHIN - 0.004, Math.max(0.3, Math.hypot(x, h, side)));
+  const bend = Math.acos((d * d - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN));
+  const fwd = Math.acos((THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d));
+  return [-(Math.atan2(x, h) + fwd) - lean, bend, Math.atan2(side, h)];
+}
+
 export class PlayerModel {
   // look: a TeamLook, or an Outfit for someone without a helmet (dress() him)
   constructor(look, shadows) {
@@ -178,9 +219,11 @@ export class PlayerModel {
     // Legs follow how far he actually moved, not his velocity: a player pushing
     // into a pile keeps his velocity but goes nowhere, and used to run in place.
     let moved = 0;
+    const D = this.dir || (this.dir = [0, 0]); // which way he's going, smoothed
     if (this.lastX != null && dt > 0) {
-      const d = Math.hypot(b.x - this.lastX, b.z - this.lastZ);
+      const mx = b.x - this.lastX, mz = b.z - this.lastZ, d = Math.hypot(mx, mz);
       moved = d > 3 ? 0 : d / dt; // a jump of 3+ yards is a reset between plays
+      if (d <= 3) { const q = Math.min(1, dt * 12); D[0] += (mx / dt - D[0]) * q; D[1] += (mz / dt - D[1]) * q; }
     }
     this.lastX = b.x; this.lastZ = b.z;
     if (dt > 0) this.moveSp = (this.moveSp ?? moved) + (Math.min(moved, 12) - (this.moveSp ?? moved)) * Math.min(1, dt * 12);
@@ -190,23 +233,31 @@ export class PlayerModel {
     const run = Math.max(0, Math.min(1, (sp - 2.5) / 6.5));
     if (b.state !== this.lastState) { this.lastState = b.state; this.stateT = 0; }
     this.stateT += dt;
-    // steps per second rise with speed, while each stride also gets longer (about 1.7 steps/s walking, 5 sprinting)
-    this.phase += (3.6 + sp * 1.25) * Math.min(1, sp / 0.4) * dt;
+    const st = b.state;
+    // steps per second, and the share of each step cycle a foot spends on the ground
+    const pace = sp / this.root.scale.x; // measured in his own size: tall players take longer steps
+    const rate = curveAt(STEPS, pace), duty = curveAt(DUTY, pace);
+    this.phase += rate * Math.PI * Math.min(1, sp / 0.3) * dt;
     const ph = this.phase;
     const s = Math.sin(ph), c = Math.cos(ph);
     const [la, ra] = this.arms;
     const [ll, rl] = this.legs;
-    // defaults: walk/run cycle. Hip: negative = thigh forward. A leg swings forward while its hip angle falls.
-    const hipAmp = walk * 0.5 + run * 0.42;
-    const swing = walk * 0.6 + run * 1.05; // knee lift as the leg swings through
-    const kick = run * 0.55;               // heel kick behind a sprinter
-    let bodyY = 0.98 - run * 0.07 + Math.abs(c) * (walk * 0.025 + run * 0.045);
+    // Walk/run cycle. Hip: negative = thigh forward. The left foot is under him at phase 0.
+    let bodyY = 0.98 - walk * 0.035 - run * 0.045 + Math.cos(ph * 2) * (walk * 0.018 - run * 0.03);
     let pitch = walk * 0.06 + run * 0.3, roll = 0, yawExtra = 0;
-    let lLeg = s * hipAmp, rLeg = -s * hipAmp;
-    let lKnee = 0.1 + Math.max(0, -c) * swing + Math.max(0, s) * kick;
-    let rKnee = 0.1 + Math.max(0, c) * swing + Math.max(0, -s) * kick;
+    // Hips turn the way he's going while his chest and eyes stay where he's facing. Going
+    // backward they turn the other way around and he backpedals.
+    let way = sp > 0.3 && st !== "spin" ? wrap(Math.atan2(D[0], D[1]) - b.face) : 0;
+    this.back = Math.abs(way) > (this.back ? 1.5 : 1.9);
+    const turn = Math.max(-0.85, Math.min(0.85, this.back ? wrap(way + Math.PI) : way));
+    way -= this.hipYaw || 0;
+    // each foot stays where it lands and is lifted ahead to its next spot
+    const reach = pace * duty / rate, lift = Math.min(1, sp / 0.8) * (0.07 + run * 0.34);
+    const lF = footAt(ph / TAU, duty, reach, lift), rF = footAt(ph / TAU + 0.5, duty, reach, lift);
+    const lean = (walk * 0.06 + run * 0.3) * 0.55;
+    let [lLeg, lKnee, lOut] = legTo(lF, way, bodyY, lean), [rLeg, rKnee, rOut] = legTo(rF, way, bodyY, lean);
     // arms swing against the legs, carried a little forward and bent to 90 degrees when running
-    const armAmp = walk * 0.35 + run * 0.75;
+    const armAmp = (walk * 0.35 + run * 0.75) * (this.back ? -0.6 : 1);
     let lSh = -s * armAmp - run * 0.2, rSh = s * armAmp - run * 0.2;
     let lShZ = 0.1 + run * 0.06, rShZ = -0.1 - run * 0.06;
     let lEl = -(0.2 + walk * 0.15 + run * 1.15) - Math.max(0, s) * run * 0.35;
@@ -217,7 +268,6 @@ export class PlayerModel {
     let rootY = 0, rootPitch = 0, rootRoll = 0;
     const idle = sp < 0.15;
     if (idle) { lLeg = 0.05; rLeg = -0.05; lKnee = rKnee = 0.12; lSh = rSh = 0.05; lEl = rEl = -0.35; pitch = 0.05; twist = 0; }
-    const st = b.state;
     const lineman = b.pos === "OL" || b.pos === "DL";
     if (st === "stance") {
       if (lineman) {
@@ -335,24 +385,35 @@ export class PlayerModel {
     }
     if (!(st === "ok" || st === "juke" || st === "stiff" || st === "stumble" || st === "dejected") || b.anim === "block" || b.engaged) twist = 0;
     if (carrier && st === "jump") { lSh = -0.9; lEl = -0.9; lShZ = 0.35; } // he has it: the free arm comes down for balance
+    // the states that keep the legs walking or running; the others pose them
+    const gait = !idle && !b.engaged && b.anim !== "block" && GAIT.has(st);
+    if (!gait) lOut = rOut = 0;
     // apply
     const k = Math.min(1, dt * 14);
+    // legs keep up closely once he's in stride, so a planted foot doesn't drift
+    this.gaitT = gait ? (this.gaitT || 0) + dt : 0;
+    const kl = Math.min(1, dt * (14 + Math.min(1, this.gaitT / 0.25) * 30));
+    const G = (o, v) => o + (v - o) * kl;
+    this.hipYaw = (this.hipYaw || 0) + ((gait ? turn : 0) - (this.hipYaw || 0)) * Math.min(1, dt * 8);
     const L = (o, v) => o + (v - o) * k;
     this.body.position.y = L(this.body.position.y, bodyY);
     this.body.rotation.x = L(this.body.rotation.x, pitch * 0.55);
     this.chest.rotation.x = L(this.chest.rotation.x, pitch * 0.45);
     this.chest.rotation.z = L(this.chest.rotation.z, roll);
-    this.chest.rotation.y = L(this.chest.rotation.y, twist);
+    this.body.rotation.y = this.hipYaw;
+    this.twist = L(this.twist || 0, twist);
+    this.chest.rotation.y = this.twist - this.hipYaw;
     const N = this.headPose || (this.headPose = [0, 0]);
-    N[0] = L(N[0], headPitch); N[1] = L(N[1], -twist * 0.8);
+    N[0] = L(N[0], headPitch); N[1] += ((b.look == null ? 0 : Math.max(-1.1, Math.min(1.1, wrap(b.look - b.face)))) - twist * 0.8 - N[1]) * (b.look == null ? k : Math.min(1, dt * 6));
     this.head.rotation.set(N[0], N[1], 0, "YXZ");
     // kept apart from the bones: hands.js moves the arms on from here to reach for the ball
     const A = this.armPose || (this.armPose = [0, 0.1, -0.3, 0, -0.1, -0.3]), ka = st === "throw" ? Math.min(1, dt * 26) : k;
     [lSh, lShZ, lEl, rSh, rShZ, rEl].forEach((v, i) => { A[i] += (v - A[i]) * ka; });
     la.sh.rotation.set(A[0], 0, A[1]); la.el.rotation.set(A[2], 0, 0);
     ra.sh.rotation.set(A[3], 0, A[4]); ra.el.rotation.set(A[5], 0, 0);
-    ll.hp.rotation.x = L(ll.hp.rotation.x, lLeg); rl.hp.rotation.x = L(rl.hp.rotation.x, rLeg);
-    ll.kn.rotation.x = L(ll.kn.rotation.x, lKnee); rl.kn.rotation.x = L(rl.kn.rotation.x, rKnee);
+    ll.hp.rotation.x = G(ll.hp.rotation.x, lLeg); rl.hp.rotation.x = G(rl.hp.rotation.x, rLeg);
+    ll.hp.rotation.z = G(ll.hp.rotation.z, lOut); rl.hp.rotation.z = G(rl.hp.rotation.z, rOut);
+    ll.kn.rotation.x = G(ll.kn.rotation.x, lKnee); rl.kn.rotation.x = G(rl.kn.rotation.x, rKnee);
     this.rootY = L(this.rootY || 0, rootY);
     this.rootPitch = L(this.rootPitch || 0, rootPitch);
     this.rootRoll = rootRoll;
