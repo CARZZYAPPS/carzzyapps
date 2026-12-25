@@ -296,7 +296,7 @@
 
     function isGamePage() {
         // Rhythm Runner and Mastermind singleplayer earn XP by rounds instead.
-        return /^\/(basketball|hockey-shootout|hockey|mastermind\/multiplayer|decrossybus|crema-rush|card-games|radical-clicker|trivia|right-on-time|carzzy-chords|jeopardy)\//i
+        return /^\/(games\/(basketball|hockey-shootout|hockey|mastermind\/multiplayer|decrossybus|crema-rush|card-games|trivia|right-on-time|jeopardy)|math\/radical-clicker|tools\/carzzy-chords)\//i
             .test(location.pathname);
     }
 

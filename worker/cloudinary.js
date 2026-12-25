@@ -1,5 +1,5 @@
 // Deletes a profile picture from Cloudinary when its owner removes it. Also
-// used for uploaded Carzzy Football team logos (football/js/logo-upload.js),
+// used for uploaded Carzzy Football team logos (games/football/js/logo-upload.js),
 // which carry the uploader's UID the same way.
 //
 //   POST /api/profile/delete-photo   body: { idToken, url }

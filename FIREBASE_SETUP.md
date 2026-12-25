@@ -17,9 +17,9 @@ The Firebase web configuration is public client configuration. Do not put servic
 
 ## Crema Rush cloud saves
 
-Crema Rush (`/Crema-Rush/`, `/Crema-Rush/no-graphics.html`, and
-`/Crema-Rush/yes-graphics.html`) uses the Firebase project configured in
-`Crema-Rush/firebase-config.js`, which can differ from the site-wide
+Crema Rush (`/games/Crema-Rush/`, `/games/Crema-Rush/no-graphics.html`, and
+`/games/Crema-Rush/yes-graphics.html`) uses the Firebase project configured in
+`games/Crema-Rush/firebase-config.js`, which can differ from the site-wide
 `firebase-config.js`. It uses Firebase Authentication and Firestore directly;
 Cloud Functions are not required. Enable **Email/Password** and **Anonymous**
 under **Authentication > Sign-in method**, then deploy the root
@@ -112,7 +112,7 @@ keep their password safe.
 Rhythm Runner saves each signed-in player's best score directly from the browser
 to `carzzyPlayers/{UID}` in the field `RRBest` (no Cloud Function). Firestore
 rules let a player write only their own document, only the `RRBest` field, and
-only to raise it. The public leaderboard (`/Leaderboards/RR/`) reads the top 100
+only to raise it. The public leaderboard (`/games/Leaderboards/RR/`) reads the top 100
 `RRBest` values and shows each player's name from `usernames/{UID}`. Players who
 are not signed in don't save scores.
 
@@ -163,7 +163,7 @@ show the role as a tag next to the name.
 
 Roles: `owner`, `admin`, `developer`, `moderator`, `tester` (the list is in
 `.github/scripts/sync-staff-roles.js`; the tag styles are in
-`Leaderboards/RR/index.html`).
+`games/Leaderboards/RR/index.html`).
 
 The list is managed in `.github/staff.json` (`"staff": { "UID": "role" }`).
 Pushing a change to that file on `main` runs the **Firestore rules & staff

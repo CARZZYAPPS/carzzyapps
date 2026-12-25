@@ -5,7 +5,8 @@
     the category pages (/games/, /tools/, /math/, /music/) are all built from it,
     so adding a project here makes it show up everywhere it belongs.
 
-    cats:  the categories it appears in. The first one is its main category.
+    cats:  the categories it appears in. The first one is its main category,
+           and the folder the project lives in (e.g. /games/mastermind/).
     kind:  the short label under the title.
     titleHtml: optional markup for the visible title (e.g. an SVG icon); title stays plain text for alt text.
     isNew: shows a "New" badge.
@@ -26,21 +27,21 @@ var CATEGORIES = [
 var PROJECTS = [
     {
         id: 'rhythm-runner', img: '/images/rhythm-runner.jpg?v=2',
-        title: 'Rhythm Runner', url: '/Rhythm-Runner/',
+        title: 'Rhythm Runner', url: '/games/Rhythm-Runner/',
         cats: ['games', 'music'], kind: 'Endless runner', isNew: true,
         desc: 'Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates and collect the melody note by note.',
         tags: ['3D', 'Built-in music', 'Mobile friendly']
     },
     {
         id: 'mastermind', img: '/images/mastermind.jpg?v=6',
-        title: 'Mastermind', url: '/mastermind/',
+        title: 'Mastermind', url: '/games/mastermind/',
         cats: ['games'], kind: 'Puzzle',
         desc: 'Play the classic game of Mastermind online and try to crack the code in 10 moves or less.',
         tags: ['Singleplayer', 'Multiplayer']
     },
     {
         id: 'football', img: '/images/football.jpg?v=2',
-        title: 'Football', url: '/football/',
+        title: 'Football', url: '/games/football/',
         cats: ['games'], kind: 'Sports', featured: true, isNew: true,
         desc: 'A 3D football game. Call plays, then lead your team through a season of the CFL, the Carzzy Football League.',
         featureDesc: 'Call plays, run, pass and kick in 3D. Play a quick game, play online with a friend, become a pro as one player, or lead your own team through a CFL season and try to win the Carzzy Cup.',
@@ -48,50 +49,50 @@ var PROJECTS = [
     },
     {
         id: 'decrossybus', img: '/images/decrossybus.jpg',
-        title: 'DeCrossyBus', url: '/DeCrossyBus/',
+        title: 'DeCrossyBus', url: '/games/DeCrossyBus/',
         cats: ['games'], kind: 'Arcade',
         desc: 'Why did DeBus cross the road? To save us from copyright infringement, of course.',
         tags: ['Arcade', 'Mobile friendly']
     },
     {
         id: 'leaderboards', img: '/images/leaderboards.jpg',
-        title: 'Leaderboards', url: '/Leaderboards/',
+        title: 'Leaderboards', url: '/games/Leaderboards/',
         cats: ['games'], kind: 'High scores',
         desc: "See who's on top. Click here to view the leaderboards.",
         tags: ['Rankings']
     },
     {
         id: 'right-on-time', img: '/images/right-on-time.jpg',
-        title: 'Right On Time', url: '/right-on-time/',
+        title: 'Right On Time', url: '/games/right-on-time/',
         cats: ['games'], kind: 'Reflex challenge',
         desc: 'A stopwatch where you try to stop it exactly on the second.',
         tags: ['Timing', 'Quick play']
     },
     {
         id: 'hockey-shootout', img: '/images/hockey-shootout.jpg',
-        title: 'Hockey Shootout', url: '/Hockey-Shootout/',
+        title: 'Hockey Shootout', url: '/games/Hockey-Shootout/',
         cats: ['games'], kind: 'Sports',
         desc: 'Exactly what it sounds like.',
         tags: ['Sports', 'Arcade']
     },
     {
         id: 'scymores-games', img: '/images/scymore-shapes.jpg',
-        title: "Scymore's Games", url: '/scymores-games/',
+        title: "Scymore's Games", url: '/games/scymores-games/',
         cats: ['games'], kind: 'Collection',
         desc: 'New games coming soon!',
         tags: ['Collection']
     },
     {
         id: '2k-hoops', img: '/images/2k-hoops.jpg',
-        title: '2K Hoops', url: '/Basketball/',
+        title: '2K Hoops', url: '/games/Basketball/',
         cats: ['games'], kind: 'Sports · Made by ACM',
         desc: 'A fun online basketball game.',
         tags: ['Sports', 'Arcade', '❌ Not mobile friendly (yet!)']
     },
     {
         id: 'radical-clicker', img: '/images/radical-clicker.jpg',
-        title: 'Radical Clicker', url: '/Radical-Clicker/',
-        cats: ['games', 'math'], kind: 'Clicker',
+        title: 'Radical Clicker', url: '/math/Radical-Clicker/',
+        cats: ['math', 'games'], kind: 'Clicker',
         desc: 'A clicker game that counts in radicals.',
         tags: ['Math', 'Idle']
     },
@@ -104,43 +105,43 @@ var PROJECTS = [
     },
     {
         id: 'carzzy-chords', img: '/images/carzzy-chords.jpg',
-        title: 'Carzzy Chords', url: '/Carzzy-Chords/',
-        cats: ['music', 'tools'], kind: 'Piano practice', isNew: true,
+        title: 'Carzzy Chords', url: '/tools/Carzzy-Chords/',
+        cats: ['tools', 'music'], kind: 'Piano practice', isNew: true,
         desc: 'The perfect tool to practice piano chords.',
         tags: ['Piano', 'Practice']
     },
     {
         id: 'metronome', img: '/images/metronome.jpg',
-        title: 'Metronome', url: '/Metronome/',
-        cats: ['music', 'tools'], kind: 'Music tool',
+        title: 'Metronome', url: '/tools/Metronome/',
+        cats: ['tools', 'music'], kind: 'Music tool',
         desc: 'An online metronome to keep your practice perfectly in time.',
         tags: ['Music', 'Practice']
     },
     {
         id: 'carzzy-countdown', img: '/images/carzzy-countdown.jpg',
-        title: 'Carzzy Countdown', url: '/carzzy-countdown/',
+        title: 'Carzzy Countdown', url: '/tools/carzzy-countdown/',
         cats: ['tools'], kind: 'Utility', isNew: true,
         desc: 'A simple, customizable countdown timer. Set a countdown for any event, save it, and share it with others.',
         tags: ['Save', 'Share']
     },
     {
         id: 'radical-stopwatch', img: '/images/radical-stopwatch.jpg',
-        title: 'Radical Stopwatch', url: '/Radical-Stopwatch/',
+        title: 'Radical Stopwatch', url: '/math/Radical-Stopwatch/',
         cats: ['math'], kind: 'Utility',
         desc: 'A stopwatch that counts in radicals.',
         tags: ['Math', 'Timer']
     },
     {
         id: 'stat-calc', img: '/images/stat-calc.jpg',
-        title: 'Statistics Calculator', url: '/Stat-Calc/',
-        cats: ['math', 'tools'], kind: 'Calculator',
+        title: 'Statistics Calculator', url: '/tools/Stat-Calc/',
+        cats: ['tools', 'math'], kind: 'Calculator',
         desc: 'Calculator for mean, median, mode, z-scores, and more.',
         tags: ['Statistics', 'Study']
     },
     {
         id: 'miles-km', img: '/images/miles-km.jpg',
-        title: 'Miles to Kilometers', titleHtml: 'Miles <svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h12M5 5L2 8l3 3M11 5l3 3-3 3"/></svg> Kilometers', url: '/miles-km-convert/',
-        cats: ['math', 'tools'], kind: 'Converter',
+        title: 'Miles to Kilometers', titleHtml: 'Miles <svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h12M5 5L2 8l3 3M11 5l3 3-3 3"/></svg> Kilometers', url: '/tools/miles-km-convert/',
+        cats: ['tools', 'math'], kind: 'Converter',
         desc: 'Convert miles to kilometers, and vice versa, easily with our handy converter.',
         tags: ['Units', 'Quick']
     }
@@ -167,7 +168,7 @@ var PROJECTS = [
         var glow = (i * 37 + 15) % 100;
         var badges = '<span>' + esc(main ? main.name : '') + '</span>' + (p.isNew ? '<span class="new">New</span>' : '') + (p.soon ? '<span class="soon">Coming soon</span>' : '');
         var tags = (p.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
-        var cta = p.cats[0] === 'games' ? 'Play' : 'Open';
+        var cta = p.cats.indexOf('games') !== -1 ? 'Play' : 'Open';
         return '' +
             '<a class="cz-card" href="' + esc(p.url) + '" data-cover="' + esc(p.cats[0]) + '" style="--glow:' + glow + '%">' +
                 '<span class="cz-cover' + (p.img ? ' has-img' : '') + '">' +
@@ -190,7 +191,7 @@ var PROJECTS = [
     function featureHTML(p) {
         var badges = p.cats.map(function (id) { var c = catById(id); return c ? '<span>' + esc(c.name) + '</span>' : ''; }).join('') +
             (p.isNew ? '<span class="new">New</span>' : '') + (p.soon ? '<span class="soon">Coming soon</span>' : '');
-        var cta = p.cats[0] === 'games' ? 'Play now' : 'Open';
+        var cta = p.cats.indexOf('games') !== -1 ? 'Play now' : 'Open';
         return '' +
             '<span class="cz-cover' + (p.img ? ' has-img' : '') + '">' +
                 (p.img ? '<img class="cz-shot" src="' + esc(p.img) + '" alt="' + esc(p.title) + ' screenshot">' : '') +

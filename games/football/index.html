@@ -1,0 +1,82 @@
+---
+layout: null
+---
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Football | Carzzy Apps</title>
+
+    <meta name="description" content="Football is a 3D American football game: call plays from a full playbook, run, pass and kick, then lead a franchise through a season, the playoffs and the draft.">
+    <meta name="keywords" content="Carzzy Football, CFL, Carzzy Football League, football game, 3D football, American football, browser game, Carzzy Apps">
+    <meta name="author" content="Avis, DeBus">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="theme-color" content="#05070b">
+    <meta name="color-scheme" content="dark">
+    <meta name="application-name" content="Carzzy Apps">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Carzzy Apps">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="Football | Carzzy Apps">
+    <meta property="og:description" content="Call plays, run, pass and kick in a 3D American football game, then lead a franchise through a season, the playoffs and the draft.">
+    <meta property="og:url" content="https://www.carzzyapps.com/games/football/">
+    <meta property="og:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta property="og:image:alt" content="Carzzy Apps logo">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Football | Carzzy Apps">
+    <meta name="twitter:description" content="Call plays, run, pass and kick in a 3D American football game, then lead a franchise through a season, the playoffs and the draft.">
+    <meta name="twitter:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta name="twitter:image:alt" content="Carzzy Apps logo">
+    <link rel="canonical" href="https://www.carzzyapps.com/games/football/">
+
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-VD38580YSL"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { dataLayer.push(arguments); }
+        gtag('js', new Date());
+        gtag('config', 'G-VD38580YSL');
+    </script>
+
+    <link rel="stylesheet" href="/games/football/css/style.css?v=15">
+
+    <script src="/firebase-config.js"></script>
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"
+      }
+    }
+    </script>
+    <script src="/shabbos-gate.js"></script>
+</head>
+
+<body>
+{% include navbar.html %}
+
+    <script src="/nav-bar.js"></script>
+
+    <main id="gp-app">
+        <canvas id="gl" aria-label="Football game view"></canvas>
+        <div id="ui">
+            <div id="screen"></div>
+            <div id="hud" class="hidden"></div>
+            <div id="overlay"></div>
+            <div id="toasts"></div>
+        </div>
+        <div id="boot">
+            <div class="boot-logo">CARZZY <span>FOOTBALL</span></div>
+            <div class="boot-sub">Loading the stadium...</div>
+        </div>
+    </main>
+    <noscript>Football needs JavaScript and WebGL.</noscript>
+
+    <script type="module" src="/games/football/js/main.js?v=51"></script>
+</body>
+
+</html>

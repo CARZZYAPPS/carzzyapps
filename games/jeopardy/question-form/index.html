@@ -1,0 +1,137 @@
+---
+layout: null
+---
+<!DOCTYPE html>
+<html lang="en-US">
+
+    <head>
+
+    <meta charset="utf-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jeopardy Question Form | Carzzy Apps</title>
+
+    <meta name="description" content="Submit a clue and its answer for the Carzzy Apps Jeopardy game.">
+    <meta name="keywords" content="Jeopardy question form, trivia clues, Carzzy Apps">
+    <meta name="author" content="Avis, DeBus">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#0a0a0a">
+    <meta name="color-scheme" content="dark">
+    <meta name="application-name" content="Carzzy Apps">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Carzzy Apps">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="Jeopardy Question Form | Carzzy Apps">
+    <meta property="og:description" content="Submit a clue and its answer for the Carzzy Apps Jeopardy game.">
+    <meta property="og:url" content="https://www.carzzyapps.com/games/jeopardy/question-form/">
+    <meta property="og:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta property="og:image:alt" content="Carzzy Apps logo">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Jeopardy Question Form | Carzzy Apps">
+    <meta name="twitter:description" content="Submit a clue and its answer for the Carzzy Apps Jeopardy game.">
+    <meta name="twitter:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta name="twitter:image:alt" content="Carzzy Apps logo">
+    <link rel="canonical" href="https://www.carzzyapps.com/games/jeopardy/question-form/">
+
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+
+        <style>
+    /* These headings were moved up one level (h2 -> h1 etc.); keep the
+       size and spacing they had before. Rules below still override this. */
+    h1 { font-size: 1.5em; margin-top: 0.83em; margin-bottom: 0.83em; }
+
+            body, html {
+                overflow: hidden;
+            }
+            body {
+                background: #0a0a0a;
+                color: #00d1b2;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                text-align: center;
+            }
+
+            h1 {
+				margin-top: 100px;
+                font-size: 32px;
+            }
+
+            input {
+            	height: 30px;
+            }
+
+            input, textarea {
+                background: #ddd;
+            	color: #3a3a3a;
+            	border: outset 5px #00d1b2;
+                border-radius: 10px;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                font-size: 17px;
+                font-weight: 500;
+                width: 50ch;
+                padding: 7px;
+				resize: none;
+            }
+
+            input::placeholder, textarea::placeholder {
+            	font-size: 17px;
+            }
+
+            .submit-btn {
+            	background: linear-gradient(135deg,rgb(0 209 178) 0%, rgb(0 130 144) 100%);
+                color: white;;
+                border: none;
+                border-radius: 10px;
+                font-size: 30px;
+                padding: 10px 20px;
+                width: 495px;
+                transition: 0.25s;
+				cursor: pointer;
+            }
+
+            .submit-btn:hover {
+                transform: translateY(-3px);
+                box-shadow: 0px 0px 15px rgba(0, 209, 178, 0.5);
+            }
+
+            footer {
+                margin-top: 50px;
+                margin-bottom: 30px;
+                font-size: 12.8px;
+                color: #444;
+            }
+
+            .form-intro {
+                font-weight: bold;
+                margin: 1.33em 0;
+            }
+
+        </style>
+
+  <style>
+    /* Base page font and spacing. These used to be applied to every page by the
+       old fetched navbar; they now live on each page that relies on them. */
+    html, body { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  </style>
+<script src="/shabbos-gate.js"></script>
+</head>
+
+    <body>
+{% include navbar.html %}
+
+		<script src="/nav-bar.js"></script>
+
+        <h1>Jeopardy Question Form</h1>
+        <p class="form-intro">Fill out the form below to submit your question for Jeopardy!</p>
+
+        <form action="https://formsubmit.co/support@carzzyapps.com" method="post">
+            <input type="text" name="Name" id="name" placeholder="Your Name" required><br><br>
+            <input type="email" name="Email address" id="email" placeholder="Email" required><br><br>
+            <textarea rows="10" name="Question" id="textbox" placeholder="Your question in proper format. 
+Example: Q:The best website ever. A:What is carzzyapps.com" required></textarea><br><br>
+			<button type="submit" class="submit-btn">Send</button>
+        </form>
+
+        <footer>Avis & DeBus v1.0.0 PRO</footer>
+
+</body>
+</html>

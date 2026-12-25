@@ -58,9 +58,9 @@ export const GAMES = {
 // Pages where time counts as play (path prefixes, matched case-insensitively).
 // Rhythm Runner and Mastermind singleplayer earn XP by rounds instead.
 const GAME_PAGES = [
-  "/basketball/", "/hockey-shootout/", "/hockey/", "/mastermind/multiplayer/",
-  "/decrossybus/", "/crema-rush/", "/card-games/", "/radical-clicker/", "/trivia/",
-  "/right-on-time/", "/carzzy-chords/", "/jeopardy/",
+  "/games/basketball/", "/games/hockey-shootout/", "/games/hockey/", "/games/mastermind/multiplayer/",
+  "/games/decrossybus/", "/games/crema-rush/", "/games/card-games/", "/math/radical-clicker/", "/games/trivia/",
+  "/games/right-on-time/", "/tools/carzzy-chords/", "/games/jeopardy/",
 ];
 
 export function isGamePage(path) {

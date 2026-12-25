@@ -5,6 +5,10 @@
 - If a session starts on a different branch, switch to `main` (`git checkout main && git pull`) before committing.
 - The repo moved to `https://github.com/CARZZYAPPS/carzzyapps.git`. If `origin` still points to the old `carzzyapps.github.io` URL, update it: `git remote set-url origin https://github.com/CARZZYAPPS/carzzyapps.git`.
 
+## Folders
+- Every game and tool lives in its main category's folder (`/games/mastermind/`, `/tools/Metronome/`, `/math/Radical-Clicker/`), which is also the first of its `cats` in `/catalog/catalog.js`. If a new one fits more than one category, ask which folder it goes in.
+- When a page moves, add its old address to `_redirects` (Cloudflare reads it; both the plain path and the `/*` line are needed) so old and shared links keep working.
+
 ## Shared auth scripts
 - Pages import `/auth/google.js`, `/auth/username.js`, `/auth/password-rules.js`, `/auth/leaderboards.js` and `/auth/name-filter.js` with a version tag (e.g. `/auth/google.js?v=2`) so browsers don't use a stale cached copy. When you change one of these files, bump the `?v=` number everywhere it's imported (including inside `google.js`).
 - To remove a name or photo from a Firebase profile, use `clearProfileFields` in `/auth/google.js`. `updateProfile(user, { displayName: null })` does not remove anything: the server treats null as "unchanged".
@@ -28,33 +32,33 @@
 - Games report rounds with `cz-xp-round-start` / `cz-xp-round-end` window events; add a game's id, par score, max score and minimum round length to `GAMES` in `worker/xp.js`. Only Rhythm Runner and Mastermind singleplayer report rounds; other game pages earn active-minute XP (`GAME_PAGES` there and `isGamePage` in `/carzzy-xp.js`). Autoclicker and automated-mouse checks are in `judgeActivity` there.
 
 ## Football player looks
-- Height, weight, skin and face are cosmetic (never ratings): `football/js/engine/looks.js` (choices and defaults), `football/js/render/face.js` (the 3D head), `football/js/ui/look-editor.js` (the editor). The rest of the model is `render/body.js` (jersey and body shapes, on a skeleton), `render/helmet.js`, `render/outfit.js` (materials and colors) and `render/players.js` (animation); officials and coaches use the same parts. Online, custom looks travel with the team pick (`onlineLooks` and `wearLooks` in `custom-teams.js`) and are put on a standard roster, so ratings stay fair. Your Be a Pro player joins whichever team you pick online (`wearStar`), as a starter with that spot's ratings; the lobby can turn it off (`settings.onlinePro`). Look choices that aren't part of the head (equipment, height, weight) go in `BODY_KEYS`; in equipment lists, 0 is what the game gives him. Saved players hold choices as list indexes, so only add new ones at the end of a list.
+- Height, weight, skin and face are cosmetic (never ratings): `games/football/js/engine/looks.js` (choices and defaults), `games/football/js/render/face.js` (the 3D head), `games/football/js/ui/look-editor.js` (the editor). The rest of the model is `render/body.js` (jersey and body shapes, on a skeleton), `render/helmet.js`, `render/outfit.js` (materials and colors) and `render/players.js` (animation); officials and coaches use the same parts. Online, custom looks travel with the team pick (`onlineLooks` and `wearLooks` in `custom-teams.js`) and are put on a standard roster, so ratings stay fair. Your Be a Pro player joins whichever team you pick online (`wearStar`), as a starter with that spot's ratings; the lobby can turn it off (`settings.onlinePro`). Look choices that aren't part of the head (equipment, height, weight) go in `BODY_KEYS`; in equipment lists, 0 is what the game gives him. Saved players hold choices as list indexes, so only add new ones at the end of a list.
 
 ## Phone controls
-- Football's touch stick and buttons are in `football/js/touch.js`; they press the same actions as the keyboard (`football/js/input.js`), so a new key action needs a button there too. `html.gp-touch` is on while a touch screen is in use.
-- Rhythm Runner plays the same on phones as on computers (one leaderboard, same difficulty): only the controls differ, arrow and color buttons, plus swipes to turn and taps to switch color; holding an arrow or a swipe keeps turning (`initInput` in `Rhythm-Runner/game.js`).
+- Football's touch stick and buttons are in `games/football/js/touch.js`; they press the same actions as the keyboard (`games/football/js/input.js`), so a new key action needs a button there too. `html.gp-touch` is on while a touch screen is in use.
+- Rhythm Runner plays the same on phones as on computers (one leaderboard, same difficulty): only the controls differ, arrow and color buttons, plus swipes to turn and taps to switch color; holding an arrow or a swipe keeps turning (`initInput` in `games/Rhythm-Runner/game.js`).
 
 ## Football saves
-- Be a Pro is a career over many seasons: a second league saved next to the franchise, marked by `L.pro` (`football/js/engine/season.js`). A trade request can change `L.userTeam` mid-season, so never assume it is the club he started with. Signed-in saves are fields of `footballSaves/{uid}` (`profile`, `season`, `live`, `proSeason`, `proLive`); a new field must be added to `football/js/cloud.js` and `firestore.rules`.
+- Be a Pro is a career over many seasons: a second league saved next to the franchise, marked by `L.pro` (`games/football/js/engine/season.js`). A trade request can change `L.userTeam` mid-season, so never assume it is the club he started with. Signed-in saves are fields of `footballSaves/{uid}` (`profile`, `season`, `live`, `proSeason`, `proLive`); a new field must be added to `games/football/js/cloud.js` and `firestore.rules`.
 
 ## Rhythm Runner track
-- Every 16 beats the track changes its bend, walls and scenery at random (`BENDS`, `sectionAt`, `updateTrack` in `Rhythm-Runner/game.js`). Bends are only drawn, in the vertex shaders: any new material in the tunnel must go through `bendable`/`bendAll`, or it won't follow the track.
+- Every 16 beats the track changes its bend, walls and scenery at random (`BENDS`, `sectionAt`, `updateTrack` in `games/Rhythm-Runner/game.js`). Bends are only drawn, in the vertex shaders: any new material in the tunnel must go through `bendable`/`bendAll`, or it won't follow the track.
 
 ## Realtime Database
-- Rules live in `database.rules.json` and are deployed by `.github/workflows/staff-roles.yml` (with `firestore.rules`). Deploying replaces every Realtime Database rule, so any new path must be added there. `lobbies` is Mastermind multiplayer; `footballRooms` is Football online multiplayer (`football/js/online.js`).
+- Rules live in `database.rules.json` and are deployed by `.github/workflows/staff-roles.yml` (with `firestore.rules`). Deploying replaces every Realtime Database rule, so any new path must be added there. `lobbies` is Mastermind multiplayer; `footballRooms` is Football online multiplayer (`games/football/js/online.js`).
 
 ## Staff roles
 - Staff are listed in `.github/staff.json` (UID → role: owner, admin, developer, moderator, tester), synced to `staffRoles/{uid}` by `.github/workflows/staff-roles.yml`. Any role passes the under-construction gates and shows a tag on leaderboards. UIDs in its `hiddenFromLeaderboards` list never appear on any leaderboard (enforced in `worker/leaderboard.js` and the sync). The sync deletes `staffRoles` docs not in the file, so never add staff any other way. That workflow also runs on every `firestore.rules` change.
 
 ## Site footer
 - The footer lives in `/_includes/site-footer.html` (styles in `/site-footer.css`). Pages add it with `{% include site-footer.html %}` just before `</body>`; edit the include, not individual pages.
-- It goes on every page except the games and tools themselves (hub pages like `/mastermind/` and `/jeopardy/` keep it).
+- It goes on every page except the games and tools themselves (hub pages like `/games/mastermind/` and `/games/jeopardy/` keep it).
 
 ## Hosting
 - The site is hosted on Cloudflare Workers, not GitHub Pages. `.github/workflows/deploy-cloudflare.yml` builds it with Jekyll (`bundle exec jekyll build` → `_site/`) on every push to `main` and deploys with `wrangler deploy` (config in `wrangler.jsonc`).
 - Server-side code goes in `worker/index.js`; only `/api/*` requests run it. Secrets go in Cloudflare (`npx wrangler secret put NAME`), never in the repo.
 - Repo-only files (docs, Firebase config, worker code) are listed under `exclude:` in `_config.yml` so they aren't published.
-- Link to pages with site-relative paths (`/mastermind/`), not `carzzyapps.github.io` URLs.
+- Link to pages with site-relative paths (`/games/mastermind/`), not `carzzyapps.github.io` URLs.
 - `admin.carzzyapps.com` uses a separate Firebase project: never share sign-in with it (excluded in `nav-bar.js` and `worker/shared-session.js`).
 - Subdomains are separate repos with their own Workers: `admin`, `support` (CARZZYAPPS org) and `code` (CarzzyCoder). `support` builds with Jekyll and copies `_includes/navbar.html` and `site-footer.html` from this repo when it builds; `.github/workflows/update-subdomains.yml` starts that build whenever either changes, and loads `https://www.carzzyapps.com/nav-bar.js`, so keep `nav-bar.js` working when loaded from another origin (use `CZ_SITE` for links and redirects to the main site).
 - Sign-in is shared across subdomains (`worker/shared-session.js` + the shared-session code in `nav-bar.js`). The navbar's name/photo go in the `cz_nav` cookie so subdomains can show them instantly. After a shared sign-in, only www pages reload; a subdomain page with its own Firebase should add `<meta name="cz-reload-on-shared-sign-in">` or listen for the `cz-shared-sign-in` event.
