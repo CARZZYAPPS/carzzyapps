@@ -612,3 +612,20 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
   .home .menu:not(.more) small { display: none; }
   .hubbar .who h1 { font-size: 22px !important; }
 }
+
+/* the commentators' captions (js/commentary.js) */
+#booth { position: absolute; left: 50%; bottom: 122px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100% - 32px)); box-sizing: border-box; display: flex; gap: 10px; align-items: baseline; padding: 8px 14px; background: rgba(8,12,18,0.82); border-radius: 4px; border-left: 3px solid #3fb7ff; font-size: 15px; line-height: 1.35; }
+#booth b { flex: none; color: #7fd0ff; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+#booth.duke { border-left-color: #ff9f43; }
+#booth.duke b { color: #ffbe7d; }
+#booth.top { top: 14px; bottom: auto; }
+/* touch: left of the buttons (above them on a narrow screen); taps go through to the stick */
+.gp-touch #booth { left: calc(10px + env(safe-area-inset-left, 0px)); right: 246px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); transform: none; max-width: min(400px, calc(100% - 256px)); padding: 5px 10px; font-size: 13px; }
+.gp-touch #booth.top { left: 50%; right: auto; top: 8px; bottom: auto; transform: translateX(-50%); max-width: min(400px, calc(100% - 24px)); }
+@media (max-width: 560px) {
+  .gp-touch #booth { right: 10px; max-width: calc(100% - 20px); bottom: calc(196px + env(safe-area-inset-bottom, 0px)); }
+  .gp-touch.gp-booth .playcall { padding-top: 70px; } /* room for the captions over the play calling */
+}
+@media (max-height: 520px) {
+  .gp-touch.gp-booth .playcall { padding-top: 56px; }
+}

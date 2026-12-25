@@ -633,6 +633,7 @@ export class Match {
     this.twoMinDone[this.quarter] = true;
     this.clockRunning = false;
     this.banner("Two-Minute Warning", "", "info", 1.8);
+    this.emit({ t: "twomin" });
     this.emit({ t: "whistle" });
   }
 
@@ -1108,7 +1109,7 @@ export class Match {
 
   enforcePreSnap() {
     const pen = this.play.penalties[this.play.penalties.length - 1];
-    this.emit({ t: "flag" });
+    this.emit({ t: "flag", pre: pen.text, team: pen.team, yds: pen.yards });
     const offense = pen.team === this.poss;
     const T = this.teams[pen.team];
     T.stats.penalties++; T.stats.penYds += pen.yards;
@@ -1339,7 +1340,28 @@ export class Match {
     if (this.userTeam < 0) this.whistleDur = 0.4;
     this.updateXFactors(res);
     this.resolvePlay(res);
+    this.emit(this.callOf(res));
     if (this.phase !== "final") this.setPhase("whistle");
+  }
+
+  // What the commentators need to know about the play that just ended (see
+  // commentary.js). Plain values only, so it reaches an online guest as it is.
+  callOf(res) {
+    const P = this.play;
+    const nm = (b) => b?.rp?.last || "";
+    const pen = P.penalties.find((p) => p.accepted != null);
+    const team = res.team ?? P.possTeam;
+    const ret = P.returner && P.returnStartZ != null && team === P.def && (res.z != null || res.kind === "td");
+    return {
+      t: "call", play: P.kind, kind: res.kind, off: P.off, team,
+      down: P.downAtSnap || 0, yds: P.gainYds ?? 0, pass: !!P.completion, who: nm(P.carrier), qb: nm(P.passer),
+      rec: nm(P.passTarget), tackler: nm(P.lastTackler), broken: nm(P.brokenUpBy), kicker: nm(this.offBody(P.kind === "fg" ? "K" : "P")),
+      sack: !!P.sack, int: !!P.interception, fum: !!(P.fumbleRecoverer && P.fumbleRecoverer.team !== P.off), away: !!P.throwAway,
+      first: !!P.madeFirst, downs: !!P.onDowns, blocked: !!P.blocked, onside: !!P.onside, pat: !!P.isPAT, two: !!P.isTwoPt, scored: !!P.tdScored,
+      dist: P.fgDist || 0, ret: ret ? Math.round(this.gain(P.def, P.returnStartZ, res.kind === "td" ? this.zOf(P.def, 100) : res.z)) : null,
+      pen: pen ? pen.text : "", penTeam: pen ? pen.team : null, penYds: pen ? pen.yards : 0, penOk: !!pen?.accepted,
+      poss: this.poss, los: this.los, sc: this.teams.map((t) => t.score),
+    };
   }
 
   // ---------------- X-Factors
@@ -1531,12 +1553,14 @@ export class Match {
         if (P.downAtSnap === 3) T.stats.thirdConv++;
         if (P.downAtSnap === 4) T.stats.fourthConv++;
         this.emit({ t: "firstdown" });
+        P.madeFirst = true;
       } else this.down++;
       clockStops = res.kind === "oob";
     }
 
     if (this.down > 4 && res.kind !== "td" && endTeam === off) {
       this.banner("TURNOVER ON DOWNS", "", "turnover", 2.2);
+      P.onDowns = true;
       this.finishDrive("Downs");
       this.startPossession(def, 100 - this.los, "Downs");
       clockStops = true;

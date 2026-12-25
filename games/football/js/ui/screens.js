@@ -1683,7 +1683,10 @@ export class Screens {
     const ballOpts = [{ id: "none", name: "Standard" }, { id: "trail", name: "Comet trail", disabled: !isUnlocked(P, "ball_trail") }, { id: "gold", name: "Golden", disabled: !isUnlocked(P, "gold_ball") }];
     return h("div", { class: "settings" }, h("div", { class: "panel" },
       h("h3", null, "Audio"),
-      h("div", { class: "opt" }, h("label", null, "Volume"), range("volume", 0, 1, 0.05))), h("div", { class: "panel" },
+      h("div", { class: "opt" }, h("label", null, "Volume"), range("volume", 0, 1, 0.05)),
+      h("div", { class: "opt" }, h("label", null, "Commentators"), seg([{ id: "voice", name: "Voices and captions" }, { id: "text", name: "Captions only" }, { id: "off", name: "Off" }], st.commentary, (v) => { st.commentary = v; save(); }, { audio: this.audio })),
+      h("div", { class: "opt" }, h("label", null, "Commentator volume"), range("commentaryVol", 0, 1, 0.05)),
+      h("div", { class: "small muted", style: { margin: "10px 0 0" } }, "The commentators use the voices built into your device, so they sound different from one device to another. If yours has none, you still get the captions.")), h("div", { class: "panel" },
       h("h3", null, "Gameplay"),
       h("div", { class: "opt" }, h("label", null, "Default difficulty"), seg(DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, disabled: d.id === 3 && !isUnlocked(P, "legend") })), st.difficulty, (v) => { st.difficulty = v; save(); }, { audio: this.audio })),
       h("div", { class: "opt" }, h("label", null, "Default quarter"), seg(QTRS, st.quarterMin, (v) => { st.quarterMin = v; save(); }, { audio: this.audio })),

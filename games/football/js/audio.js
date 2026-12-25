@@ -19,6 +19,8 @@ export class Audio {
     this.ctx = null;
     this.vol = 0.7;
     this.crowdVol = CROWD_VOL.neutral;
+    this.duck = 1;         // the crowd is turned down a little while the commentators talk
+    this.duckTo = 1;
     this.crowdLevel = 0.25;
     this.crowdTarget = 0.25;
     this.clips = {};
@@ -117,13 +119,14 @@ export class Audio {
   // side: "home", "away" or "neutral"
   setCrowdSide(side) {
     this.crowdVol = CROWD_VOL[side] ?? CROWD_VOL.neutral;
-    if (this.crowdBus) this.crowdBus.gain.value = this.crowdVol;
   }
 
   update(dt) {
     if (!this.ctx) return;
     this.crowdLevel += (this.crowdTarget - this.crowdLevel) * Math.min(1, dt * 2.5);
     this.crowdTarget += (0.22 - this.crowdTarget) * Math.min(1, dt * 0.35);
+    this.duck += (this.duckTo - this.duck) * Math.min(1, dt * 6);
+    this.crowdBus.gain.value = this.crowdVol * this.duck;
     // People chatting all the time; clapping, whistling and shouting comes in as it gets loud.
     const up = Math.max(0, this.crowdLevel - 0.2);
     this.murmurGain.gain.value = 0.3 + Math.min(0.2, up * 0.25);
