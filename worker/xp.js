@@ -70,7 +70,7 @@ export const GAMES = {
 // Keep in step with isGamePage in /carzzy-xp.js.
 const GAME_PAGES = [
   "/games/rhythm-runner/", "/games/mastermind/singleplayer/", "/games/sports/football/",
-  "/games/sports/basketball/", "/games/sports/hockey-shootout/", "/games/sports/hockey/", "/games/mastermind/multiplayer/",
+  "/games/sports/basketball/", "/games/sports/hockey/", "/games/mastermind/multiplayer/",
   "/games/decrossybus/", "/games/crema-rush/", "/games/card-games/", "/other/radical-clicker/", "/games/trivia/",
   "/games/right-on-time/", "/tools/carzzy-chords/", "/games/jeopardy/",
 ];

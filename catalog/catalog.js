@@ -7,6 +7,8 @@
 
     cats:  the categories it appears in. The first one is its main category,
            and the folder the project lives in (e.g. /games/mastermind/).
+    group: puts it on a page of its own inside its category (/games/sports/) instead of
+           the category's list, where one card (hub: the group's name) links to that page.
     kind:  the short label under the title.
     titleHtml: optional markup for the visible title (e.g. an SVG icon); title stays plain text for alt text.
     cta:   optional button text on the card (default: Play for games, Open for the rest).
@@ -40,9 +42,16 @@ var PROJECTS = [
         tags: ['Singleplayer', 'Multiplayer']
     },
     {
+        id: 'sports', img: '/images/sports.jpg',
+        title: 'Sports', url: '/games/sports/',
+        cats: ['games'], kind: 'Collection', hub: 'sports', cta: 'Browse',
+        desc: 'Football, hockey and basketball, all in one place.',
+        tags: ['3D', 'Multiplayer']
+    },
+    {
         id: 'football', img: '/images/football.jpg?v=2',
         title: 'Football', url: '/games/sports/football/',
-        cats: ['games'], kind: 'Sports', featured: true, isNew: true,
+        cats: ['games'], group: 'sports', kind: 'Sports', featured: true, isNew: true,
         desc: 'A 3D football game. Call plays, then lead your team through a season of the CFL, the Carzzy Football League.',
         featureDesc: 'Call plays, run, pass and kick in 3D. Play a quick game, play online with a friend, become a pro as one player, or lead your own team through a CFL season and try to win the Carzzy Cup.',
         tags: ['3D', 'Sports']
@@ -50,7 +59,7 @@ var PROJECTS = [
     {
         id: 'hockey', img: '/images/hockey.jpg',
         title: 'Hockey', url: '/games/sports/hockey/',
-        cats: ['games'], kind: 'Sports', soon: true,
+        cats: ['games'], group: 'sports', kind: 'Sports', soon: true,
         desc: 'A 3D hockey game. Skate, deke, check and score, play a friend online, or chase the Carzzy Cup in the CHL, the Carzzy Hockey League.',
         tags: ['3D', 'Sports', 'Multiplayer', 'Mobile friendly']
     },
@@ -69,13 +78,6 @@ var PROJECTS = [
         tags: ['Timing', 'Quick play']
     },
     {
-        id: 'hockey-shootout', img: '/images/hockey-shootout.jpg',
-        title: 'Hockey Shootout', url: '/games/sports/Hockey-Shootout/',
-        cats: ['games'], kind: 'Sports',
-        desc: 'Exactly what it sounds like.',
-        tags: ['Sports', 'Arcade']
-    },
-    {
         id: 'scymores-games', img: '/images/scymore-shapes.jpg',
         title: "Scymore's Games", url: '/games/scymores-games/',
         cats: ['games'], kind: 'Collection',
@@ -85,7 +87,7 @@ var PROJECTS = [
     {
         id: '2k-hoops', img: '/images/2k-hoops.jpg',
         title: '2K Hoops', url: '/games/sports/Basketball/',
-        cats: ['games'], kind: 'Sports · Made by ACM',
+        cats: ['games'], group: 'sports', kind: 'Sports · Made by ACM',
         desc: 'A fun online basketball game.',
         tags: ['Sports', 'Arcade', '❌ Not mobile friendly (yet!)']
     },
@@ -154,8 +156,18 @@ var PROJECTS = [
         });
     }
 
+    // The cards a category page shows: its projects, with each group as its one hub card.
     function inCat(catId) {
-        return PROJECTS.filter(function (p) { return p.cats.indexOf(catId) !== -1; });
+        return PROJECTS.filter(function (p) { return p.cats.indexOf(catId) !== -1 && !p.group; });
+    }
+
+    function inGroup(group) {
+        return PROJECTS.filter(function (p) { return p.group === group; });
+    }
+
+    // How many projects there really are, in a category or in all: grouped ones count, hub cards don't.
+    function countIn(catId) {
+        return PROJECTS.filter(function (p) { return !p.hub && (!catId || p.cats.indexOf(catId) !== -1); }).length;
     }
 
     function catById(id) {
@@ -172,7 +184,7 @@ var PROJECTS = [
         return '' +
             '<a class="cz-card" href="' + esc(p.url) + '" data-cover="' + esc(p.cats[0]) + '" style="--glow:' + glow + '%">' +
                 '<span class="cz-cover' + (p.img ? ' has-img' : '') + '">' +
-                    (p.img ? '<img class="cz-shot" src="' + esc(p.img) + '" alt="' + esc(p.title) + ' screenshot" loading="lazy" decoding="async">' : '') +
+                    (p.img ? '<img class="cz-shot" src="' + esc(p.img) + '" alt="' + esc(p.title) + (p.hub ? '' : ' screenshot') + '" loading="lazy" decoding="async">' : '') +
                     '<span class="cz-badges">' + badges + '</span>' +
                 '</span>' +
                 '<span class="cz-body">' +
@@ -206,7 +218,7 @@ var PROJECTS = [
     }
 
     function catTileHTML(c, current) {
-        var n = inCat(c.id).length;
+        var n = countIn(c.id);
         return '' +
             '<a class="cz-cat' + (c.id === current ? ' is-current' : '') + '" href="' + c.url + '" data-cover="' + c.id + '"' +
                 (c.id === current ? ' aria-current="page"' : '') + '>' +
@@ -218,16 +230,18 @@ var PROJECTS = [
     }
 
     // <div data-cz="grid" data-cat="games"></div>   all projects in a category
+    // <div data-cz="grid" data-group="sports"></div> all projects in a group
     // <div data-cz="shelf" data-cat="games"></div>  scrolling row of a category
     // <div data-cz="cats" data-current="games"></div> category tiles
     // <a data-cz="feature"></a>                 the featured project's hero card
-    // <span data-cz="count" data-cat="games"></span> number of projects (no data-cat = all)
+    // <span data-cz="count" data-cat="games"></span> number of projects (no data-cat = all); data-group works too
     function render() {
         document.querySelectorAll('[data-cz]').forEach(function (el) {
             var type = el.getAttribute('data-cz');
             var cat = el.getAttribute('data-cat');
+            var group = el.getAttribute('data-group');
             if (type === 'grid' || type === 'shelf') {
-                el.innerHTML = inCat(cat).map(cardHTML).join('');
+                el.innerHTML = (group ? inGroup(group) : inCat(cat)).map(cardHTML).join('');
             } else if (type === 'cats') {
                 var cur = el.getAttribute('data-current');
                 el.innerHTML = CATEGORIES.map(function (c) { return catTileHTML(c, cur); }).join('');
@@ -237,7 +251,7 @@ var PROJECTS = [
                 el.setAttribute('data-cover', f.cats[0]);
                 el.innerHTML = featureHTML(f);
             } else if (type === 'count') {
-                el.textContent = cat ? inCat(cat).length : PROJECTS.length;
+                el.textContent = group ? inGroup(group).length : countIn(cat);
             } else if (type === 'year') {
                 el.textContent = new Date().getFullYear();
             }

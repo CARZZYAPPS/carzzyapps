@@ -6,7 +6,7 @@
 - The repo moved to `https://github.com/CARZZYAPPS/carzzyapps.git`. If `origin` still points to the old `carzzyapps.github.io` URL, update it: `git remote set-url origin https://github.com/CARZZYAPPS/carzzyapps.git`.
 
 ## Folders
-- There are three categories: Games, Tools and Other (`/other/`, the Radical projects). Every game and tool lives in its main category's folder (`/games/mastermind/`, `/tools/Metronome/`), which is also the first of its `cats` in `/catalog/catalog.js`. Sports games go in `/games/sports/` (`/games/sports/football/`); that folder has no page of its own, and leaderboards stay in `/games/Leaderboards/`. If a new one fits more than one category, ask which folder it goes in.
+- There are three categories: Games, Tools and Other (`/other/`, the Radical projects). Every game and tool lives in its main category's folder (`/games/mastermind/`, `/tools/Metronome/`), which is also the first of its `cats` in `/catalog/catalog.js`. Sports games go in `/games/sports/` (`/games/sports/football/`); they get `group: 'sports'` in the catalog, which lists them on the Sports page (`/games/sports/`) instead of `/games/`, where one Sports card links to it. Leaderboards stay in `/games/Leaderboards/`; don't link them from the category pages. If a new one fits more than one category, ask which folder it goes in.
 - When a page moves, add its old address to `_redirects` (Cloudflare reads it; both the plain path and the `/*` line are needed) so old and shared links keep working.
 
 ## Shared auth scripts

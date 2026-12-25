@@ -5,7 +5,7 @@
 /Carzzy-Chords /tools/Carzzy-Chords/ 301
 /Crema-Rush /games/Crema-Rush/ 301
 /DeCrossyBus /games/DeCrossyBus/ 301
-/Hockey-Shootout /games/sports/Hockey-Shootout/ 301
+/Hockey-Shootout /games/sports/hockey/ 301
 /Leaderboards /games/Leaderboards/ 301
 /Metronome /tools/Metronome/ 301
 /Radical-Clicker /other/Radical-Clicker/ 301
@@ -33,7 +33,7 @@
 /Carzzy-Chords/* /tools/Carzzy-Chords/:splat 301
 /Crema-Rush/* /games/Crema-Rush/:splat 301
 /DeCrossyBus/* /games/DeCrossyBus/:splat 301
-/Hockey-Shootout/* /games/sports/Hockey-Shootout/:splat 301
+/Hockey-Shootout/* /games/sports/hockey/ 301
 /Leaderboards/* /games/Leaderboards/:splat 301
 /Metronome/* /tools/Metronome/:splat 301
 /Radical-Clicker/* /other/Radical-Clicker/:splat 301
@@ -53,15 +53,16 @@
 /math/Radical-Clicker/* /other/Radical-Clicker/:splat 301
 /math/Radical-Stopwatch/* /other/Radical-Stopwatch/:splat 301
 # Sports games moved into /games/sports/.
-/games/sports /games/ 302
-/games/sports/ /games/ 302
 /games/football /games/sports/football/ 301
 /games/hockey /games/sports/hockey/ 301
-/games/Hockey-Shootout /games/sports/Hockey-Shootout/ 301
+/games/Hockey-Shootout /games/sports/hockey/ 301
 /games/Basketball /games/sports/Basketball/ 301
 /games/basketball /games/sports/basketball/ 301
 /games/football/* /games/sports/football/:splat 301
 /games/hockey/* /games/sports/hockey/:splat 301
-/games/Hockey-Shootout/* /games/sports/Hockey-Shootout/:splat 301
+/games/Hockey-Shootout/* /games/sports/hockey/ 301
 /games/Basketball/* /games/sports/Basketball/:splat 301
 /games/basketball/* /games/sports/basketball/:splat 301
+# Hockey Shootout was replaced by Hockey.
+/games/sports/Hockey-Shootout /games/sports/hockey/ 301
+/games/sports/Hockey-Shootout/* /games/sports/hockey/ 301
