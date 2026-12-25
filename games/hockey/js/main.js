@@ -362,6 +362,10 @@ class App {
     for (const e of ev) {
       this.renderer.event(e, M);
       if (!game) continue;
+      if (this.drawn && ["catch", "pickup", "intercept", "steal", "whistle", "goal"].includes(e.t)) {
+        this.drawn = false;
+        if (e.t !== "whistle" && e.t !== "goal" && !this.tutorial) this.hud.banner(mine(e) ? "FACE-OFF WON" : "FACE-OFF LOST", "", mine(e) ? "good" : "", 1.1);
+      }
       const B = (...a) => { if (!this.tutorial) this.hud.banner(...a); };
       switch (e.t) {
         case "shot": A.shot(e.v, e.power > 0.45 || e.oneTimer); if (e.v > 34) A.crowd(0.5); break;
@@ -386,7 +390,7 @@ class App {
         case "penalty": B(`${T[e.side].abbr} PENALTY`, `${shortName(this.playerOf(e.id))} · 2 minutes for ${FOULS[e.kind].toLowerCase()}`, mine(e) ? "bad" : "good", 2.8); if (home(e)) A.boo(); else A.cheer(0.5); break;
         case "faceoff": A.stopHorn(); break;
         case "drop": A.tap(); break;
-        case "foWin": if (e.drawn?.[u]) B(mine(e) ? "FACE-OFF WON" : "FACE-OFF LOST", "", mine(e) ? "good" : "", 1.1); break;
+        case "foWin": this.drawn = !!e.drawn?.[u]; break;      // said once somebody has the puck, below
         case "boxOpen": B(mine(e) ? "BACK TO FULL STRENGTH" : "PENALTY OVER", "", "", 1.4); break;
         case "period": A.buzzer(); break;
         case "periodStart": B(M.isOT ? "OVERTIME" : `${M.periodName.toUpperCase()} PERIOD`, M.isOT ? "Next goal wins" : ""); break;

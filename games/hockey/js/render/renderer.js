@@ -243,10 +243,9 @@ export class Renderer {
     if (face) snap = this.faceKey !== `${face.x},${face.z},${face.drop}`;
     this.faceKey = face ? `${face.x},${face.z},${face.drop}` : "";
     this.faceDir = face ? (o.camera === "broadcast" ? { fx: A, fz: 0, rx: 0, rz: A } : { fx: 0, fz: A, rx: -A, rz: 0 }) : null;
-    // it lets a deke go by instead of following it, so you see him move
-    const k = snap ? 1 : 1 - Math.exp(-dt * rate), kx = M.bodies[p.owner]?.dekeT > 0 && !snap ? 1 - Math.exp(-dt * 0.8) : k;
-    this.cam.x += (tx - this.cam.x) * (mode === "broadcast" ? k : kx); this.cam.y += (ty - this.cam.y) * k; this.cam.z += (tz - this.cam.z) * k;
-    this.look.x += (lx - this.look.x) * (mode === "broadcast" ? k : kx); this.look.y += (ly - this.look.y) * k; this.look.z += (lz - this.look.z) * k;
+    const k = snap ? 1 : 1 - Math.exp(-dt * rate);
+    this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k; this.cam.z += (tz - this.cam.z) * k;
+    this.look.x += (lx - this.look.x) * k; this.look.y += (ly - this.look.y) * k; this.look.z += (lz - this.look.z) * k;
     this.shake = Math.max(0, this.shake - dt * 1.2);
     const q = o.shake ? this.shake * 0.35 : 0;
     this.camera.position.set(this.cam.x + (Math.random() - 0.5) * q, this.cam.y + (Math.random() - 0.5) * q, this.cam.z + (Math.random() - 0.5) * q);

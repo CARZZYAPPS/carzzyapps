@@ -2,7 +2,7 @@
 // No rendering and no DOM, so it runs the same in the browser, on an online host and in Node tests.
 // Units are yards and seconds. x is across the rink, z is along it, y is up.
 import { clamp, dist, turnToward, angleDiff, mulberry32, gauss } from "../../../football/js/engine/util.js";
-import { RINK, DEKE_TIME, DEKE_TURN, dekeCut, DROP_FALL, DRAW_WINDOW, DIFFICULTIES, lineupOf, starOf, shooters, shortName } from "./data.js";
+import { RINK, DEKE_TIME, DEKE_REACH, dekeCut, DROP_FALL, DRAW_WINDOW, DIFFICULTIES, lineupOf, starOf, shooters, shortName } from "./data.js";
 import { thinkSkater, thinkGoalie, thinkShooter, chooseChanges, receive } from "./ai.js";
 
 const { L, W, R, GOAL, BLUE, NET_W, NET_H, NET_D } = RINK;
@@ -81,7 +81,7 @@ export class Match {
   }
 
   newBody(side, k) {
-    return { i: side * 6 + k, side, k, p: null, on: true, x: 0, z: 0, vx: 0, vz: 0, face: 0, act: null, wind: -1, down: 0, cool: 0, dekeT: 0, dekeDir: 1, dekeX: 0, dekeZ: 0, dekeCd: 0, slap: false, swing: 0, poked: -9, fooled: 0, noTake: 0, tried: -1, blockT: 0, hitT: 0, change: null, ot: null, holdT: 0, ai: { t: 0 }, sprint: false, had: 0 };
+    return { i: side * 6 + k, side, k, p: null, on: true, x: 0, z: 0, vx: 0, vz: 0, face: 0, act: null, wind: -1, down: 0, cool: 0, dekeT: 0, dekeDir: 1, dekeCd: 0, slap: false, swing: 0, poked: -9, fooled: 0, noTake: 0, tried: -1, blockT: 0, hitT: 0, change: null, ot: null, holdT: 0, ai: { t: 0 }, sprint: false, had: 0 };
   }
 
   // ---------------------------------------------------------------- small helpers
@@ -217,13 +217,14 @@ export class Match {
     const win = v[0] >= v[1] ? 0 : 1, A = this.att(win);
     const w = this.bodies[win * 6], l = this.bodies[(1 - win) * 6];
     this.st(w.p).fow++; this.st(l.p).fol++; this.tstats[win].fow++;
-    let to = this.bodies[win * 6 + (this.rng() < 0.5 ? 3 : 4)];
-    if (!to.on) to = this.team(win).find((b) => b.on && b.k && !this.isG(b)) || { x: f.x, z: f.z - A * 6 };
-    let dx = to.x - f.x, dz = to.z - f.z;
-    if (this.human[win] && f.dir[win] && f.press[win] !== null) { [dx, dz] = f.dir[win]; if (dz * A > 0.5) dz *= 0.5; }
-    const d = Math.hypot(dx, dz) || 1;
-    Object.assign(this.puck, { y: 0, vx: dx / d * 11, vz: dz / d * 11, side: win, by: w.p.id, from: f.z });
-    l.noTake = 0.7; w.noTake = 0.25;
+    // It goes back to a teammate: the one he's steered toward, or a defenseman. Nobody else gets to it first, so winning means having it.
+    const safe = this.skaters(win).filter((b) => b !== w && b.down <= 0 && (b.z - f.z) * A < 1.5), dir = this.human[win] && f.press[win] !== null && f.dir[win];
+    const toward = (b) => (dir ? (b.x - f.x) * dir[0] + (b.z - f.z) * dir[1] : -(b.z - f.z) * A) / (dist(b.x, b.z, f.x, f.z) || 1) + this.rng() * 0.3;
+    const to = safe.map((b) => [toward(b), b]).sort((p, q) => q[0] - p[0])[0]?.[1];
+    const dx = to ? to.x - f.x : 0, dz = to ? to.z - f.z : -A, d = Math.hypot(dx, dz) || 1;
+    Object.assign(this.puck, { y: 0, vx: dx / d * 12, vz: dz / d * 12, side: win, by: w.p.id, from: f.z, pass: to ? { to: to.i, from: w.i, at: this.time, draw: true } : null });
+    for (const b of this.skaters(1 - win)) b.noTake = 1.1;
+    w.noTake = 0.4;
     for (const b of [w, l]) b.act ||= { k: "poke", t: 0 };
     this.phase = "live"; this.pt = 0;
     this.emit("foWin", { side: win, id: w.p.id, drawn: [0, 1].map((s) => this.human[s] && this.ctrl[s] === s * 6) });
@@ -483,7 +484,6 @@ export class Match {
         continue;
       }
       const user = this.human[b.side] && this.ctrl[b.side] === b.i;
-      if (b.dekeT > 0) this.dekeStep(b, dt);
       if (b.fooled > 0 && !user) { this.skate(b, 0, 0, false, dt); continue; }   // he went for the deke
       if (b.change) { this.goChange(b, dt); continue; }
       if (user) this.control(b, inputs[b.side], dt);
@@ -578,9 +578,9 @@ export class Match {
 
   // ---------------------------------------------------------------- things players do
   stickPoint(b, out = {}) {
-    const cut = dekeCut(b), deke = cut * 0.3, face = b.face + cut * DEKE_TURN;
+    const deke = dekeCut(b) * DEKE_REACH;
     const hand = b.p?.hand === "R" ? -0.22 : 0.22;
-    const fx = Math.sin(face), fz = Math.cos(face);
+    const fx = Math.sin(b.face), fz = Math.cos(b.face);
     // his left is (fz, -fx) with z forward
     const s = hand + deke, reach = b.wind >= 0 ? 0.7 : 1.0;
     out.x = b.x + fx * reach + fz * s;
@@ -778,9 +778,7 @@ export class Match {
   deke(b, dir) {
     if (b.dekeCd > 0 || b.down > 0 || this.puck.owner !== b.i) return;
     b.dekeT = DEKE_TIME; b.dekeCd = 0.85; b.dekeDir = dir;
-    const wide = 2.2 + b.p.r.agi * 0.012 + (this.star(b) === "dangler" ? 0.5 : 0);   // how far across he goes
     const fx = Math.sin(b.face), fz = Math.cos(b.face);
-    b.dekeX = fz * dir * wide; b.dekeZ = -fx * dir * wide;
     // a defender in front of him can bite and lean the wrong way
     for (const o of this.skaters(1 - b.side)) {
       const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz) || 1;
@@ -791,12 +789,6 @@ export class Match {
     }
     this.energy[b.p.id] = Math.max(0.05, this.energy[b.p.id] - 0.03);
     this.emit("deke", { side: b.side, i: b.i, dir });
-  }
-  // The cut across, on top of his skating, so steering doesn't cancel it.
-  dekeStep(b, dt) {
-    const k = Math.sin((1 - b.dekeT / DEKE_TIME) * Math.PI) * Math.PI / (2 * DEKE_TIME) * dt;
-    b.x += (b.dekeX || 0) * k; b.z += (b.dekeZ || 0) * k;
-    insideRink(b, 0.5); this.outOfNet(b);
   }
   // The side with more room: away from the closest opponent, and never into the boards.
   openSide(b) {
@@ -1115,7 +1107,7 @@ export class Match {
     p.owner = b.i; p.side = b.side; p.by = b.p.id; p.shot = null; p.pass = null; p.y = 0;
     b.act = null; b.ai.t = 0; b.ai.got = this.time;
     this.addTouch(b);
-    if (wasPass && side === b.side) { this.tstats[side].passOk++; this.emit("catch", { side: b.side, i: b.i }); }
+    if (wasPass && side === b.side) { if (!wasPass.draw) this.tstats[side].passOk++; this.emit("catch", { side: b.side, i: b.i }); }
     else if (wasPass && side !== b.side) { this.tstats[b.side].takeaways++; this.st(b.p).tk++; this.emit("intercept", { side: b.side, i: b.i, id: b.p.id }); }
     else this.emit("pickup", { side: b.side, i: b.i });
     if (this.possession !== b.side) { this.possession = b.side; this.emit("possession", { side: b.side }); }

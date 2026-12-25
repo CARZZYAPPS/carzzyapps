@@ -1,7 +1,7 @@
 // Animated hockey players, goalies and the referee. The legs skate (the planted foot stays on the ice), and the
 // arms reach for wherever the stick is, so shots, passes and pokes only have to say where the stick goes.
 import * as THREE from "three";
-import { DEKE_TURN, dekeCut } from "../engine/data.js";
+import { DEKE_REACH, dekeCut } from "../engine/data.js";
 import { SKIN_TONES, lookOf, bodyScale } from "../../../football/js/engine/looks.js";
 import { joints } from "../../../football/js/render/body.js";
 import { buildFace } from "../../../football/js/render/face.js";
@@ -195,7 +195,19 @@ export class PlayerModel {
     const cut = dekeCut(b);
     // a hard stop: he throws himself sideways and digs both blades in
     this.brake = (this.brake ?? 0) + ((!has && !cut && !this.goalie && !this.look.ref && this.accel < -7 && sp > 1.2 && fwd > 0 ? 1 : 0) - (this.brake ?? 0)) * Math.min(1, dt * 11);
-    this.turn = cut * DEKE_TURN + hand * this.brake * 1.15;
+    this.turn = hand * this.brake * 1.15;
+    if (this.brake > 0.04) {
+      const c = this.brake, mixIn = (to, from) => { for (const q of ["x", "y", "z", "kn", "bow"]) from[q] += (to[q] - from[q]) * c; };
+      const front = legTo(0.4, 0.57, 0.08, 0.05), back = legTo(-0.02, 0.57, 0.02, 0.05);
+      mixIn(hand > 0 ? back : front, L); mixIn(hand > 0 ? front : back, R);
+      P.twist -= hand * 0.7 * c; P.roll -= hand * 0.34 * c; P.sway += hand * 0.12 * c; P.pitch -= 0.12 * c;
+    }
+    // flat out without the puck, he lets go with his lower hand and pumps that arm
+    P.free = !has && !b.act && b.wind < 0 && !b.ot && !cut && w > 0.55 && sp > 4.5 && this.brake < 0.2 ? 1 : 0; P.pump = -0.3 + hand * s * w * 0.95;
+    if (cut) { blade.x += cut * DEKE_REACH; butt.x += cut * 0.22; P.twist += cut * 0.15; }      // a deke is all stick: he keeps skating as he was
+    // a hard stop: he throws himself sideways and digs both blades in
+    this.brake = (this.brake ?? 0) + ((!has && !cut && !this.goalie && !this.look.ref && this.accel < -7 && sp > 1.2 && fwd > 0 ? 1 : 0) - (this.brake ?? 0)) * Math.min(1, dt * 11);
+    this.turn = hand * this.brake * 1.15;
     if (this.brake > 0.04) {
       const c = this.brake, mixIn = (to, from) => { for (const q of ["x", "y", "z", "kn", "bow"]) from[q] += (to[q] - from[q]) * c; };
       const front = legTo(0.4, 0.57, 0.08, 0.05), back = legTo(-0.02, 0.57, 0.02, 0.05);
