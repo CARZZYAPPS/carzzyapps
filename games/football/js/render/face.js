@@ -9,24 +9,24 @@ const G = (v, s) => Math.exp(-((v / s) ** 2));
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 const noise = (x, y, z) => Math.sin(x * 410 + y * 170) * Math.sin(y * 390 - z * 230) * Math.sin(z * 430 + x * 190);
 
-const TOP = 0.135, MID = 0.045, LOW = -0.118, CHIN = -0.138;
+const TOP = 0.133, MID = 0.045, LOW = -0.121, CHIN = -0.14;
 // height, half width, front depth, back depth from the forehead down to the chin
 const PROFILE = [
-  [0.045, 0.0865, 0.1, 0.108], [0.01, 0.0855, 0.1, 0.107], [-0.02, 0.0835, 0.0985, 0.1], [-0.05, 0.079, 0.096, 0.085],
-  [-0.08, 0.071, 0.0935, 0.062], [-0.105, 0.06, 0.09, 0.04], [-0.118, 0.052, 0.087, 0.03], [-0.138, 0.04, 0.08, 0.02],
+  [0.045, 0.0855, 0.1, 0.106], [0.02, 0.085, 0.1, 0.106], [-0.005, 0.084, 0.0985, 0.1], [-0.03, 0.0815, 0.0965, 0.09],
+  [-0.055, 0.0765, 0.095, 0.074], [-0.08, 0.0695, 0.0935, 0.054], [-0.1, 0.0595, 0.092, 0.038], [-0.121, 0.047, 0.09, 0.026], [-0.14, 0.036, 0.086, 0.018],
 ];
 // Oval, round, square, long, heart, slim, wide: width, height and how wide the jaw is
-const SHAPES = [{ w: 1, h: 1, jaw: 1 }, { w: 1.06, h: 0.96, jaw: 1.1 }, { w: 1.02, h: 0.99, jaw: 1.2 }, { w: 0.95, h: 1.07, jaw: 0.98 }, { w: 1.02, h: 1.02, jaw: 0.84 }, { w: 0.93, h: 1.02, jaw: 0.92 }, { w: 1.09, h: 1, jaw: 1.13 }];
+const SHAPES = [{ w: 1, h: 1, jaw: 1 }, { w: 1.06, h: 0.97, jaw: 1.09 }, { w: 1.02, h: 0.99, jaw: 1.16 }, { w: 0.96, h: 1.06, jaw: 1 }, { w: 1.03, h: 1.01, jaw: 0.91 }, { w: 0.94, h: 1.02, jaw: 0.95 }, { w: 1.08, h: 1, jaw: 1.1 }];
 // Medium, small, wide, long, button, broad, narrow: half width, how far it sticks out, length
-const NOSES = [[1, 1, 1], [0.85, 0.8, 0.94], [1.32, 0.98, 1], [0.95, 1.18, 1.12], [0.98, 1.02, 0.86], [1.5, 1.1, 1.06], [0.74, 1.08, 1.04]];
+const NOSES = [[1, 1, 1], [0.85, 0.8, 0.94], [1.22, 0.98, 1], [0.96, 1.16, 1.1], [1, 0.95, 0.88], [1.34, 1.04, 1.04], [0.8, 1.06, 1.03]];
 
 function profile(y, S) {
   let r;
-  if (y >= MID) { const k = Math.sqrt(Math.max(0, 1 - ((y - MID) / (TOP - MID)) ** 2)); r = [0.0865 * k, 0.1 * k, 0.108 * k]; } else {
+  if (y >= MID) { const k = Math.sqrt(Math.max(0, 1 - ((y - MID) / (TOP - MID)) ** 2)); r = [0.0855 * k, 0.1 * k, 0.106 * k]; } else {
     let i = 0;
     while (i < PROFILE.length - 2 && y < PROFILE[i + 1][0]) i++;
-    const a = PROFILE[i], b = PROFILE[i + 1], t = (a[0] - y) / (a[0] - b[0]);
-    r = [1, 2, 3].map((k) => a[k] + (b[k] - a[k]) * t);
+    const a = PROFILE[Math.max(0, i - 1)], b = PROFILE[i], c = PROFILE[i + 1], d = PROFILE[Math.min(PROFILE.length - 1, i + 2)], t = (b[0] - y) / (b[0] - c[0]);
+    r = [1, 2, 3].map((k) => b[k] + 0.5 * t * (c[k] - a[k] + t * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + t * (3 * (b[k] - c[k]) + d[k] - a[k]))));
     if (y < LOW) { const k = Math.sqrt(Math.max(0, 1 - ((LOW - y) / (LOW - CHIN)) ** 2)); r = [r[0] * k, r[1] * (0.45 + 0.55 * k), r[2] * k]; }
   }
   const jaw = 1 + (S.jaw - 1) * ss(-y, 0.02, 0.09);
@@ -40,33 +40,70 @@ export function buildFace(look, helmet, hi = false) {
   const up = new THREE.Matrix4().makeScale(1, S.h, 1);
   const [nw, nl, nh] = NOSES[look.nose];
 
+  // the mouth: half width, how full the lips are, how much it smiles and how far the corners turn
+  const smile = [0, 0.55, 0, 1, 0, 0, 0.3][look.mouth], my = -0.0825;
+  const w = [0.0255, 0.0285, 0.025, 0.0315, 0.0265, 0.0255, 0.0265][look.mouth], full = [1, 0.95, 0.82, 0.86, 1.4, 0.62, 0.92][look.mouth];
+  const seam = (u) => my + [0.0003, 0.0036, -0.0016, 0.005, 0.0003, 0, 0.0014][look.mouth] * u * u + (look.mouth === 6 ? 0.0026 * u : 0) + 0.0007 * Math.cos(u * 8) * Math.max(0, 1 - u * u);
+  const gape = (u) => (look.mouth === 3 ? 0.0036 * Math.max(0, 1 - (u / 0.86) ** 2) ** 0.6 : 0); // a big smile shows his teeth
+  const upLip = (u) => 0.0074 * full * Math.max(0, 1 - u * u) ** 0.75 * (1 - 0.16 * G(u, 0.13) + 0.08 * G(Math.abs(u) - 0.27, 0.16)) + 0.0002;
+  const lowLip = (u) => 0.0088 * full * Math.max(0, 1 - u * u) ** 0.7 + 0.0002;
+  // where a spot is on the lips: 0 at the parting, 1 at the edge of the lip, more past it
+  const lipAt = (x, y) => { const u = Math.max(-1, Math.min(1, x / w)), d = y - seam(u), g = gape(u); return d >= 0 ? [u, Math.max(0, d - g * 0.45) / upLip(u), 1, d < g * 0.45] : [u, Math.max(0, -d - g * 0.55) / lowLip(u), -1, -d < g * 0.55]; };
+  const lips = (x, y) => {
+    const [u, t, up2, open] = lipAt(x, y), X = Math.abs(x), k = Math.max(0, 1 - u * u) ** 0.5, d = y - seam(u);
+    const past = G(Math.max(0, X - w), 0.004);
+    if (open) return -0.0012;
+    const roll = up2 > 0 ? 0.0021 * Math.sin(Math.min(1, 0.15 + t * 0.75) * Math.PI) : 0.0034 * Math.sin(Math.min(1, 0.1 + t * 0.72) * Math.PI) ;
+    return roll * full ** 0.5 * k * past * (t > 1 ? G(t - 1, 0.5) : 1) - (gape(0) ? 0 : 0.0021 * G(d, 0.0012) * past * (0.35 + 0.65 * k))
+      - (0.0016 + 0.0014 * smile) * G(X - w - 0.0015, 0.0036) * G(d - 0.0003, 0.0042);
+  };
+
   // the features, as how far the face stands out at a spot
   const relief = (x, y) => {
     const X = Math.abs(x), ny = y / nh;
-    const bridge = ny > -0.046 ? 0.0235 * nl * ss(-ny, -0.03, 0.05) ** 1.25 : 0.0225 * nl * (1 - ss(-ny, 0.046, 0.0605));
-    const width = (0.0058 + 0.0042 * ss(-ny, 0.01, 0.045)) * nw;
-    return bridge * G(X, width)
-      + 0.0105 * G(X - 0.0118 * nw, 0.0062) * G(ny + 0.0475, 0.0068)
-      - 0.0135 * G(X - 0.032, 0.0185) * G(y - 0.005, 0.0125)
-      + 0.0052 * G(X - 0.032, 0.021) * G(y - 0.0255, 0.0085)
-      + 0.0058 * G(X - 0.053, 0.018) * G(y + 0.024, 0.014)
-      - 0.0022 * G(X - 0.026 - 0.35 * Math.max(0, -y - 0.05), 0.0045) * ss(-y, 0.045, 0.055) * (1 - ss(-y, 0.075, 0.09))
-      - 0.004 * G(X - 0.045, 0.017) * G(y + 0.07, 0.022)
-      + 0.0055 * G(x, 0.026) * G(y + 0.079, 0.015)
-      - 0.0032 * G(x, 0.02) * G(y + 0.097, 0.006)
-      + 0.008 * G(x, 0.02) * G(y + 0.118, 0.012);
+    // the nose: a rounded bridge that widens to a soft tip, with the wings beside it
+    const out = ny > -0.0435 ? 0.0032 + 0.0205 * nl * ss(-ny, -0.022, 0.05) : 0.0032 + 0.0205 * nl * ss(0.0435, -0.022, 0.05) * (1 - ss(-ny, 0.0405, 0.0665));
+    const brow = ss(-ny, -0.03, -0.004), wide = (0.0094 + 0.0036 * ss(-ny, 0.018, 0.043)) * (0.5 + 0.5 * nw);
+    const fold = X - 0.0215 - 0.42 * Math.max(0, -y - 0.05);
+    return out * brow * Math.exp(-((X / wide) ** 2.3))
+      + 0.0034 * nl * G(X, 0.0098 * nw) * G(ny + 0.0425, 0.0095)
+      + 0.0104 * G(X - 0.0136 * nw, 0.0062) * G(ny + 0.0482, 0.0084)
+      // eye sockets, brow ridge, cheekbones and the hollows under them
+      - 0.0088 * G(X - 0.0315, 0.0185) * G(y - 0.007, 0.0125) - 0.0034 * G(X - 0.0165, 0.0065) * G(y - 0.007, 0.011)
+      + 0.0042 * G(X - 0.03, 0.023) * G(y - 0.0275, 0.0095)
+      + 0.0052 * G(X - 0.052, 0.019) * G(y + 0.027, 0.0165)
+      + 0.003 * smile * G(X - 0.041, 0.013) * G(y + 0.046, 0.014)
+      - 0.0026 * G(X - 0.052, 0.016) * G(y + 0.072, 0.022)
+      // the fold from the nose to the corner of the mouth
+      - (0.0009 + 0.0016 * smile) * G(fold, 0.0042) * ss(-y, 0.047, 0.056) * (1 - ss(-y, 0.074, 0.09))
+      // the lips sit on the curve of the teeth; a groove above and below them, then the chin
+      + 0.0046 * G(x, 0.027) * G(y + 0.081, 0.019)
+      - 0.0011 * G(x, 0.0032) * G(y + 0.0665, 0.0062)
+      - 0.0034 * G(x, 0.023) * G(y + 0.1025, 0.0062)
+      + 0.0058 * G(x, 0.021) * G(y + 0.1215, 0.0125)
+      + lips(x, y);
   };
   // the front of the face at a spot
-  const front = (x, y) => { const [rx, rf] = profile(y, S); return rf * Math.sqrt(Math.max(0.02, 1 - (x / rx) ** 2)) + relief(x, y); };
+  const curve = (q, y) => { const n = 2 + 0.16 * ss(y, -0.12, -0.05) * (1 - ss(y, 0.05, 0.11)); return Math.max(0, 1 - Math.abs(q) ** n) ** (1 / n); };
+  const front = (x, y) => { const [rx, rf] = profile(y, S); return rf * Math.max(0.14, curve(Math.min(1, Math.abs(x / rx)), y)) + relief(x, y); };
 
   // ---- the head as a grid, finer at the front
-  const nTop = hi ? 16 : 7, nMid = hi ? 50 : 20, nLow = hi ? 6 : 3, rows = nTop + nMid + nLow, cols = hi ? 84 : 36;
+  const nTop = hi ? 16 : 7, nMid = hi ? 62 : 22, nLow = hi ? 8 : 3, rows = nTop + nMid + nLow, cols = hi ? 96 : 38;
   const rowY = (i) => (i <= nTop ? MID + (TOP - MID) * Math.cos((i / nTop) * Math.PI / 2) : i <= nTop + nMid ? MID + (LOW - MID) * ((i - nTop) / nMid) : LOW + (CHIN - LOW) * Math.sin(((i - nTop - nMid) / nLow) * Math.PI / 2));
   const colA = (j) => { let t = j / cols; if (t > 0.5) t -= 1; return Math.PI * 2 * (0.5 * t + 2 * t * t * t); };
   const at = (i, j) => {
     const y = rowY(i), a = colA(j), [rx, rf, rb] = profile(y, S), s = Math.sin(a), c = Math.cos(a);
     const x = rx * s;
-    return [x, y, c > 0 ? c * rf + relief(x, y) * ss(c, 0.12, 0.45) : c * rb];
+    const z = c > 0 ? curve(s, y) * rf + relief(x, y) * ss(c, 0.12, 0.45) : c * rb;
+    return [x, y + 0.03 * ss(-y, 0.07, 0.14) * (1 - ss(z, -0.03, 0.062)), z]; // the jaw rises toward the ears
+  };
+  // which way the skin faces at a spot, so the pieces below meet without a seam
+  const facing = (x, y) => { const e = 0.0008; return [(front(x - e, y) - front(x + e, y)) / (2 * e), (front(x, y - e) - front(x, y + e)) / (2 * e) / S.h, 1]; };
+  // The mouth and the eyes are finer pieces of skin laid over the head, which drops away under them.
+  const MX = w + 0.011, MU = 0.0165, MD = 0.0205, EX = 0.0335, EY = 0.0045, EW = 0.0262, EH = 0.0165;
+  const under = (x, y) => {
+    const m = Math.min(MX - Math.abs(x), y > my ? my + MU - y : y - my + MD), e = (1 - Math.hypot((Math.abs(x) - EX) / EW, (y - EY) / EH)) * EH;
+    return 0.007 * (hi ? ss(Math.max(m, e), 0.0028, 0.0065) : ss(Math.max(m, e), 0, 0.007));
   };
   const line = (x, y, z) => { // how far inside the hair a spot is
     const h = 0.079 - 0.006 * G(x, 0.02) - 0.034 * (1 - ss(z, 0.035, 0.07)) - 0.05 * (1 - ss(z, 0.018, 0.036)) + 0.03 * (1 - ss(z, -0.012, 0.012)) - 0.085 * (1 - ss(z, -0.062, -0.026));
@@ -74,53 +111,75 @@ export function buildFace(look, helmet, hi = false) {
   };
   const jaw = (x, y, z) => Math.min(-0.045 - 0.032 * ss(z, 0.03, 0.075) + 0.018 * (1 - ss(z, -0.005, 0.03)) - y, z + 0.004);
   const warm = mix(skin, "#a33a26", 0.16), deep = mix(skin, "#2a0f0a", 0.28), stubble = mix(skin, hair.clone().multiplyScalar(0.55), 0.36), scalp = mix(skin, hair, 0.72);
-  M.grid(rows, cols, at, { m: up, color: (i, j, [x, y, z]) => {
+  const skinAt = (x, y, z) => {
     const X = Math.abs(x), c = skin.clone();
     if (z > 0) {
-      c.lerp(warm, 0.7 * G(X - 0.05, 0.022) * G(y + 0.032, 0.02) + 0.6 * G(X, 0.018) * G(y + 0.046, 0.01));
-      c.lerp(deep, 0.55 * G(X - 0.032, 0.02) * G(y - 0.004, 0.011) + 0.3 * G(X, 0.014) * G(y + 0.0595, 0.004) + 0.22 * G(X, 0.02) * G(y + 0.097, 0.005));
+      c.lerp(warm, 0.55 * G(X - 0.048, 0.022) * G(y + 0.034, 0.02) + 0.5 * G(X, 0.018) * G(y + 0.047, 0.011));
+      c.lerp(deep, 0.42 * G(X - 0.032, 0.021) * G(y - 0.006, 0.012) + 0.1 * G(X, 0.013) * G(y / nh + 0.0585, 0.0036) + 0.16 * G(X, 0.02) * G(y + 0.1025, 0.005));
     }
-    c.lerp(deep, 0.6 * ss(-y, 0.112, 0.138));
+    if (z > 0) c.multiplyScalar(1 + 0.75 * G(X, 0.017 * nw) * G(y / nh + 0.0575, 0.0052)); // light bounced up under the nose
+    c.lerp(deep, 0.6 * ss(-y, 0.118, 0.14));
     if (look.beard === 1 || look.beard === 6) c.lerp(stubble, ss(jaw(x, y, z), -0.012, 0.012) * 0.9);
-    if (look.beard === 1 && z > 0) c.lerp(stubble, 0.8 * G(X, 0.026) * G(y + 0.0645, 0.006));
+    if (look.beard === 1 && z > 0) c.lerp(stubble, 0.8 * G(X, 0.026) * G(y + 0.067, 0.006));
     if (look.hair && !helmet) c.lerp(scalp, ss(line(x, y, z), -0.004, 0.006));
-    return c.multiplyScalar(1 + noise(x, y, z) * 0.025);
+    return c.multiplyScalar(1 + noise(x, y, z) * 0.02);
+  };
+  M.grid(rows, cols, (i, j) => { const p = at(i, j); if (p[2] > 0) p[2] -= under(p[0], p[1]); return p; }, { m: up, normal: (i, j, [x, y, z]) => (z > 0.062 && Math.abs(x) < 0.066 && y > -0.106 && y < 0.03 ? facing(x, y) : null), color: (i, j, [x, y, z]) => skinAt(x, y, z) });
+
+  // ---- lips: the same skin, tinted, with soft edges
+  const pale = look.skin === 6 || look.skin === 0, lip = mix(skin, "#a5423c", pale ? 0.42 : 0.3), inner = mix(lip, "#1c0605", 0.72);
+  const mr = hi ? 34 : 14, mc = hi ? 42 : 18, lift = hi ? 0.0004 : 0.0011;
+  M.grid(mr, mc, (i, j) => {
+    const x = -MX + (2 * MX * j) / mc, y = my + MU - ((MU + MD) * i) / mr;
+    return [x, y, front(x, y) + (i && j && i < mr && j < mc ? lift : -0.0009)];
+  }, { m: up, normal: (i, j, [x, y]) => (i < 5 || j < 5 || i > mr - 5 || j > mc - 5 ? facing(x, y) : null), color: (i, j, [x, y, z]) => {
+    const [u, t, up2, open] = lipAt(x, y), side = 1 - ss(Math.abs(x), w * 0.93, w * 1.02);
+    if (open) return mix("#e9e2d6", "#4a1f1a", 0.12 + 0.8 * ss(Math.abs(u), 0.55, 0.9));
+    const c = skinAt(x, y, z).lerp(up2 > 0 ? mix(lip, deep, 0.3) : lip, side * (1 - ss(t, up2 > 0 ? 0.8 : 0.62, up2 > 0 ? 1.12 : 1.15)));
+    return c.lerp(inner, side * (gape(0) ? 0.8 * G(t, 0.12) : 0.95 * G(y - seam(u), hi ? 0.0009 : 0.0016)) + 0.35 * G(Math.abs(x) - w, 0.002) * G(y - seam(u), 0.0016));
   } });
 
   // ---- eyes with lids
   // how far the upper and lower lids open, and how much the outer corner tips up
-  const [uo, lo, tip] = [[0.3, 0.33, 0.09], [0.42, 0.42, 0.09], [0.19, 0.24, 0.09], [0.1, 0.36, 0.02], [0.28, 0.3, 0.24], [0.28, 0.34, -0.1]][look.eyes];
-  const n = hi ? 18 : 9;
-  const eyeC = new THREE.Color(EYE_COLORS[look.eyeC]);
+  const [uo, lo, tip] = [[0.0058, 0.0048, 0.0012], [0.0071, 0.0056, 0.0012], [0.0044, 0.0039, 0.0012], [0.0036, 0.005, -0.0004], [0.0056, 0.0045, 0.0034], [0.0056, 0.0048, -0.0022]][look.eyes];
+  const eyeC = new THREE.Color(EYE_COLORS[look.eyeC]), lash = mix(skin, "#0b0705", 0.86), rim = mix(skin, "#a5564a", 0.35);
   for (const s of [1, -1]) {
-    const ex = s * 0.0335, ey = 0.004, R = 0.0138, ez = front(ex, ey) + 0.0065 - R;
-    const ring = [0, 0.17, 0.19, 0.28, 0.42, 0.47, 0.54, 0.9, 1.4];
-    M.grid(ring.length - 1, n, (i, j) => { const t = ring[i], a = (j / n) * Math.PI * 2; return [ex + Math.sin(t) * Math.sin(a) * R, ey - Math.sin(t) * Math.cos(a) * R, ez + Math.cos(t) * R]; }, {
-      m: up, color: (i) => (i <= 1 ? "#050505" : i <= 3 ? eyeC : i <= 4 ? mix(eyeC, "#000", 0.25) : i === 5 ? mix(eyeC, "#000", 0.65) : i === 6 ? "#cfc6bd" : "#a89c92") });
-    const W = 1.12, lash = mix(skin, "#0b0705", 0.88);
-    const open = (az, h) => h * Math.max(0, 1 - (az / W) ** 2) ** 0.7 + az * s * tip - 0.05;
-    for (const top of [true, false]) {
-      const k = hi ? 6 : 3, r = R + (top ? 0.0017 : 0.0008);
-      M.grid(k, n, (i, j) => {
-        const az = -W + (2 * W * j) / n, e = top ? open(az, uo) : open(az, -lo), t = i / k;
-        const el = top ? 1.45 + (e - 1.45) * t : e + (-1.05 - e) * t;
-        return [ex + r * Math.cos(el) * Math.sin(az), ey + r * Math.sin(el), ez + r * Math.cos(el) * Math.cos(az)];
-      }, { m: up, color: (i) => (top ? (i === k ? lash : mix(skin, deep, 0.35 + 0.35 * (i / k))) : i === 0 ? mix(skin, lash, 0.35) : mix(skin, deep, 0.25)) });
-    }
+    const ex = s * EX, ey = EY, R = 0.0185, ez = front(ex, ey) + 0.0016 - R, HW = 0.0162, n = hi ? 32 : 16;
+    const ball = (x, y, r) => ez + Math.sqrt(Math.max(0, r * r - (x - ex) ** 2 - (y - ey) ** 2));
+    const ring = [0, 0.13, 0.15, 0.24, 0.32, 0.355, 0.4, 0.75, 1.2];
+    M.grid(ring.length - 1, hi ? 24 : 12, (i, j) => { const t = ring[i], a = (j / (hi ? 24 : 12)) * Math.PI * 2; return [ex + Math.sin(t) * Math.sin(a) * R, ey + 0.0004 - Math.sin(t) * Math.cos(a) * R, ez + Math.cos(t) * R]; }, {
+      m: up, color: (i, j, p) => new THREE.Color(i <= 1 ? "#070606" : i === 2 ? mix(eyeC, "#000", 0.35) : i === 3 ? eyeC : i === 4 ? mix(eyeC, "#000", 0.3) : i === 5 ? mix(eyeC, "#1a1513", 0.75) : mix("#e4ddd6", "#a8766a", 0.75 * ss(Math.abs(p[0] - ex), 0.008, 0.016))).multiplyScalar(1 - 0.45 * ss(p[1], ey, ey + 0.007)) });
+    // the light in his eye
+    M.ball(ex + 0.0024, ey + 0.0026, ez + R - 0.0001, 0.0011, 0.0011, 0.0007, { rows: 4, cols: 6, color: "#ffffff", m: up });
+    // the lids: skin from the edge of the eye out to the socket, over the curve of the eyeball
+    const steps = hi ? [0, 0, 0.05, 0.12, 0.2, 0.28, 0.36, 0.45, 0.56, 0.68, 0.8, 0.9, 1] : [0, 0, 0.12, 0.3, 0.6, 1], last = steps.length - 1;
+    M.grid(last, n, (i, j) => {
+      const a = (j / n) * Math.PI * -2, q = Math.sin(a), v = Math.cos(a), t = steps[i];
+      const x0 = q * HW, y0 = (v > 0 ? uo : -lo) * Math.abs(v) ** 1.35 + tip * q * s;
+      const x = ex + x0 + (q * EW - x0) * t, y = ey + y0 + (v * EH - y0) * t;
+      if (i === 0) return [ex + x0, ey + y0, ball(ex + x0, ey + y0, R) - 0.0012];
+      const lid = ball(x, y, R + 0.0013) + 0.0006 * G(t, 0.12), b = ss(t, 0.02, v > 0 ? 0.62 : 0.85);
+      const crease = v > 0 ? 0.0014 * G(t - 0.4, 0.09) * v ** 0.5 : 0.0005 * G(t - 0.55, 0.12) * Math.abs(v) ** 0.5;
+      return [x, y, Math.max(lid, front(x, y) - 0.002) * (1 - b) + front(x, y) * b - crease + (i === last ? -0.0009 : lift)];
+    }, { m: up, normal: (i, j, [x, y]) => (steps[i] >= 0.8 ? facing(x, y) : null), color: (i, j, [x, y, z]) => {
+      const v = Math.cos((j / n) * Math.PI * 2), t = steps[i], c = skinAt(x, y, z);
+      if (i <= (hi ? 2 : 1)) return v > -0.05 ? (i === 2 ? mix(c, lash, 0.55) : lash) : i === 2 ? mix(c, rim, 0.4) : mix(rim, lash, 0.25);
+      return c.lerp(deep, (v > 0 ? 0.55 * G(t - 0.4, 0.08) : 0.18 * G(t - 0.5, 0.15)) * Math.abs(v) ** 0.5);
+    } });
     // eyebrow
     // half thickness, how much the inner end dips, how high it arches
     const [bt, tilt, arch] = [[0.0052, 0, 0.0042], [0.0032, 0, 0.0042], [0.0076, 0.0005, 0.0042], [0.0056, 0.0045, 0.0042], [0.0096, 0.001, 0.003], [0.0046, 0.001, 0.0092], [0.0048, -0.0045, 0.003]][look.brow];
-    const bc = mix(hair, skin, 0.22), bn = hi ? 14 : 7;
+    const bc = mix(hair, skin, 0.2), bn = hi ? 26 : 7;
     M.grid(4, bn, (i, j) => {
-      const t = s > 0 ? j / bn : 1 - j / bn, x = 0.0135 + t * 0.041, v = i / 2 - 1; // t: inner end to outer end
-      const y = 0.0225 + arch * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.6) - 0.016 * Math.max(0, t - 0.62) - tilt * (1 - t) - v * bt * (1 - 0.6 * t * t) * (0.75 + 0.25 * Math.min(1, t * 6)) * (hi ? 1 + 0.18 * Math.sin(j * 5) : 1);
-      return [s * x, y, front(s * x, y) + (Math.abs(v) === 1 ? -0.0004 : 0.0022)];
-    }, { m: up, color: (i, j) => bc.clone().multiplyScalar(0.85 + 0.3 * ((j * 7) % 3) / 2) });
+      const t = s > 0 ? j / bn : 1 - j / bn, x = 0.0145 + t * 0.041, v = i / 2 - 1; // t: inner end to outer end
+      const y = 0.0232 + arch * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.6) - 0.016 * Math.max(0, t - 0.62) - tilt * (1 - t) - v * bt * 0.92 * (1 - 0.72 * t * t) * (0.6 + 0.4 * Math.min(1, t * 5)) * (hi ? 1 + 0.1 * Math.sin(j * 5) : 1);
+      return [s * x, y, front(s * x, y) + (Math.abs(v) === 1 ? 0.0001 : v ? 0.0009 : 0.0013)];
+    }, { m: up, color: (i, j, [x, y, z]) => { const t = s > 0 ? j / bn : 1 - j / bn; return bc.clone().multiplyScalar(0.88 + 0.24 * ((j * 7) % 3) / 2).lerp(skinAt(x, y, z), Math.min(0.9, (i % 4 ? 0 : 0.55) + 0.45 * (1 - ss(t, 0, 0.14)) + 0.4 * ss(t, 0.85, 1))); } });
     // nostril and ear
-    M.ball(s * 0.0072 * nw, -0.0535 * nh, front(s * 0.0072 * nw, -0.0525 * nh) - 0.0015, 0.0027 * nw, 0.0012, 0.0032, { rows: 4, cols: 6, color: mix(skin, "#1a0a07", 0.6), m: up });
+    M.ball(s * 0.0076 * nw, -0.0562 * nh, front(s * 0.0076 * nw, -0.0562 * nh) - 0.0002, 0.0028 * nw, 0.0008, 0.0016, { rows: 4, cols: 8, color: mix(skin, "#1a0a07", 0.55), m: up });
     if (!helmet) {
       const big = [1, 0.82, 1.25][look.ears];
-      const E = up.clone().multiply(new THREE.Matrix4().makeTranslation(s * (0.0845 * S.w), -0.006, -0.012)).multiply(new THREE.Matrix4().makeRotationY(-s * 0.32)).multiply(new THREE.Matrix4().makeRotationX(-0.12)).multiply(new THREE.Matrix4().makeScale(big, big, big));
+      const E = up.clone().multiply(new THREE.Matrix4().makeTranslation(s * (0.0825 * S.w), -0.006, -0.012)).multiply(new THREE.Matrix4().makeRotationY(-s * 0.32)).multiply(new THREE.Matrix4().makeRotationX(-0.12)).multiply(new THREE.Matrix4().makeScale(big, big, big));
       M.grid(hi ? 16 : 8, hi ? 20 : 10, (i, j) => {
         const t = (i / (hi ? 16 : 8)) * Math.PI, a = (j / (hi ? 20 : 10)) * Math.PI * 2;
         const z = Math.sin(t) * Math.cos(a), y = Math.cos(t), x = Math.sin(t) * Math.sin(a), r = Math.hypot(y * 0.95, z);
@@ -128,19 +187,6 @@ export function buildFace(look, helmet, hi = false) {
         return [x * 0.0125 * cup, y * 0.031 * (y < 0 ? 0.95 : 1), z * (y < -0.3 ? 0.0165 : 0.0205) - (y > 0 ? 0.003 * y : 0)];
       }, { m: E, color: (i, j, p) => mix(skin, deep, 0.75 * G(Math.hypot(p[1] / 0.031, p[2] / 0.02), 0.55)).lerp(warm, 0.35) });
     }
-  }
-
-  // ---- lips
-  const w = [0.0245, 0.028, 0.025, 0.0315, 0.0262, 0.0245, 0.026][look.mouth], full = [1, 0.95, 0.72, 0.9, 1.45, 0.5, 0.9][look.mouth], my = -0.0785;
-  const lip = mix(skin, "#a8433c", look.skin === 6 || look.skin === 0 ? 0.55 : 0.36), dark = mix(lip, "#1c0605", 0.62), ln = hi ? 20 : 10;
-  const seam = (u) => my + [0.0006, 0.0068, -0.0032, 0.0105, 0.0006, 0, 0.002][look.mouth] * u * u + (look.mouth === 6 ? 0.0045 * u : 0) + 0.0008 * Math.cos(u * 9) * (1 - u * u);
-  for (const top of [true, false]) {
-    M.grid(5, ln, (i, j) => {
-      const u = -1 + (2 * j) / ln, x = u * w, k = (1 - u * u) ** 0.6, e = i / 5;
-      const edge = top ? 0.0078 * full * k * (1 - 0.2 * G(u, 0.16)) : -0.0098 * full * (1 - u * u) ** 0.8;
-      const y = seam(u) + edge * (top ? 1 - e : e);
-      return [x, y, front(x, y) + 0.0004 + (top ? 0.0014 : 0.0024) * full * k * Math.sin(Math.min(1, 0.08 + e * 0.92) * Math.PI) - ((top ? i === 5 : i === 0) ? 0.0012 : 0)];
-    }, { m: up, color: (i) => ((top ? i === 5 : i === 0) ? dark : top ? mix(lip, deep, 0.25).lerp(skin, i === 0 ? 0.7 : 0) : mix(lip, skin, [0, 0.1, 0.1, 0.15, 0.4, 0.8][i])) });
   }
 
   // ---- marks and eye black: thin patches on the skin
@@ -174,13 +220,13 @@ export function buildFace(look, helmet, hi = false) {
     }, { m: up, color: (i, j, p) => color.clone().multiplyScalar(1 + tint * noise(p[0] * 1.7, p[1] * 1.7, p[2] * 1.7) - 0.25 * (1 - ss(E[i][j], 0, 0.02))),
       keep: (i, j) => Math.max(E[i][j], E[i + 1][j], E[i][j + 1], E[i + 1][j + 1]) > -0.008 });
   };
-  const mouthGap = (x, y) => (Math.hypot(x / (w + 0.004), (y - my) / 0.0125) - 1) * 0.0125;
-  const stache = (x, y) => Math.min(0.0066 * (1 - 0.6 * Math.min(1, Math.abs(x) / 0.031) ** 2) - Math.abs(y + 0.0652 + 0.32 * Math.max(0, Math.abs(x) - 0.012)), 0.031 - Math.abs(x));
+  const mouthGap = (x, y) => (Math.hypot(x / (w + 0.004), (y - my) / 0.013) - 1) * 0.013;
+  const stache = (x, y) => Math.min(0.0066 * (1 - 0.6 * Math.min(1, Math.abs(x) / 0.031) ** 2) - Math.abs(y + 0.0672 + 0.32 * Math.max(0, Math.abs(x) - 0.012)), 0.031 - Math.abs(x));
   if (look.beard >= 5 && look.beard <= 7) shell((x, y, z) => Math.max(z > 0 ? Math.min(jaw(x, y, z), mouthGap(x, y)) : jaw(x, y, z), z > 0 ? stache(x, y) : -1), (x, y, z) => (look.beard === 6 ? 0.0036 : 0.006 + 0.009 * ss(-y, 0.08, 0.13) + (look.beard === 7 ? 0.045 * ss(-y, 0.1, 0.136) * ss(z, 0, 0.05) * (1 - 0.6 * ss(Math.abs(x), 0.01, 0.05)) : 0)), hair, { rough: 0.0022, tint: 0.3, fade: 0.008 });
   if (look.beard === 4) shell((x, y, z) => Math.min(jaw(x, y, z), z > 0.02 ? Math.max(-0.114 - y, Math.abs(x) - 0.05 - 0.4 * (0.114 + y)) : 1), 0.0045, hair, { rough: 0.0012, tint: 0.3, fade: 0.007 });
   if (look.beard === 3) shell((x, y, z) => (z < 0 ? -1 : Math.max(stache(x, y), Math.min(0.022 - Math.abs(x), -0.097 - y), Math.min(0.0048 - Math.abs(Math.hypot(x, (y + 0.086) * 0.95) - 0.0305), -0.062 - y))), 0.006, hair, { rough: 0.0014, tint: 0.3, fade: 0.006 });
   if (look.beard === 8) shell((x, y, z) => (z < 0 ? -1 : 0.0085 * (1 - Math.hypot(x / 0.0085, (y + 0.1) / 0.0105))), 0.005, hair, { rough: 0.0012, tint: 0.3, fade: 0.005 });
-  if (look.beard === 9) shell((x, y, z) => (z < 0 ? -1 : Math.max(stache(x, y), Math.min(0.0052 - Math.abs(Math.abs(x) - 0.0335), y + 0.116, -0.064 - y))), 0.0065, hair, { rough: 0.0014, tint: 0.3, fade: 0.005 });
+  if (look.beard === 9) shell((x, y, z) => (z < 0.04 ? -1 : Math.max(stache(x, y), Math.min(0.0052 - Math.abs(Math.abs(x) - 0.0335), y + 0.116, -0.064 - y))), 0.0065, hair, { rough: 0.0014, tint: 0.3, fade: 0.005 });
   if (look.beard === 2) shell((x, y, z) => (z < 0 ? -1 : stache(x, y)), 0.0055, hair, { rough: 0.0012, tint: 0.3, fade: 0.005 });
 
   // hair that hangs out of the back of the helmet, and everything else with the helmet off

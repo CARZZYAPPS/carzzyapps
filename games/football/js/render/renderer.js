@@ -1,5 +1,6 @@
 // Three.js stadium renderer: field, stands, players, ball, markers, weather, camera.
 import * as THREE from "three";
+import { BallHands } from "./hands.js";
 import { makeFieldTexture, makeCrowdTexture, badgeTexture, footballIconTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
 import { TeamLook, PlayerModel } from "./players.js";
 import { makeReflections } from "./outfit.js";
@@ -441,19 +442,22 @@ export class GameRenderer {
 
   buildBall(root, fx) {
     const g = new THREE.SphereGeometry(0.15, 16, 12);
-    g.scale(1, 1, 1.75);
+    // pointed at both ends
+    const gp = g.attributes.position;
+    for (let i = 0; i < gp.count; i++) { const k = Math.max(0, 1 - (gp.getZ(i) / 0.15) ** 2) ** 0.22; gp.setXYZ(i, gp.getX(i) * k, gp.getY(i) * k, gp.getZ(i) * 1.75); }
+    g.computeVertexNormals();
     const gold = fx === "gold";
     const ball = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: gold ? 0xd4af37 : 0x7a3b1c, roughness: gold ? 0.25 : 0.55, metalness: gold ? 0.8 : 0 }));
     ball.castShadow = true;
     const lace = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     lace.position.set(0, 0.148, 0);
     ball.add(lace);
-    for (const z of [-0.2, 0.2]) {
-      const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.012, 6, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    for (const z of [-0.18, 0.18]) {
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.081, 0.009, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffffff }));
       stripe.position.z = z;
       ball.add(stripe);
     }
-    ball.scale.setScalar(1.35);
+    this.hands = new BallHands();
     root.add(ball);
     this.ball = ball;
     this.ballSpin = 0;
@@ -494,6 +498,7 @@ export class GameRenderer {
       md.blob.visible = !this.shadows;
       md.blob.position.set(b.x, 0.015, b.z);
     }
+    this.hands.update(dt, this.models, bodies, B);
     if (this.refs) this.refs.update(dt, m, view, bodies, B, this.camera, this.shadows);
     if (this.coaches) this.coaches.update(dt, m, view, B, this.shadows);
     this.updatePro(dt, m, view, bodies, B);
@@ -542,7 +547,9 @@ export class GameRenderer {
   updateBall(dt, B, m) {
     const ball = this.ball;
     ball.visible = B.st !== "dead" || !!m.play;
-    ball.position.set(B.x, Math.max(0.12, B.y), B.z);
+    const hands = this.hands;
+    ball.position.copy(hands.pos);
+    ball.scale.setScalar(hands.scale);
     const q = new THREE.Quaternion();
     if (B.st === "air" || B.st === "dead_air") {
       const v = V(B.vx, B.vy, B.vz);
@@ -559,8 +566,7 @@ export class GameRenderer {
         q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), this.ballSpin));
       }
     } else if (B.st === "held" && B.holder) {
-      const h = B.holder;
-      q.setFromEuler(new THREE.Euler(-0.5, h.face, 0, "YXZ"));
+      q.copy(hands.quat);
     } else if (B.st === "placed") {
       q.setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.15, 0, 0));
     } else if (B.st === "loose") {
@@ -571,6 +577,7 @@ export class GameRenderer {
       q.setFromEuler(new THREE.Euler(0, m.origin ? (m.origin.f > 0 ? 0 : Math.PI) : 0, 0));
     }
     ball.quaternion.copy(q);
+    hands.quat.copy(q);
     if (this.trail) {
       const T = this.trail;
       if (B.st === "air") T.hist.unshift(ball.position.clone()); else T.hist.length = Math.max(0, T.hist.length - 2);

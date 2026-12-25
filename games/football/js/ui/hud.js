@@ -360,7 +360,7 @@ export class Hud {
     const score = h("div", { class: "scorebug pc-score" }, sbTeam(1), sbTeam(0),
       h("div", { class: "sb-mid" }, sbRefs.q = h("span", { class: "q" }, ""), sbRefs.clock = h("span", null, "")));
     const head = h("div", { class: "pc-head" },
-      h("div", null, h("div", { class: "pc-title" }, kind === "offense" ? "OFFENSE — CALL A PLAY" : "DEFENSE — CALL A PLAY"), h("div", { class: "pc-sit" }, sitText)),
+      h("div", null, h("div", { class: "pc-title" }, kind === "offense" ? "Offense: call a play" : "Defense: call a play"), h("div", { class: "pc-sit" }, sitText)),
       score);
     const groupBar = h("div", { class: "pc-groups" });
     const cards = h("div", { class: "pc-cards" });
