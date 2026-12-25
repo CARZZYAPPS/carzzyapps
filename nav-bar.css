@@ -719,6 +719,38 @@
     animation-duration: 1.2s;
 }
 
+/* The rank tag in the XP bubble: only on wide screens (see Breakpoints). */
+.cz-xp-rank {
+    display: none;
+    margin-left: 2px;
+    padding: 2px 7px;
+    border: 1px solid var(--cz-xp-color, var(--cz-accent));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--cz-xp-color, var(--cz-accent)) 14%, transparent);
+    color: var(--cz-xp-color, var(--cz-accent));
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.cz-xp-rank:empty {
+    display: none !important;
+}
+
+.cz-xp-rank.cz-xp-rank-legend {
+    border-color: transparent;
+    background: linear-gradient(#1c1c1c, #1c1c1c) padding-box, linear-gradient(90deg, #2ef0d1, #a78bfa, #f472b6) border-box;
+    color: #6bffe6;
+}
+
+@media (min-width: 1400px) {
+    .cz-xp-rank {
+        display: inline-block;
+    }
+}
+
 .cz-xp[hidden],
 .cz-xp-card[hidden] {
     display: none;

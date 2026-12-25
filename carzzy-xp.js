@@ -103,6 +103,11 @@
         pills.forEach(el => {
             el.hidden = false;
             el.style.setProperty('--cz-xp-color', color);
+            const rank = el.querySelector('[data-cz-xp-rank]');
+            if (rank) {
+                rank.textContent = status.tier.name;
+                rank.classList.toggle('cz-xp-rank-legend', status.tier.index === TIER_COLORS.length - 1);
+            }
             const text = el.querySelector('[data-cz-xp-text]');
             if (text) {
                 text.textContent = compact(status.xp);
