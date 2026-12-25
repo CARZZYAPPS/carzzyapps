@@ -1,4 +1,4 @@
-# Pages moved into their category folders (/games/, /tools/, /math/). These send
+# Pages moved into their category folders (/games/, /tools/, /other/). These send
 # old links, bookmarks and shared invite links to the new address.
 /Basketball /games/Basketball/ 301
 /Card-Games /games/Card-Games/ 301
@@ -8,8 +8,8 @@
 /Hockey-Shootout /games/Hockey-Shootout/ 301
 /Leaderboards /games/Leaderboards/ 301
 /Metronome /tools/Metronome/ 301
-/Radical-Clicker /math/Radical-Clicker/ 301
-/Radical-Stopwatch /math/Radical-Stopwatch/ 301
+/Radical-Clicker /other/Radical-Clicker/ 301
+/Radical-Stopwatch /other/Radical-Stopwatch/ 301
 /Rhythm-Runner /games/Rhythm-Runner/ 301
 /Stat-Calc /tools/Stat-Calc/ 301
 /basketball /games/basketball/ 301
@@ -22,6 +22,12 @@
 /right-on-time /games/right-on-time/ 301
 /scymores-games /games/scymores-games/ 301
 /trivia /games/trivia/ 301
+/math/Radical-Clicker /other/Radical-Clicker/ 301
+/math/Radical-Stopwatch /other/Radical-Stopwatch/ 301
+/math /tools/ 301
+/math/ /tools/ 301
+/music /tools/ 301
+/music/ /tools/ 301
 /Basketball/* /games/Basketball/:splat 301
 /Card-Games/* /games/Card-Games/:splat 301
 /Carzzy-Chords/* /tools/Carzzy-Chords/:splat 301
@@ -30,8 +36,8 @@
 /Hockey-Shootout/* /games/Hockey-Shootout/:splat 301
 /Leaderboards/* /games/Leaderboards/:splat 301
 /Metronome/* /tools/Metronome/:splat 301
-/Radical-Clicker/* /math/Radical-Clicker/:splat 301
-/Radical-Stopwatch/* /math/Radical-Stopwatch/:splat 301
+/Radical-Clicker/* /other/Radical-Clicker/:splat 301
+/Radical-Stopwatch/* /other/Radical-Stopwatch/:splat 301
 /Rhythm-Runner/* /games/Rhythm-Runner/:splat 301
 /Stat-Calc/* /tools/Stat-Calc/:splat 301
 /basketball/* /games/basketball/:splat 301
@@ -44,3 +50,5 @@
 /right-on-time/* /games/right-on-time/:splat 301
 /scymores-games/* /games/scymores-games/:splat 301
 /trivia/* /games/trivia/:splat 301
+/math/Radical-Clicker/* /other/Radical-Clicker/:splat 301
+/math/Radical-Stopwatch/* /other/Radical-Stopwatch/:splat 301

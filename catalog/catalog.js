@@ -2,13 +2,14 @@
     Carzzy Apps catalog
     -------------------
     Every game and tool lives in the PROJECTS list below. The home page and
-    the category pages (/games/, /tools/, /math/, /music/) are all built from it,
+    the category pages (/games/, /tools/, /other/) are all built from it,
     so adding a project here makes it show up everywhere it belongs.
 
     cats:  the categories it appears in. The first one is its main category,
            and the folder the project lives in (e.g. /games/mastermind/).
     kind:  the short label under the title.
     titleHtml: optional markup for the visible title (e.g. an SVG icon); title stays plain text for alt text.
+    cta:   optional button text on the card (default: Play for games, Open for the rest).
     isNew: shows a "New" badge.
     featured: true on ONE project makes it the big "Featured" card on the home page.
     featureDesc: optional longer description for that card (falls back to desc).
@@ -20,15 +21,14 @@
 var CATEGORIES = [
     { id: 'games', name: 'Games', url: '/games/', blurb: 'Rhythm, sports, puzzles and arcade challenges.' },
     { id: 'tools', name: 'Tools', url: '/tools/', blurb: 'Timers, calculators and everyday utilities.' },
-    { id: 'math',  name: 'Math',  url: '/math/',  blurb: 'Calculators, converters and number fun.' },
-    { id: 'music', name: 'Music', url: '/music/', blurb: 'Practice tools and games with a beat.' }
+    { id: 'other', name: 'Other', url: '/other/', blurb: 'Fun projects that count in radicals.' }
 ];
 
 var PROJECTS = [
     {
         id: 'rhythm-runner', img: '/images/rhythm-runner.jpg?v=2',
         title: 'Rhythm Runner', url: '/games/Rhythm-Runner/',
-        cats: ['games', 'music'], kind: 'Endless runner', isNew: true,
+        cats: ['games'], kind: 'Endless runner', isNew: true,
         desc: 'Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates and collect the melody note by note.',
         tags: ['3D', 'Built-in music', 'Mobile friendly']
     },
@@ -91,8 +91,8 @@ var PROJECTS = [
     },
     {
         id: 'radical-clicker', img: '/images/radical-clicker.jpg',
-        title: 'Radical Clicker', url: '/math/Radical-Clicker/',
-        cats: ['math', 'games'], kind: 'Clicker',
+        title: 'Radical Clicker', url: '/other/Radical-Clicker/',
+        cats: ['other'], kind: 'Clicker', cta: 'Play',
         desc: 'A clicker game that counts in radicals.',
         tags: ['Math', 'Idle']
     },
@@ -106,14 +106,14 @@ var PROJECTS = [
     {
         id: 'carzzy-chords', img: '/images/carzzy-chords.jpg',
         title: 'Carzzy Chords', url: '/tools/Carzzy-Chords/',
-        cats: ['tools', 'music'], kind: 'Piano practice', isNew: true,
+        cats: ['tools'], kind: 'Piano practice', isNew: true,
         desc: 'The perfect tool to practice piano chords.',
         tags: ['Piano', 'Practice']
     },
     {
         id: 'metronome', img: '/images/metronome.jpg',
         title: 'Metronome', url: '/tools/Metronome/',
-        cats: ['tools', 'music'], kind: 'Music tool',
+        cats: ['tools'], kind: 'Music tool',
         desc: 'An online metronome to keep your practice perfectly in time.',
         tags: ['Music', 'Practice']
     },
@@ -126,22 +126,22 @@ var PROJECTS = [
     },
     {
         id: 'radical-stopwatch', img: '/images/radical-stopwatch.jpg',
-        title: 'Radical Stopwatch', url: '/math/Radical-Stopwatch/',
-        cats: ['math'], kind: 'Utility',
+        title: 'Radical Stopwatch', url: '/other/Radical-Stopwatch/',
+        cats: ['other'], kind: 'Utility',
         desc: 'A stopwatch that counts in radicals.',
         tags: ['Math', 'Timer']
     },
     {
         id: 'stat-calc', img: '/images/stat-calc.jpg',
         title: 'Statistics Calculator', url: '/tools/Stat-Calc/',
-        cats: ['tools', 'math'], kind: 'Calculator',
+        cats: ['tools'], kind: 'Calculator',
         desc: 'Calculator for mean, median, mode, z-scores, and more.',
         tags: ['Statistics', 'Study']
     },
     {
         id: 'miles-km', img: '/images/miles-km.jpg',
         title: 'Miles to Kilometers', titleHtml: 'Miles <svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h12M5 5L2 8l3 3M11 5l3 3-3 3"/></svg> Kilometers', url: '/tools/miles-km-convert/',
-        cats: ['tools', 'math'], kind: 'Converter',
+        cats: ['tools'], kind: 'Converter',
         desc: 'Convert miles to kilometers, and vice versa, easily with our handy converter.',
         tags: ['Units', 'Quick']
     }
@@ -168,7 +168,7 @@ var PROJECTS = [
         var glow = (i * 37 + 15) % 100;
         var badges = '<span>' + esc(main ? main.name : '') + '</span>' + (p.isNew ? '<span class="new">New</span>' : '') + (p.soon ? '<span class="soon">Coming soon</span>' : '');
         var tags = (p.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
-        var cta = p.cats.indexOf('games') !== -1 ? 'Play' : 'Open';
+        var cta = p.cta || (p.cats[0] === 'games' ? 'Play' : 'Open');
         return '' +
             '<a class="cz-card" href="' + esc(p.url) + '" data-cover="' + esc(p.cats[0]) + '" style="--glow:' + glow + '%">' +
                 '<span class="cz-cover' + (p.img ? ' has-img' : '') + '">' +
@@ -191,7 +191,7 @@ var PROJECTS = [
     function featureHTML(p) {
         var badges = p.cats.map(function (id) { var c = catById(id); return c ? '<span>' + esc(c.name) + '</span>' : ''; }).join('') +
             (p.isNew ? '<span class="new">New</span>' : '') + (p.soon ? '<span class="soon">Coming soon</span>' : '');
-        var cta = p.cats.indexOf('games') !== -1 ? 'Play now' : 'Open';
+        var cta = p.cats[0] === 'games' ? 'Play now' : 'Open';
         return '' +
             '<span class="cz-cover' + (p.img ? ' has-img' : '') + '">' +
                 (p.img ? '<img class="cz-shot" src="' + esc(p.img) + '" alt="' + esc(p.title) + ' screenshot">' : '') +
