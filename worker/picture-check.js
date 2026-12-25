@@ -1,6 +1,6 @@
 // Checks and uploads pictures players put on the site:
 //
-//   POST /api/football/logo    Carzzy Football team logos (football/js/logo-upload.js)
+//   POST /api/football/logo    Carzzy Football team logos (games/football/js/logo-upload.js)
 //                              multipart form: idToken, logo (512 x 512 PNG),
 //                              check (JPEG: the logo over white and over black)
 //   POST /api/profile/photo    profile pictures (/auth/account/)

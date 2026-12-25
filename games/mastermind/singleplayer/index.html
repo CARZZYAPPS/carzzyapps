@@ -1,0 +1,387 @@
+---
+layout: null
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+    <meta charset="utf-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mastermind Singleplayer | Carzzy Apps</title>
+
+    <meta name="description" content="Crack the secret color code in this online single-player version of the classic Mastermind game.">
+    <meta name="keywords" content="single-player Mastermind, code-breaking puzzle, color code game">
+    <meta name="author" content="Avis, DeBus">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="theme-color" content="#0a0a0a">
+    <meta name="color-scheme" content="dark">
+    <meta name="application-name" content="Carzzy Apps">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Carzzy Apps">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="Mastermind Single Player | Carzzy Apps">
+    <meta property="og:description" content="Crack the secret color code in this online single-player version of the classic Mastermind game.">
+    <meta property="og:url" content="https://www.carzzyapps.com/games/mastermind/singleplayer/">
+    <meta property="og:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta property="og:image:alt" content="Carzzy Apps logo">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Mastermind Single Player | Carzzy Apps">
+    <meta name="twitter:description" content="Crack the secret color code in this online single-player version of the classic Mastermind game.">
+    <meta name="twitter:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta name="twitter:image:alt" content="Carzzy Apps logo">
+    <link rel="canonical" href="https://www.carzzyapps.com/games/mastermind/singleplayer/">
+
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+
+<link rel="stylesheet" href="/games/mastermind/mastermind.css?v=9">
+<script src="/shabbos-gate.js"></script>
+</head>
+<body>
+{% include navbar.html %}
+  <script src="/nav-bar.js"></script>
+
+<div id="rules" class="modal" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+  <div class="modal-content mm-rules">
+    <h2 id="rules-title">How to Play</h2>
+    <p class="mm-lead">The computer hides a secret code of <b>4 colored pegs</b>. Work out the code in <b>10 guesses or fewer</b>.</p>
+    <ul class="mm-notes">
+      <li>There are 6 colors: red, blue, green, yellow, black and white.</li>
+      <li>Colors <b>can repeat</b> (i.e. a code could be red, red, blue, red).</li>
+    </ul>
+
+    <h3>Each turn</h3>
+    <ol class="mm-steps">
+      <li>Tap a hole on the glowing row, then tap a color to fill it. The next empty hole is picked for you.</li>
+      <li>Fill all 4 holes. To change one, tap that hole and pick a new color.</li>
+      <li>Press <b>Submit</b>. Clue pegs show how close you were.</li>
+    </ol>
+    <h3>Reading the clues</h3>
+    <p>After each guess, up to 4 small clue pegs appear next to it:</p>
+    <ul class="mm-list">
+      <li><span class="key-peg black"></span><span><b>Black:</b> one of your pegs is the right color <b>in the right spot</b>.</span></li>
+      <li><span class="key-peg white"></span><span><b>White:</b> one of your pegs is a right color, but <b>in the wrong spot</b>.</span></li>
+      <li><span class="key-peg"></span><span><b>Empty:</b> a peg that isn't in the code at all (or is one too many of a color).</span></li>
+    </ul>
+    <ul class="mm-notes">
+      <li>The clues are <b>not in order</b>: black ones always come first, so they don't tell you <i>which</i> peg is right.</li>
+      <li>Each peg in the code is only counted once. If the code has one red and you guess two, only one of your reds gets a clue.</li>
+    </ul>
+
+    <h3>Example</h3>
+    <div class="mm-example">
+      <div class="mm-ex-row"><span class="mm-ex-label">Code</span><span class="mm-pegs"><span class="peg" data-color="red"></span><span class="peg" data-color="blue"></span><span class="peg" data-color="blue"></span><span class="peg" data-color="green"></span></span></div>
+      <div class="mm-ex-row"><span class="mm-ex-label">Guess</span><span class="mm-pegs"><span class="peg" data-color="blue"></span><span class="peg" data-color="blue"></span><span class="peg" data-color="yellow"></span><span class="peg" data-color="red"></span></span><span class="feedback"><span class="key-peg black"></span><span class="key-peg white"></span><span class="key-peg white"></span><span class="key-peg"></span></span></div>
+      <p>1 black for the blue in spot 2. 2 whites: the other blue and the red are in the code but in different spots. Yellow isn't in the code, so it gets nothing.</p>
+    </div>
+
+    <h3>Winning</h3>
+    <p>Get 4 black clue pegs to crack the code. Use up all 10 guesses without it and the code is revealed.</p>
+
+    <h3>Tips</h3>
+    <ul class="mm-notes">
+      <li>Start with guesses like red, red, blue, blue to find out which colors are in the code.</li>
+      <li>Keep anything that scored black in the same spot, and move whites around.</li>
+      <li>On a computer: keys <b>1–6</b> pick colors, <b>Backspace</b> removes one, <b>Enter</b> submits.</li>
+    </ul>
+
+    <label class="mm-check"><input type="checkbox" id="dont-show"> Don't show this again</label>
+    <button class="mm-btn" id="rules-close-btn" onclick="closeRules()">Start Game</button>
+  </div>
+</div>
+
+<div id="end-modal" class="modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="end-title">
+  <div class="modal-content">
+    <button class="mm-close" type="button" onclick="closeEndModal()" aria-label="Close">&times;</button>
+    <h2 id="end-title"></h2>
+    <div id="end-message"></div>
+    <div class="mm-end-actions">
+      <button class="mm-btn" onclick="playAgain()">Play Again</button>
+      <a class="mm-btn ghost" href="/games/mastermind/multiplayer/lobby/">Try multiplayer</a>
+    </div>
+  </div>
+</div>
+
+<main class="mm">
+  <header class="mm-head">
+    <div class="mm-title-row">
+      <h1>Master<span>mind</span></h1>
+      <button class="mm-help" type="button" onclick="showRules()" aria-label="How to play">?</button>
+    </div>
+    <p id="status-text" class="mm-status" aria-live="polite">Crack the code! Turn 1 of 10</p>
+  </header>
+
+  <div class="mm-play">
+    <div class="mm-board" id="board">
+      <div class="mm-code" id="code-row">
+        <span class="mm-code-label" aria-hidden="true">🔒</span>
+        <div class="mm-pegs" id="code-pegs"></div>
+        <span class="mm-code-text" id="code-text">Secret<br>code</span>
+      </div>
+    </div>
+    <aside class="mm-tray" id="tray" aria-label="Colors">
+      <p class="mm-tray-label">Pick a color</p>
+      <div class="mm-palette" id="picker"></div>
+      <button class="mm-btn" id="submit-btn" type="button" onclick="submitGuess()" disabled>Submit</button>
+      <button class="mm-btn ghost small mm-clear" id="clear-btn" type="button" onclick="clearGuess()">Clear row</button>
+      <p class="mm-hint">Tip: keys 1–6 pick colors, Enter submits.</p>
+    </aside>
+  </div>
+</main>
+
+<script>
+  const COLORS = ["red", "blue", "green", "yellow", "black", "white"];
+  let secret = [], currentGuess = [], turn = 0, selectedIdx = 0, over = false;
+  const board = document.getElementById("board");
+  const tray = document.getElementById("tray");
+  const submitBtn = document.getElementById("submit-btn");
+
+  function setPeg(el, color) {
+    if (color) { el.dataset.color = color; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); }
+    else delete el.dataset.color;
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const peg = document.createElement("div");
+    peg.className = "peg covered"; peg.id = `code-peg-${i}`;
+    document.getElementById("code-pegs").appendChild(peg);
+  }
+  for (let t = 0; t < 10; t++) {
+    const row = document.createElement("div");
+    row.className = "mm-row is-future"; row.id = `row-${t}`;
+    const num = document.createElement("span");
+    num.className = "mm-num"; num.textContent = t + 1;
+    const pegsDiv = document.createElement("div");
+    pegsDiv.className = "mm-pegs";
+    for (let i = 0; i < 4; i++) {
+      const peg = document.createElement("div");
+      peg.className = "peg"; peg.id = `peg-${t}-${i}`;
+      peg.onclick = () => { if (!over && t === turn) selectPeg(i); };
+      pegsDiv.appendChild(peg);
+    }
+    const feedbackDiv = document.createElement("div");
+    feedbackDiv.className = "feedback"; feedbackDiv.id = `feed-${t}`;
+    for (let i = 0; i < 4; i++) {
+      const key = document.createElement("div");
+      key.className = "key-peg";
+      feedbackDiv.appendChild(key);
+    }
+    row.append(num, pegsDiv, feedbackDiv); board.appendChild(row);
+  }
+  const picker = document.getElementById("picker");
+  COLORS.forEach((color, n) => {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "mm-swatch"; btn.dataset.color = color;
+    btn.setAttribute("aria-label", `${color} (key ${n + 1})`);
+    btn.onclick = () => chooseColor(color);
+    picker.appendChild(btn);
+  });
+
+  window.addEventListener('load', () => {
+    let skip = false;
+    try { skip = localStorage.getItem("skipMastermindRules") === "true"; } catch (e) { /* storage blocked */ }
+    if (skip) {
+      document.getElementById("dont-show").checked = true;
+      startGame();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (over || !secret.length || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.getElementById("rules").style.display !== "none") return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+    const n = Number(e.key);
+    if (n >= 1 && n <= 6) { chooseColor(COLORS[n - 1]); e.preventDefault(); }
+    else if (e.key === "Enter" && !submitBtn.disabled && !document.activeElement?.matches("button:not(.mm-swatch)")) { submitGuess(); e.preventDefault(); }
+    else if (e.key === "Backspace") { clearSlot(); e.preventDefault(); }
+  });
+
+  function newSecret() {
+    return Array.from({length: 4}, () => COLORS[Math.floor(Math.random() * COLORS.length)]);
+  }
+
+  function startGame() {
+    document.getElementById("rules").style.display = "none";
+    document.activeElement?.blur();
+    secret = newSecret();
+    activateRow();
+    startXpRound();
+  }
+
+  // Carzzy XP (/carzzy-xp.js): each code is a round. Score: 11 minus the
+  // guesses used for a win (1 guess = 10), 0 for running out.
+  function startXpRound() {
+    window.dispatchEvent(new CustomEvent('cz-xp-round-start', { detail: { game: 'mastermind' } }));
+  }
+
+  function endXpRound(score) {
+    window.dispatchEvent(new CustomEvent('cz-xp-round-end', { detail: { game: 'mastermind', score } }));
+  }
+
+  function showRules() {
+    document.getElementById("rules").style.display = "flex";
+    document.getElementById("rules-close-btn").innerText = secret.length ? "Close" : "Start Game";
+  }
+
+  function closeRules() {
+    try {
+      localStorage.setItem("skipMastermindRules", document.getElementById("dont-show").checked ? "true" : "false");
+    } catch (e) { /* storage blocked */ }
+    if (secret.length === 0) startGame();
+    else document.getElementById("rules").style.display = "none";
+    document.activeElement?.blur();
+  }
+
+  function setStatus(text, kind) {
+    const el = document.getElementById("status-text");
+    el.innerText = text;
+    el.className = "mm-status" + (kind ? " is-" + kind : "");
+  }
+
+  function updateSubmit() {
+    submitBtn.disabled = currentGuess.includes(null);
+  }
+
+  function activateRow() {
+    over = false;
+    setStatus(`Crack the code! Turn ${turn + 1} of 10`);
+    for (let t = 0; t < 10; t++) {
+      const r = document.getElementById(`row-${t}`);
+      r.classList.toggle("active", t === turn);
+      r.classList.toggle("is-future", t > turn);
+    }
+    currentGuess = Array(4).fill(null);
+    tray.classList.remove("is-idle");
+    submitBtn.innerText = "Submit";
+    submitBtn.classList.remove("is-again");
+    submitBtn.onclick = submitGuess;
+    updateSubmit();
+    selectPeg(0);
+  }
+
+  function selectPeg(idx) {
+    document.querySelectorAll(".mm-row .peg.selected").forEach(p => p.classList.remove("selected"));
+    selectedIdx = idx;
+    document.getElementById(`peg-${turn}-${selectedIdx}`).classList.add("selected");
+  }
+
+  function chooseColor(color) {
+    if (over || turn >= 10) return;
+    currentGuess[selectedIdx] = color;
+    setPeg(document.getElementById(`peg-${turn}-${selectedIdx}`), color);
+    updateSubmit();
+    // Move to the next empty hole (or just the next one if all are full).
+    let next = (selectedIdx + 1) % 4;
+    for (let k = 1; k <= 4; k++) {
+      const i = (selectedIdx + k) % 4;
+      if (currentGuess[i] === null) { next = i; break; }
+    }
+    selectPeg(next);
+  }
+
+  function clearSlot() {
+    if (currentGuess[selectedIdx] === null) selectedIdx = (selectedIdx + 3) % 4;
+    currentGuess[selectedIdx] = null;
+    setPeg(document.getElementById(`peg-${turn}-${selectedIdx}`), null);
+    updateSubmit();
+    selectPeg(selectedIdx);
+  }
+
+  function clearGuess() {
+    if (over) return;
+    currentGuess = Array(4).fill(null);
+    for (let i = 0; i < 4; i++) setPeg(document.getElementById(`peg-${turn}-${i}`), null);
+    updateSubmit();
+    selectPeg(0);
+  }
+
+  function submitGuess() {
+    if (over || currentGuess.includes(null)) return;
+    let black = 0, white = 0;
+    const sMatched = Array(4).fill(false), gMatched = Array(4).fill(false);
+    for (let i = 0; i < 4; i++) {
+      if (currentGuess[i] === secret[i]) { black++; sMatched[i] = gMatched[i] = true; }
+    }
+    for (let i = 0; i < 4; i++) {
+      if (gMatched[i]) continue;
+      for (let j = 0; j < 4; j++) {
+        if (!sMatched[j] && currentGuess[i] === secret[j]) { white++; sMatched[j] = true; break; }
+      }
+    }
+    const keys = document.getElementById(`feed-${turn}`).children;
+    let kIdx = 0;
+    for (let i = 0; i < black; i++) keys[kIdx++].className = "key-peg black";
+    for (let i = 0; i < white; i++) keys[kIdx++].className = "key-peg white";
+    const oldRow = document.getElementById(`row-${turn}`);
+    oldRow.classList.remove("active");
+    oldRow.querySelectorAll('.peg').forEach(p => p.classList.remove("selected"));
+    if (black === 4) {
+      const n = turn + 1;
+      setStatus(`🏆 Cracked it in ${n} ${n === 1 ? "guess" : "guesses"}!`, "win");
+      endXpRound(11 - n);
+      showEndModal("🏆 You cracked it!", `You found the code in ${n} ${n === 1 ? "guess" : "guesses"}.`, secret);
+      endGame();
+    } else if (++turn >= 10) {
+      setStatus("Out of guesses!", "loss");
+      endXpRound(0);
+      showEndModal("Out of guesses", "The secret code was:", secret);
+      endGame();
+    } else {
+      activateRow();
+    }
+  }
+
+  function revealCode(show) {
+    for (let i = 0; i < 4; i++) {
+      const peg = document.getElementById(`code-peg-${i}`);
+      peg.classList.toggle("covered", !show);
+      setPeg(peg, show ? secret[i] : null);
+    }
+  }
+
+  function showEndModal(title, msg, codeColors = null) {
+    document.getElementById("end-title").innerText = title;
+    const msgEl = document.getElementById("end-message");
+    msgEl.innerHTML = `<p>${msg}</p>`;
+    if (codeColors) {
+      const container = document.createElement("div");
+      container.className = "mm-end-code";
+      codeColors.forEach(color => {
+        const peg = document.createElement("div");
+        peg.className = "peg"; peg.dataset.color = color;
+        container.appendChild(peg);
+      });
+      msgEl.appendChild(container);
+    }
+    document.getElementById("end-modal").style.display = "flex";
+  }
+
+  function closeEndModal() {
+    document.getElementById("end-modal").style.display = "none";
+    document.activeElement?.blur();
+  }
+
+  function playAgain() {
+    closeEndModal();
+    turn = 0; currentGuess = Array(4).fill(null); selectedIdx = 0;
+    document.querySelectorAll(".mm-row .peg").forEach(p => { setPeg(p, null); p.classList.remove("selected"); });
+    document.querySelectorAll(".mm-row .key-peg").forEach(k => k.className = "key-peg");
+    secret = newSecret();
+    revealCode(false);
+    activateRow();
+    startXpRound();
+  }
+
+  function endGame() {
+    over = true;
+    revealCode(true);
+    document.querySelectorAll(".mm-row").forEach(r => r.classList.remove("is-future"));
+    tray.classList.add("is-idle");
+    submitBtn.innerText = "Play Again";
+    submitBtn.classList.add("is-again");
+    submitBtn.disabled = false;
+    submitBtn.onclick = playAgain;
+  }
+</script>
+</body>
+</html>

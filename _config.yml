@@ -4,6 +4,7 @@
 # holds Firebase's sign-in helper files (see .github/workflows/firebase-auth-helper.yml).
 include:
   - __
+  - _redirects
 
 # Repo-only files that shouldn't be published on the site.
 exclude:

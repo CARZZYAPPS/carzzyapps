@@ -7,7 +7,7 @@
 // To show a countdown on the screen and open the page to everyone when it
 // ends, add data-countdown with a link to a countdown:
 //   data-countdown="https://www.carzzyapps.com/launch-countdowns/?id=abc123"
-// Share links from /carzzy-countdown/ (?c=...) work too. The time of a launch
+// Share links from /tools/carzzy-countdown/ (?c=...) work too. The time of a launch
 // countdown is read live, so changing it there needs no change here. Once it's
 // over the page stays open, as long as that countdown stays published.
 //

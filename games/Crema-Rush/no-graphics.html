@@ -1,0 +1,3101 @@
+---
+layout: null
+---
+<!doctype html>
+<html>
+  <head>
+
+    <meta charset="utf-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Crema Rush | Carzzy Apps</title>
+
+    <meta name="description" content="Race the clock in Crema Rush, a fast-paced coffee shop game. Brew drinks, serve customers, and upgrade your station.">
+    <meta name="keywords" content="Crema Rush, coffee shop game, barista game, browser game, Carzzy Apps">
+    <meta name="author" content="Avis, DeBus">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="theme-color" content="#0e1917">
+    <meta name="color-scheme" content="dark">
+    <meta name="application-name" content="Carzzy Apps">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Carzzy Apps">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="Crema Rush | Carzzy Apps">
+    <meta property="og:description" content="Race the clock in Crema Rush, a fast-paced coffee shop game. Brew drinks, serve customers, and upgrade your station.">
+    <meta property="og:url" content="https://www.carzzyapps.com/games/Crema-Rush/">
+    <meta property="og:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta property="og:image:alt" content="Carzzy Apps logo">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Crema Rush | Carzzy Apps">
+    <meta name="twitter:description" content="Race the clock in Crema Rush, a fast-paced coffee shop game. Brew drinks, serve customers, and upgrade your station.">
+    <meta name="twitter:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta name="twitter:image:alt" content="Carzzy Apps logo">
+    <link rel="canonical" href="https://www.carzzyapps.com/games/Crema-Rush/no-graphics.html">
+
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+
+    <meta name="claude:viewport-fit-sides" content="cover" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+    />
+    <style>
+      :root {
+        color-scheme: light;
+        box-sizing: border-box;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      html {
+        scroll-padding-top: env(safe-area-inset-top, 0px);
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        font:
+          14px -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+        background: #fff;
+        color: #000;
+      }
+      img {
+        max-width: 100%;
+      }
+      [hidden]:not([hidden="until-found" i]) {
+        display: none !important;
+      }
+    </style>
+  <style>
+    /* Base page font and spacing. These used to be applied to every page by the
+       old fetched navbar; they now live on each page that relies on them. */
+    html, body { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  </style>
+<script src="/shabbos-gate.js"></script>
+</head>
+  <body>
+{% include navbar.html %}
+    <style>
+      /* Layout: one-screen shift. HUD on top, receipt rail of tickets always visible,
+   swipeable station panels in the middle, station tabs with queue badges at the bottom. */
+      :root {
+        --bg: #0e1917;
+        --panel: #16251f;
+        --panel2: #1e312a;
+        --line: #2c453c;
+        --ink: #eaf1ec;
+        --muted: #8ea79d;
+        --paper: #f3f1ea;
+        --paper-ink: #1c211e;
+        --paper-mute: #6a706a;
+        --paper-line: #d3d0c4;
+        --amber: #ffc83d;
+        --amber-soft: #ffe6a0;
+        --danger: #ff5a47;
+        --go: #7be0a4;
+        --e: #d98a42;
+        --m: #d8e6ee;
+        --d: #b595ee;
+        --c: #3fc1c9;
+        --ed: #b25f17;
+        --md: #4d7ea3;
+        --dd: #7a55c9;
+        --cd: #14868e;
+        --display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+        --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+        --steel: #a9b5ba;
+        --steel2: #d0d9dc;
+        --steeld: #66767c;
+        --dk: #1b2825;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        display: flow-root;
+        min-height: 100vh;
+        min-height: 100dvh;
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--display);
+        overflow-x: hidden;
+        overflow-y: auto;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        touch-action: manipulation;
+      }
+      :focus-visible {
+        outline: 2px solid var(--amber);
+        outline-offset: 2px;
+      }
+      [data-k="E"] {
+        --kc: var(--e);
+        --kd: var(--ed);
+      }
+      [data-k="M"] {
+        --kc: var(--m);
+        --kd: var(--md);
+      }
+      [data-k="D"] {
+        --kc: var(--d);
+        --kd: var(--dd);
+      }
+      [data-k="C"] {
+        --kc: var(--c);
+        --kd: var(--cd);
+      }
+
+      #game-shell {
+        position: relative;
+        z-index: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: 100%;
+        height: min(76vh, 760px);
+        height: min(76dvh, 760px);
+        min-height: 400px;
+        margin: 92px auto 16px;
+        padding-inline: max(10px, env(safe-area-inset-left, 0px))
+          max(10px, env(safe-area-inset-right, 0px));
+      }
+      #game-controls {
+        position: relative;
+        z-index: 21;
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 44px;
+      }
+      .dashboard-link {
+        display: inline-flex;
+        min-height: 40px;
+        align-items: center;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--panel);
+        color: var(--ink);
+        font: 600 12px var(--mono);
+        text-decoration: none;
+      }
+      .dashboard-link:hover {
+        border-color: var(--amber);
+        color: var(--amber);
+      }
+      #fullscreen-toggle {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--panel);
+        color: var(--ink);
+        cursor: pointer;
+      }
+      #fullscreen-toggle:hover {
+        border-color: var(--amber);
+        color: var(--amber);
+      }
+      #fullscreen-toggle svg {
+        width: 22px;
+        height: 22px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.8;
+      }
+      #fullscreen-toggle .exit-icon,
+      #fullscreen-toggle[aria-pressed="true"] .expand-icon {
+        display: none;
+      }
+      #fullscreen-toggle[aria-pressed="true"] .exit-icon {
+        display: block;
+      }
+      #app {
+        flex: 1;
+        height: auto;
+        width: 100%;
+        max-width: 760px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 0;
+        min-width: 0;
+      }
+      #game-shell:fullscreen,
+      #game-shell.fullscreen-fallback {
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        min-height: 0;
+        margin: 0;
+        padding: 8px max(16px, env(safe-area-inset-left, 0px)) 8px;
+        background: var(--bg);
+      }
+      #game-shell.fullscreen-fallback {
+        position: fixed;
+        z-index: 100;
+        inset: 0;
+      }
+
+      /* HUD */
+      #hud {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px 10px;
+        flex: none;
+      }
+      .score small {
+        display: block;
+        font: 600 12px var(--display);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .score b {
+        display: block;
+        font: 700 38px/1 var(--display);
+        font-variant-numeric: tabular-nums;
+      }
+      .mid {
+        text-align: center;
+        font: 600 15px var(--display);
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        min-width: 0;
+      }
+      #clock {
+        font: 600 22px/1.1 var(--mono);
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+      #streak {
+        min-height: 18px;
+        color: var(--amber);
+        text-transform: uppercase;
+      }
+      .right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      #lives {
+        display: flex;
+        gap: 4px;
+      }
+      .life {
+        width: 28px;
+        height: 28px;
+        color: var(--amber);
+      }
+      .life path:first-child {
+        fill: currentColor;
+      }
+      .life .hnd {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 8;
+        stroke-linecap: round;
+      }
+      .life.lost {
+        color: var(--muted);
+        opacity: 0.55;
+      }
+      .life.lost path:first-child {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 5;
+      }
+      .mute {
+        background: none;
+        border: 1.5px solid var(--line);
+        border-radius: 14px;
+        padding: 3px 10px;
+        font: 600 13px var(--display);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .mute[aria-pressed="true"] {
+        text-decoration: line-through;
+        opacity: 0.6;
+      }
+
+      /* Ticket rail */
+      #rail {
+        flex: 0 0 36%;
+        min-height: 196px;
+        max-height: 270px;
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 2px 2px 6px;
+        scrollbar-width: thin;
+        scrollbar-color: var(--line) transparent;
+      }
+      #rail:empty::before {
+        content: "Rail is clear. Next ticket is on its way.";
+        align-self: center;
+        color: var(--muted);
+        font: 500 15px var(--mono);
+        padding: 0 8px;
+      }
+      .tk {
+        flex: 0 0 178px;
+        background: var(--paper);
+        color: var(--paper-ink);
+        font-family: var(--mono);
+        padding: 8px 8px 16px;
+        position: relative;
+        animation: feed 0.35s ease-out;
+        -webkit-mask: conic-gradient(
+            from -45deg at bottom,
+            #0000,
+            #000 1deg 89deg,
+            #0000 90deg
+          )
+          50%/14px 100%;
+        mask: conic-gradient(
+            from -45deg at bottom,
+            #0000,
+            #000 1deg 89deg,
+            #0000 90deg
+          )
+          50%/14px 100%;
+        transition:
+          opacity 0.25s,
+          transform 0.25s;
+      }
+      .tk.out {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      @keyframes feed {
+        from {
+          transform: translateY(-16px);
+          opacity: 0;
+        }
+      }
+      .tk-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .tk-top .no {
+        font: 500 12px var(--mono);
+        color: var(--paper-mute);
+      }
+      .tk-top .who {
+        font: 700 18px var(--display);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      .tk-timer {
+        height: 5px;
+        background: var(--paper-line);
+        margin: 6px 0 4px;
+        overflow: hidden;
+      }
+      .tk-timer i {
+        display: block;
+        height: 100%;
+        background: var(--paper-ink);
+        transform-origin: left;
+      }
+      .tk.hot .tk-timer i {
+        background: var(--danger);
+      }
+      .tk.hot {
+        animation:
+          feed 0.35s ease-out,
+          tick 1s 0.4s infinite;
+      }
+      @keyframes tick {
+        50% {
+          transform: translateY(-2px);
+        }
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        width: 100%;
+        min-height: 42px;
+        padding: 4px 4px;
+        border: 0;
+        border-top: 1px dashed var(--paper-line);
+        background: none;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .sz {
+        flex: none;
+        width: 22px;
+        height: 22px;
+        border: 1.5px solid currentColor;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font: 700 12px var(--mono);
+      }
+      .nm {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .nm b {
+        font: 600 16px/1 var(--display);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .nm small {
+        font: 500 11px var(--mono);
+        color: var(--paper-mute);
+      }
+      .pips {
+        display: flex;
+        gap: 3px;
+        flex: none;
+      }
+      .pips em {
+        font: 700 10px var(--mono);
+        font-style: normal;
+        width: 17px;
+        height: 17px;
+        display: grid;
+        place-items: center;
+        border: 1.5px solid var(--paper-line);
+        color: var(--paper-mute);
+        border-radius: 3px;
+      }
+      .pips em.cur {
+        border-color: var(--kd);
+        color: var(--kd);
+      }
+      .pips em.dn {
+        background: var(--kd);
+        border-color: var(--kd);
+        color: #fff;
+      }
+      .row.s-brew {
+        opacity: 0.6;
+      }
+      .row.s-ready {
+        background: var(--amber-soft);
+      }
+      .row.s-ready .nm small {
+        color: var(--paper-ink);
+        font-weight: 600;
+      }
+      .row.s-done {
+        opacity: 0.4;
+      }
+      .row.s-done .nm b {
+        text-decoration: line-through;
+      }
+      .row.sel {
+        background: #e5e2d6;
+        box-shadow: inset 0 0 0 2px var(--paper-ink);
+      }
+
+      /* hint */
+      #hint {
+        flex: none;
+        min-height: 20px;
+        text-align: center;
+        font: 600 15px var(--display);
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        text-transform: uppercase;
+      }
+      #hint b {
+        color: var(--ink);
+      }
+
+      /* Stations */
+      .stage {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+      }
+      #panels {
+        height: 100%;
+        display: flex;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overscroll-behavior-x: contain;
+      }
+      #panels::-webkit-scrollbar {
+        display: none;
+      }
+      .panel {
+        flex: 0 0 100%;
+        scroll-snap-align: start;
+        padding: 12px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+      }
+      .p-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .p-head h2 {
+        margin: 0;
+        font: 700 30px/1 var(--display);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .p-sub {
+        font: 500 13px var(--mono);
+        color: var(--muted);
+      }
+      .kb {
+        display: inline-grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 4px;
+        background: var(--kc);
+        color: #14110a;
+        font: 700 12px var(--mono);
+        flex: none;
+      }
+      .mgrid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+        gap: 10px;
+        align-content: start;
+      }
+      .mach {
+        display: grid;
+        grid-template-columns: 96px minmax(0, 1fr);
+        gap: 6px 12px;
+        align-items: center;
+        padding: 10px 12px;
+        background: var(--panel2);
+        border: 1.5px solid var(--line);
+        border-radius: 10px;
+        text-align: left;
+        cursor: pointer;
+        min-height: 122px;
+      }
+      .mach.brew {
+        border-color: var(--kc);
+      }
+      .mach.ready {
+        border-color: var(--amber);
+        background: #322f19;
+        animation: glow 0.8s infinite alternate;
+      }
+      @keyframes glow {
+        to {
+          box-shadow: 0 0 0 3px rgba(255, 200, 61, 0.35);
+        }
+      }
+      .mach.shake {
+        animation: shake 0.35s;
+      }
+      @keyframes shake {
+        25% {
+          transform: translateX(-5px);
+        }
+        75% {
+          transform: translateX(5px);
+        }
+      }
+      .mach.pulse {
+        animation: glow 0.4s 3 alternate;
+      }
+      .art {
+        width: 96px;
+        height: 96px;
+        overflow: visible;
+      }
+      .steel {
+        fill: var(--steel);
+      }
+      .steel2 {
+        fill: var(--steel2);
+      }
+      .steeld {
+        fill: var(--steeld);
+      }
+      .dk {
+        fill: var(--dk);
+      }
+      .glassf {
+        fill: rgba(255, 255, 255, 0.13);
+      }
+      .vessel {
+        fill: none;
+        stroke: #dfe9e6;
+        stroke-width: 2.5;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      .mach.ready .vessel {
+        stroke: var(--amber);
+        filter: drop-shadow(0 0 5px rgba(255, 200, 61, 0.85));
+      }
+      [data-k="E"] {
+        --liq: #7a4423;
+        --foam: #d9a463;
+      }
+      [data-k="M"] {
+        --liq: #f6f1e7;
+        --foam: #ffffff;
+      }
+      [data-k="D"] {
+        --liq: #9a6128;
+        --foam: transparent;
+      }
+      [data-k="C"] {
+        --liq: #5a3a28;
+        --foam: transparent;
+      }
+      .liq {
+        fill: var(--liq);
+      }
+      .foam {
+        fill: var(--foam);
+      }
+      .stream {
+        fill: none;
+        stroke: var(--liq);
+        stroke-linecap: round;
+        opacity: 0;
+        stroke-width: 3.5;
+        stroke-dasharray: 10 4;
+      }
+      [data-k="D"] .stream {
+        stroke-width: 2.5;
+        stroke-dasharray: 2 7;
+      }
+      [data-k="C"] .stream {
+        stroke-width: 5;
+        stroke-dasharray: 14 3;
+      }
+      .mach.brew .stream {
+        opacity: 1;
+        animation: flow 0.45s linear infinite;
+      }
+      @keyframes flow {
+        to {
+          stroke-dashoffset: -14;
+        }
+      }
+      .lamp {
+        fill: #46605a;
+      }
+      .mach.brew .lamp {
+        fill: #52c7ff;
+        animation: blink 0.6s infinite alternate;
+      }
+      .mach.ready .lamp {
+        fill: var(--amber);
+      }
+      @keyframes blink {
+        to {
+          opacity: 0.3;
+        }
+      }
+      .needle {
+        stroke: #b3261e;
+        stroke-width: 2;
+        stroke-linecap: round;
+        transform-origin: 26px 38px;
+        transform: rotate(-50deg);
+        transition: transform 0.8s;
+      }
+      .mach.brew .needle,
+      .mach.ready .needle {
+        transform: rotate(55deg);
+      }
+      .lever {
+        transform-origin: 75px 74px;
+        transition: transform 0.3s;
+      }
+      .mach.brew .lever {
+        transform: rotate(-35deg);
+      }
+      .wisp {
+        fill: none;
+        stroke: #e9efe9;
+        stroke-width: 3;
+        stroke-linecap: round;
+        opacity: 0;
+      }
+      .mach.ready .wisp,
+      .mach.brew[data-k="M"] .wisp {
+        animation: rise 1.4s infinite;
+      }
+      .mach .wisp.w2 {
+        animation-delay: 0.35s;
+      }
+      .mach .wisp.w3 {
+        animation-delay: 0.7s;
+      }
+      @keyframes rise {
+        0% {
+          opacity: 0;
+          transform: translateY(5px);
+        }
+        50% {
+          opacity: 0.9;
+        }
+        100% {
+          opacity: 0;
+          transform: translateY(-6px);
+        }
+      }
+      .mach.brew[data-k="M"] .pitcher {
+        animation: jig 0.12s infinite alternate;
+      }
+      @keyframes jig {
+        to {
+          transform: translateX(1.4px);
+        }
+      }
+      .ice {
+        fill: rgba(255, 255, 255, 0.28);
+        stroke: rgba(255, 255, 255, 0.6);
+        stroke-width: 1;
+      }
+      .lbl {
+        font: 700 13px var(--display);
+        letter-spacing: 0.14em;
+        fill: #14201d;
+      }
+      .water {
+        fill: #4fb1e6;
+      }
+      .m-txt {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .m-name {
+        font: 600 13px var(--display);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .m-job {
+        font: 700 22px/1.05 var(--display);
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+      }
+      .m-time {
+        font: 500 13px var(--mono);
+        color: var(--muted);
+      }
+      .mach.ready .m-time {
+        color: var(--amber);
+        font-weight: 600;
+      }
+      .m-bar {
+        grid-column: 1/-1;
+        height: 6px;
+        background: #0d1815;
+        border-radius: 3px;
+        overflow: hidden;
+      }
+      .m-bar i {
+        display: block;
+        height: 100%;
+        background: var(--kc);
+        transform-origin: left;
+        transform: scaleX(0);
+      }
+      .mach.ready .m-bar i {
+        background: var(--amber);
+      }
+
+      #toast {
+        position: absolute;
+        left: 50%;
+        top: 10px;
+        transform: translateX(-50%);
+        pointer-events: none;
+        opacity: 0;
+        z-index: 5;
+        padding: 6px 16px;
+        border-radius: 20px;
+        font: 700 18px var(--display);
+        letter-spacing: 0.05em;
+        background: var(--ink);
+        color: #0e1917;
+        white-space: nowrap;
+        max-width: 94%;
+      }
+      #toast.show {
+        animation: toast 1.7s forwards;
+      }
+      #toast.bad {
+        background: var(--danger);
+        color: #1d0804;
+      }
+      #toast.good {
+        background: var(--go);
+        color: #07200f;
+      }
+      @keyframes toast {
+        0% {
+          opacity: 0;
+          transform: translate(-50%, -8px);
+        }
+        12%,
+        80% {
+          opacity: 1;
+          transform: translate(-50%, 0);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(-50%, 0);
+        }
+      }
+
+      /* Tabs */
+      #tabs {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+        flex: none;
+      }
+      .tab {
+        background: var(--panel);
+        border: 1.5px solid var(--line);
+        border-radius: 10px;
+        padding: 7px 4px 6px;
+        min-height: 58px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        cursor: pointer;
+        font: 600 14px var(--display);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .tab .tn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .tab[aria-selected="true"] {
+        background: var(--panel2);
+        border-color: var(--kc);
+      }
+      .tab.want {
+        animation: want 0.7s infinite alternate;
+      }
+      @keyframes want {
+        to {
+          border-color: var(--ink);
+          box-shadow: 0 0 0 2px rgba(234, 241, 236, 0.35);
+        }
+      }
+      .pills {
+        display: flex;
+        gap: 4px;
+        min-height: 18px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .pill {
+        font: 600 11px var(--mono);
+        padding: 1px 6px;
+        border-radius: 9px;
+        white-space: nowrap;
+        text-transform: none;
+        letter-spacing: 0;
+      }
+      .pill.w {
+        border: 1px solid var(--muted);
+        color: var(--muted);
+      }
+      .pill.r {
+        background: var(--amber);
+        color: #201a05;
+      }
+
+      /* Overlay */
+      #ov,
+      #shop {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-items: center;
+        background: rgba(7, 13, 11, 0.84);
+        padding: 16px;
+        overflow-x: hidden;
+      }
+      .rc {
+        background: var(--paper);
+        color: var(--paper-ink);
+        font-family: var(--mono);
+        width: 100%;
+        max-width: 400px;
+        min-width: 0;
+        max-height: 100%;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overflow-wrap: anywhere;
+        padding: 20px 20px 28px;
+        -webkit-mask: conic-gradient(
+            from -45deg at bottom,
+            #0000,
+            #000 1deg 89deg,
+            #0000 90deg
+          )
+          50%/16px 100%;
+        mask: conic-gradient(
+            from -45deg at bottom,
+            #0000,
+            #000 1deg 89deg,
+            #0000 90deg
+          )
+          50%/16px 100%;
+      }
+      .rc h1 {
+        margin: 0;
+        font: 700 52px/0.95 var(--display);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .rc-sub {
+        margin: 6px 0 12px;
+        font: 500 12px/1.4 var(--mono);
+        color: var(--paper-mute);
+      }
+      .account-label {
+        display: block;
+        margin: 10px 0 4px;
+        font: 600 12px var(--mono);
+      }
+      .account-input {
+        display: block;
+        width: 100%;
+        padding: 11px;
+        border: 1px solid var(--paper-line);
+        border-radius: 4px;
+        background: #fff;
+        color: var(--paper-ink);
+        font: 500 15px var(--mono);
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      .account-remember {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 10px 0 0;
+        color: var(--paper-ink);
+        font: 500 12px var(--mono);
+      }
+      .account-remember input {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        accent-color: var(--go);
+      }
+      .account-error {
+        min-height: 1em;
+        margin: 8px 0 0;
+        color: #a21c12;
+        font: 500 12px/1.4 var(--mono);
+      }
+      .account-note {
+        margin: 10px 0 0;
+        color: var(--paper-mute);
+        font: 400 11px/1.5 var(--mono);
+      }
+      .account-note a {
+        color: inherit;
+      }
+      .how {
+        margin: 0 0 12px;
+        padding-left: 20px;
+        font: 400 13px/1.45 var(--mono);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ln {
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+        font: 500 13px var(--mono);
+        padding: 2px 0;
+      }
+      .ln i {
+        flex: 1;
+        border-bottom: 2px dotted var(--paper-line);
+        transform: translateY(-3px);
+      }
+      .ln b {
+        font-weight: 600;
+      }
+      .big {
+        font: 700 64px/1 var(--display);
+        margin: 6px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .flag {
+        display: inline-block;
+        background: var(--paper-ink);
+        color: var(--paper);
+        font: 600 12px var(--mono);
+        padding: 2px 8px;
+        letter-spacing: 0.08em;
+        margin-bottom: 6px;
+      }
+      .btn {
+        width: 100%;
+        margin-top: 16px;
+        padding: 12px;
+        border: 0;
+        border-radius: 6px;
+        background: var(--paper-ink);
+        color: var(--paper);
+        font: 700 22px var(--display);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+      .best {
+        margin: 10px 0 0;
+        font: 500 12px var(--mono);
+        color: var(--paper-mute);
+        text-align: center;
+      }
+
+      .shopb {
+        background: var(--panel2);
+        color: var(--muted);
+        border: 0;
+        border-radius: 14px;
+        padding: 6px 12px;
+        font: 700 17px var(--display);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+      .shopb b {
+        font: 600 15px var(--mono);
+        margin-left: 4px;
+        letter-spacing: 0;
+      }
+      .shopb.can {
+        background: var(--amber);
+        color: #1c1503;
+        animation: glow 0.8s infinite alternate;
+      }
+
+      /* Shop receipt */
+      .shop-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 10px;
+      }
+      .cashbig {
+        font: 700 40px/1 var(--display);
+        font-variant-numeric: tabular-nums;
+      }
+      .sgrp {
+        margin: 14px 0 2px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font: 700 19px var(--display);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      .srow {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 0;
+        border-top: 1px dashed var(--paper-line);
+      }
+      .stxt {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .stxt b {
+        font: 600 17px/1.05 var(--display);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .stxt small {
+        font: 400 11px/1.4 var(--mono);
+        color: var(--paper-mute);
+      }
+      .buy {
+        flex: none;
+        min-width: 70px;
+        padding: 7px 10px;
+        border: 0;
+        border-radius: 5px;
+        background: var(--paper-ink);
+        color: var(--paper);
+        font: 700 18px var(--display);
+        letter-spacing: 0.05em;
+        cursor: pointer;
+      }
+      .buy[data-poor] {
+        background: #c9c6b9;
+        color: #767b74;
+      }
+      .buy:disabled {
+        background: none;
+        color: var(--paper-mute);
+        border: 1.5px solid var(--paper-line);
+        cursor: default;
+      }
+      .buy.shake {
+        animation: shake 0.35s;
+      }
+      .foot {
+        display: flex;
+        gap: 8px;
+        margin-top: 16px;
+      }
+      .foot .btn {
+        margin-top: 0;
+      }
+      .btn.ghost {
+        background: none;
+        color: var(--paper-ink);
+        border: 2px solid var(--paper-ink);
+        width: auto;
+        padding: 12px 16px;
+      }
+
+      /* Closed stations */
+      .lock {
+        display: none;
+      }
+      .panel.closed .mgrid {
+        display: none;
+      }
+      .panel.closed .lock {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        text-align: center;
+        border: 2px dashed var(--line);
+        border-radius: 10px;
+        padding: 16px;
+        color: var(--muted);
+        font: 500 13px/1.45 var(--mono);
+      }
+      .lock b {
+        font: 700 26px var(--display);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink);
+      }
+      .lock .buy {
+        background: var(--amber);
+        color: #1c1503;
+        font-size: 21px;
+        padding: 10px 20px;
+      }
+      .lock .buy[data-poor] {
+        background: var(--panel2);
+        color: var(--muted);
+      }
+      .tab.shut {
+        opacity: 0.6;
+      }
+
+      @media (max-width: 420px) {
+        #rail {
+          flex-basis: 30%;
+          min-height: 140px;
+          max-height: 170px;
+          overflow-y: auto;
+        }
+        .score b {
+          font-size: 28px;
+        }
+        #clock {
+          font-size: 17px;
+        }
+        .life {
+          width: 20px;
+          height: 20px;
+        }
+        .shopb {
+          padding: 5px 9px;
+          font-size: 15px;
+        }
+        .right {
+          gap: 8px;
+        }
+        .tab {
+          font-size: 12px;
+          letter-spacing: 0.04em;
+        }
+        .tab .kb {
+          display: none;
+        }
+      }
+      @media (max-height: 540px) {
+        #game-shell {
+          height: auto;
+          min-height: 0;
+          margin-top: 88px;
+        }
+        #app {
+          flex: none;
+          height: 440px;
+        }
+        #rail {
+          flex-basis: 28%;
+          min-height: 140px;
+          max-height: 180px;
+        }
+        #game-shell:fullscreen #app,
+        #game-shell.fullscreen-fallback #app {
+          flex: 1;
+          height: auto;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+    <div id="game-shell">
+      <div id="game-controls">
+        <a class="dashboard-link" href="https://www.carzzyapps.com/games/Crema-Rush/" aria-label="Back to Crema Rush dashboard">Back to dashboard</a>
+        <button
+          id="fullscreen-toggle"
+          type="button"
+          aria-label="Expand game to fullscreen"
+          aria-pressed="false"
+        >
+          <svg
+            class="expand-icon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M8 3H3v5M16 3h5v5M3 16v5h5m13-5v5h-5" />
+          </svg>
+          <svg
+            class="exit-icon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M8 3v5H3m13-5v5h5M3 16h5v5m13-5h-5v5" />
+          </svg>
+        </button>
+      </div>
+      <div id="app">
+        <header id="hud">
+          <div class="score"><small>Score</small><b id="score">0</b></div>
+          <div class="mid">
+            <div id="clock">0:00</div>
+            <div id="streak"></div>
+          </div>
+          <div class="right">
+            <div id="lives" role="img" aria-label="Cups left"></div>
+            <button id="shopb" class="shopb" type="button">
+              Shop <b>$<span id="cash">0</span></b>
+            </button>
+          </div>
+        </header>
+        <div id="rail" aria-label="Order tickets"></div>
+        <div id="hint"></div>
+        <div class="stage">
+          <div id="panels"></div>
+          <div id="toast" role="status" aria-live="polite"></div>
+        </div>
+        <div id="tabs" role="tablist" aria-label="Stations"></div>
+      </div>
+      <div id="ov" hidden></div>
+      <div id="shop" hidden></div>
+    </div>
+
+    <script src="./firebase-config.js"></script>
+    <script>
+      (function () {
+        "use strict";
+        var $ = function (s, r) {
+          return (r || document).querySelector(s);
+        };
+        var KO = ["E", "M", "D", "C"];
+        var KINDS = {
+          E: { name: "Espresso", unit: "group", base: 4, n: 2 },
+          M: { name: "Milk", unit: "wand", base: 3, n: 2 },
+          D: { name: "Drip", unit: "brewer", base: 6, n: 2 },
+          C: { name: "Cold Brew", unit: "tap", base: 8, n: 3 },
+        };
+        var DRINKS = {
+          espresso: { name: "Espresso", steps: ["E"], pts: 10, w: 3 },
+          drip: { name: "Drip", steps: ["D"], pts: 10, w: 3 },
+          latte: { name: "Latte", steps: ["E", "M"], pts: 25, w: 3 },
+          cold: { name: "Cold Brew", steps: ["C"], pts: 15, w: 2 },
+          foam: { name: "Cold Foam", steps: ["C", "M"], pts: 30, w: 2 },
+        };
+        var SIZES = {
+          S: { m: 0.8, p: 1, w: 3 },
+          M: { m: 1, p: 1.4, w: 4 },
+          L: { m: 1.3, p: 1.8, w: 3 },
+        };
+        var NAMES = [
+          "Maya",
+          "Dev",
+          "Ines",
+          "Cole",
+          "Priya",
+          "Theo",
+          "Rosa",
+          "Kenji",
+          "Ada",
+          "Gus",
+          "Noor",
+          "Wes",
+          "Lena",
+          "Omar",
+          "June",
+          "Hugo",
+        ];
+        var SPOIL = 20000,
+          MAXORD = 7;
+        var BODY = "M18 30H74L67 84Q66 90 59 90H33Q26 90 25 84Z";
+        var HANDLE = "M74 40H80Q92 40 92 52Q92 64 80 66L70 67";
+
+        var S,
+          cur = 0,
+          ac = null,
+          muted = false,
+          best = 0;
+        try {
+          best = +localStorage.getItem("crema-rush-best") || 0;
+        } catch (e) {}
+        var rushAccount = null,
+          rushStore = null,
+          rushProgressRef = null,
+          rushLegacyProgressRef = null,
+          rushCloudEnabled = false,
+          rushCloudErrorShown = false,
+          rushLocalErrorShown = false,
+          rushProgress = { best: best, shifts: 0, lastScore: 0, lastServed: 0, adminRevision: 0 };
+        function rushProgressKey(uid) {
+          return "crema-rush-progress-v1-" + uid;
+        }
+        function validRushProgress(progress) {
+          return !!(
+            progress &&
+            Number.isInteger(progress.best) &&
+            progress.best >= 0 &&
+            Number.isInteger(progress.shifts) &&
+            progress.shifts >= 0 &&
+            Number.isInteger(progress.lastScore) &&
+            progress.lastScore >= 0 &&
+            Number.isInteger(progress.lastServed) &&
+            progress.lastServed >= 0 &&
+            (progress.adminRevision === undefined ||
+              (Number.isInteger(progress.adminRevision) && progress.adminRevision >= 0))
+          );
+        }
+        function readRushProgress(key) {
+          try {
+            var raw = localStorage.getItem(key);
+            if (!raw) return null;
+            var value = JSON.parse(raw);
+            if (validRushProgress(value)) return value;
+            console.warn("Saved Crema Rush progress is invalid.");
+          } catch (error) {
+            console.error("Unable to load saved Crema Rush progress.", error);
+          }
+          return null;
+        }
+        function writeRushProgress(showCloudStatus) {
+          if (!rushAccount) {
+            try {
+              localStorage.setItem("crema-rush-best", String(best));
+            } catch (error) {
+              if (!rushLocalErrorShown) {
+                rushLocalErrorShown = true;
+                console.error("Unable to save the Crema Rush best score on this device.", error);
+                toast("Could not save your score on this device", "bad");
+              }
+            }
+            return;
+          }
+          try {
+            localStorage.setItem(rushProgressKey(rushAccount.user.uid), JSON.stringify(rushProgress));
+            rushLocalErrorShown = false;
+          } catch (error) {
+            if (!rushLocalErrorShown) {
+              rushLocalErrorShown = true;
+              console.error("Unable to save Crema Rush progress on this device.", error);
+              toast("Cloud save is available; local score save failed", "bad");
+            }
+          }
+          if (!rushCloudEnabled) return;
+          if (showCloudStatus) {
+            toast("Saving score for " + rushAccount.username + "…", "info");
+          }
+          var scoreEventRef = rushStore.doc(
+            rushStore.collection(rushAccount.db, "cremaRushScoreEvents")
+          );
+          var batch = rushStore.writeBatch(rushAccount.db);
+          batch.set(rushProgressRef, {
+            best: rushProgress.best,
+            lastScore: rushProgress.lastScore,
+            lastServed: rushProgress.lastServed,
+            shifts: rushProgress.shifts,
+            adminRevision: rushProgress.adminRevision || 0,
+            username: rushAccount.username,
+            gameVersion: "no-graphics",
+            updatedAt: rushStore.serverTimestamp(),
+          });
+          batch.set(scoreEventRef, {
+            actorType: "player",
+            uid: rushAccount.user.uid,
+            username: rushAccount.username,
+            gameVersion: "no-graphics",
+            best: rushProgress.best,
+            lastScore: rushProgress.lastScore,
+            lastServed: rushProgress.lastServed,
+            shifts: rushProgress.shifts,
+            savedAt: rushStore.serverTimestamp(),
+          });
+          batch.commit()
+            .then(function () {
+              rushCloudErrorShown = false;
+              if (showCloudStatus) {
+                toast("Score saved to Firebase for " + rushAccount.username, "good");
+              }
+            })
+            .catch(function (error) {
+              console.error("Unable to save Crema Rush score and activity to Firestore.", error);
+              if (!rushCloudErrorShown || showCloudStatus) {
+                rushCloudErrorShown = true;
+                toast("Cloud score save failed; progress remains on this device", "bad");
+              }
+            });
+        }
+        async function connectRushProgress() {
+          var accountModule = await import("./account.js");
+          rushAccount = await accountModule.connectCremaAccount(
+            window.CARZZY_FIREBASE_CONFIG,
+            ov,
+            window.location.pathname,
+          );
+          var uid = rushAccount.user.uid;
+          var key = rushProgressKey(uid);
+          var marker = "crema-rush-progress-v1-migrated";
+          var local = readRushProgress(key);
+          if (!local) {
+            try {
+              if (!localStorage.getItem(marker)) {
+                local = { best: best, shifts: 0, lastScore: 0, lastServed: 0, adminRevision: 0 };
+                localStorage.setItem(key, JSON.stringify(local));
+                localStorage.setItem(marker, "1");
+              }
+            } catch (error) {
+              console.error("Unable to migrate the existing Crema Rush best score.", error);
+            }
+          }
+          rushProgress = local || { best: 0, shifts: 0, lastScore: 0, lastServed: 0, adminRevision: 0 };
+          best = rushProgress.best;
+          rushStore = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js");
+          rushProgressRef = rushStore.doc(rushAccount.db, "cremaRushNoGraphicsProgress", uid);
+          var snapshot = await rushStore.getDoc(rushProgressRef);
+          if (!snapshot.exists()) {
+            rushLegacyProgressRef = rushStore.doc(rushAccount.db, "cremaRushProgress", uid);
+            snapshot = await rushStore.getDoc(rushLegacyProgressRef);
+          }
+          if (snapshot.exists()) {
+            var cloud = snapshot.data();
+            if (validRushProgress(cloud)) {
+              var cloudRevision = Number.isInteger(cloud.adminRevision) ? cloud.adminRevision : 0;
+              var localRevision = Number.isInteger(rushProgress.adminRevision) ? rushProgress.adminRevision : 0;
+              var adminAdjusted = cloudRevision > localRevision;
+              var needsSync = adminAdjusted ||
+                (!adminAdjusted && cloud.best < rushProgress.best) ||
+                cloud.shifts < rushProgress.shifts;
+              rushProgress.best = adminAdjusted
+                ? cloud.best
+                : Math.max(rushProgress.best, cloud.best);
+              rushProgress.shifts = Math.max(rushProgress.shifts, cloud.shifts);
+              rushProgress.lastScore = cloud.lastScore;
+              rushProgress.lastServed = cloud.lastServed;
+              rushProgress.adminRevision = Math.max(localRevision, cloudRevision);
+              best = rushProgress.best;
+              rushCloudEnabled = true;
+              if (needsSync || rushLegacyProgressRef) writeRushProgress(false);
+              return;
+            }
+            console.warn("Saved Crema Rush cloud progress is invalid; using this device's save.");
+          }
+          rushCloudEnabled = true;
+        }
+        function saveRushShift() {
+          rushProgress.best = best;
+          rushProgress.lastScore = S.score;
+          rushProgress.lastServed = S.served;
+          rushProgress.shifts++;
+          writeRushProgress(true);
+        }
+        function switchRushAccount() {
+          S.paused = true;
+          shopEl.hidden = true;
+          rushAccount
+            .changeUsername(ov)
+            .then(function () {
+              window.location.reload();
+            })
+            .catch(function (error) {
+              console.error("Unable to change the Crema Rush username.", error);
+              toast("Could not change username. Try again.", "bad");
+            });
+        }
+
+        /* ---------- helpers ---------- */
+        function wpick(obj) {
+          var tot = 0,
+            k;
+          for (k in obj) tot += obj[k].w;
+          var r = Math.random() * tot;
+          for (k in obj) {
+            r -= obj[k].w;
+            if (r <= 0) return k;
+          }
+          return Object.keys(obj)[0];
+        }
+        function ord(id) {
+          for (var i = 0; i < S.orders.length; i++)
+            if (S.orders[i].id === id) return S.orders[i];
+          return null;
+        }
+        function need(it) {
+          return DRINKS[it.d].steps[it.step];
+        }
+        function itemPts(it) {
+          return Math.round(DRINKS[it.d].pts * SIZES[it.s].p);
+        }
+        function itemOf(m) {
+          var o = ord(m.oid);
+          return o ? o.items[m.ii] : null;
+        }
+        function mmss(ms) {
+          var s = Math.floor(ms / 1000);
+          return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+        }
+
+        /* ---------- sound ---------- */
+        function tone(f, d, type, v, when) {
+          if (muted || !ac) return;
+          var t = ac.currentTime + (when || 0),
+            o = ac.createOscillator(),
+            g = ac.createGain();
+          o.type = type || "sine";
+          o.frequency.setValueAtTime(f, t);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(v || 0.06, t + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+          o.connect(g);
+          g.connect(ac.destination);
+          o.start(t);
+          o.stop(t + d + 0.03);
+        }
+        var sfx = {
+          load: function () {
+            tone(420, 0.07, "square", 0.035);
+          },
+          ready: function () {
+            tone(988, 0.12, "sine", 0.08);
+            tone(1318, 0.22, "sine", 0.07, 0.1);
+          },
+          collect: function () {
+            tone(660, 0.08, "triangle", 0.07);
+          },
+          serve: function () {
+            [660, 880, 1175].forEach(function (f, i) {
+              tone(f, 0.16, "triangle", 0.08, i * 0.08);
+            });
+          },
+          burn: function () {
+            tone(120, 0.35, "sawtooth", 0.05);
+          },
+          leave: function () {
+            tone(300, 0.3, "square", 0.045);
+            tone(190, 0.4, "square", 0.045, 0.16);
+          },
+          nope: function () {
+            tone(200, 0.1, "square", 0.03);
+          },
+          buy: function () {
+            tone(523, 0.08, "triangle", 0.07);
+            tone(784, 0.14, "triangle", 0.07, 0.07);
+          },
+        };
+
+        /* ---------- state ---------- */
+        function newState() {
+          var stn = {};
+          KO.forEach(function (k) {
+            var o = k === "E" || k === "D";
+            stn[k] = { open: o, n: o ? 1 : 0, spd: 0, auto: false };
+          });
+          return {
+            running: false,
+            paused: false,
+            over: false,
+            t: 0,
+            score: 0,
+            cash: 0,
+            earned: 0,
+            pat: 0,
+            lives: 4,
+            served: 0,
+            burnt: 0,
+            combo: 0,
+            maxCombo: 0,
+            orders: [],
+            machines: [],
+            sel: null,
+            nextAt: 2500,
+            nid: 1,
+            mid: 0,
+            stn: stn,
+          };
+        }
+        function mkMachines() {
+          var a = [];
+          KO.forEach(function (k) {
+            for (var i = 0; i < S.stn[k].n; i++)
+              a.push({
+                id: k + S.mid++,
+                k: k,
+                n: i + 1,
+                st: "idle",
+                oid: null,
+                ii: null,
+                dur: 0,
+                left: 0,
+                spoil: 0,
+              });
+          });
+          return a;
+        }
+        function mkOrder(spec) {
+          var id = S.nid++;
+          var scale = Math.max(0.75, 1 - S.t / 1100000);
+          var pat = (52000 + spec.length * 20000) * scale * (1 + 0.15 * S.pat);
+          return {
+            id: id,
+            who: NAMES[Math.floor(Math.random() * NAMES.length)],
+            pat: pat,
+            left: pat,
+            items: spec.map(function (p) {
+              return { d: p[0], s: p[1], step: 0, st: "wait", mid: null };
+            }),
+          };
+        }
+        function availDrinks() {
+          var o = {};
+          Object.keys(DRINKS).forEach(function (d) {
+            if (
+              DRINKS[d].steps.every(function (k) {
+                return S.stn[k].open;
+              })
+            )
+              o[d] = DRINKS[d];
+          });
+          return o;
+        }
+        function spawn() {
+          var t = S.t,
+            mx = t < 60000 ? 1 : t < 150000 ? 2 : 3,
+            r = Math.random(),
+            n = 1;
+          if (mx >= 2 && r > 0.55) n = 2;
+          if (mx >= 3 && r > 0.9) n = 3;
+          var spec = [];
+          for (var i = 0; i < n; i++)
+            spec.push([wpick(availDrinks()), wpick(SIZES)]);
+          S.orders.push(mkOrder(spec));
+        }
+        function freeM(m) {
+          m.st = "idle";
+          m.oid = null;
+          m.ii = null;
+          m.left = 0;
+          m.spoil = 0;
+          m.dur = 0;
+        }
+
+        /* ---------- actions ---------- */
+        function startJob(m, o, i, auto) {
+          var it = o.items[i],
+            k = need(it),
+            st = S.stn[k];
+          m.st = "brew";
+          m.oid = o.id;
+          m.ii = i;
+          var f = Math.pow(0.85, st.spd) * (auto ? 1.5 : 1);
+          m.dur = KINDS[k].base * SIZES[it.s].m * f * 1000;
+          m.left = m.dur;
+          m.spoil = 0;
+          it.st = "brew";
+          it.mid = m.id;
+          if (S.sel && S.sel.oid === o.id && S.sel.i === i) S.sel = null;
+          if (!auto) sfx.load();
+        }
+        function bestWaiting(k) {
+          var best = null;
+          S.orders.forEach(function (o) {
+            o.items.forEach(function (it, i) {
+              if (it.st === "wait" && need(it) === k) {
+                if (!best || o.left < best.o.left) best = { o: o, i: i };
+              }
+            });
+          });
+          return best;
+        }
+        function collect(m, auto) {
+          var o = ord(m.oid),
+            it = itemOf(m);
+          freeM(m);
+          if (!o || !it) return;
+          it.mid = null;
+          it.step++;
+          it.st = it.step >= DRINKS[it.d].steps.length ? "done" : "wait";
+          if (!auto) sfx.collect();
+          if (
+            o.items.every(function (x) {
+              return x.st === "done";
+            })
+          )
+            serve(o);
+        }
+        function serve(o) {
+          var base = 0;
+          o.items.forEach(function (it) {
+            base += itemPts(it);
+          });
+          var bonus = Math.round(base * 0.6 * Math.max(0, o.left / o.pat));
+          var mult = 1 + Math.min(S.combo, 9) * 0.1;
+          var gain = Math.round((base + bonus) * mult);
+          S.combo++;
+          if (S.combo > S.maxCombo) S.maxCombo = S.combo;
+          var cg = gain;
+          S.score += gain;
+          S.cash += cg;
+          S.earned += cg;
+          S.served++;
+          S.orders = S.orders.filter(function (x) {
+            return x !== o;
+          });
+          if (S.sel && S.sel.oid === o.id) S.sel = null;
+          toast(
+            "+" +
+              gain +
+              " · $" +
+              cg +
+              " · " +
+              o.who +
+              (mult > 1.05 ? " · x" + mult.toFixed(1) : ""),
+            "good",
+          );
+          sfx.serve();
+        }
+        function burn(m) {
+          var it = itemOf(m);
+          if (it) {
+            it.st = "wait";
+            it.mid = null;
+          }
+          freeM(m);
+          S.combo = 0;
+          S.burnt++;
+          toast("Scorched. Remake it.", "bad");
+          sfx.burn();
+        }
+        function walkout(o) {
+          if (S.over) return;
+          S.machines.forEach(function (m) {
+            if (m.oid === o.id) freeM(m);
+          });
+          S.orders = S.orders.filter(function (x) {
+            return x !== o;
+          });
+          if (S.sel && S.sel.oid === o.id) S.sel = null;
+          S.lives--;
+          S.combo = 0;
+          toast(o.who + " walked out", "bad");
+          sfx.leave();
+          if (S.lives <= 0) endGame();
+        }
+        function endGame() {
+          S.running = false;
+          S.over = true;
+          var nb = false;
+          if (S.score > best) {
+            best = S.score;
+            nb = true;
+          }
+          saveRushShift();
+          setTimeout(function () {
+            showOver(nb);
+          }, 900);
+        }
+        function update(dt) {
+          S.t += dt;
+          if (S.t >= S.nextAt) {
+            if (S.orders.length < MAXORD) {
+              spawn();
+              var base = Math.max(3000, 9500 - S.t * 0.022);
+              S.nextAt = S.t + base * (0.8 + Math.random() * 0.4);
+            } else S.nextAt = S.t + 1000;
+          }
+          S.machines.forEach(function (m) {
+            if (m.st === "brew") {
+              m.left -= dt;
+              if (m.left <= 0) {
+                m.left = 0;
+                m.st = "ready";
+                m.spoil = SPOIL;
+                var it = itemOf(m);
+                if (it) it.st = "ready";
+                sfx.ready();
+              }
+            } else if (m.st === "ready") {
+              m.spoil -= dt;
+              if (S.stn[m.k].auto && SPOIL - m.spoil >= 700) collect(m, true);
+              else if (m.spoil <= 0) burn(m);
+            } else if (m.st === "idle" && S.stn[m.k].auto) {
+              var tg = bestWaiting(m.k);
+              if (tg) startJob(m, tg.o, tg.i, true);
+            }
+          });
+          S.orders.slice().forEach(function (o) {
+            o.left -= dt;
+            if (o.left <= 0) walkout(o);
+          });
+        }
+
+        var OPENC = { E: 0, M: 90, D: 0, C: 160 };
+        var UNLOCK = {
+          E: "",
+          D: "",
+          M: "Unlocks Latte. Steam milk for espresso drinks.",
+          C: "Unlocks Cold Brew, and Cold Foam once Milk is open.",
+        };
+        var MAXM = 4;
+
+        /* ---------- DOM: stations, tabs ---------- */
+        var panels = $("#panels"),
+          tabsEl = $("#tabs"),
+          rail = $("#rail"),
+          ov = $("#ov"),
+          tEl = $("#toast");
+        var gameShell = $("#game-shell"),
+          fullscreenToggle = $("#fullscreen-toggle");
+        var mEls = {},
+          tkEls = {},
+          tabEls = {},
+          hudC = {},
+          panelEls = {},
+          lockBtn = {};
+
+        KO.forEach(function (k, i) {
+          var K = KINDS[k];
+          var p = document.createElement("section");
+          p.className = "panel";
+          p.id = "p-" + k;
+          p.dataset.k = k;
+          p.innerHTML =
+            '<div class="p-head"><span class="kb">' +
+            k +
+            "</span><h2>" +
+            K.name +
+            '</h2><span class="p-sub">medium takes ' +
+            K.base +
+            's</span></div><div class="mgrid"></div><div class="lock"><b>Station closed</b><span>' +
+            UNLOCK[k] +
+            '</span><button type="button" class="buy" data-open="' +
+            k +
+            '">Open for $' +
+            OPENC[k] +
+            "</button></div>";
+          panels.appendChild(p);
+          panelEls[k] = p;
+          lockBtn[k] = p.querySelector(".buy");
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "tab";
+          b.setAttribute("role", "tab");
+          b.dataset.k = k;
+          b.dataset.i = i;
+          b.innerHTML =
+            '<span class="tn"><span class="kb">' +
+            k +
+            "</span>" +
+            K.name +
+            '</span><span class="pills"><span class="pill w" hidden></span><span class="pill r" hidden></span></span>';
+          tabsEl.appendChild(b);
+          tabEls[k] = {
+            el: b,
+            w: b.querySelector(".w"),
+            r: b.querySelector(".r"),
+            c: {},
+          };
+        });
+
+        var ART = {
+          E: {
+            body: "M44 86H76L72 108Q71 112 66 112H54Q49 112 48 108Z",
+            handle: "M76 90H80Q88 90 88 98Q88 106 77 106",
+            top: 86,
+            bot: 112,
+            nx: 60,
+            ny: 66,
+            pre:
+              '<rect class="steel" x="8" y="6" width="104" height="66" rx="10"/><rect class="steel2" x="8" y="6" width="104" height="14" rx="7"/>' +
+              '<circle cx="26" cy="38" r="10" fill="#e9efe9"/><line class="needle" x1="26" y1="38" x2="26" y2="30"/>' +
+              '<circle class="dk" cx="94" cy="32" r="5"/><circle class="lamp" cx="94" cy="50" r="4"/>' +
+              '<rect class="dk" x="40" y="48" width="40" height="12" rx="3"/><rect class="steeld" x="50" y="60" width="20" height="6" rx="2"/>' +
+              '<rect class="steeld" x="68" y="62" width="32" height="4" rx="2"/><rect class="steeld" x="20" y="112" width="80" height="6" rx="2"/>',
+            wisps: [
+              "M50 82Q46 76 50 70",
+              "M60 82Q56 76 60 70",
+              "M70 82Q66 76 70 70",
+            ],
+          },
+          M: {
+            body: "M40 78H84L80 110Q79 114 74 114H50Q45 114 44 110Z",
+            handle: "M84 84H92Q100 84 100 94Q100 104 82 104",
+            top: 78,
+            bot: 114,
+            pre:
+              '<rect class="steel" x="8" y="6" width="104" height="48" rx="10"/><rect class="steel2" x="8" y="6" width="104" height="14" rx="7"/>' +
+              '<circle class="dk" cx="28" cy="34" r="7"/><circle class="dk" cx="48" cy="34" r="7"/>' +
+              '<line x1="28" y1="34" x2="28" y2="29" stroke="#e9efe9" stroke-width="2" stroke-linecap="round"/>' +
+              '<line x1="48" y1="34" x2="52" y2="31" stroke="#e9efe9" stroke-width="2" stroke-linecap="round"/>' +
+              '<circle class="lamp" cx="94" cy="32" r="4"/>',
+            post: '<path d="M88 54V70Q88 80 80 86L72 92" fill="none" stroke="#66767c" stroke-width="5" stroke-linecap="round"/>',
+            wisps: [
+              "M48 74Q44 68 48 62",
+              "M60 74Q56 68 60 62",
+              "M72 74Q68 68 72 62",
+            ],
+          },
+          D: {
+            body: "M26 78H76L72 106Q71 108 69 108H33Q31 108 30 106Z",
+            handle: "M76 84H84Q90 84 90 92Q90 100 74 100",
+            top: 78,
+            bot: 108,
+            nx: 51,
+            ny: 54,
+            pre:
+              '<rect class="steeld" x="8" y="108" width="104" height="10" rx="4"/><rect class="steel" x="88" y="6" width="24" height="104" rx="8"/>' +
+              '<rect class="steel" x="12" y="10" width="92" height="34" rx="8"/><rect class="steel2" x="12" y="10" width="92" height="10" rx="5"/>' +
+              '<path class="dk" d="M28 44H74L68 54H34Z"/><circle class="lamp" cx="100" cy="100" r="4"/>' +
+              '<rect x="94" y="58" width="12" height="36" rx="3" fill="#0d1815"/><rect class="water" x="94" y="58" width="12" height="36" rx="3"/>',
+            wisps: [
+              "M40 74Q36 68 40 62",
+              "M52 74Q48 68 52 62",
+              "M64 74Q60 68 64 62",
+            ],
+          },
+          C: {
+            body: "M40 82H80L76 112Q75.5 114 73 114H47Q44.5 114 44 112Z",
+            handle: "",
+            top: 82,
+            bot: 114,
+            nx: 60,
+            ny: 77,
+            pre:
+              '<rect class="steel" x="8" y="6" width="104" height="52" rx="12"/><rect class="steel2" x="8" y="6" width="104" height="12" rx="6"/>' +
+              '<rect class="dk" x="8" y="22" width="104" height="3"/><rect class="dk" x="8" y="48" width="104" height="3"/>' +
+              '<text class="lbl" x="60" y="40" text-anchor="middle">COLD BREW</text><circle class="lamp" cx="96" cy="12" r="3.5"/>' +
+              '<rect class="dk" x="54" y="58" width="12" height="12" rx="2"/><rect class="dk" x="56" y="70" width="8" height="7" rx="2"/>' +
+              '<rect class="dk lever" x="72" y="52" width="6" height="22" rx="3"/>',
+            ice:
+              '<rect class="ice" x="47" y="90" width="11" height="11" rx="2.5" transform="rotate(12 52 95)"/>' +
+              '<rect class="ice" x="60" y="98" width="11" height="11" rx="2.5" transform="rotate(-10 65 103)"/>' +
+              '<rect class="ice" x="55" y="84" width="10" height="10" rx="2.5"/>',
+            wisps: ["M48 80Q44 74 48 68", "M72 80Q68 74 72 68"],
+          },
+        };
+        function machSvg(m) {
+          var a = ART[m.k],
+            id = "cl-" + m.id;
+          return (
+            '<svg class="art" viewBox="0 0 120 120" aria-hidden="true"><defs><clipPath id="' +
+            id +
+            '"><path d="' +
+            a.body +
+            '"/></clipPath></defs>' +
+            a.pre +
+            '<g class="' +
+            (m.k === "M" ? "pitcher" : "ves") +
+            '"><path class="glassf" d="' +
+            a.body +
+            '"/>' +
+            '<g clip-path="url(#' +
+            id +
+            ')"><rect class="liq" x="0" y="' +
+            a.bot +
+            '" width="120" height="60"/><rect class="foam" x="0" y="' +
+            a.bot +
+            '" width="120" height="4"/>' +
+            (a.ice || "") +
+            "</g>" +
+            '<path class="vessel" d="' +
+            a.body +
+            '"/>' +
+            (a.handle ? '<path class="vessel" d="' + a.handle + '"/>' : "") +
+            "</g>" +
+            (a.nx
+              ? '<line class="stream" x1="' +
+                a.nx +
+                '" y1="' +
+                a.ny +
+                '" x2="' +
+                a.nx +
+                '" y2="' +
+                a.ny +
+                '"/>'
+              : "") +
+            (a.post || "") +
+            a.wisps
+              .map(function (d, i) {
+                return '<path class="wisp w' + (i + 1) + '" d="' + d + '"/>';
+              })
+              .join("") +
+            "</svg>"
+          );
+        }
+        function buildMachineEl(m) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "mach";
+          b.dataset.mid = m.id;
+          b.dataset.k = m.k;
+          b.innerHTML =
+            machSvg(m) +
+            '<div class="m-txt"><span class="m-name">' +
+            KINDS[m.k].unit +
+            " " +
+            m.n +
+            '</span><span class="m-job"></span><span class="m-time"></span></div>' +
+            '<div class="m-bar"><i></i></div>';
+          $("#p-" + m.k + " .mgrid").appendChild(b);
+          mEls[m.id] = {
+            el: b,
+            liq: b.querySelector(".liq"),
+            foam: b.querySelector(".foam"),
+            stream: b.querySelector(".stream"),
+            water: b.querySelector(".water"),
+            name: b.querySelector(".m-name"),
+            job: b.querySelector(".m-job"),
+            time: b.querySelector(".m-time"),
+            bar: b.querySelector(".m-bar i"),
+            c: {},
+          };
+        }
+        function buildMachines() {
+          mEls = {};
+          KO.forEach(function (k) {
+            $("#p-" + k + " .mgrid").innerHTML = "";
+          });
+          S.machines.forEach(buildMachineEl);
+        }
+        function clearTickets() {
+          rail.innerHTML = "";
+          tkEls = {};
+        }
+
+        function setup(demo) {
+          S = newState();
+          if (demo) {
+            S.stn.M.open = true;
+            S.stn.M.n = 1;
+            S.stn.E.n = 2;
+            S.stn.D.n = 2;
+          }
+          S.machines = mkMachines();
+          if (demo) {
+            S.orders.push(
+              mkOrder([["latte", "M"]]),
+              mkOrder([
+                ["espresso", "S"],
+                ["drip", "M"],
+              ]),
+              mkOrder([["drip", "L"]]),
+              mkOrder([
+                ["latte", "L"],
+                ["espresso", "M"],
+              ]),
+            );
+            S.orders[0].left *= 0.8;
+            S.orders[1].left *= 0.55;
+            S.orders[2].left *= 0.9;
+            var m = S.machines[0];
+            startJob(m, S.orders[0], 0);
+            m.left = m.dur * 0.4;
+          }
+          buildMachines();
+          clearTickets();
+        }
+
+        /* ---------- rendering ---------- */
+        function buildTicket(o) {
+          var el = document.createElement("div");
+          el.className = "tk";
+          el.dataset.oid = o.id;
+          var rows = o.items
+            .map(function (it, i) {
+              var steps = DRINKS[it.d].steps;
+              var pips = steps
+                .map(function (k) {
+                  return '<em data-k="' + k + '">' + k + "</em>";
+                })
+                .join("");
+              return (
+                '<button type="button" class="row s-wait" data-oid="' +
+                o.id +
+                '" data-i="' +
+                i +
+                '"><span class="sz">' +
+                it.s +
+                "</span>" +
+                '<span class="nm"><b>' +
+                DRINKS[it.d].name +
+                '</b><small></small></span><span class="pips">' +
+                pips +
+                "</span></button>"
+              );
+            })
+            .join("");
+          el.innerHTML =
+            '<div class="tk-top"><span class="no">#' +
+            ("0" + o.id).slice(-2) +
+            '</span><span class="who">' +
+            o.who +
+            "</span></div>" +
+            '<div class="tk-timer"><i></i></div>' +
+            rows;
+          return el;
+        }
+        function updateTicket(o, el) {
+          var pct = Math.max(0, o.left / o.pat);
+          el.querySelector(".tk-timer i").style.transform =
+            "scaleX(" + pct.toFixed(3) + ")";
+          el.classList.toggle("hot", pct < 0.3);
+          var rows = el.querySelectorAll(".row");
+          o.items.forEach(function (it, i) {
+            var r = rows[i];
+            var sel = S.sel && S.sel.oid === o.id && S.sel.i === i;
+            var key = it.st + "|" + it.step + "|" + (sel ? 1 : 0);
+            if (r._k === key) return;
+            r._k = key;
+            r.className = "row s-" + it.st + (sel ? " sel" : "");
+            var small = r.querySelector("small");
+            var k = need(it);
+            var txt =
+              it.st === "wait"
+                ? "needs " + KINDS[k].name.toLowerCase()
+                : it.st === "brew"
+                  ? "in the " + KINDS[k].unit
+                  : it.st === "ready"
+                    ? "READY, grab it"
+                    : "served";
+            small.textContent = txt;
+            var pips = r.querySelectorAll(".pips em");
+            for (var j = 0; j < pips.length; j++) {
+              pips[j].className =
+                j < it.step || it.st === "done"
+                  ? "dn"
+                  : j === it.step
+                    ? "cur"
+                    : "";
+            }
+          });
+        }
+        function syncTickets() {
+          var ids = {};
+          S.orders.forEach(function (o) {
+            ids[o.id] = 1;
+          });
+          Object.keys(tkEls).forEach(function (id) {
+            if (!ids[id]) {
+              var el = tkEls[id];
+              delete tkEls[id];
+              el.classList.add("out");
+              setTimeout(function () {
+                el.remove();
+              }, 260);
+            }
+          });
+          S.orders.forEach(function (o) {
+            var el = tkEls[o.id];
+            if (!el) {
+              el = buildTicket(o);
+              rail.appendChild(el);
+              tkEls[o.id] = el;
+            }
+            updateTicket(o, el);
+          });
+        }
+        function renderMachines() {
+          S.machines.forEach(function (m) {
+            var e = mEls[m.id],
+              c = e.c,
+              a = ART[m.k];
+            var p =
+              m.st === "brew" ? 1 - m.left / m.dur : m.st === "ready" ? 1 : 0;
+            var ly = (a.bot - p * (a.bot - a.top - 3)).toFixed(1);
+            if (c.y !== ly) {
+              e.liq.setAttribute("y", ly);
+              e.foam.setAttribute("y", ly);
+              if (e.stream) e.stream.setAttribute("y2", ly);
+              if (e.water) {
+                e.water.setAttribute("y", (58 + p * 36).toFixed(1));
+                e.water.setAttribute("height", (36 - p * 36).toFixed(1));
+              }
+              c.y = ly;
+            }
+            var cls = "mach" + (m.st !== "idle" ? " " + m.st : "");
+            if (c.cls !== cls) {
+              var extra =
+                e.el.className.indexOf("shake") > -1
+                  ? " shake"
+                  : e.el.className.indexOf("pulse") > -1
+                    ? " pulse"
+                    : "";
+              e.el.className = cls + extra;
+              c.cls = cls;
+            }
+            var job = "",
+              time = "";
+            if (m.st === "idle") {
+              var w = 0;
+              S.orders.forEach(function (o) {
+                o.items.forEach(function (it) {
+                  if (it.st === "wait" && need(it) === m.k) w++;
+                });
+              });
+              job = "Free";
+              time = w ? w + " waiting" : "nothing queued";
+            } else {
+              var it = itemOf(m);
+              if (it) {
+                var n = DRINKS[it.d].steps.length;
+                job =
+                  it.s +
+                  " " +
+                  DRINKS[it.d].name +
+                  (n > 1 ? " (" + (it.step + 1) + "/" + n + ")" : "");
+              }
+              time =
+                m.st === "brew"
+                  ? Math.ceil(m.left / 1000) + "s left"
+                  : "TAP · " + Math.ceil(m.spoil / 1000) + "s";
+            }
+            if (c.job !== job) {
+              e.job.textContent = job;
+              c.job = job;
+            }
+            var nm =
+              KINDS[m.k].unit +
+              " " +
+              m.n +
+              (S.stn[m.k].auto ? " \u00b7 auto" : "");
+            if (c.name !== nm) {
+              e.name.textContent = nm;
+              c.name = nm;
+            }
+            if (c.time !== time) {
+              e.time.textContent = time;
+              c.time = time;
+            }
+            var bw =
+              m.st === "brew" ? p : m.st === "ready" ? m.spoil / SPOIL : 0;
+            e.bar.style.transform =
+              "scaleX(" + Math.max(0, bw).toFixed(3) + ")";
+          });
+        }
+        function renderTabs() {
+          var want = null;
+          if (S.sel) {
+            var o = ord(S.sel.oid);
+            if (o) {
+              var it = o.items[S.sel.i];
+              if (it && it.st === "wait") want = need(it);
+            }
+          }
+          KO.forEach(function (k, i) {
+            var t = tabEls[k],
+              st = S.stn[k],
+              w = 0,
+              r = 0;
+            S.orders.forEach(function (o) {
+              o.items.forEach(function (it) {
+                if (it.st === "wait" && need(it) === k) w++;
+              });
+            });
+            S.machines.forEach(function (m) {
+              if (m.k === k && m.st === "ready") r++;
+            });
+            var poor = S.cash < OPENC[k];
+            var key = [
+              st.open ? 1 : 0,
+              w,
+              r,
+              cur === i ? 1 : 0,
+              want === k ? 1 : 0,
+              poor ? 1 : 0,
+            ].join("|");
+            if (t.c.key === key) return;
+            t.c.key = key;
+            t.el.classList.toggle("shut", !st.open);
+            panelEls[k].classList.toggle("closed", !st.open);
+            if (!st.open) {
+              t.w.hidden = false;
+              t.w.textContent = "closed";
+              t.r.hidden = true;
+            } else {
+              t.w.hidden = !w;
+              t.w.textContent = w + " waiting";
+              t.r.hidden = !r;
+              t.r.textContent = r + " ready";
+            }
+            if (poor) lockBtn[k].setAttribute("data-poor", "");
+            else lockBtn[k].removeAttribute("data-poor");
+            t.el.setAttribute("aria-selected", cur === i ? "true" : "false");
+            t.el.classList.toggle("want", want === k && cur !== i);
+          });
+        }
+        function renderHint() {
+          var h = $("#hint"),
+            txt;
+          if (S.sel) {
+            var o = ord(S.sel.oid),
+              it = o && o.items[S.sel.i];
+            if (it && it.st === "wait") {
+              var k = need(it);
+              txt =
+                "<b>" +
+                it.s +
+                " " +
+                DRINKS[it.d].name +
+                "</b> needs an <b>" +
+                KINDS[k].name +
+                " " +
+                KINDS[k].unit +
+                "</b>";
+            }
+          }
+          if (!txt) {
+            var any = S.orders.some(function (o) {
+              return o.items.some(function (it) {
+                return it.st === "wait";
+              });
+            });
+            txt = any
+              ? "Pick a cup, then tap a free machine"
+              : "Everything is in motion";
+          }
+          if (hudC.hint !== txt) {
+            h.innerHTML = txt;
+            hudC.hint = txt;
+          }
+        }
+        function cupSvg(alive) {
+          return (
+            '<svg class="life' +
+            (alive ? "" : " lost") +
+            '" viewBox="0 0 100 100" aria-hidden="true"><path d="' +
+            BODY +
+            '"/><path class="hnd" d="' +
+            HANDLE +
+            '"/></svg>'
+          );
+        }
+        function renderHud() {
+          var sc = S.score.toLocaleString();
+          if (hudC.score !== sc) {
+            $("#score").textContent = sc;
+            hudC.score = sc;
+          }
+          var cl = mmss(S.t);
+          if (hudC.clock !== cl) {
+            $("#clock").textContent = cl;
+            hudC.clock = cl;
+          }
+          var st =
+            S.combo > 0
+              ? "Streak " +
+                S.combo +
+                " · x" +
+                (1 + Math.min(S.combo, 9) * 0.1).toFixed(1)
+              : "";
+          if (hudC.streak !== st) {
+            $("#streak").textContent = st;
+            hudC.streak = st;
+          }
+          if (hudC.lives !== S.lives) {
+            var h = "";
+            for (var i = 0; i < 4; i++) h += cupSvg(i < S.lives);
+            $("#lives").innerHTML = h;
+            hudC.lives = S.lives;
+          }
+          if (hudC.cash !== S.cash) {
+            $("#cash").textContent = S.cash.toLocaleString();
+            hudC.cash = S.cash;
+          }
+          var can = shopItems().some(function (x) {
+            return !x.maxed && S.cash >= x.cost;
+          });
+          if (hudC.can !== can) {
+            $("#shopb").classList.toggle("can", can);
+            hudC.can = can;
+          }
+        }
+        function render() {
+          renderHud();
+          syncTickets();
+          renderMachines();
+          renderTabs();
+          renderHint();
+        }
+
+        /* ---------- feedback ---------- */
+        var tt;
+        function toast(msg, kind) {
+          tEl.textContent = msg;
+          tEl.className = "show " + (kind || "");
+          tEl.style.animation = "none";
+          void tEl.offsetWidth;
+          tEl.style.animation = "";
+          clearTimeout(tt);
+          tt = setTimeout(function () {
+            tEl.className = "";
+          }, 1750);
+        }
+        function flash(id, cls) {
+          var e = mEls[id];
+          if (!e) return;
+          e.el.classList.remove("shake", "pulse");
+          void e.el.offsetWidth;
+          e.el.classList.add(cls);
+          setTimeout(
+            function () {
+              e.el.classList.remove(cls);
+            },
+            cls === "pulse" ? 1300 : 400,
+          );
+        }
+        function goStation(i, instant) {
+          i = Math.max(0, Math.min(KO.length - 1, i));
+          panels.scrollTo({
+            left: i * panels.clientWidth,
+            behavior: instant ? "auto" : "smooth",
+          });
+          if (instant) cur = i;
+        }
+
+        /* ---------- input ---------- */
+        function pick(oid, i) {
+          if (!S.running) return;
+          var o = ord(oid);
+          if (!o) return;
+          var it = o.items[i];
+          if (it.st === "done") return;
+          if (it.st === "brew" || it.st === "ready") {
+            var m = S.machines.filter(function (x) {
+              return x.id === it.mid;
+            })[0];
+            if (m) {
+              goStation(KO.indexOf(m.k));
+              setTimeout(function () {
+                flash(m.id, "pulse");
+              }, 250);
+            }
+            return;
+          }
+          S.sel =
+            S.sel && S.sel.oid === oid && S.sel.i === i
+              ? null
+              : { oid: oid, i: i };
+        }
+        function tapMachine(id) {
+          if (!S.running) return;
+          var m = S.machines.filter(function (x) {
+            return x.id === id;
+          })[0];
+          if (!m) return;
+          if (m.st === "ready") {
+            collect(m);
+            return;
+          }
+          if (m.st === "brew") {
+            flash(id, "shake");
+            return;
+          }
+          var target = null;
+          if (S.sel) {
+            var o = ord(S.sel.oid);
+            if (o) {
+              var it = o.items[S.sel.i];
+              if (it && it.st === "wait" && need(it) === m.k)
+                target = { o: o, i: S.sel.i };
+            }
+          }
+          if (!target) target = bestWaiting(m.k);
+          if (!target) {
+            flash(id, "shake");
+            toast("Nothing needs a " + KINDS[m.k].unit + " right now");
+            sfx.nope();
+            return;
+          }
+          startJob(m, target.o, target.i);
+        }
+        rail.addEventListener("click", function (e) {
+          var r = e.target.closest(".row");
+          if (!r) return;
+          pick(+r.dataset.oid, +r.dataset.i);
+        });
+        panels.addEventListener("click", function (e) {
+          var o = e.target.closest("[data-open]");
+          if (o) {
+            buy("open:" + o.dataset.open, o);
+            return;
+          }
+          var m = e.target.closest(".mach");
+          if (!m) return;
+          tapMachine(m.dataset.mid);
+        });
+        tabsEl.addEventListener("click", function (e) {
+          var t = e.target.closest(".tab");
+          if (!t) return;
+          goStation(+t.dataset.i);
+        });
+        var raf = 0;
+        panels.addEventListener(
+          "scroll",
+          function () {
+            if (raf) return;
+            raf = requestAnimationFrame(function () {
+              raf = 0;
+              cur = Math.round(
+                panels.scrollLeft / Math.max(1, panels.clientWidth),
+              );
+            });
+          },
+          { passive: true },
+        );
+        window.addEventListener("keydown", function (e) {
+          if (!shopEl.hidden) {
+            if (e.key === "Escape" || e.key === "s") closeShop();
+            return;
+          }
+          if (!ov.hidden) return;
+          if (e.key === "s") openShop();
+          else if (e.key >= "1" && e.key <= "4") goStation(+e.key - 1);
+          else if (e.key === "ArrowRight") goStation(cur + 1);
+          else if (e.key === "ArrowLeft") goStation(cur - 1);
+        });
+
+        /* ---------- shop ---------- */
+        var shopEl = $("#shop");
+        function shopItems() {
+          var a = [];
+          KO.forEach(function (k) {
+            var st = S.stn[k],
+              K = KINDS[k];
+            if (!st.open) {
+              a.push({
+                id: "open:" + k,
+                grp: k,
+                title: "Open " + K.name + " station",
+                desc: UNLOCK[k],
+                cost: OPENC[k],
+              });
+              return;
+            }
+            if (st.n >= MAXM)
+              a.push({
+                id: "mach:" + k,
+                grp: k,
+                title: "More " + K.unit + "s",
+                desc: MAXM + " of " + MAXM + " installed.",
+                cost: 0,
+                maxed: true,
+              });
+            else
+              a.push({
+                id: "mach:" + k,
+                grp: k,
+                title: "Add a " + K.unit,
+                desc:
+                  "You have " +
+                  st.n +
+                  " of " +
+                  MAXM +
+                  ". More machines means more cups at once.",
+                cost: Math.round((45 + st.n * 30) * (k === "C" ? 1.2 : 1)),
+              });
+            if (st.spd >= 3)
+              a.push({
+                id: "spd:" + k,
+                grp: k,
+                title: "Faster brewing",
+                desc:
+                  "Level 3 of 3. Brew time x" +
+                  Math.pow(0.85, 3).toFixed(2) +
+                  ".",
+                cost: 0,
+                maxed: true,
+              });
+            else
+              a.push({
+                id: "spd:" + k,
+                grp: k,
+                title: "Faster brewing",
+                desc:
+                  "Level " +
+                  st.spd +
+                  " of 3. Each level cuts brew time by 15%.",
+                cost: 70 + st.spd * 60,
+              });
+            if (st.auto)
+              a.push({
+                id: "auto:" + k,
+                grp: k,
+                title: "Automation",
+                desc: "On. Machines load and collect by themselves, jobs run 50% slower.",
+                cost: 0,
+                maxed: true,
+              });
+            else
+              a.push({
+                id: "auto:" + k,
+                grp: k,
+                title: "Automate",
+                desc: "Machines load and collect on their own, but automated jobs take 50% longer.",
+                cost: 240,
+              });
+          });
+          if (S.pat >= 3)
+            a.push({
+              id: "pat",
+              grp: "",
+              title: "Comfy queue",
+              desc: "Level 3 of 3. New tickets wait 45% longer.",
+              cost: 0,
+              maxed: true,
+            });
+          else
+            a.push({
+              id: "pat",
+              grp: "",
+              title: "Comfy queue",
+              desc: "Level " + S.pat + " of 3. New tickets wait 15% longer.",
+              cost: 120 * (S.pat + 1),
+            });
+          return a;
+        }
+        function addMachine(k) {
+          var n =
+            S.machines.filter(function (x) {
+              return x.k === k;
+            }).length + 1;
+          var m = {
+            id: k + S.mid++,
+            k: k,
+            n: n,
+            st: "idle",
+            oid: null,
+            ii: null,
+            dur: 0,
+            left: 0,
+            spoil: 0,
+          };
+          S.machines.push(m);
+          buildMachineEl(m);
+        }
+        function buy(id, btn) {
+          if (!S.running) return;
+          var it = shopItems().filter(function (x) {
+            return x.id === id;
+          })[0];
+          if (!it || it.maxed) return;
+          if (S.cash < it.cost) {
+            sfx.nope();
+            if (btn) {
+              btn.classList.remove("shake");
+              void btn.offsetWidth;
+              btn.classList.add("shake");
+            }
+            toast("Need $" + (it.cost - S.cash) + " more", "bad");
+            return;
+          }
+          S.cash -= it.cost;
+          var p = id.split(":"),
+            t = p[0],
+            k = p[1];
+          if (t === "open") {
+            S.stn[k].open = true;
+            S.stn[k].n = 1;
+            addMachine(k);
+          } else if (t === "mach") {
+            S.stn[k].n++;
+            addMachine(k);
+          } else if (t === "spd") S.stn[k].spd++;
+          else if (t === "auto") S.stn[k].auto = true;
+          else if (t === "pat") S.pat++;
+          sfx.buy();
+          if (t === "open") toast(KINDS[k].name + " station is open", "good");
+          renderShop();
+        }
+        function renderShop() {
+          var old = shopEl.querySelector(".rc"),
+            sc = old ? old.scrollTop : 0;
+          var html =
+              '<div class="rc shop"><div class="shop-top"><h1>Shop</h1><div class="cashbig">$' +
+              S.cash.toLocaleString() +
+              "</div></div>" +
+              '<p class="rc-sub">Paid for with cash from served orders. The counter is paused while you shop.</p>',
+            last = "#";
+          shopItems().forEach(function (it) {
+            if (it.grp !== last) {
+              last = it.grp;
+              html += it.grp
+                ? '<div class="sgrp" data-k="' +
+                  it.grp +
+                  '"><span class="kb">' +
+                  it.grp +
+                  "</span>" +
+                  KINDS[it.grp].name +
+                  (S.stn[it.grp].open ? "" : " (closed)") +
+                  "</div>"
+                : '<div class="sgrp">Whole counter</div>';
+            }
+            var poor = !it.maxed && S.cash < it.cost;
+            html +=
+              '<div class="srow"><div class="stxt"><b>' +
+              it.title +
+              "</b><small>" +
+              it.desc +
+              "</small></div>" +
+              '<button type="button" class="buy"' +
+              (it.maxed ? " disabled" : "") +
+              (poor ? " data-poor" : "") +
+              ' data-id="' +
+              it.id +
+              '">' +
+              (it.maxed ? "Done" : "$" + it.cost) +
+              "</button></div>";
+          });
+          html +=
+            '<div class="foot"><button type="button" id="snd" class="btn ghost">Sound ' +
+            (muted ? "off" : "on") +
+            '</button>' +
+            (rushAccount && rushAccount.canChangeUsername
+              ? '<button type="button" id="accountb" class="btn ghost">Change username</button>'
+              : "") +
+            (rushAccount
+              ? '<button type="button" id="switch-account" class="btn ghost">Switch account</button>'
+              : "") +
+            '<button type="button" id="shut" class="btn">Back to counter</button></div></div>';
+          shopEl.innerHTML = html;
+          var nr = shopEl.querySelector(".rc");
+          if (nr) nr.scrollTop = sc;
+        }
+        function openShop() {
+          if (!S.running || S.over) return;
+          S.paused = true;
+          renderShop();
+          shopEl.hidden = false;
+        }
+        function closeShop() {
+          shopEl.hidden = true;
+          S.paused = false;
+        }
+        shopEl.addEventListener("click", function (e) {
+          var b = e.target.closest(".buy");
+          if (b && !b.disabled) {
+            buy(b.dataset.id, b);
+            return;
+          }
+          if (e.target.closest("#accountb")) {
+            switchRushAccount();
+            return;
+          }
+          if (e.target.closest("#switch-account")) {
+            rushAccount.switchAccount().then(function () {
+              window.location.reload();
+            }).catch(function (error) {
+              console.error("Unable to switch the Crema Rush account.", error);
+              toast("Could not switch accounts. Try again.", "bad");
+            });
+            return;
+          }
+          if (e.target.closest("#shut")) {
+            closeShop();
+            return;
+          }
+          if (e.target.closest("#snd")) {
+            muted = !muted;
+            renderShop();
+          }
+        });
+        $("#shopb").addEventListener("click", openShop);
+
+        function syncFullscreenToggle() {
+          var expanded =
+            document.fullscreenElement === gameShell ||
+            gameShell.classList.contains("fullscreen-fallback");
+          fullscreenToggle.setAttribute(
+            "aria-label",
+            expanded ? "Exit fullscreen" : "Expand game to fullscreen",
+          );
+          fullscreenToggle.setAttribute(
+            "aria-pressed",
+            expanded ? "true" : "false",
+          );
+        }
+        function expandFallback() {
+          gameShell.classList.add("fullscreen-fallback");
+          syncFullscreenToggle();
+        }
+        fullscreenToggle.addEventListener("click", function () {
+          if (document.fullscreenElement === gameShell) {
+            document.exitFullscreen().then(syncFullscreenToggle);
+            return;
+          }
+          if (gameShell.classList.contains("fullscreen-fallback")) {
+            gameShell.classList.remove("fullscreen-fallback");
+            syncFullscreenToggle();
+            return;
+          }
+          if (!gameShell.requestFullscreen) {
+            expandFallback();
+            return;
+          }
+          gameShell
+            .requestFullscreen()
+            .then(syncFullscreenToggle)
+            .catch(expandFallback);
+        });
+        document.addEventListener("fullscreenchange", syncFullscreenToggle);
+        document.addEventListener("keydown", function (e) {
+          if (
+            e.key === "Escape" &&
+            gameShell.classList.contains("fullscreen-fallback")
+          ) {
+            gameShell.classList.remove("fullscreen-fallback");
+            syncFullscreenToggle();
+          }
+        });
+
+        /* ---------- overlays ---------- */
+        function ln(a, b) {
+          return (
+            '<div class="ln"><span>' +
+            a +
+            "</span><i></i><b>" +
+            b +
+            "</b></div>"
+          );
+        }
+        function showStart() {
+          ov.innerHTML =
+            '<div class="rc"><h1>Crema Rush</h1>' +
+            '<p class="rc-sub">You open with espresso and drip. Earn cash, build the shop up, and keep four walkouts from happening.</p>' +
+            '<ol class="how">' +
+            "<li>Tickets print along the top. Tap a cup on a ticket, then tap a free machine to load it.</li>" +
+            "<li>Grab each cup within 20 seconds of the ding or it scorches.</li>" +
+            "<li>Latte is espresso, then milk. Cold Foam is cold brew, then milk.</li>" +
+            "<li>Spend cash in the Shop: open stations, add machines, brew faster, automate.</li>" +
+            "<li>Swipe or use the tabs to change stations. Tickets stay in view.</li>" +
+            "</ol>" +
+            ln("Espresso group", "4s") +
+            ln("Milk wand", "3s") +
+            ln("Drip brewer", "6s") +
+            ln("Cold brew tap", "8s") +
+            '<p class="rc-sub">Times are for a medium. Small x0.8, large x1.3.</p>' +
+            '<button id="go" class="btn" type="button">Open the shop</button>' +
+            (rushAccount && rushAccount.canChangeUsername
+              ? '<button id="switch-user" class="btn ghost" type="button">Change username</button>'
+              : "") +
+            (rushAccount
+              ? '<button id="switch-account" class="btn ghost" type="button">Switch account</button>'
+              : "") +
+            (best
+              ? '<p class="best">Best shift: ' + best.toLocaleString() + "</p>"
+              : "") +
+            (rushAccount && rushAccount.isGuest
+              ? '<p class="best">Guest username: ' + rushAccount.username + '. Progress saves to your account.</p>'
+              : "") +
+            "</div>";
+          ov.hidden = false;
+          $("#go").onclick = begin;
+          var changeUsernameButton = $("#switch-user");
+          if (changeUsernameButton) changeUsernameButton.onclick = switchRushAccount;
+          var switchAccountButton = $("#switch-account");
+          if (switchAccountButton) {
+            switchAccountButton.onclick = function () {
+              rushAccount.switchAccount().then(function () {
+                window.location.reload();
+              }).catch(function (error) {
+                console.error("Unable to switch the Crema Rush account.", error);
+                toast("Could not switch accounts. Try again.", "bad");
+              });
+            };
+          }
+        }
+        function showOver(nb) {
+          shopEl.hidden = true;
+          ov.innerHTML =
+            '<div class="rc">' +
+            (nb ? '<span class="flag">NEW BEST</span>' : "") +
+            '<h1>Shift over</h1><div class="big">' +
+            S.score.toLocaleString() +
+            "</div>" +
+            ln("Orders served", S.served) +
+            ln("Cash earned", "$" + S.earned.toLocaleString()) +
+            ln("Scorched cups", S.burnt) +
+            ln("Best streak", S.maxCombo) +
+            ln("Time on shift", mmss(S.t)) +
+            ln("Best shift", best.toLocaleString()) +
+            '<button id="go" class="btn" type="button">New shift</button></div>';
+          ov.hidden = false;
+          $("#go").onclick = begin;
+        }
+        function begin() {
+          if (!ac) {
+            try {
+              ac = new (window.AudioContext || window.webkitAudioContext)();
+            } catch (e) {
+              ac = null;
+            }
+          }
+          if (ac && ac.state === "suspended") ac.resume();
+          setup(false);
+          S.running = true;
+          ov.hidden = true;
+          shopEl.hidden = true;
+          goStation(0, true);
+          hudC = {};
+          Object.keys(tabEls).forEach(function (k) {
+            tabEls[k].c = {};
+          });
+        }
+
+        /* ---------- loop ---------- */
+        var last = 0;
+        function frame(now) {
+          requestAnimationFrame(frame);
+          var dt = Math.min(now - last, 100);
+          last = now;
+          if (S.running && !S.paused) update(dt);
+          render();
+        }
+        function showAccountRequired() {
+          ov.innerHTML =
+            '<div class="rc"><h1>Username required</h1>' +
+            '<p class="rc-sub">Sign in or create a username to play and save your progress.</p>' +
+            '<p class="account-error" role="alert">Account access failed. Check your connection and try again.</p>' +
+            '<button id="retry-account" class="btn" type="button">Try again</button></div>';
+          ov.hidden = false;
+          $("#retry-account").onclick = function () {
+            window.location.reload();
+          };
+        }
+        setup(true);
+        (async function initializeRush() {
+          try {
+            await connectRushProgress();
+          } catch (error) {
+            console.error("Unable to connect Crema Rush account progress.", error);
+            if (!rushAccount) {
+              showAccountRequired();
+              requestAnimationFrame(function (t) {
+                last = t;
+                requestAnimationFrame(frame);
+              });
+              return;
+            }
+            toast("Cloud progress is unavailable; this shift can still be played", "bad");
+          }
+          showStart();
+          requestAnimationFrame(function (t) {
+            last = t;
+            requestAnimationFrame(frame);
+          });
+        })();
+      })();
+    </script>
+    <script src="/nav-bar.js"></script>
+  </body>
+</html>

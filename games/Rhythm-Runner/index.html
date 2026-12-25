@@ -1,0 +1,411 @@
+---
+layout: null
+---
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="utf-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Rhythm Runner | Carzzy Apps</title>
+
+    <meta name="description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates, collect the melody's notes and build the track layer by layer.">
+    <meta name="keywords" content="Rhythm Runner, rhythm game, 3D tunnel game, music game, browser game">
+    <meta name="author" content="Avis, DeBus">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="theme-color" content="#05010d">
+    <meta name="color-scheme" content="dark">
+    <meta name="application-name" content="Carzzy Apps">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Carzzy Apps">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="Rhythm Runner | Carzzy Apps">
+    <meta property="og:description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates, collect the melody's notes and build the track layer by layer.">
+    <meta property="og:url" content="https://www.carzzyapps.com/games/Rhythm-Runner/">
+    <meta property="og:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta property="og:image:alt" content="Carzzy Apps logo">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Rhythm Runner | Carzzy Apps">
+    <meta name="twitter:description" content="Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates, collect the melody's notes and build the track layer by layer.">
+    <meta name="twitter:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta name="twitter:image:alt" content="Carzzy Apps logo">
+    <link rel="canonical" href="https://www.carzzyapps.com/games/Rhythm-Runner/">
+
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+
+  <!-- Google tag (gtag.js) -->
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-VD38580YSL"></script>
+	<script>
+  		window.dataLayer = window.dataLayer || [];
+  		function gtag(){dataLayer.push(arguments);}
+  		gtag('js', new Date());
+  		gtag('config', 'G-VD38580YSL');
+	</script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/games/Rhythm-Runner/style.css?v=16">
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+<script src="/shabbos-gate.js"></script>
+</head>
+
+<body>
+{% include navbar.html %}
+
+  <script src="/nav-bar.js"></script>
+
+  <main id="rr-app">
+    <canvas id="rr-canvas" aria-label="Rhythm Runner game view"></canvas>
+    <div id="rr-stage"></div>
+    <div id="rr-fx" aria-hidden="true"></div>
+    <div id="hud-flash" aria-hidden="true"></div>
+    <div id="hud-phase" class="is-a" aria-hidden="true"></div>
+    <div id="hud-shift" aria-hidden="true"></div>
+
+    <div id="rr-hud" class="is-hidden">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="hud-lives" id="hud-lives" aria-label="Lives"></div>
+          <div class="hud-powers" id="hud-powers"></div>
+        </div>
+        <div class="hud-center">
+          <div class="hud-score" id="hud-score" aria-live="off">0</div>
+          <div class="hud-zone"><span id="hud-zone-name">NEON DRIVE</span><span id="hud-bpm">116 BPM</span></div>
+          <div class="hud-progress"><div id="hud-progress-fill"></div></div>
+        </div>
+        <div class="hud-right">
+          <div class="hud-multbox">
+            <div class="hud-mult" id="hud-mult">x1</div>
+            <div class="hud-layer"><span class="hud-layer-label">GROOVE: </span><b id="hud-layer">DRUMS</b></div>
+            <div class="hud-meter"><i id="hud-meter-fill"></i></div>
+            <div class="hud-combo"><span id="hud-combo">0</span> STREAK</div>
+          </div>
+          <button type="button" id="hud-pause" class="hud-pause" aria-label="Pause">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="hud-banner" class="hud-banner" aria-live="polite"></div>
+      <div id="hud-hint" class="hud-hint">
+        <span class="only-keys"><span class="rr-keys"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span> turn (hold to keep turning) · SPACE switch color · collect the gold notes</span>
+        <span class="only-touch">Arrows or swipe to turn, hold to keep turning · tap to switch color</span>
+      </div>
+      <div id="hud-prism" class="hud-prism" aria-live="off">
+        <div>PRISM ENDS IN <b id="hud-prism-left">4.0s</b></div>
+        <div class="hud-prism-sub">then you're <span id="hud-prism-color">BLUE</span></div>
+      </div>
+      <!-- Phones: arrow and color buttons (game.js handles the touches) -->
+      <div class="rr-pads" aria-hidden="true">
+        <div class="rr-pad" id="pad-left"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg></div>
+        <div class="rr-pad rr-pad-color" id="pad-color"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3"/></svg><span>COLOR</span></div>
+        <div class="rr-pad" id="pad-right"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></div>
+      </div>
+      <div class="hud-beat" id="hud-beat" aria-hidden="true">
+        <i class="beat-tick"></i><i class="beat-tick"></i><i class="beat-tick"></i>
+        <i class="beat-tick"></i><i class="beat-tick"></i><i class="beat-tick"></i>
+        <i class="beat-core"></i>
+      </div>
+    </div>
+
+    <button type="button" id="rr-fs" class="rr-fs" aria-label="Full screen">
+      <svg class="fs-enter" width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>
+      <svg class="fs-exit" width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/></svg>
+    </button>
+
+    <section id="rr-menu" class="rr-screen" aria-labelledby="rr-title">
+      <div class="rr-card">
+        <h1 class="rr-logo" id="rr-title"><span>RHYTHM</span><span>RUNNER</span></h1>
+        <p class="rr-tag">Ride a pulse of light through a tunnel that moves to the music, and play the song as you go. The soundtrack is made live, so every run sounds different.</p>
+        <button type="button" id="startBtn" class="rr-btn rr-btn-play" disabled>LOADING…</button>
+        <p id="rr-error" class="rr-error" hidden></p>
+        <div class="rr-meta">
+          <span>BEST <b id="best-score">–</b></span>
+          <span id="usernameDisplay"></span>
+        </div>
+        <p id="rr-account" class="rr-account" hidden></p>
+
+        <button type="button" class="rr-btn rr-btn-ghost rr-howto-btn" data-howto>HOW TO PLAY</button>
+
+        <ul class="rr-zones" aria-label="Zones">
+          <li style="--c: #9d8bff">NEON DRIVE</li>
+          <li style="--c: #a8e8ff">CRYSTAL CAVERNS</li>
+          <li style="--c: #ffb627">SOLAR DUNES</li>
+          <li style="--c: #3ddc84">HYPERSPACE</li>
+        </ul>
+
+        <div class="rr-settings">
+          <label>Graphics
+            <span class="seg"><button type="button" data-quality="high">High</button><button type="button" data-quality="low">Low</button></span>
+          </label>
+          <label>Volume <input type="range" class="rr-volume" min="0" max="100" value="80" aria-label="Volume"></label>
+        </div>
+
+        <a class="rr-btn rr-btn-ghost rr-lb-btn" href="/games/Leaderboards/RR/">LEADERBOARD</a>
+      </div>
+    </section>
+
+    <section id="rr-pause" class="rr-screen" hidden aria-labelledby="rr-pause-title">
+      <div class="rr-card">
+        <h2 class="rr-pause-title" id="rr-pause-title">PAUSED</h2>
+        <div class="rr-stack">
+          <button type="button" id="resumeBtn" class="rr-btn rr-btn-play">RESUME</button>
+          <button type="button" id="restartBtn" class="rr-btn rr-btn-ghost">RESTART</button>
+          <button type="button" class="rr-btn rr-btn-ghost" data-howto>HOW TO PLAY</button>
+          <button type="button" id="quitBtn" class="rr-btn rr-btn-ghost">QUIT TO MENU</button>
+        </div>
+        <div class="rr-settings" style="margin-top: 18px">
+          <label>Graphics
+            <span class="seg"><button type="button" data-quality="high">High</button><button type="button" data-quality="low">Low</button></span>
+          </label>
+          <label>Volume <input type="range" class="rr-volume" min="0" max="100" value="80" aria-label="Volume"></label>
+        </div>
+      </div>
+    </section>
+
+    <section id="rr-over" class="rr-screen" hidden aria-labelledby="rr-over-title">
+      <div class="rr-card">
+        <h2 class="rr-over-title" id="rr-over-title">SIGNAL LOST</h2>
+        <div class="rr-final"><span id="over-score">0</span><small>SCORE</small></div>
+        <div id="over-best" class="rr-newbest" hidden>NEW BEST!</div>
+        <div class="rr-bestline">Best: <b id="over-best-val">–</b></div>
+        <div class="rr-stats">
+          <div class="rr-stat wide"><small>ZONE REACHED</small><b id="over-zone">1</b></div>
+          <div class="rr-stat"><small>BEST STREAK</small><b id="over-combo">0</b></div>
+          <div class="rr-stat"><small>NOTES PLAYED</small><b id="over-notes">0</b></div>
+          <div class="rr-stat"><small>PERFECTS</small><b id="over-perfect">0</b></div>
+          <div class="rr-stat"><small>TIME</small><b id="over-time">0:00</b></div>
+        </div>
+        <p id="over-save" class="rr-save"></p>
+        <button type="button" id="againBtn" class="rr-btn rr-btn-play">PLAY AGAIN</button>
+        <div class="rr-row">
+          <button type="button" id="menuBtn" class="rr-btn rr-btn-ghost">MENU</button>
+          <a class="rr-btn rr-btn-ghost" href="/games/Leaderboards/RR/">LEADERBOARD</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- How to play -->
+  <dialog id="rr-howto" class="rr-modal" aria-labelledby="rr-howto-title">
+    <button type="button" class="rr-modal-close" data-close aria-label="Close"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    <h2 id="rr-howto-title">HOW TO PLAY</h2>
+    <div class="rr-howto">
+      <span><span class="only-keys"><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg></kbd><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></kbd></span><span class="only-touch">Arrows or swipe sideways</span></span><span>Turn around the tunnel wall. Hold to keep turning</span>
+      <span><span class="only-keys"><kbd>Space</kbd></span><span class="only-touch">Tap, or the color button</span></span><span>Switch color: blue <span class="rr-swap"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3"/></svg></span> pink</span>
+      <span class="only-keys"><kbd>P</kbd> <kbd>M</kbd> <kbd>F</kbd></span><span class="only-keys">Pause · mute · full screen</span>
+    </div>
+    <ul class="rr-rules">
+      <li><b style="--c: #19e6ff">Gates</b> come in blue and pink, and only let you through if you're the same color. Watch the next gate on your side of the tunnel and switch color before you reach it: a match lets you through and plays a chord, a mismatch costs a life. Switch right on the beat for a PERFECT.</li>
+      <li><b style="--c: #ffe58a">Gold notes</b> are the song's melody. Collect one and it plays; miss it and the music has a gap. Higher notes sit further to the right.</li>
+      <li><b style="--c: #ff4a1c">Blocks and holes</b> cost a life. Turn around them.</li>
+      <li><b style="--c: #ffd60a">Groove</b> rises as you play well. Each level adds an instrument (bass, chords, chimes, overdrive) and raises your score multiplier. A hit takes one away.</li>
+      <li><b style="--c: #fff">Pickups</b>: the prism makes you invincible for 8 seconds: every gate lets you through, blocks smash and holes can't drop you (the game stops for a moment when you grab it, your rings turn rainbow, and a countdown shows when it ends and which color you'll be); the heart gives back a life.</li>
+    </ul>
+    <ul class="rr-rules rr-zone-rules">
+      <li><b style="--c: #a8e8ff">Crystal Caverns</b> blocks spin into place.</li>
+      <li><b style="--c: #ffb627">Solar Dunes</b> gates swap color every beat until the last one.</li>
+      <li><b style="--c: #3ddc84">Hyperspace</b> has holes in the tunnel wall.</li>
+    </ul>
+    <button type="button" class="rr-btn rr-btn-play" data-close>GOT IT</button>
+  </dialog>
+
+
+  <!-- The game: 3D scene (three.js) and a soundtrack synthesized in the browser. -->
+  <script type="module">
+    const startBtn = document.getElementById("startBtn");
+    const showError = (text) => {
+      const el = document.getElementById("rr-error");
+      el.textContent = text;
+      el.hidden = false;
+      startBtn.textContent = "UNAVAILABLE";
+    };
+    try {
+      const { RhythmRunner } = await import("/games/Rhythm-Runner/game.js?v=19");
+      window.rrGame = new RhythmRunner();
+      startBtn.disabled = false;
+      startBtn.innerHTML = '<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z"/></svg> PLAY';
+    } catch (error) {
+      console.error("Rhythm Runner could not start.", error);
+      const noWebGL = /WebGL/i.test(String(error && error.message));
+      showError(noWebGL
+        ? "Rhythm Runner needs WebGL, which this browser or device doesn't support."
+        : "Rhythm Runner couldn't load. Check your connection and reload the page.");
+    }
+  </script>
+
+  <!-- Accounts, usernames and the leaderboard -->
+  <script src="/firebase-config.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import { syncLeaderboards } from "/auth/leaderboards.js?v=1";
+
+    if (!window.CARZZY_FIREBASE_CONFIG) {
+      throw new Error("Rhythm Runner Firebase configuration is unavailable.");
+    }
+
+    const app = initializeApp(window.CARZZY_FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const LEGACY_SCORE_URL = "https://script.google.com/macros/s/AKfycbyUqQ31FsONw4J5ibyvLFzIoSMvcd8qfkFwbc_j-BXEO0S3pTiqARVZ4mOm5C3rI-7sIA/exec";
+    const RR_LEGACY_IMPORT_KEY = "rr_legacy_imported";
+
+    // The name comes from the player's account; signed-out players have none.
+    let username = null;
+
+    function normalizeLegacyUsername(value) {
+      return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+    }
+
+    // Menu line: who is playing, or a note that scores need an account.
+    function updateUsernameDisplay() {
+      const display = document.getElementById("usernameDisplay");
+      const account = document.getElementById("rr-account");
+      const user = auth.currentUser;
+      if (user && !user.isAnonymous) {
+        display.textContent = username ? "Playing as " + username : "";
+        account.hidden = true;
+        account.textContent = "";
+      } else {
+        display.textContent = "";
+        account.textContent = "";
+        account.append("Scores are only saved when you're signed in. ");
+        const link = document.createElement("a");
+        link.href = "/auth/sign-in/";
+        link.textContent = "Sign in";
+        link.addEventListener("click", () => sessionStorage.setItem("prevPage", window.location.href));
+        account.append(link);
+        account.hidden = false;
+      }
+    }
+
+    async function loadAuthUsername() {
+      if (!auth.currentUser) return null;
+      try {
+        const profileSnap = await getDoc(doc(db, "usernames", auth.currentUser.uid));
+        const profile = profileSnap.data();
+        if (profile && typeof profile.username === "string" && profile.username.trim()) {
+          username = profile.username.trim();
+          return username;
+        }
+      } catch (error) {
+        console.error("Could not read the signed-in username.", error);
+      }
+      if (auth.currentUser.displayName) {
+        username = auth.currentUser.displayName.trim();
+      }
+      return username;
+    }
+
+    async function importLegacyScoresForUser() {
+      if (sessionStorage.getItem(RR_LEGACY_IMPORT_KEY) === "1") return;
+      if (!username) return;
+
+      try {
+        const response = await fetch(`${LEGACY_SCORE_URL}?action=getScores`, { cache: "no-store" });
+        if (!response.ok) return;
+        const rows = await response.json();
+        const normalizedCurrent = normalizeLegacyUsername(username);
+        let imported = false;
+
+        for (const row of Array.isArray(rows) ? rows : []) {
+          const legacyName = String(row && row.username || "").trim();
+          if (!legacyName || !Number.isFinite(Number(row.score))) continue;
+          if (normalizeLegacyUsername(legacyName) !== normalizedCurrent) continue;
+
+          const score = Number(row.score);
+          if (!Number.isFinite(score) || score <= 0) continue;
+          const result = await submitScore(username, score);
+          if (result && result.record) imported = true;
+        }
+        if (imported) syncLeaderboards(auth.currentUser);
+
+        sessionStorage.setItem(RR_LEGACY_IMPORT_KEY, "1");
+      } catch (error) {
+        console.warn("Could not import legacy Rhythm Runner scores.", error);
+      }
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      username = null;
+      updateUsernameDisplay();
+      setBest(null);
+      if (user && !user.isAnonymous) {
+        loadBest(user);
+        await loadAuthUsername();
+        updateUsernameDisplay();
+        await importLegacyScoresForUser();
+      }
+    });
+
+    updateUsernameDisplay();
+
+    // Saves the player's best score to carzzyPlayers/{uid}.RRBest (only ever raises it).
+    // Resolves to { best, record }: record is true when the score beat the old best.
+    async function submitScore(name, score) {
+      const user = auth.currentUser;
+      if (!user) return null;
+      const newScore = Math.max(0, Math.floor(Number(score) || 0));
+      const ref = doc(db, "carzzyPlayers", user.uid);
+      return runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const current = snap.exists() && Number.isInteger(snap.data().RRBest) ? snap.data().RRBest : 0;
+        if (newScore <= current) return { best: current, record: false };
+        tx.set(ref, { RRBest: newScore }, { merge: true });
+        return { best: newScore, record: true };
+      });
+    }
+
+    // The best score shown in the game is the one saved in the database
+    // (carzzyPlayers/{uid}.RRBest). The game listens for "rr-best" events.
+    function setBest(value) {
+      window.rrBridge.best = value;
+      window.dispatchEvent(new CustomEvent("rr-best", { detail: value }));
+    }
+
+    async function loadBest(user) {
+      try {
+        const snap = await getDoc(doc(db, "carzzyPlayers", user.uid));
+        if (auth.currentUser !== user) return;
+        const best = snap.exists() && Number.isInteger(snap.data().RRBest) ? snap.data().RRBest : 0;
+        setBest(best);
+      } catch (error) {
+        console.error("Could not load the Rhythm Runner best score.", error);
+      }
+    }
+
+    // Hooks the game calls (see game.js): the best score, and saving each
+    // finished run's score. Only signed-in players' scores are saved.
+    window.rrBridge = {
+      best: null,
+      async saveScore(score) {
+        if (!auth.currentUser || auth.currentUser.isAnonymous) return "signed-out";
+        try {
+          const result = await submitScore(username, score);
+          if (result && Number.isInteger(result.best)) setBest(result.best);
+          if (result && result.record) syncLeaderboards(auth.currentUser);
+          return result && result.record ? "record" : "saved";
+        } catch (error) {
+          console.error("Could not save the Rhythm Runner score.", error);
+          return "error";
+        }
+      }
+    };
+  </script>
+
+</body>
+
+</html>
