@@ -93,11 +93,11 @@ export class Coaches {
       b.vz += ((d > 0.3 ? dz / d * sp : 0) - b.vz) * k;
       b.x += b.vx * dt; b.z += b.vz * dt;
       // face the field, turned a little toward the ball
-      b.look = Math.atan2(-spot.side * 3, (B.z - b.z) * 0.15);
+      b.gazeAt = Math.atan2(-spot.side * 3, (B.z - b.z) * 0.15);
       // while walking, he turns partway the way he's going
-      let along = Math.atan2(b.vx, b.vz) - b.look;
+      let along = Math.atan2(b.vx, b.vz) - b.gazeAt;
       along -= Math.PI * 2 * Math.round(along / (Math.PI * 2));
-      const want = b.look + Math.max(-0.95, Math.min(0.95, along)) * Math.min(1, Math.hypot(b.vx, b.vz) / 1.2);
+      const want = b.gazeAt + Math.max(-0.95, Math.min(0.95, along)) * Math.min(1, Math.hypot(b.vx, b.vz) / 1.2);
       let diff = want - b.face;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;

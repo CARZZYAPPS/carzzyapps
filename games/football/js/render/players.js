@@ -404,7 +404,7 @@ export class PlayerModel {
     this.twist = L(this.twist || 0, twist);
     this.chest.rotation.y = this.twist - this.hipYaw;
     const N = this.headPose || (this.headPose = [0, 0]);
-    N[0] = L(N[0], headPitch); N[1] += ((b.look == null ? 0 : Math.max(-1.1, Math.min(1.1, wrap(b.look - b.face)))) - twist * 0.8 - N[1]) * (b.look == null ? k : Math.min(1, dt * 6));
+    N[0] = L(N[0], headPitch); N[1] += ((b.gazeAt == null ? 0 : Math.max(-1.1, Math.min(1.1, wrap(b.gazeAt - b.face)))) - twist * 0.8 - N[1]) * (b.gazeAt == null ? k : Math.min(1, dt * 6));
     this.head.rotation.set(N[0], N[1], 0, "YXZ");
     // kept apart from the bones: hands.js moves the arms on from here to reach for the ball
     const A = this.armPose || (this.armPose = [0, 0.1, -0.3, 0, -0.1, -0.3]), ka = st === "throw" ? Math.min(1, dt * 26) : k;

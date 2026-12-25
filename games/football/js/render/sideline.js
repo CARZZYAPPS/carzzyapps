@@ -56,9 +56,9 @@ export class Sideline {
       if (!p.go && Math.abs(b.vz) < 0.05) b.vz = 0;
       b.x = tx; b.z += b.vz * dt;
       // he turns the way he's walking and keeps his eyes on the ball
-      b.look = Math.atan2(B.x - b.x, (B.z - b.z) * 0.6);
-      const along = wrap((b.vz < 0 ? Math.PI : 0) - b.look) * Math.min(1, Math.abs(b.vz) / 1.2);
-      const want = b.look + Math.max(-0.95, Math.min(0.95, along));
+      b.gazeAt = Math.atan2(B.x - b.x, (B.z - b.z) * 0.6);
+      const along = wrap((b.vz < 0 ? Math.PI : 0) - b.gazeAt) * Math.min(1, Math.abs(b.vz) / 1.2);
+      const want = b.gazeAt + Math.max(-0.95, Math.min(0.95, along));
       b.face += wrap(want - b.face) * Math.min(1, dt * 4);
       b.state = m.phase === "final" && m.winner >= 0 ? (m.winner === m.userTeam ? "celebrate" : "dejected") : "ok";
       p.md.root.visible = !!p.rp;
