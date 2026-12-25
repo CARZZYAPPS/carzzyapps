@@ -2,13 +2,14 @@
     Carzzy Apps catalog
     -------------------
     Every game and tool lives in the PROJECTS list below. The home page and
-    the category pages (/games/, /tools/) are all built from it,
+    the category pages (/games/, /tools/, /other/) are all built from it,
     so adding a project here makes it show up everywhere it belongs.
 
     cats:  the categories it appears in. The first one is its main category,
            and the folder the project lives in (e.g. /games/mastermind/).
     kind:  the short label under the title.
     titleHtml: optional markup for the visible title (e.g. an SVG icon); title stays plain text for alt text.
+    cta:   optional button text on the card (default: Play for games, Open for the rest).
     isNew: shows a "New" badge.
     featured: true on ONE project makes it the big "Featured" card on the home page.
     featureDesc: optional longer description for that card (falls back to desc).
@@ -19,7 +20,8 @@
 
 var CATEGORIES = [
     { id: 'games', name: 'Games', url: '/games/', blurb: 'Rhythm, sports, puzzles and arcade challenges.' },
-    { id: 'tools', name: 'Tools', url: '/tools/', blurb: 'Timers, calculators and everyday utilities.' }
+    { id: 'tools', name: 'Tools', url: '/tools/', blurb: 'Timers, calculators and everyday utilities.' },
+    { id: 'other', name: 'Other', url: '/other/', blurb: 'Fun projects that count in radicals.' }
 ];
 
 var PROJECTS = [
@@ -89,8 +91,8 @@ var PROJECTS = [
     },
     {
         id: 'radical-clicker', img: '/images/radical-clicker.jpg',
-        title: 'Radical Clicker', url: '/games/Radical-Clicker/',
-        cats: ['games'], kind: 'Clicker',
+        title: 'Radical Clicker', url: '/other/Radical-Clicker/',
+        cats: ['other'], kind: 'Clicker', cta: 'Play',
         desc: 'A clicker game that counts in radicals.',
         tags: ['Math', 'Idle']
     },
@@ -124,8 +126,8 @@ var PROJECTS = [
     },
     {
         id: 'radical-stopwatch', img: '/images/radical-stopwatch.jpg',
-        title: 'Radical Stopwatch', url: '/tools/Radical-Stopwatch/',
-        cats: ['tools'], kind: 'Utility',
+        title: 'Radical Stopwatch', url: '/other/Radical-Stopwatch/',
+        cats: ['other'], kind: 'Utility',
         desc: 'A stopwatch that counts in radicals.',
         tags: ['Math', 'Timer']
     },
@@ -166,7 +168,7 @@ var PROJECTS = [
         var glow = (i * 37 + 15) % 100;
         var badges = '<span>' + esc(main ? main.name : '') + '</span>' + (p.isNew ? '<span class="new">New</span>' : '') + (p.soon ? '<span class="soon">Coming soon</span>' : '');
         var tags = (p.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
-        var cta = p.cats.indexOf('games') !== -1 ? 'Play' : 'Open';
+        var cta = p.cta || (p.cats[0] === 'games' ? 'Play' : 'Open');
         return '' +
             '<a class="cz-card" href="' + esc(p.url) + '" data-cover="' + esc(p.cats[0]) + '" style="--glow:' + glow + '%">' +
                 '<span class="cz-cover' + (p.img ? ' has-img' : '') + '">' +
@@ -189,7 +191,7 @@ var PROJECTS = [
     function featureHTML(p) {
         var badges = p.cats.map(function (id) { var c = catById(id); return c ? '<span>' + esc(c.name) + '</span>' : ''; }).join('') +
             (p.isNew ? '<span class="new">New</span>' : '') + (p.soon ? '<span class="soon">Coming soon</span>' : '');
-        var cta = p.cats.indexOf('games') !== -1 ? 'Play now' : 'Open';
+        var cta = p.cats[0] === 'games' ? 'Play now' : 'Open';
         return '' +
             '<span class="cz-cover' + (p.img ? ' has-img' : '') + '">' +
                 (p.img ? '<img class="cz-shot" src="' + esc(p.img) + '" alt="' + esc(p.title) + ' screenshot">' : '') +
