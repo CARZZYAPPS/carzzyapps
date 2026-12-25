@@ -1,5 +1,5 @@
-// Be a Pro: your player on the sideline while he's off the field, and the gold spotlight and
-// name tag that pick him out while he's on it. Purely visual.
+// Be a Pro: your player on the sideline while he's off the field, and the small gold ring
+// and name tag that mark him while he's on it. Purely visual.
 import * as THREE from "three";
 import { PlayerModel } from "./players.js";
 
@@ -73,32 +73,26 @@ export class Sideline {
   }
 }
 
-export class ProSpotlight {
+export class ProMarker {
   constructor(root, rp) {
-    const basic = (o) => new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o });
-    // a column of light that fades out toward the top
-    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.95, 9, 28, 1, true).translate(0, 4.5, 0),
-      basic({ map: fadeTexture(), opacity: 0.5, blending: THREE.AdditiveBlending, fog: false }));
-    this.glow = new THREE.Mesh(new THREE.CircleGeometry(1.35, 36).rotateX(-Math.PI / 2), basic({ opacity: 0.38 }));
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.52, 44).rotateX(-Math.PI / 2), basic({ opacity: 0.95 }));
-    this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTexture(rp), depthTest: false, transparent: true }));
-    this.tag.scale.set(2.9, 0.58, 1);
+    // the same size as the ring under the player you control in the other modes
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.76, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.7, depthWrite: false }));
+    this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTexture(rp), depthTest: false, transparent: true, opacity: 0.9 }));
     this.tag.renderOrder = 12;
-    root.add(this.beam, this.glow, this.ring, this.tag);
+    root.add(this.ring, this.tag);
     this.hide();
   }
 
-  hide() { this.beam.visible = this.glow.visible = this.ring.visible = this.tag.visible = false; }
+  hide() { this.ring.visible = this.tag.visible = false; }
 
-  show(x, y, z, time, standing) {
-    this.beam.visible = this.glow.visible = this.ring.visible = this.tag.visible = true;
-    this.tag.scale.set(2.9, 0.58, 1);
-    this.beam.position.set(x, 0.03, z);
-    this.glow.position.set(x, 0.028, z);
+  // ring: he has no ring of his own yet. named: show his name too (between plays).
+  show(x, y, z, { ring, named }) {
+    this.ring.visible = ring;
     this.ring.position.set(x, 0.034, z);
-    this.ring.scale.setScalar(1 + Math.sin(time * 5) * 0.07);
-    this.beam.material.opacity = 0.45 + Math.sin(time * 5) * 0.08;
-    this.tag.position.set(x, (standing ? 3.4 : 1.9) + y, z);
+    this.tag.visible = named;
+    this.tag.scale.set(1.7, 0.34, 1);
+    this.tag.position.set(x, 3.25 + y, z);
   }
 
   tagOnly(x, z) {
@@ -107,17 +101,6 @@ export class ProSpotlight {
     this.tag.scale.set(1.1, 0.22, 1); // the camera is right behind him
     this.tag.position.set(x, 2.2, z);
   }
-}
-
-function fadeTexture() {
-  const c = document.createElement("canvas");
-  c.width = 4; c.height = 128;
-  const g = c.getContext("2d");
-  const gr = g.createLinearGradient(0, 0, 0, 128);
-  gr.addColorStop(0, "rgba(255,255,255,0)");
-  gr.addColorStop(1, "rgba(255,255,255,1)");
-  g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
-  return new THREE.CanvasTexture(c);
 }
 
 function tagTexture(rp) {

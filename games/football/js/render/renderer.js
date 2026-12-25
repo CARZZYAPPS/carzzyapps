@@ -6,7 +6,7 @@ import { TeamLook, PlayerModel } from "./players.js";
 import { makeReflections } from "./outfit.js";
 import { RefCrew } from "./refs.js";
 import { Coaches } from "./coaches.js";
-import { Sideline, ProSpotlight } from "./sideline.js";
+import { Sideline, ProMarker } from "./sideline.js";
 import { buildCrowd, makeStepsGeometry } from "./crowd.js";
 import { ROUTES, OFF_PLAY_BY_ID } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
@@ -146,7 +146,7 @@ export class GameRenderer {
     }
     this.refs = new RefCrew(root, { shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
     this.coaches = new Coaches(root, { home, away, shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
-    this.sideline = null; this.spotlight = null; // Be a Pro: built when they're first needed
+    this.sideline = null; this.proMark = null; // Be a Pro: built when they're first needed
     this.buildBall(root, ballFx);
     this.setQuality({ shadows, quality: this.quality || "high" });
   }
@@ -501,9 +501,9 @@ export class GameRenderer {
     this.hands.update(dt, this.models, bodies, B);
     if (this.refs) this.refs.update(dt, m, view, bodies, B, this.camera, this.shadows);
     if (this.coaches) this.coaches.update(dt, m, view, B, this.shadows);
-    this.updatePro(dt, m, view, bodies, B);
     this.updateBall(dt, B, m);
     this.updateMarkers(dt, m, view, bodies, B);
+    this.updatePro(dt, m, view, bodies, B);
     this.updateWeather(dt);
     this.updateConfetti(dt);
     this.updateScoreboard(m);
@@ -519,27 +519,28 @@ export class GameRenderer {
     this.renderer.render(this.scene, this.camera);
   }
 
-  // Be a Pro: a spotlight on your player while he's on the field; while he's off it, he
+  // Be a Pro: a small marker on your player while he's on the field; while he's off it, he
   // stands on his sideline with a few teammates and the camera watches from behind him.
   updatePro(dt, m, view, bodies, B) {
     this.onSideline = false;
     if (!m.pro || view.user < 0) {
       if (this.sideline) this.sideline.hide();
-      if (this.spotlight) this.spotlight.hide();
+      if (this.proMark) this.proMark.hide();
       return;
     }
     if (!this.sideline) {
       const team = m.userTeam;
       this.sideline = new Sideline(this.root, { look: this.looks[team], shadows: this.shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
-      this.spotlight = new ProSpotlight(this.root, m.proPlayer());
+      this.proMark = new ProMarker(this.root, m.proPlayer());
     }
     const me = bodies.find((b) => b.rp && b.rp.id === m.pro.id);
     if (me) {
       this.sideline.hide();
-      this.spotlight.show(me.x, me.y || 0, me.z, this.time, me.state !== "down");
+      const live = m.phase === "live";
+      this.proMark.show(me.x, me.y || 0, me.z, { ring: !view.replay && me.state !== "down" && !this.ctrlRing.visible, named: !view.replay && !live && m.phase !== "final" });
     } else {
       this.sideline.update(dt, m, B, this.shadows);
-      this.spotlight.tagOnly(this.sideline.me.b.x, this.sideline.me.b.z);
+      this.proMark.tagOnly(this.sideline.me.b.x, this.sideline.me.b.z);
       this.onSideline = m.phase !== "final" && !view.orbit;
     }
   }
@@ -639,7 +640,7 @@ export class GameRenderer {
       this.carrierRing.position.set(holder.x, 0.035, holder.z);
       this.carrierGlow.position.set(holder.x, 0.032, holder.z);
       // above the control arrow when it's your player
-      const over = this.ctrlArrow.visible && c === holder ? (m.pro ? 4.1 : 3.45) : 2.95;
+      const over = this.ctrlArrow.visible && c === holder ? 3.45 : 2.95;
       this.carrierIcon.position.set(holder.x, over + (holder.y || 0) + Math.sin(this.time * 4) * 0.06, holder.z);
       this.carrierRing.visible = this.carrierGlow.visible = this.carrierIcon.visible = true;
     } else this.carrierRing.visible = this.carrierGlow.visible = this.carrierIcon.visible = false;
