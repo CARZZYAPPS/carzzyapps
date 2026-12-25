@@ -796,11 +796,13 @@ export class Screens {
           h("div", { class: "t" }, logo(home, 96), h("div", { style: { fontWeight: 800 } }, `${home.city} ${home.name}`), h("div", { class: "small muted" }, `${S.recordOf(L, home.id)} · OVR ${rh.ovr}`))),
         h("div", { class: "row", style: { justifyContent: "center" } },
           h("button", { class: "btn primary", style: { fontSize: "16px", padding: "12px 28px" }, on: { click: () => this.app.playSeasonGame() } }, resumeLabel(this.app.savedSeasonGame()), icon("play")),
-          h("button", { class: "btn", on: { click: async () => { if (await confirmModal("Simulate this game?", this.app.savedSeasonGame() ? "Your saved game in progress will be replaced by the simulated result, and you won't earn coach XP for it." : "You won't earn coach XP for simulated games.", { ok: "Sim game" })) this.app.simSeasonGame(); } } }, "Sim game")),
+          h("button", { class: "btn", on: { click: async () => { if (await confirmModal("Simulate this game?", this.app.savedSeasonGame() ? "Your saved game in progress will be replaced by the simulated result, and you won't earn coach XP for it." : "You won't earn coach XP for simulated games.", { ok: "Sim game" })) this.app.simSeasonGame(); } } }, "Sim game"),
+          L.phase === "preseason" ? h("button", { class: "btn", on: { click: async () => { if (await confirmModal("Skip the preseason?", "The preseason games that are left will be simulated.", { ok: "Skip" })) this.app.skipPreseason(); } } }, "Skip preseason") : null),
+        L.phase === "preseason" ? h("div", { class: "small muted center", style: { marginTop: "8px" } }, "Preseason games don't count in the standings, stats or records, and nobody gets hurt.") : null,
         S.proPlayer(L)?.inj ? h("div", { class: "small center", style: { marginTop: "8px", color: "#ff8a3c" } }, `${fullName(S.proPlayer(L))} is injured and out ${S.proPlayer(L).inj} week${S.proPlayer(L).inj > 1 ? "s" : ""}. Play the game to watch from the sideline, or sim it.`) : null,
         h("div", { class: "small muted center", style: { marginTop: "8px" } }, `${L.qtrMin}-minute quarters · ${DIFFICULTIES[L.difficulty].name}`),
         this.difficultyPicker(L)));
-    } else if (L.phase === "regular") {
+    } else if (L.phase === "regular" || L.phase === "preseason") {
       left.appendChild(h("div", { class: "panel center" },
         h("h3", null, S.weekLabel(L)),
         h("div", { class: "muted" }, "Bye week: your team rests while the rest of the league plays."),
@@ -929,7 +931,7 @@ export class Screens {
     const legend = isUnlocked(this.profile, "legend");
     const opts = DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, disabled: d.id === 3 && !legend && L.difficulty !== 3, title: d.id === 3 && !legend ? "Unlocks at coach level 4" : d.desc }));
     return h("div", { style: { marginTop: "14px", textAlign: "center" } },
-      h("div", { class: "small muted", style: { marginBottom: "6px" } }, L.phase === "regular" ? "Season difficulty (locks after your first game)" : "Difficulty for next season"),
+      h("div", { class: "small muted", style: { marginBottom: "6px" } }, L.phase === "regular" || L.phase === "preseason" ? "Season difficulty (locks after your first regular season game)" : "Difficulty for next season"),
       h("div", { style: { display: "flex", justifyContent: "center" } },
         seg(opts, L.difficulty, (v) => { L.difficulty = v; this.app.saveLeague(); this.show(this.cur); }, { audio: this.audio })));
   }
@@ -966,7 +968,8 @@ export class Screens {
 
   hub_schedule(L) {
     const rows = [];
-    L.schedule.forEach((wk, i) => {
+    const weeks = [...(L.preseason || []).map((wk, i) => [wk, i, "preseason"]), ...L.schedule.map((wk, i) => [wk, i, "regular"])];
+    weeks.forEach(([wk, i, phase]) => {
       const g = wk.find((x) => x.home === L.userTeam || x.away === L.userTeam);
       if (!g) return;
       const home = g.home === L.userTeam;
@@ -975,8 +978,8 @@ export class Screens {
       if (g.played) {
         const us = home ? g.hs : g.as, them = home ? g.as : g.hs;
         res = h("b", { style: { color: us > them ? "#4cd685" : us < them ? "#ff5a3c" : "" } }, `${us > them ? "W" : us < them ? "L" : "T"} ${us}-${them}${g.ot ? " OT" : ""}`);
-      } else if (L.phase === "regular" && i === L.week) res = h("span", { class: "tag st" }, "NEXT");
-      rows.push(h("tr", { class: L.phase === "regular" && i === L.week ? "me" : "" }, h("td", null, `Week ${i + 1}`), h("td", null, home ? "vs" : "@"),
+      } else if (L.phase === phase && i === L.week) res = h("span", { class: "tag st" }, "NEXT");
+      rows.push(h("tr", { class: L.phase === phase && i === L.week ? "me" : "" }, h("td", { class: phase === "preseason" ? "muted" : "" }, `${phase === "preseason" ? "Preseason" : "Week"} ${i + 1}`), h("td", null, home ? "vs" : "@"),
         h("td", null, `${opp.city} ${opp.name}`), h("td", { class: "small muted" }, S.recordOf(L, opp.id)), h("td", null, res)));
     });
     if (L.playoffs) for (const [ri, round] of L.playoffs.rounds.entries()) for (const g of round) {

@@ -1,6 +1,6 @@
 // Carzzy Hockey: the app. Runs the loop, games, seasons, replays and online play; the menus are in ui/, the game itself in engine/.
 import { Match, FOULS } from "./engine/match.js";
-import { TEAMS, makeTeam, shortName, setPlayerSerial } from "./engine/data.js";
+import { RINK, TEAMS, makeTeam, shortName, setPlayerSerial } from "./engine/data.js";
 import * as S from "./engine/season.js";
 import {
   CLOUD, setStorage, loadProfile, saveProfile, loadSeason, saveSeason, deleteSeason, loadLiveGame, saveLiveGame, clearLiveGame, recordGame, recordSeasonEvent, isUnlocked, ICE_STYLES, PUCK_FX, HORNS,
@@ -73,7 +73,7 @@ class App {
   applySettings() {
     const st = this.settings, open = (list, id) => (isUnlocked(this.profile, list.find((x) => x.id === id)?.unlock) ? id : list[0].id);
     st.puckFx = open(PUCK_FX, st.puckFx); st.iceStyle = open(ICE_STYLES, st.iceStyle); st.horn = open(HORNS, st.horn);
-    this.audio.setVolume(st.volume); this.audio.music = st.music; this.audio.hornStyle = st.horn;
+    this.audio.setVolume(st.volume); this.audio.music = st.music; this.audio.hornStyle = st.horn; this.input.mouseSteer = st.mouseSteer;
     this.renderer.settings = st;
     this.renderer.resize();
     if (this.match) this.match.autoChange = this.autoChange();
@@ -88,7 +88,7 @@ class App {
     this.match = new Match({ home, away, human: [false, false], difficulty: 2, periodMin: 5 });
     this.renderer.build({ home, away, style: this.settings.iceStyle });
     this.renderer.mode = "orbit";
-    this.audio.setCrowdSide("neutral");
+    this.audio.setCrowdSide("neutral"); this.audio.stopHorn();
     this.hud.hide();
   }
 
@@ -201,7 +201,7 @@ class App {
     let w = 0, n = 0;
     const phase = L.phase, round = L.playoffs?.round;
     // stops at the playoffs, and at the end of a round
-    while (n < days && L.phase === phase && L.playoffs?.round === round && (phase === "regular" || phase === "playoffs")) {
+    while (n < days && L.phase === phase && L.playoffs?.round === round && ["preseason", "regular", "playoffs"].includes(phase)) {
       const g = S.userGame(L);
       S.simDay(L, true);
       if (g) { n++; const mine = g.h === L.userTeam ? g.hs - g.as : g.as - g.hs; if (mine > 0) w++; if (days === 1) toast(`Simulated: ${mine > 0 ? "win" : "loss"}, ${Math.max(g.hs, g.as)}-${Math.min(g.hs, g.as)}`, mine > 0 ? "good" : "bad"); } else n++;
@@ -209,7 +209,7 @@ class App {
       for (const k in all) if (k === "xp") all.xp += r.xp; else all[k].push(...r[k]);
       if (phase === "playoffs" && days > 1 && !S.userSeries(L) && g) break;
     }
-    if (days > 1 && phase === "regular") toast(`Simulated ${n} games: ${w} won, ${n - w} lost.`);
+    if (days > 1 && phase !== "playoffs") toast(`Simulated ${n} ${phase === "preseason" ? "preseason " : ""}game${n === 1 ? "" : "s"}: ${w} won, ${n - w} lost.`);
     this.rewardToasts(all);
     this.screens.show("hub");
   }
@@ -260,12 +260,12 @@ class App {
     if (season) {
       clearLiveGame(!!L.pro);
       S.recordUserGame(L, c.game, M);
-      const x = this.completeDay(), ev = this.lastEvents;
+      const pre = L.phase === "preseason", x = this.completeDay(), ev = this.lastEvents;
       for (const k in x) if (k === "xp") rewards.xp += x.xp; else rewards[k].push(...x[k]);
       const s = S.userSeries(L), T = S.teamById(L, L.userTeam);
       sub = ev.includes("champion") ? "CARZZY CUP CHAMPIONS!" : ev.includes("eliminated") ? "Your playoff run is over." : ev.includes("wonSeries") ? "You win the series!"
         : c.playoff && s ? `Series: ${s.wa === s.wb ? `tied ${s.wa}-${s.wb}` : `${S.teamAbbr(L, s.wa > s.wb ? s.a : s.b)} lead ${Math.max(s.wa, s.wb)}-${Math.min(s.wa, s.wb)}`}`
-        : `${T.city} ${T.name} · ${S.recordText(T.rec)}`;
+        : pre ? `Preseason · ${L.phase === "preseason" ? S.weekLabel(L).replace("Preseason game", "next is game") : "the regular season is next"}` : `${T.city} ${T.name} · ${S.recordText(T.rec)}`;
       if (ev.includes("champion")) this.renderer.confetti(T);
     } else sub = c.mode === "online" ? `Online game vs ${this.online?.oppName || "Guest"}` : "Quick Game";
     this.hud.hide();
@@ -362,7 +362,7 @@ class App {
         case "pass": A.pass(); break;
         case "catch": case "pickup": A.tap(); break;
         case "steal": case "intercept": A.tap(); if (mine(e) && M.ctrl[u] === e.i) A.crowd(0.35); break;
-        case "hit": A.hit(e.big ? 1 : 0.6); A.boards(e.big ? 16 : 8); if (e.big) { A.ooh(); this.slow = 0.25; if (mine(e)) B("BIG HIT!", shortName(this.playerOf(e.id)), "good", 1.4); } break;
+        case "hit": A.hit(e.big ? 1 : 0.6); A.boards(e.big ? 16 : 8); if (e.big) { A.ooh(); A.glass(); this.slow = 0.25; if (mine(e)) B("BIG HIT!", shortName(this.playerOf(e.id)), "good", 1.4); } break;
         case "bump": A.thud?.(); break;
         case "block": A.thud?.(); if (mine(e)) B("SHOT BLOCKED", "", "", 1); break;
         case "deke": A.skate(1); break;
@@ -376,7 +376,8 @@ class App {
           if (e.why !== "penalty" && Math.random() < 0.55) A.playOrgan();
           break;
         case "delayed": if (!mine(e)) B("DELAYED PENALTY", "Keep the puck: play goes on until they touch it"); break;
-        case "penalty": B(`${T[e.side].abbr} PENALTY`, `${shortName(this.playerOf(e.id))} · 2 minutes for ${FOULS[e.kind].toLowerCase()}`, mine(e) ? "bad" : "good", 2.8); if (!mine(e)) A.cheer(0.5); break;
+        case "penalty": B(`${T[e.side].abbr} PENALTY`, `${shortName(this.playerOf(e.id))} · 2 minutes for ${FOULS[e.kind].toLowerCase()}`, mine(e) ? "bad" : "good", 2.8); if (!mine(e)) A.cheer(0.5); else if (u === 0) A.boo(); break;
+        case "faceoff": A.stopHorn(); break;
         case "boxOpen": B(mine(e) ? "BACK TO FULL STRENGTH" : "PENALTY OVER", "", "", 1.4); break;
         case "period": A.buzzer(); break;
         case "periodStart": B(M.isOT ? "OVERTIME" : `${M.periodName.toUpperCase()} PERIOD`, M.isOT ? "Next goal wins" : ""); break;
@@ -587,7 +588,7 @@ class App {
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)), M = this.match, game = this.mode === "game";
     this.last = now;
     this.touch.update();
-    const busy = !game || this.paused || this.hud.modal, raw = this.input.poll(this.renderer.basis(), busy), inp = busy || this.replay ? NONE : raw;
+    const busy = !game || this.paused || this.hud.modal, raw = this.input.poll(this.renderer.basis(), busy, (x, y) => this.steerTo(x, y)), inp = busy || this.replay ? NONE : raw;
     if (this.replay && raw.pressed.size && this.input.usingPad) this.skipReplay();
     let view = M, still = false;
     if (!game) this.idle(dt);
@@ -601,12 +602,25 @@ class App {
     this.audio.update(dt);
   }
 
+  // Mouse steering: skate to the pointer, faster the farther away it is. Pointing at the net picks where a shot goes.
+  steerTo(px, py) {
+    const M = this.match, c = M?.bodies[M.ctrl[this.side]];
+    if (!c) return null;
+    const g = this.renderer.groundPoint(px, py), dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, dz) || 1, k = d < 0.7 ? 0 : Math.min(1, 0.3 + (d - 0.7) / 2.5) * (c.wind >= 0 ? 0.4 : 1); // he glides while he winds up
+    // sprints on its own toward a far point, and rests before he's worn out
+    const e = M.energy[c.p?.id] ?? 1;
+    this.puffed = e < (this.puffed ? 0.55 : 0.3);
+    const n = M.puck.owner === c.i || M.puck.pass?.to === c.i ? this.renderer.netPoint(px, py, M.att(this.side) * RINK.GOAL) : null;
+    const aim = n && Math.abs(n.x) < 2.6 && n.y > -0.9 && n.y < 3 ? [Math.max(-0.92, Math.min(0.92, n.x / RINK.NET_W)), Math.max(0.05, Math.min(0.88, n.y / RINK.NET_H))] : null;
+    return { mx: dx / d * k, mz: dz / d * k, sprint: d > 9 && !this.puffed, aim };
+  }
+
   play(dt, inp, now) {
     const M = this.match, bench = M.cfg.pro && M.proOff && ["live", "whistle"].includes(M.phase);
     this.fast = bench;
     this.slow = Math.max(0, this.slow - dt);
     for (const a of inp.pressed) this.presses.add(a); // kept for the next step: fast screens draw frames without one
-    this.acc += dt * (bench ? FAST : this.slow > 0 && !this.online ? 0.4 : 1);
+    this.acc += dt * (bench ? FAST : this.slow > 0 && !this.online ? (this.tutorial ? 0.25 : 0.4) : 1);
     let n = 0;
     for (; this.acc >= STEP && n < 8 * (bench ? FAST : 1); n++, this.acc -= STEP) {
       let me = { ...inp, pressed: n ? new Set() : new Set(this.presses) };
@@ -670,16 +684,17 @@ class App {
         const A = M.att(u), [ax, ay] = M.userAim(c, inp, A);
         const a = this.aimAt ||= { x: ax * 0.86, y: ay * 1.2 }, k = Math.min(1, dt * 14);
         a.x += (ax * 0.86 - a.x) * k; a.y += (ay * 1.21 - a.y) * k;
-        aim = { x: a.x, y: Math.max(0.12, a.y), z: A * 29.67, power: c.wind };
+        aim = { x: a.x, y: Math.max(0.12, a.y), z: A * RINK.GOAL, power: c.wind };
       }
     }
     if (!aim) this.aimAt = null;
-    this.renderer.frame(still ? 0 : dt, view, { side: u < 0 ? 0 : u, ctrl: game ? M.ctrl[u] : -1, passTo, aim, still });
+    this.renderer.frame(still ? 0 : dt, view, { side: u < 0 ? 0 : u, ctrl: game ? M.ctrl[u] : -1, passTo, aim, still, mark: this.tutorial?.mark });
+    document.documentElement.classList.toggle("gp-mouse", game && this.input.device === "mouse");
     if (!game) return;
     const st = this.settings, skip = this.input.touchMode ? "tap to skip" : "any key to skip";
     const tag = this.replay ? ["replay", "REPLAY", skip] : this.fast && !this.paused ? ["clock", M.boxed(u).some((q) => q.id === M.cfg.pro.id) ? "SERVING YOUR PENALTY" : "ON THE BENCH", `${FAST}x speed`] : null;
     this.hud.update(dt, {
-      touch: this.input.touchMode, pad: this.input.usingPad, hints: st.hints, minimap: st.minimap, tag, project: (x, y, z) => this.renderer.project(x, y, z),
+      touch: this.input.touchMode, pad: this.input.usingPad, hints: st.hints && !this.tutorial, minimap: st.minimap && !this.tutorial, tag, project: (x, y, z) => this.renderer.project(x, y, z),
       goals: M.cfg.pro && this.league?.pro ? S.checkProGoals(this.league, M.stats[M.cfg.pro.id]) : null,
     });
   }

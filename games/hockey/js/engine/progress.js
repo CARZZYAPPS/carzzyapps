@@ -65,11 +65,11 @@ export const ICE_STYLES = [
 export const PUCK_FX = [
   { id: "none", name: "Standard", unlock: null }, { id: "comet", name: "Comet trail", unlock: "trail_comet" }, { id: "fire", name: "Fire trail", unlock: "trail_fire" }, { id: "gold", name: "Golden puck", unlock: "puck_gold" },
 ];
-export const HORNS = [{ id: "arena", name: "Arena", unlock: null }, { id: "deep", name: "Ship's horn", unlock: "horn_deep" }];
+export const HORNS = [{ id: "arena", name: "Arena", unlock: null }, { id: "triple", name: "Three blasts", unlock: null }, { id: "deep", name: "Ship's horn", unlock: "horn_deep" }];
 
 export const DEFAULT_SETTINGS = {
   volume: 0.7, music: 0.4, camera: "behind", periodMin: 3, difficulty: 1, iceStyle: "classic", puckFx: "none", horn: "arena",
-  shadows: true, quality: "high", hints: true, minimap: true, replays: true, shootoutGoalie: true,
+  mouseSteer: true, shadows: true, quality: "high", hints: true, minimap: true, replays: true, shootoutGoalie: true,
   penalties: true, offside: true, icing: true, autoChange: true, shake: true,
 };
 

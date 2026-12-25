@@ -1,7 +1,9 @@
-// Keyboard, mouse, gamepad and touch input (touch.js fills in this.touch). Each frame it becomes what the engine takes:
-// { mx, mz, sprint, pressed: Set, held: Set }, with the actions shoot, pass, check, deke, change and pull.
+// Keyboard, mouse, gamepad and touch input (touch.js fills in this.touch). The mouse steers toward the pointer until a
+// movement key is pressed, and moving the mouse takes over again. Each frame it becomes what the engine takes:
+// { mx, mz, sprint, pressed: Set, held: Set, mouse, aim }, with the actions shoot, pass, check, dekeL, dekeR (left and
+// right), deke (whichever way he's steering, for one button), change and pull.
 const KEYS = {
-  Space: "shoot", KeyE: "pass", KeyF: "check", KeyQ: "deke", KeyC: "change", KeyG: "pull",
+  Space: "shoot", KeyR: "pass", KeyF: "check", KeyQ: "dekeL", KeyE: "dekeR", KeyC: "change", KeyG: "pull",
   KeyJ: "shoot", KeyK: "pass", KeyL: "check", KeyI: "deke",
 };
 const MOVE = {
@@ -10,7 +12,7 @@ const MOVE = {
 };
 const MOUSE = { 0: "shoot", 2: "pass", 1: "check" };
 // gamepad buttons (standard layout)
-const PAD = { 0: "pass", 1: "check", 2: "shoot", 3: "deke", 4: "deke", 5: "pass", 7: "shoot", 8: "change", 12: "pull" };
+const PAD = { 0: "pass", 1: "check", 2: "shoot", 3: "deke", 4: "dekeL", 5: "dekeR", 7: "shoot", 8: "change", 12: "pull" };
 const PAD_MENU = { 0: "Enter", 1: "Escape", 9: "Escape", 12: "ArrowUp", 13: "ArrowDown", 14: "ArrowLeft", 15: "ArrowRight" };
 
 export class Input {
@@ -19,6 +21,20 @@ export class Input {
     this.padPrev = []; this.usingPad = false;
     this.touch = { x: 0, y: 0, sprint: false, held: new Set() };
     this.mouse = new Set();
+    this.mouseSteer = true;       // the setting
+    this.steer = "mouse";         // what steers right now: the mouse, or the keys
+    this.cursor = null; this.nudge = 0; this.movedAt = 0;
+    // moving the mouse takes over from the keys, but a bump of the desk doesn't
+    addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse") return;
+      this.cursor = { x: e.clientX, y: e.clientY };
+      const now = performance.now();
+      if (now - this.movedAt > 400) this.nudge = 0;
+      this.movedAt = now;
+      if ([...this.down].some((k) => MOVE[k])) { this.nudge = 0; return; }
+      this.nudge += Math.abs(e.movementX) + Math.abs(e.movementY);
+      if (this.nudge > 60) { this.steer = "mouse"; this.usingPad = false; this.setTouchMode(false); }
+    });
     this.setTouchMode(matchMedia("(pointer: coarse)").matches);
     // show the touch controls to whoever is using a touch screen right now
     addEventListener("pointerdown", (e) => {
@@ -27,6 +43,7 @@ export class Input {
     addEventListener("keydown", (e) => {
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || e.ctrlKey || e.metaKey || e.altKey) return;
       if (KEYS[e.code] || MOVE[e.code]) this.setTouchMode(false);
+      if (MOVE[e.code]) this.steer = "keys";
       if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
       if (!this.down.has(e.code)) {
         if (KEYS[e.code]) this.queue.add(KEYS[e.code]);
@@ -47,13 +64,15 @@ export class Input {
     addEventListener("pointerup", (e) => { if (e.pointerType !== "touch") this.mouse.delete(MOUSE[e.button]); });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   }
+  // what the player is using: "touch", "pad", "mouse" or "keys"
+  get device() { return this.touchMode ? "touch" : this.usingPad ? "pad" : this.mouseSteer && this.steer === "mouse" ? "mouse" : "keys"; }
   setTouchMode(on) { this.touchMode = on; document.documentElement.classList.toggle("gp-touch", on); }
   onKey(fn) { this.listeners.push(fn); }
   clear() { this.down.clear(); this.queue.clear(); this.mouse.clear(); }
 
   // basis: the camera's directions on the ice ({ fx, fz, rx, rz }), so up on the stick is away from the camera.
-  // menu: a gamepad's buttons work the menus instead.
-  poll(basis, menu) {
+  // menu: a gamepad's buttons work the menus instead. toward(x, y): how to steer to that point of the screen.
+  poll(basis, menu, toward) {
     let ix = 0, iy = 0, sprint = this.down.has("ShiftLeft") || this.down.has("ShiftRight");
     const pressed = new Set(this.queue), held = new Set([...this.mouse, ...this.touch.held]);
     this.queue.clear();
@@ -75,6 +94,10 @@ export class Input {
       this.padPrev = pad.buttons.map((b) => b.pressed);
     }
     const l = Math.hypot(ix, iy);
+    if (!menu && l < 0.05 && this.cursor && this.device === "mouse") {
+      const m = toward?.(this.cursor.x, this.cursor.y);
+      if (m) return { ...m, sprint: sprint || m.sprint, mouse: true, pressed, held };
+    }
     if (l > 1) { ix /= l; iy /= l; }
     return { mx: basis.rx * ix + basis.fx * iy, mz: basis.rz * ix + basis.fz * iy, sprint, pressed, held };
   }

@@ -141,17 +141,18 @@ Object.assign(Screens.prototype, {
         this.btn([L.pro ? `START SEASON ${L.year + 1} ` : "BEGIN THE OFFSEASON ", icon("play")], () => app.beginOffseason(), "btn primary big", { style: { marginTop: "14px" } }))));
     } else if (L.phase === "offseason") left.append(...this.offseason(L, T, draw));
     else if (g) {
-      const s = S.userSeries(L), more = L.phase === "regular" ? Math.min(5, L.games - L.week) : 0, live = app.savedGame();
+      const s = S.userSeries(L), pre = L.phase === "preseason", more = pre ? L.preseason.length - L.week : L.phase === "regular" ? Math.min(5, L.games - L.week) : 0, live = app.savedGame();
       const sim = async (n) => { if (await confirmModal(n > 1 ? `Simulate ${n} games?` : "Simulate this game?", live ? "Your saved game in progress will be replaced by the simulated result, and you won't earn XP for it." : "You won't earn XP for simulated games.", { ok: "Simulate" })) app.simSeasonGame(n); };
       left.append(panel(`Next game · ${S.weekLabel(L)}${s && L.series > 1 ? ` · Game ${s.n + 1}` : ""}`,
         h("div", { class: "matchup" }, side(g.a), h("div", { class: "vs" }, "@"), side(g.h)),
         s && L.series > 1 ? h("div", { class: "center small muted", style: { marginBottom: "10px" } }, `Series: ${S.teamAbbr(L, s.a)} ${s.wa} – ${S.teamAbbr(L, s.b)} ${s.wb} · best of ${L.series}`) : null,
-        h("div", { class: "row", style: { justifyContent: "center", flexWrap: "wrap" } }, this.btn([live ? `RESUME (${live.snap.period <= 3 ? `period ${live.snap.period}` : "overtime"}) ` : "PLAY ", icon("play")], () => app.playSeasonGame(), "btn primary big"), this.btn("Simulate", () => sim(1)), more > 1 ? this.btn(`Simulate ${more}`, () => sim(more)) : null),
+        h("div", { class: "row", style: { justifyContent: "center", flexWrap: "wrap" } }, this.btn([live ? `RESUME (${live.snap.period <= 3 ? `period ${live.snap.period}` : "overtime"}) ` : "PLAY ", icon("play")], () => app.playSeasonGame(), "btn primary big"), this.btn("Simulate", () => sim(1)), more > 1 ? this.btn(pre ? "Skip preseason" : `Simulate ${more}`, () => sim(more)) : null),
+        pre ? h("div", { class: "small muted center", style: { marginTop: "8px" } }, "Preseason games don't count in the standings or stats, and nobody gets hurt.") : null,
         pro?.inj ? h("div", { class: "small center gold", style: { marginTop: "8px" } }, `${fullName(pro)} is hurt and out for ${pro.inj} more game${pro.inj > 1 ? "s" : ""}. Simulate until he's back.`) : null, opts()));
     } else left.append(panel(S.weekLabel(L), h("div", { class: "center" }, h("div", { class: "muted" }, "Your season is over. The playoffs go on without you."), this.btn(["Simulate the playoffs ", icon("play")], () => app.simToEnd(), "btn primary", { style: { marginTop: "12px" } }))));
     if (L.pro && pro && L.phase !== "champion") left.append(this.proGoalsPanel(L));
     if (L.playoffs) left.append(this.bracket(L));
-    if (L.awards.length && L.phase !== "regular") left.append(panel("Awards", L.awards.map((a) => h("div", { class: "xpline" }, h("span", null, a.name), h("b", { class: a.tid === L.userTeam ? "gold" : "" }, `${a.who} (${a.team})`)))));
+    if (L.awards.length && !["preseason", "regular"].includes(L.phase)) left.append(panel("Awards", L.awards.map((a) => h("div", { class: "xpline" }, h("span", null, a.name), h("b", { class: a.tid === L.userTeam ? "gold" : "" }, `${a.who} (${a.team})`)))));
     if (app.results?.length) left.append(panel("Latest results", h("div", { class: "results" }, app.results.map((r) => h("div", { class: r.me ? "me" : "" }, h("span", null, `${r.a} `, h("b", null, r.as)), h("span", null, `${r.h} `, h("b", null, r.hs)), h("small", { class: "muted" }, r.x))))));
     if (L.pro && pro) right.append(this.playerPanel(L, pro, draw, false));
     right.append(panel(`${T.div} division`, this.table(L, S.standings(L, T.div))), panel("League news", h("div", { class: "news" }, L.news.slice(0, 12).map((n) => h("div", { class: n.kind === "good" ? "win" : n.kind === "bad" ? "loss" : "" }, n.text)))));
@@ -184,10 +185,11 @@ Object.assign(Screens.prototype, {
 
   tab_schedule(L) {
     if (!L.schedule) return panel("Schedule", "The next schedule comes out when the season starts.");
-    const rows = L.schedule.map((day, i) => ({ g: day.find((x) => S.isUserGame(L, x)), i })).filter((x) => x.g);
-    return panel("Schedule", h("div", { class: "sched" }, rows.map(({ g, i }) => {
+    const mine = (days, phase) => (days || []).map((day, i) => ({ g: day.find((x) => S.isUserGame(L, x)), i, phase })).filter((x) => x.g);
+    const rows = [...mine(L.preseason, "preseason"), ...mine(L.schedule, "regular")];
+    return panel("Schedule", h("div", { class: "sched" }, rows.map(({ g, i, phase }) => {
       const home = g.h === L.userTeam, o = S.teamById(L, home ? g.a : g.h), us = home ? g.hs : g.as, them = home ? g.as : g.hs;
-      return h("div", { class: L.phase === "regular" && i === L.week ? "me" : "" }, h("small", { class: "muted" }, i + 1), logo(o, 26), h("span", { class: "grow" }, `${home ? "vs" : "at"} ${o.city}`), g.played ? h("b", { class: us > them ? "gold" : "red" }, `${us > them ? "W" : g.ot ? "OTL" : "L"} ${us}-${them}`) : h("small", { class: "muted" }, S.recordText(o.rec)));
+      return h("div", { class: L.phase === phase && i === L.week ? "me" : "" }, h("small", { class: "muted" }, phase === "preseason" ? `Pre ${i + 1}` : i + 1), logo(o, 26), h("span", { class: "grow" }, `${home ? "vs" : "at"} ${o.city}`), g.played ? h("b", { class: us > them ? "gold" : "red" }, `${us > them ? "W" : g.ot ? "OTL" : "L"} ${us}-${them}`) : h("small", { class: "muted" }, S.recordText(o.rec)));
     })));
   },
 

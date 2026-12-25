@@ -2,8 +2,8 @@
 // No rendering and no DOM, so it runs the same in the browser, on an online host and in Node tests.
 // Units are yards and seconds. x is across the rink, z is along it, y is up.
 import { clamp, dist, turnToward, angleDiff, mulberry32, gauss } from "../../../football/js/engine/util.js";
-import { RINK, DIFFICULTIES, lineupOf, starOf, shooters, shortName } from "./data.js";
-import { thinkSkater, thinkGoalie, thinkShooter, chooseChanges } from "./ai.js";
+import { RINK, DEKE_TIME, DIFFICULTIES, lineupOf, starOf, shooters, shortName } from "./data.js";
+import { thinkSkater, thinkGoalie, thinkShooter, chooseChanges, receive } from "./ai.js";
 
 const { L, W, R, GOAL, BLUE, NET_W, NET_H, NET_D } = RINK;
 export const SLOTS = ["C", "LW", "RW", "LD", "RD", "G"];
@@ -77,7 +77,7 @@ export class Match {
   }
 
   newBody(side, k) {
-    return { i: side * 6 + k, side, k, p: null, on: true, x: 0, z: 0, vx: 0, vz: 0, face: 0, act: null, wind: -1, down: 0, cool: 0, dekeT: 0, dekeDir: 1, dekeCd: 0, noTake: 0, tried: -1, blockT: 0, hitT: 0, change: null, ot: null, holdT: 0, ai: { t: 0 }, sprint: false, had: 0 };
+    return { i: side * 6 + k, side, k, p: null, on: true, x: 0, z: 0, vx: 0, vz: 0, face: 0, act: null, wind: -1, down: 0, cool: 0, dekeT: 0, dekeDir: 1, dekeX: 0, dekeZ: 0, dekeCd: 0, fooled: 0, noTake: 0, tried: -1, blockT: 0, hitT: 0, change: null, ot: null, holdT: 0, ai: { t: 0 }, sprint: false, had: 0 };
   }
 
   // ---------------------------------------------------------------- small helpers
@@ -158,7 +158,7 @@ export class Match {
       let [u, w] = [[-0.95, 0], [-0.9, 4.6], [-0.9, -4.6], [-5.8, 3], [-5.8, -3], [0, 0]][b.k];
       let bx = x + w * A, bz = z + u * A;
       if (this.isG(b)) { bx = 0; bz = -A * (GOAL - 1.2); } else if (b.k === 5) { bx = x + 1.5 * A; bz = z - 6.5 * A; }
-      Object.assign(b, { x: clamp(bx, -W + 0.9, W - 0.9), z: clamp(bz, -L + 1, L - 1), vx: 0, vz: 0, face: A > 0 ? 0 : Math.PI, act: null, wind: -1, down: 0, cool: 0, dekeT: 0, blockT: 0, hitT: 0, ot: null, noTake: 0, holdT: 0, change: null });
+      Object.assign(b, { x: clamp(bx, -W + 0.9, W - 0.9), z: clamp(bz, -L + 1, L - 1), vx: 0, vz: 0, face: A > 0 ? 0 : Math.PI, act: null, wind: -1, down: 0, cool: 0, dekeT: 0, fooled: 0, blockT: 0, hitT: 0, ot: null, noTake: 0, holdT: 0, change: null });
       b.ai = { t: 0 };
     }
     for (let s = 0; s < 2; s++) this.ctrl[s] = this.human[s] ? this.pickCtrl(s, true) : -1;
@@ -187,7 +187,7 @@ export class Match {
       const inp = inputs[s];
       const c = this.ctrl[s];
       if (Math.hypot(inp.mx, inp.mz) > 0.4) f.dir[s] = [inp.mx, inp.mz];
-      if (c === s * 6 && f.press[s] === null && ["shoot", "pass", "check", "deke"].some((k) => inp.pressed.has(k))) f.press[s] = this.pt - f.drop;
+      if (c === s * 6 && f.press[s] === null && ["shoot", "pass", "check", "deke", "dekeL", "dekeR"].some((k) => inp.pressed.has(k))) f.press[s] = this.pt - f.drop;
     }
     if (this.pt < f.drop) { this.puck.y = 1.1; return; }
     if (!f.dropped) { f.dropped = true; this.emit("drop", {}); }
@@ -326,7 +326,7 @@ export class Match {
   setAttempt() {
     const so = this.so, side = so.turn;
     so.t = 0; so.wait = 1.5; so.done = null;
-    for (const b of this.bodies) { b.on = false; b.act = null; b.down = 0; b.wind = -1; b.vx = b.vz = 0; b.ot = null; b.dekeT = 0; b.holdT = 0; b.blockT = 0; b.cool = 0; b.noTake = 0; }
+    for (const b of this.bodies) { b.on = false; b.act = null; b.down = 0; b.wind = -1; b.vx = b.vz = 0; b.ot = null; b.dekeT = 0; b.fooled = 0; b.holdT = 0; b.blockT = 0; b.cool = 0; b.noTake = 0; }
     const A = this.att(side), n = so.goals[side].length;
     const b = this.bodies[side * 6];
     b.on = true;
@@ -457,7 +457,7 @@ export class Match {
     for (const b of this.bodies) {
       if (!b.on) continue;
       if (b.act) { b.act.t += dt; if (b.act.t > (b.act.k === "cheer" ? 4 : b.act.k === "save" ? 0.75 : 0.45)) b.act = null; }
-      for (const k of ["down", "cool", "dekeT", "dekeCd", "noTake", "blockT", "hitT"]) if (b[k] > 0) b[k] = Math.max(0, b[k] - dt);
+      for (const k of ["down", "cool", "dekeT", "dekeCd", "fooled", "noTake", "blockT", "hitT"]) if (b[k] > 0) b[k] = Math.max(0, b[k] - dt);
       if (b.down > 0) { this.skate(b, 0, 0, false, dt); continue; }
       if (dead) {
         if (this.phase === "goal" && b.act?.k === "cheer" && this.scorerBody >= 0) {
@@ -468,6 +468,8 @@ export class Match {
         continue;
       }
       const user = this.human[b.side] && this.ctrl[b.side] === b.i;
+      if (b.dekeT > 0) this.dekeStep(b, dt);
+      if (b.fooled > 0 && !user) { this.skate(b, 0, 0, false, dt); continue; }   // he went for the deke
       if (b.change) { this.goChange(b, dt); continue; }
       if (user) this.control(b, inputs[b.side], dt);
       else if (this.isG(b)) thinkGoalie(this, b, dt);
@@ -482,13 +484,13 @@ export class Match {
   // ---------------------------------------------------------------- skating
   topSpeed(b) {
     const e = this.energy[b.p.id] ?? 1;
-    let v = 6.1 + b.p.r.spd * 0.036;
+    let v = 6.7 + b.p.r.spd * 0.036;
     if (this.star(b) === "jets") v += 0.45;
     v *= 0.84 + 0.16 * Math.min(1, e / 0.45);
     if (this.puck.owner === b.i) v *= 0.95;
     if (b.blockT > 0) v *= 0.35;
     if (b.wind >= 0) v *= 0.72;
-    if (!this.human[b.side]) v *= this.diff(b.side).spd;
+    if (!this.human[b.side]) v *= this.diff(b.side).spd * (this.cfg.easy || 1);   // easy: the tutorial's slower opponents
     return v;
   }
   skate(b, mx, mz, sprint, dt, look = null) {
@@ -559,7 +561,7 @@ export class Match {
 
   // ---------------------------------------------------------------- things players do
   stickPoint(b, out = {}) {
-    const deke = b.dekeT > 0 ? Math.sin((1 - b.dekeT / 0.45) * Math.PI) * b.dekeDir * 0.75 : 0;
+    const deke = b.dekeT > 0 ? Math.sin((1 - b.dekeT / DEKE_TIME) * Math.PI) * b.dekeDir * 0.95 : 0;
     const hand = b.p?.hand === "R" ? -0.22 : 0.22;
     const fx = Math.sin(b.face), fz = Math.cos(b.face);
     // his left is (fz, -fx) with z forward
@@ -656,7 +658,7 @@ export class Match {
     if (this.puck.owner !== b.i) return;
     const p = this.puck, s = this.stickPoint(b);
     let v = 17;
-    if (tgt) { dx = tgt.x - s.x; dz = tgt.z - s.z; v = tgt.v; }
+    if (tgt) { dx = tgt.x - s.x; dz = tgt.z - s.z; v = tgt.v * (this.cfg.easy ? 0.72 : 1); }
     const h = Math.hypot(dx, dz) || 1;
     let sig = 0.012 + (99 - b.p.r.pas) * 0.0011;
     if (this.star(b) === "playmaker") sig *= 0.5;
@@ -692,6 +694,7 @@ export class Match {
     if (this.star(b) === "thief") c += 0.13;
     if (this.star(o) === "dangler") c -= 0.1;
     if (o.wind >= 0) c += 0.12;
+    if (this.cfg.easy && this.human[b.side]) c += 0.5;   // the tutorial
     if (this.isG(o)) c = 0;
     // reaching from behind takes his feet out
     const behind = Math.cos(o.face) * (o.z - b.z) + Math.sin(o.face) * (o.x - b.x) > 0.5;
@@ -732,6 +735,7 @@ export class Match {
     const rel = Math.hypot(a.vx - b.vx, a.vz - b.vz);
     let f = 0.42 + (a.p.r.chk - b.p.r.str) * 0.011 + (rel - 5) * 0.055 + (this.star(a) === "wrecker" ? 0.18 : 0);
     if (b.dekeT > 0) f -= 0.4;
+    if (this.cfg.easy && this.human[a.side]) f += 0.5;
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1;
     if (this.rng() > f) {        // he stays up, but it costs both some speed
       a.vx *= 0.4; a.vz *= 0.4; b.vx *= 0.75; b.vz *= 0.75;
@@ -756,12 +760,34 @@ export class Match {
   }
   deke(b, dir) {
     if (b.dekeCd > 0 || b.down > 0 || this.puck.owner !== b.i) return;
-    b.dekeT = 0.45; b.dekeCd = 1.0; b.dekeDir = dir;
-    const kick = 2.6 + b.p.r.agi * 0.014 + (this.star(b) === "dangler" ? 0.8 : 0);
+    b.dekeT = DEKE_TIME; b.dekeCd = 0.85; b.dekeDir = dir;
+    const wide = 1.9 + b.p.r.agi * 0.012 + (this.star(b) === "dangler" ? 0.5 : 0);   // how far across he goes
     const fx = Math.sin(b.face), fz = Math.cos(b.face);
-    b.vx += fz * dir * kick; b.vz += -fx * dir * kick;
+    b.dekeX = fz * dir * wide; b.dekeZ = -fx * dir * wide;
+    // a defender in front of him can bite and lean the wrong way
+    for (const o of this.skaters(1 - b.side)) {
+      const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz) || 1;
+      if (o.down > 0 || o.fooled > 0 || d > 4.2 || (dx * fx + dz * fz) / d < 0.3 || (this.human[o.side] && this.ctrl[o.side] === o.i)) continue;
+      if (this.rng() > clamp(0.5 + (b.p.r.hnd - o.p.r.def) * 0.012 + (this.star(b) === "dangler" ? 0.2 : 0), 0.15, 0.85)) continue;
+      o.fooled = 0.55; o.cool = Math.max(o.cool, 0.7); o.hitT = 0;
+      o.vx -= fz * dir * 2.2; o.vz += fx * dir * 2.2;
+    }
     this.energy[b.p.id] = Math.max(0.05, this.energy[b.p.id] - 0.03);
-    this.emit("deke", { side: b.side, i: b.i });
+    this.emit("deke", { side: b.side, i: b.i, dir });
+  }
+  // The cut across, on top of his skating, so steering doesn't cancel it.
+  dekeStep(b, dt) {
+    const k = Math.sin((1 - b.dekeT / DEKE_TIME) * Math.PI) * Math.PI / (2 * DEKE_TIME) * dt;
+    b.x += (b.dekeX || 0) * k; b.z += (b.dekeZ || 0) * k;
+    insideRink(b, 0.5); this.outOfNet(b);
+  }
+  // The side with more room: away from the closest opponent, and never into the boards.
+  openSide(b) {
+    const lx = Math.cos(b.face), lz = -Math.sin(b.face);
+    if (Math.abs(b.x) > W - 4 && Math.abs(lx) > 0.4) return b.x * lx > 0 ? -1 : 1;
+    const o = this.skaters(1 - b.side).filter((q) => q.down <= 0).sort((p, q) => dist(p.x, p.z, b.x, b.z) - dist(q.x, q.z, b.x, b.z))[0];
+    const s = o ? (o.x - b.x) * lx + (o.z - b.z) * lz : 0;
+    return Math.abs(s) > 0.3 ? -Math.sign(s) : this.rng() < 0.5 ? 1 : -1;
   }
   block(b) {
     if (b.cool > 0 || b.down > 0) return;
@@ -788,7 +814,8 @@ export class Match {
         const t = this.passTarget(b, mx, mz);
         const m = Math.hypot(mx, mz) > 0.2;
         this.pass(b, t, m ? mx : Math.sin(b.face), m ? mz : Math.cos(b.face));
-      } else if (inp.pressed.has("deke")) {
+      } else if (inp.pressed.has("dekeL") || inp.pressed.has("dekeR")) this.deke(b, inp.pressed.has("dekeL") ? 1 : -1);
+      else if (inp.pressed.has("deke")) {
         // toward the stick, or to the other side each time
         const side = mx * Math.cos(b.face) - mz * Math.sin(b.face);
         this.deke(b, Math.abs(side) > 0.25 ? Math.sign(side) : -b.dekeDir);
@@ -804,22 +831,26 @@ export class Match {
       }
       if (b.ot && this.time - b.ot.t > 1.3) b.ot = null;
       if (inp.pressed.has("check")) this.check(b);
-      if (inp.pressed.has("deke") && !mate) this.block(b);
+      if (["deke", "dekeL", "dekeR"].some((k) => inp.pressed.has(k)) && !mate) this.block(b);
       if (this.cfg.pro && mate && inp.pressed.has("pass")) { mate.ai.call = this.time; this.emit("call", { i: b.i }); }
       b.armed = !b.ot;
+      // he skates to a pass by himself while you aim: always with the mouse, and once you've called for a one-timer
+      if (this.puck.pass?.to === b.i && (inp.mouse || b.ot)) return receive(this, b, dt);
     }
     this.skate(b, mx, mz, inp.sprint && this.energy[b.p.id] > 0.08, dt, b.wind >= 0 ? Math.atan2(-b.x * 0.8, A * GOAL - b.z) : null);
   }
   // Stick left or right picks the corner, forward goes high and back goes low. With no stick it finds the open side.
+  // The mouse points at the spot itself (inp.aim), or anywhere else for the open side.
   userAim(b, inp, A) {
+    if (inp.aim) return inp.aim;
     const g = this.goalie(1 - b.side);
-    let ax = Math.abs(inp.mx) > 0.3 ? Math.sign(inp.mx) * 0.92 : null;
+    let ax = !inp.mouse && Math.abs(inp.mx) > 0.3 ? Math.sign(inp.mx) * 0.92 : null;
     if (ax === null) {
       const near = Math.abs(b.z - A * GOAL) || 1;
       const seen = b.x + (g.x - b.x) * near / (Math.abs(b.z - g.z) || 1); // where the goalie covers on the goal line
       ax = seen > 0 ? -0.8 : 0.8;
     }
-    const f = inp.mz * A;
+    const f = inp.mouse ? 0 : inp.mz * A;
     return [ax, f > 0.55 ? 0.86 : f < -0.35 ? 0.05 : 0.42];
   }
   controlGoalie(b, inp, dt) {
@@ -842,12 +873,14 @@ export class Match {
     }
   }
   switchCtrl(side, inp) {
+    // the press that made a pass doesn't also switch players: you're the one it's going to
+    const P = this.puck.pass, passed = P && this.puck.side === side && (P.to >= 0 || this.time - P.at < 0.05);
     if (this.phase === "shootout") return;
     if (this.cfg.pro?.side === side) { this.ctrl[side] = this.pickCtrl(side); return; }
     const o = this.owner(), c = this.bodies[this.ctrl[side]];
     if (o && o.side === side) { this.ctrl[side] = this.isG(o) ? this.ctrl[side] : o.i; }
     else if (!c || !c.on || c.change || this.isG(c) || c.down > 0.7) this.ctrl[side] = this.pickCtrl(side);
-    else if (inp.pressed.has("pass")) {
+    else if (inp.pressed.has("pass") && !passed) {
       const list = this.skaters(side).filter((b) => b !== c && b.down <= 0 && !b.change).sort((a, b) => dist(a.x, a.z, this.puck.x, this.puck.z) - dist(b.x, b.z, this.puck.x, this.puck.z));
       if (list[0]) { this.ctrl[side] = list[0].i; this.emit("switch", { side, i: list[0].i }); }
     }
@@ -1085,7 +1118,7 @@ export class Match {
     const r = g.p.r, off = (p.x - g.x) * gs * -1; // his glove side is +
     const need = Math.abs(p.x - g.x);
     const age = sh ? this.time - sh.at : 0.5;
-    const skill = (r.ref - 78) * 0.0045 + (this.star(g) === "wall" ? 0.06 : 0) + (this.human[g.side] ? 0.012 : D.goalie);
+    const skill = (r.ref - 78) * 0.0045 + (this.star(g) === "wall" ? 0.06 : 0) + (this.human[g.side] ? 0.012 : D.goalie) - (this.cfg.easy ? 0.22 : 0);
     let react = 0.205 - (r.ref - 78) * 0.0018 + (sh?.screen || 0) * 0.05 + (sh?.tip ? 0.07 : 0);
     const hi = p.y > 0.55;
     const quick = hi ? (off > 0 ? r.glv : r.blk) : r.agi;

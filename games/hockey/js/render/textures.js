@@ -23,7 +23,8 @@ export const ICE = {
 
 export function iceTexture(home, style = "classic", big = true) {
   const S = ICE[style] || ICE.classic, { L, W, GOAL, BLUE } = RINK;
-  const k = big ? 60 : 32, w = Math.round(W * 2 * k), h = Math.round(L * 2 * k), c = canvas(w, h), g = c.getContext("2d");
+  const k = big ? Math.min(60, 4096 / (L * 2)) : 32, // 4096: as big as every graphics chip can take
+     w = Math.round(W * 2 * k), h = Math.round(L * 2 * k), c = canvas(w, h), g = c.getContext("2d");
   const X = (x) => (x + W) * k, Z = (z) => (z + L) * k;
   g.fillStyle = S.ice; g.fillRect(0, 0, w, h);
   // cloudy patches and skate marks
@@ -43,11 +44,11 @@ export function iceTexture(home, style = "classic", big = true) {
   // the home team's logo at center, under the lines
   g.save(); g.globalAlpha = S.neon ? 0.9 : 0.92; g.shadowBlur = 0;
   // drawn to read from the near end
-  g.translate(X(0), Z(0)); g.rotate(Math.PI); drawLogo(g, 0, 0, 4.1 * k, home, S.neon);
+  g.translate(X(0), Z(0)); g.rotate(Math.PI); drawLogo(g, 0, 0, RINK.CIRCLE * 0.82 * k, home, S.neon);
   g.restore();
   // words in the neutral zone
   const words = (text, x, z, size, rot) => { g.save(); g.shadowBlur = 0; g.translate(X(x), Z(z)); g.rotate(rot); g.font = `900 ${size * k}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = S.neon ? "#8fa8ff" : mix(home.primary, S.ice, 0.12); g.fillText(text, 0, 0); g.restore(); };
-  words("CARZZY", 9.6, 0, 1.7, Math.PI / 2); words("HOCKEY", -9.6, 0, 1.7, -Math.PI / 2);
+  words("CARZZY", W * 0.68, 0, 2, Math.PI / 2); words("HOCKEY", -W * 0.68, 0, 2, -Math.PI / 2);
   line(0, 0.33, S.red);
   g.shadowBlur = 0; g.fillStyle = "rgba(255,255,255,0.9)";
   for (let x = -W; x < W; x += 0.8) g.fillRect(X(x), Z(0) - k * 0.05, k * 0.35, k * 0.1);

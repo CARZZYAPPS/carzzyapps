@@ -1,20 +1,25 @@
 // League data: the 16 CHL (Carzzy Hockey League) clubs, player ratings, rosters and lines.
 import { mulberry32, gauss, pick, clamp, hashString } from "../../../football/js/engine/util.js";
 
-// ---------------------------------------------------------------- the rink, in yards (an NHL sheet: 200 x 85 feet)
+// ---------------------------------------------------------------- the rink, in yards
+// An NHL sheet (200 x 85 feet) with everything but the nets and creases SCALE times bigger: at true size the ice
+// felt cramped, because the players are drawn and move a little larger than life.
+export const SCALE = 1.2;
+export const DEKE_TIME = 0.6;   // seconds a deke takes
+export const NHL = { L: 33.33, W: 14.17, GOAL: 29.67, BLUE: 8.33 };
 export const RINK = {
-  L: 33.33,      // center to the end boards
-  W: 14.17,      // center to the side boards
-  R: 9.33,       // corner radius
-  GOAL: 29.67,   // center to the goal line
-  BLUE: 8.33,    // center to a blue line
+  L: NHL.L * SCALE,         // center to the end boards
+  W: NHL.W * SCALE,         // center to the side boards
+  R: 9.33 * SCALE,          // corner radius
+  GOAL: NHL.GOAL * SCALE,   // center to the goal line
+  BLUE: NHL.BLUE * SCALE,   // center to a blue line
   NET_W: 1.0,    // half the goal's width
   NET_H: 1.33,   // the crossbar
   NET_D: 1.2,    // how deep the net is
-  DOT_X: 7.33,   // face-off dots
-  DOT_Z: 23.0,
-  NDOT_Z: 6.67,
-  CIRCLE: 5,
+  DOT_X: 7.33 * SCALE,      // face-off dots
+  DOT_Z: 23.0 * SCALE,
+  NDOT_Z: 6.67 * SCALE,
+  CIRCLE: 5 * SCALE,
   CREASE: 2,
 };
 
