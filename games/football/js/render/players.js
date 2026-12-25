@@ -234,8 +234,9 @@ export class PlayerModel {
       const drive = Math.min(1, (this.moveSp ?? 0) / 1.5) * 0.25;
       lLeg = -0.5 + Math.sin(this.stateT * 9) * drive; rLeg = -0.2 - Math.sin(this.stateT * 9) * drive; lKnee = 0.9; rKnee = 0.7;
     } else if (st === "throw") {
-      const t = Math.min(1, this.stateT / 0.32);
-      rSh = t < 0.35 ? -2.6 : -2.6 + (t - 0.35) / 0.65 * 2.3; rEl = t < 0.35 ? -1.4 : -0.4; rShZ = -0.2;
+      // the ball leaves from up by his ear, then the arm follows through across his body
+      const t = Math.min(1, this.stateT / 0.32), f = Math.max(0, (t - 0.25) / 0.75);
+      rSh = -2.55 + f * 1.9; rEl = -1.1 + Math.min(1, f * 2) * 0.85; rShZ = -0.25 + f * 0.5;
       lSh = -1.0; lEl = -0.8; pitch = 0.15 + t * 0.2; yawExtra = (0.4 - t * 0.6);
     } else if (st === "kick") {
       const t = Math.min(1, this.stateT / 0.35);
@@ -259,7 +260,6 @@ export class PlayerModel {
         lSh = rSh = -2.5 * t - 0.4 * (1 - t); lEl = rEl = -0.3; lShZ = 0.25; rShZ = -0.25;
         lLeg = 0.1; rLeg = -0.15; lKnee = 0.25 + 0.5 * t; rKnee = 0.2;
       }
-      if (carrier) { rSh = back ? -1.0 : -2.2; rEl = -1.8; rShZ = -0.05; }
     } else if (st === "jump") {
       const t = Math.min(1, this.stateT / 0.55);
       rootY = Math.sin(t * Math.PI) * 0.65; lSh = rSh = -2.9; lEl = rEl = -0.15; lLeg = -0.3; rLeg = 0.1; lKnee = rKnee = 0.6; pitch = 0;
@@ -334,8 +334,7 @@ export class PlayerModel {
       bodyY = 0.55; lLeg = -1.4; lKnee = 1.5; rLeg = 0.2; rKnee = 1.9; pitch = 0.1;
     }
     if (!(st === "ok" || st === "juke" || st === "stiff" || st === "stumble" || st === "dejected") || b.anim === "block" || b.engaged) twist = 0;
-    if (carrier && st !== "throw" && st !== "down" && st !== "dive") { rSh = -0.45; rEl = -1.9; rShZ = -0.05; }
-    if (b.slot === "QB" && b.hasBall && st === "ok" && !carrier) { rSh = -0.9; rEl = -1.6; lSh = -0.8; lEl = -1.4; }
+    if (carrier && st === "jump") { lSh = -0.9; lEl = -0.9; lShZ = 0.35; } // he has it: the free arm comes down for balance
     // apply
     const k = Math.min(1, dt * 14);
     const L = (o, v) => o + (v - o) * k;
@@ -344,11 +343,14 @@ export class PlayerModel {
     this.chest.rotation.x = L(this.chest.rotation.x, pitch * 0.45);
     this.chest.rotation.z = L(this.chest.rotation.z, roll);
     this.chest.rotation.y = L(this.chest.rotation.y, twist);
-    this.head.rotation.y = L(this.head.rotation.y, -twist * 0.8);
-    this.head.rotation.x = L(this.head.rotation.x, headPitch);
-    la.sh.rotation.x = L(la.sh.rotation.x, lSh); ra.sh.rotation.x = L(ra.sh.rotation.x, rSh);
-    la.sh.rotation.z = L(la.sh.rotation.z, lShZ); ra.sh.rotation.z = L(ra.sh.rotation.z, rShZ);
-    la.el.rotation.x = L(la.el.rotation.x, lEl); ra.el.rotation.x = L(ra.el.rotation.x, rEl);
+    const N = this.headPose || (this.headPose = [0, 0]);
+    N[0] = L(N[0], headPitch); N[1] = L(N[1], -twist * 0.8);
+    this.head.rotation.set(N[0], N[1], 0, "YXZ");
+    // kept apart from the bones: hands.js moves the arms on from here to reach for the ball
+    const A = this.armPose || (this.armPose = [0, 0.1, -0.3, 0, -0.1, -0.3]), ka = st === "throw" ? Math.min(1, dt * 26) : k;
+    [lSh, lShZ, lEl, rSh, rShZ, rEl].forEach((v, i) => { A[i] += (v - A[i]) * ka; });
+    la.sh.rotation.set(A[0], 0, A[1]); la.el.rotation.set(A[2], 0, 0);
+    ra.sh.rotation.set(A[3], 0, A[4]); ra.el.rotation.set(A[5], 0, 0);
     ll.hp.rotation.x = L(ll.hp.rotation.x, lLeg); rl.hp.rotation.x = L(rl.hp.rotation.x, rLeg);
     ll.kn.rotation.x = L(ll.kn.rotation.x, lKnee); rl.kn.rotation.x = L(rl.kn.rotation.x, rKnee);
     this.rootY = L(this.rootY || 0, rootY);

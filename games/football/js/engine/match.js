@@ -3,7 +3,7 @@
 import { clamp, lerp, dist, gauss, mulberry32, pick, weightedPick, chance, fmtClock, ordinal } from "./util.js";
 import { overall, depthChart, chosenSpots, DIFFICULTIES, shortName, ensureAttrs, positionsOf, SIDE_OF, STARTERS, XFACTORS, XF_NEED, xfactorFor, xfactorPlayers } from "./data.js";
 import {
-  FORMATIONS, OFF_PLAY_BY_ID, DEF_PLAY_BY_ID, OFF_PLAYS, DEF_PLAYS, ROUTES, ZONES, COVERAGES,
+  FORMATIONS, OFF_PLAY_BY_ID, audiblePlays, DEF_PLAY_BY_ID, OFF_PLAYS, DEF_PLAYS, ROUTES, ZONES, COVERAGES,
   SLOT_PERSONNEL, DEF_FORMATIONS, defPersonnel, underneathZones, OL_SLOTS,
 } from "./playbook.js";
 import { SIM } from "./sim.js";
@@ -77,13 +77,13 @@ const NEW_TSTATS = () => ({
   thirdAtt: 0, thirdConv: 0, fourthAtt: 0, fourthConv: 0, sacks: 0, top: 0, redZone: 0, redZoneTD: 0, bigPlays: 0,
 });
 
-const RECORDED_CALLS = ["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime"];
+const RECORDED_CALLS = ["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime", "audible"];
 // Fields that belong to one human player. In a two-player game (opts.humans)
 // each team has its own copy: the local player's are kept on the Match, the
 // other side's in sideStore, and asSide() swaps them in while that side's
 // input is handled.
 const SIDE_KEYS = ["userTeam", "controlled", "input", "hotRouteSel", "userDefSlot", "mouseThrow", "throwKey", "pendingAutoSwitch", "autoSwitch"];
-const PERSONAL_EVENTS = new Set(["hot", "hotsel", "switch", "meter", "onside", "fair"]);
+const PERSONAL_EVENTS = new Set(["hot", "hotsel", "switch", "meter", "onside", "fair", "audible"]);
 const CK_KEYS = ["quarter", "clock", "poss", "down", "los", "fdYfog", "ballX", "dir", "ot", "momentum", "twoMinDone", "openingReceiver",
   "userDefSlot", "tempo", "patPending", "wind", "records", "maxDeficit", "drive", "drives", "highlights", "xfState"];
 
@@ -633,6 +633,7 @@ export class Match {
     this.twoMinDone[this.quarter] = true;
     this.clockRunning = false;
     this.banner("Two-Minute Warning", "", "info", 1.8);
+    this.emit({ t: "twomin" });
     this.emit({ t: "whistle" });
   }
 
@@ -685,7 +686,13 @@ export class Match {
       this.faceDir(b, this.dir[off]);
       b.state = "stance";
     }
-    // key labels for eligible receivers on pass plays
+    this.labelReceivers(op);
+  }
+
+  // key labels for eligible receivers on pass plays
+  labelReceivers(op) {
+    const bodies = this.teamBodies(this.play.off);
+    for (const b of bodies) b.key = 0;
     this.play.receivers = [];
     if (op.type === "pass") {
       const order = [...(op.pass.prog || [])];
@@ -1066,6 +1073,27 @@ export class Match {
     }
   }
 
+  // Can team t change its play at the line right now?
+  canAudible(t = this.userTeam) {
+    const P = this.play;
+    return this.phase === "presnap" && P?.kind === "scrimmage" && !P.snapped && P.off === t && this.userSnaps(t) && audiblePlays(P.offPlay).length > 0;
+  }
+
+  // Audible: a new play from the same formation, so everyone stays where he is. Hot routes are cleared.
+  // The defense isn't told.
+  audible(id, team = this.userTeam) {
+    if (!this.canAudible(team)) return false;
+    const P = this.play;
+    const op = audiblePlays(P.offPlay).find((p) => p.id === id);
+    if (!op) return false;
+    P.offPlay = op;
+    this.lastCall[team] = op.id;
+    this.labelReceivers(op);
+    this.asSide(team, () => { this.hotRouteSel = null; });
+    this.emit({ t: "audible", side: team, name: op.name });
+    return true;
+  }
+
   cameraFlipForOffense() { return false; }
 
   // Kick meter: A/D aims, hold SPACE to build power, let go to kick. Power
@@ -1109,7 +1137,7 @@ export class Match {
 
   enforcePreSnap() {
     const pen = this.play.penalties[this.play.penalties.length - 1];
-    this.emit({ t: "flag" });
+    this.emit({ t: "flag", pre: pen.text, team: pen.team, yds: pen.yards });
     const offense = pen.team === this.poss;
     const T = this.teams[pen.team];
     T.stats.penalties++; T.stats.penYds += pen.yards;
@@ -1340,7 +1368,28 @@ export class Match {
     if (this.userTeam < 0) this.whistleDur = 0.4;
     this.updateXFactors(res);
     this.resolvePlay(res);
+    this.emit(this.callOf(res));
     if (this.phase !== "final") this.setPhase("whistle");
+  }
+
+  // What the commentators need to know about the play that just ended (see
+  // commentary.js). Plain values only, so it reaches an online guest as it is.
+  callOf(res) {
+    const P = this.play;
+    const nm = (b) => b?.rp?.last || "";
+    const pen = P.penalties.find((p) => p.accepted != null);
+    const team = res.team ?? P.possTeam;
+    const ret = P.returner && P.returnStartZ != null && team === P.def && (res.z != null || res.kind === "td");
+    return {
+      t: "call", play: P.kind, kind: res.kind, off: P.off, team,
+      down: P.downAtSnap || 0, yds: P.gainYds ?? 0, pass: !!P.completion, who: nm(P.carrier), qb: nm(P.passer),
+      rec: nm(P.passTarget), tackler: nm(P.lastTackler), broken: nm(P.brokenUpBy), kicker: nm(this.offBody(P.kind === "fg" ? "K" : "P")),
+      sack: !!P.sack, int: !!P.interception, fum: !!(P.fumbleRecoverer && P.fumbleRecoverer.team !== P.off), away: !!P.throwAway,
+      first: !!P.madeFirst, downs: !!P.onDowns, blocked: !!P.blocked, onside: !!P.onside, pat: !!P.isPAT, two: !!P.isTwoPt, scored: !!P.tdScored,
+      dist: P.fgDist || 0, ret: ret ? Math.round(this.gain(P.def, P.returnStartZ, res.kind === "td" ? this.zOf(P.def, 100) : res.z)) : null,
+      pen: pen ? pen.text : "", penTeam: pen ? pen.team : null, penYds: pen ? pen.yards : 0, penOk: !!pen?.accepted,
+      poss: this.poss, los: this.los, sc: this.teams.map((t) => t.score),
+    };
   }
 
   // ---------------- X-Factors
@@ -1532,12 +1581,14 @@ export class Match {
         if (P.downAtSnap === 3) T.stats.thirdConv++;
         if (P.downAtSnap === 4) T.stats.fourthConv++;
         this.emit({ t: "firstdown" });
+        P.madeFirst = true;
       } else this.down++;
       clockStops = res.kind === "oob";
     }
 
     if (this.down > 4 && res.kind !== "td" && endTeam === off) {
       this.banner("TURNOVER ON DOWNS", "", "turnover", 2.2);
+      P.onDowns = true;
       this.finishDrive("Downs");
       this.startPossession(def, 100 - this.los, "Downs");
       clockStops = true;
