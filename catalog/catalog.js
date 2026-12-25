@@ -50,7 +50,7 @@ var PROJECTS = [
     {
         id: 'hockey', img: '/images/hockey.jpg',
         title: 'Hockey', url: '/games/hockey/',
-        cats: ['games'], kind: 'Sports', isNew: true,
+        cats: ['games'], kind: 'Sports', soon: true,
         desc: 'A 3D hockey game. Skate, deke, check and score, play a friend online, or chase the Carzzy Cup in the CHL, the Carzzy Hockey League.',
         tags: ['3D', 'Sports', 'Multiplayer', 'Mobile friendly']
     },
