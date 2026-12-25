@@ -661,6 +661,8 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
 .hlb-links a:hover { background: var(--accent); color: var(--bg); }
 .hlb-links .hlb-lazer { border-color: rgba(167, 139, 250, 0.5); background: rgba(124, 77, 255, 0.15); color: #c4b5fd; }
 .hlb-links .hlb-lazer:hover { background: #a78bfa; color: #120b26; }
+.hlb-links .hlb-xp { border-color: rgba(107, 255, 230, 0.5); background: linear-gradient(90deg, rgba(46, 240, 209, 0.16), rgba(167, 139, 250, 0.16)); color: #b9fff3; }
+.hlb-links .hlb-xp:hover { background: linear-gradient(90deg, #2ef0d1, #a78bfa); color: #0a0a0a; }
 .hlb-board { padding: 22px 22px 16px; background: radial-gradient(420px 220px at 100% 0, rgba(0, 209, 178, 0.14), transparent 70%), var(--surface); }
 .hlb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .hlb-head span { color: var(--accent); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }

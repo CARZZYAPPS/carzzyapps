@@ -4,6 +4,8 @@ Used by the pages in /games/Leaderboards/ (RR, Football).
 Parameters: game (its name), lead (the line under the title), play (its address),
 board (leaderboards/{board}), scores and field (where a player's own score is kept),
 label (what that score is: "Best" or "Total"). Boards are listed in worker/leaderboard.js.
+Optional: playlabel (the play button's text, default "Play {game}"), scorehead (the
+score column's heading, default SCORE).
 {% endcomment %}
   <main class="lb">
     <header class="lb-hero">
@@ -12,9 +14,9 @@ label (what that score is: "Best" or "Total"). Boards are listed in worker/leade
       <p>{{ include.lead }}</p>
       <div id="stats" class="stats" hidden>
         <div class="stat"><b id="stat-players"></b>players ranked</div>
-        <div class="stat"><b id="stat-top"></b>top score</div>
+        <div class="stat"><b id="stat-top"></b>top {% if include.scorehead %}{{ include.scorehead }}{% else %}score{% endif %}</div>
       </div>
-      <a class="lb-play" href="{{ include.play }}"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M5 3l8 5-8 5z"/></svg> Play {{ include.game }}</a>
+      <a class="lb-play" href="{{ include.play }}"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M5 3l8 5-8 5z"/></svg> {% if include.playlabel %}{{ include.playlabel }}{% else %}Play {{ include.game }}{% endif %}</a>
     </header>
 
     <div id="skeleton" class="skel" aria-hidden="true">
@@ -36,7 +38,7 @@ label (what that score is: "Best" or "Total"). Boards are listed in worker/leade
     </div>
 
     <div id="table" class="table" hidden>
-      <div class="thead" aria-hidden="true"><span class="h-rank">#</span><span class="h-player">PLAYER</span><span>SCORE</span></div>
+      <div class="thead" aria-hidden="true"><span class="h-rank">#</span><span class="h-player">PLAYER</span><span>{% if include.scorehead %}{{ include.scorehead | upcase }}{% else %}SCORE{% endif %}</span></div>
       <ol id="list" class="list" aria-label="Ranks 4 to 100"></ol>
     </div>
   </main>

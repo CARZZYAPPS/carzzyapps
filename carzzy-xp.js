@@ -1,7 +1,7 @@
 // Carzzy XP on the page: shows the player's XP in the navbar, and reports
 // play to the server (worker/xp.js), which decides what earns XP.
-// Testing: only staff accounts get XP; for anyone else the server answers
-// 403 and this script stays out of the way.
+// Every signed-in player earns XP; for guests the server answers 403 and
+// this script stays out of the way.
 //
 // nav-bar.js loads this once someone is signed in on the main site.
 //
@@ -20,7 +20,7 @@
     const MAX_ROUND_EVENTS = 600;
 
     let user = window.czNavFirebaseUser || null;
-    let staff = null;          // null: not known yet
+    let allowed = null;        // can this account earn XP? null: not known yet
     let ready = null;          // promise of the first status check
     let tracking = false;
 
@@ -35,10 +35,10 @@
             body: JSON.stringify({ idToken, tz: new Date().getTimezoneOffset(), ...data })
         });
         if (res.status === 403) {
-            staff = false;
+            allowed = false;
             remember(user.uid, null);
             show(null);
-            throw new Error('XP is staff-only for now');
+            throw new Error('This account can\'t earn XP');
         }
         if (!res.ok) throw new Error('XP request failed (' + res.status + ')');
         return res.json();
@@ -50,25 +50,25 @@
         try {
             if (status) localStorage.setItem(cacheKey(uid), JSON.stringify(status));
             else localStorage.removeItem(cacheKey(uid));
-            sessionStorage.setItem('czXpStaff:' + uid, status ? '1' : '0');
+            sessionStorage.setItem('czXpAllowed:' + uid, status ? '1' : '0');
         } catch (e) { /* ignore */ }
     }
 
     function start(u) {
         user = u;
-        staff = null;
+        allowed = null;
         show(null);
         if (!user) return;
         let known = null;
         try {
-            if (sessionStorage.getItem('czXpStaff:' + user.uid) === '0') { staff = false; return; }
+            if (sessionStorage.getItem('czXpAllowed:' + user.uid) === '0') { allowed = false; return; }
             known = JSON.parse(localStorage.getItem(cacheKey(user.uid)));
         } catch (e) { /* ignore */ }
         if (known) show(known);   // last known numbers straight away
         const uid = user.uid;
         ready = call('status', {}).then(status => {
             if (!user || user.uid !== uid) return;
-            staff = true;
+            allowed = true;
             remember(uid, status);
             show(status);
             startTracking();
@@ -296,7 +296,8 @@
 
     function isGamePage() {
         // Rhythm Runner, Mastermind singleplayer and Football earn XP by rounds instead.
-        return /^\/(games\/(basketball|hockey-shootout|hockey|mastermind\/multiplayer|decrossybus|crema-rush|card-games|trivia|right-on-time|jeopardy)|tools\/carzzy-chords|other\/radical-clicker)\//i
+        // Keep in step with GAME_PAGES in worker/xp.js.
+        return /^\/(games\/(rhythm-runner|mastermind\/singleplayer|football|basketball|hockey-shootout|hockey|mastermind\/multiplayer|decrossybus|crema-rush|card-games|trivia|right-on-time|jeopardy)|tools\/carzzy-chords|other\/radical-clicker)\//i
             .test(location.pathname);
     }
 
@@ -328,7 +329,7 @@
         windowEvents = [];
         windowUntrusted = 0;
         visibleMs = 0;
-        if (!staff || document.visibilityState !== 'visible') return;
+        if (!allowed || document.visibilityState !== 'visible') return;
         call('minute', payload)
             .then(r => update(r, r.counted ? r.gained : 0))
             .catch(() => {});
@@ -340,12 +341,12 @@
         const game = e.detail && e.detail.game;
         if (!game || !ready) return;
         round = { game, startedAt: performance.now(), events: [], untrusted: 0 };
-        ready.then(() => { if (staff) call('round-start', { game }).catch(() => {}); });
+        ready.then(() => { if (allowed) call('round-start', { game }).catch(() => {}); });
     });
 
     window.addEventListener('cz-xp-round-end', e => {
         const d = e.detail || {};
-        if (!round || round.game !== d.game || !staff) return;
+        if (!round || round.game !== d.game || !allowed) return;
         const finished = round;
         round = null;
         call('round-end', {
@@ -371,7 +372,7 @@
 
     window.addEventListener('cz-nav-user', e => {
         const u = e.detail || null;
-        if ((u && u.uid) === (user && user.uid) && staff !== null) return;
+        if ((u && u.uid) === (user && user.uid) && allowed !== null) return;
         start(u);
     });
 

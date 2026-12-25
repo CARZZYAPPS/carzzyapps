@@ -357,7 +357,7 @@ export class Screens {
     const err = h("p", { class: "small", role: "alert", style: { color: "var(--red)", minHeight: "1.2em", margin: "8px 0 0" } });
     const el = h("div", { class: "screen full" },
       h("div", { class: "topbar" }, old ? h("button", { class: "back", on: { click: () => { this.audio.ui("back"); this.app.openSeason(old); } } }, icon("left"), " Back to your career") : this.back("Main Menu"), h("h1", null, "Be a Pro")),
-      h("div", { class: "small muted", style: { maxWidth: "760px", marginBottom: "10px" } }, `Play a career as one player: a full ${S.SEASON_GAMES}-game season, the playoffs if you make them, then on to next year, for as many seasons as you like. If you want a new club, ask for a trade. You control only him: when he's on the field he's lit up, and when he's off it you watch from the sideline. The CPU calls the plays (unless he's your quarterback) and plays everyone else.`),
+      h("div", { class: "small muted", style: { maxWidth: "760px", marginBottom: "10px" } }, `Play a career as one player: a full ${S.SEASON_GAMES}-game season, the playoffs if you make them, then on to next year, for as many seasons as you like. If you want a new club, ask for a trade. You control only him: a gold ring marks him on the field, and when he's off it you watch from the sideline. The CPU calls the plays (unless he's your quarterback) and plays everyone else.`),
       pu,
       playerBox,
       h("div", { class: "panel", style: { marginTop: "14px" } },
@@ -1808,7 +1808,7 @@ export class Screens {
           row([], "Pause the game and pick X-Factors to see what every star does, how he gets in the zone and how to knock him out"))),
         h("h3", { style: { marginTop: "12px" } }, "Be a Pro"),
         h("table", null, h("tbody", null,
-          row([], "Pick a player from any club, or create your own, and play his whole career, season after season. Spend skill points to make him better, and ask for a trade from My Player if you want a new club. He's lit up in gold when he's on the field, and you watch from the sideline when he's off it. The CPU plays everyone else and calls the plays unless he's the quarterback")))),
+          row([], "Pick a player from any club, or create your own, and play his whole career, season after season. Spend skill points to make him better, and ask for a trade from My Player if you want a new club. A gold ring marks him when he's on the field, and you watch from the sideline when he's off it. The CPU plays everyone else and calls the plays unless he's the quarterback")))),
       h("div", null,
         h("h3", null, "Ball carrier"),
         h("table", null, h("tbody", null,

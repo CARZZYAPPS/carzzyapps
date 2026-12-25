@@ -3,6 +3,7 @@
 //
 //   leaderboards/rhythmRunner  { entries: [{ uid, name, photo, role, score }], updatedAt }
 //   leaderboards/football      the same; its scores are kept by worker/football.js
+//   leaderboards/carzzyXp      the same, by total XP; kept by worker/xp.js
 //
 // role is the player's staff role (staffRoles/{uid}, from .github/staff.json),
 // or "" for none; the page shows it as a tag. The staff-roles workflow also
@@ -25,6 +26,8 @@ const SIZE = 100;
 const BOARDS = [
   { doc: "leaderboards/rhythmRunner", scores: "carzzyPlayers", field: "RRBest" },
   { doc: "leaderboards/football", scores: "footballScores", field: "points" },
+  // Carzzy XP: updated by worker/xp.js as players earn it.
+  { doc: "leaderboards/carzzyXp", scores: "xpPlayers", field: "xp" },
 ];
 
 export const leaderboardRoutes = {
