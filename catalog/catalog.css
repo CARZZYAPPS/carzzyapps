@@ -637,3 +637,65 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
 }
 .cz-card[data-cover="arcade"] .cz-play { border-color: rgba(167, 139, 250, 0.5); background: rgba(124, 77, 255, 0.15); color: #c4b5fd; }
 .cz-card[data-cover="arcade"]:hover .cz-play { background: #a78bfa; color: #120b26; }
+
+/* ---------- Leaderboards on the home page ---------- */
+.hlb { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; }
+.hlb-intro, .hlb-board {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--accent-line);
+    border-radius: var(--r);
+    background: var(--surface);
+    box-shadow: 0 18px 50px rgba(0, 209, 178, 0.1);
+}
+.hlb-art { display: block; overflow: hidden; }
+.hlb-art img { display: block; width: 100%; height: auto; transition: transform 0.6s ease; }
+.hlb-art:hover img { transform: scale(1.04); }
+.hlb-text { padding: 20px 24px 24px; }
+.hlb-text h3, .hlb-head h3 { font-size: 1.35rem; font-weight: 800; }
+.hlb-text p { margin: 6px 0 16px; color: var(--muted); line-height: 1.55; }
+.hlb-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.hlb-links a { text-decoration: none; }
+.hlb-links a:hover { background: var(--accent); color: var(--bg); }
+.hlb-links .hlb-lazer { border-color: rgba(167, 139, 250, 0.5); background: rgba(124, 77, 255, 0.15); color: #c4b5fd; }
+.hlb-links .hlb-lazer:hover { background: #a78bfa; color: #120b26; }
+.hlb-board { padding: 22px 22px 16px; background: radial-gradient(420px 220px at 100% 0, rgba(0, 209, 178, 0.14), transparent 70%), var(--surface); }
+.hlb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.hlb-head span { color: var(--accent); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
+.hlb-list { display: flex; flex: 1; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hlb-list[hidden] { display: none; }
+.hlb-list li {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    min-height: 58px;
+    max-height: 76px;
+    padding: 8px 16px 8px 12px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+}
+.hlb-list[aria-busy="true"] li { animation: hlb-pulse 1.4s ease-in-out infinite; }
+@keyframes hlb-pulse { 50% { opacity: 0.45; } }
+.hlb-list .hlb-first { border-color: rgba(255, 209, 102, 0.45); background: rgba(255, 209, 102, 0.08); }
+.hlb-rank { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #333; color: #fff; font-size: 0.9rem; font-weight: 800; }
+.hlb-list li:nth-child(1) .hlb-rank { background: #ffd166; color: #0a0a0a; box-shadow: 0 0 14px rgba(255, 209, 102, 0.5); }
+.hlb-list li:nth-child(2) .hlb-rank { background: #dfe7ea; color: #0a0a0a; }
+.hlb-list li:nth-child(3) .hlb-rank { background: #e3a06f; color: #0a0a0a; }
+.hlb-avatar { flex: none; display: grid; place-items: center; width: 36px; height: 36px; overflow: hidden; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 800; text-transform: uppercase; }
+.hlb-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hlb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.hlb-score { flex: none; color: var(--accent); font-weight: 800; font-variant-numeric: tabular-nums; }
+.hlb-list .hlb-first .hlb-score { color: #ffd166; }
+.hlb-status { flex: 1; margin: 0; padding: 24px 0; color: var(--muted); }
+.hlb-status[hidden] { display: none; }
+.hlb-full { align-self: center; margin-top: 10px; padding: 8px; color: var(--accent); font-weight: 700; text-decoration: none; }
+.hlb-full:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 860px) { .hlb { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) {
+    .hlb-list[aria-busy="true"] li { animation: none; }
+    .hlb-art img { transition: none; }
+}
