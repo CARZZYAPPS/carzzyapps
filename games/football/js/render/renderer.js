@@ -1,11 +1,12 @@
 // Three.js stadium renderer: field, stands, players, ball, markers, weather, camera.
 import * as THREE from "three";
-import { makeFieldTexture, makeCrowdTexture, badgeTexture, footballIconTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
+import { BallHands } from "./hands.js";
+import { makeFieldTexture, makeCrowdTexture, badgeTexture, footballIconTexture, starBadgeTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
 import { TeamLook, PlayerModel } from "./players.js";
 import { makeReflections } from "./outfit.js";
 import { RefCrew } from "./refs.js";
 import { Coaches } from "./coaches.js";
-import { Sideline, ProSpotlight } from "./sideline.js";
+import { Sideline, ProMarker } from "./sideline.js";
 import { buildCrowd, makeStepsGeometry } from "./crowd.js";
 import { ROUTES, OFF_PLAY_BY_ID } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
@@ -145,7 +146,7 @@ export class GameRenderer {
     }
     this.refs = new RefCrew(root, { shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
     this.coaches = new Coaches(root, { home, away, shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
-    this.sideline = null; this.spotlight = null; // Be a Pro: built when they're first needed
+    this.sideline = null; this.proMark = null; // Be a Pro: built when they're first needed
     this.buildBall(root, ballFx);
     this.setQuality({ shadows, quality: this.quality || "high" });
   }
@@ -389,6 +390,15 @@ export class GameRenderer {
     this.carrierIcon = new THREE.Sprite(new THREE.SpriteMaterial({ map: footballIconTexture(), depthTest: false, transparent: true }));
     this.carrierIcon.scale.set(0.85, 0.85, 1); this.carrierIcon.renderOrder = 11; this.carrierIcon.visible = false;
     root.add(this.carrierGlow, this.carrierRing, this.carrierIcon);
+    // badges on the grass under star players (X-Factors and Superstars)
+    this.starTex = { super: starBadgeTexture("super"), xf: starBadgeTexture("xf"), zone: starBadgeTexture("xf", true) };
+    const starGeo = new THREE.PlaneGeometry(1, 1);
+    this.starMarks = Array.from({ length: 22 }, () => {
+      const s = new THREE.Mesh(starGeo, new THREE.MeshBasicMaterial({ map: this.starTex.super, transparent: true, depthWrite: false }));
+      s.rotation.set(-Math.PI / 2, 0, 0, "YXZ"); s.position.y = 0.028; s.visible = false;
+      root.add(s);
+      return s;
+    });
     // catch flash: a ring that bursts out from the player who caught the ball
     this.catchRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 40), new THREE.MeshBasicMaterial({ color: 0x4cd685, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
     this.catchRing.rotation.x = -Math.PI / 2; this.catchRing.position.y = 0.05; this.catchRing.visible = false;
@@ -441,19 +451,22 @@ export class GameRenderer {
 
   buildBall(root, fx) {
     const g = new THREE.SphereGeometry(0.15, 16, 12);
-    g.scale(1, 1, 1.75);
+    // pointed at both ends
+    const gp = g.attributes.position;
+    for (let i = 0; i < gp.count; i++) { const k = Math.max(0, 1 - (gp.getZ(i) / 0.15) ** 2) ** 0.22; gp.setXYZ(i, gp.getX(i) * k, gp.getY(i) * k, gp.getZ(i) * 1.75); }
+    g.computeVertexNormals();
     const gold = fx === "gold";
     const ball = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: gold ? 0xd4af37 : 0x7a3b1c, roughness: gold ? 0.25 : 0.55, metalness: gold ? 0.8 : 0 }));
     ball.castShadow = true;
     const lace = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     lace.position.set(0, 0.148, 0);
     ball.add(lace);
-    for (const z of [-0.2, 0.2]) {
-      const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.012, 6, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    for (const z of [-0.18, 0.18]) {
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.081, 0.009, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffffff }));
       stripe.position.z = z;
       ball.add(stripe);
     }
-    ball.scale.setScalar(1.35);
+    this.hands = new BallHands();
     root.add(ball);
     this.ball = ball;
     this.ballSpin = 0;
@@ -494,11 +507,12 @@ export class GameRenderer {
       md.blob.visible = !this.shadows;
       md.blob.position.set(b.x, 0.015, b.z);
     }
+    this.hands.update(dt, this.models, bodies, B);
     if (this.refs) this.refs.update(dt, m, view, bodies, B, this.camera, this.shadows);
     if (this.coaches) this.coaches.update(dt, m, view, B, this.shadows);
-    this.updatePro(dt, m, view, bodies, B);
     this.updateBall(dt, B, m);
     this.updateMarkers(dt, m, view, bodies, B);
+    this.updatePro(dt, m, view, bodies, B);
     this.updateWeather(dt);
     this.updateConfetti(dt);
     this.updateScoreboard(m);
@@ -514,27 +528,28 @@ export class GameRenderer {
     this.renderer.render(this.scene, this.camera);
   }
 
-  // Be a Pro: a spotlight on your player while he's on the field; while he's off it, he
+  // Be a Pro: a small marker on your player while he's on the field; while he's off it, he
   // stands on his sideline with a few teammates and the camera watches from behind him.
   updatePro(dt, m, view, bodies, B) {
     this.onSideline = false;
     if (!m.pro || view.user < 0) {
       if (this.sideline) this.sideline.hide();
-      if (this.spotlight) this.spotlight.hide();
+      if (this.proMark) this.proMark.hide();
       return;
     }
     if (!this.sideline) {
       const team = m.userTeam;
       this.sideline = new Sideline(this.root, { look: this.looks[team], shadows: this.shadows, blobGeo: this.blobGeo, blobMat: this.blobMat });
-      this.spotlight = new ProSpotlight(this.root, m.proPlayer());
+      this.proMark = new ProMarker(this.root, m.proPlayer());
     }
     const me = bodies.find((b) => b.rp && b.rp.id === m.pro.id);
     if (me) {
       this.sideline.hide();
-      this.spotlight.show(me.x, me.y || 0, me.z, this.time, me.state !== "down");
+      const live = m.phase === "live";
+      this.proMark.show(me.x, me.y || 0, me.z, { ring: !view.replay && me.state !== "down" && !this.ctrlRing.visible, named: !view.replay && !live && m.phase !== "final" });
     } else {
       this.sideline.update(dt, m, B, this.shadows);
-      this.spotlight.tagOnly(this.sideline.me.b.x, this.sideline.me.b.z);
+      this.proMark.tagOnly(this.sideline.me.b.x, this.sideline.me.b.z);
       this.onSideline = m.phase !== "final" && !view.orbit;
     }
   }
@@ -542,7 +557,9 @@ export class GameRenderer {
   updateBall(dt, B, m) {
     const ball = this.ball;
     ball.visible = B.st !== "dead" || !!m.play;
-    ball.position.set(B.x, Math.max(0.12, B.y), B.z);
+    const hands = this.hands;
+    ball.position.copy(hands.pos);
+    ball.scale.setScalar(hands.scale);
     const q = new THREE.Quaternion();
     if (B.st === "air" || B.st === "dead_air") {
       const v = V(B.vx, B.vy, B.vz);
@@ -559,8 +576,7 @@ export class GameRenderer {
         q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), this.ballSpin));
       }
     } else if (B.st === "held" && B.holder) {
-      const h = B.holder;
-      q.setFromEuler(new THREE.Euler(-0.5, h.face, 0, "YXZ"));
+      q.copy(hands.quat);
     } else if (B.st === "placed") {
       q.setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.15, 0, 0));
     } else if (B.st === "loose") {
@@ -571,6 +587,7 @@ export class GameRenderer {
       q.setFromEuler(new THREE.Euler(0, m.origin ? (m.origin.f > 0 ? 0 : Math.PI) : 0, 0));
     }
     ball.quaternion.copy(q);
+    hands.quat.copy(q);
     if (this.trail) {
       const T = this.trail;
       if (B.st === "air") T.hist.unshift(ball.position.clone()); else T.hist.length = Math.max(0, T.hist.length - 2);
@@ -581,6 +598,28 @@ export class GameRenderer {
         arr[i * 3] = p.x; arr[i * 3 + 1] = T.hist[i] ? p.y : -50; arr[i * 3 + 2] = p.z;
       }
       T.pts.geometry.attributes.position.needsUpdate = true;
+    }
+  }
+
+  // Before the snap every star has his badge under him; during the play only the ones in the
+  // zone keep it, so the field stays easy to read.
+  updateStarMarks(m, view, bodies) {
+    const presnap = m.phase === "presnap", show = (presnap || m.phase === "live") && !view.attractClean && !view.replay && view.user >= 0;
+    const el = this.camera.matrixWorld.elements;
+    const yaw = Math.atan2(el[8], el[10]); // turned to be read from where the camera is
+    for (let i = 0; i < 22; i++) {
+      const s = this.starMarks[i], b = bodies[i];
+      const star = show && b?.rp && b.state !== "down" ? m.stars?.[b.rp.id] : null;
+      const zone = !!star && !!m.xfState[b.rp.id]?.on;
+      s.visible = !!star && (presnap || zone);
+      if (!s.visible) continue;
+      const tex = this.starTex[zone ? "zone" : star.tier];
+      if (s.material.map !== tex) s.material.map = tex;
+      s.material.opacity = zone ? 1 : 0.9;
+      s.scale.setScalar(zone ? 2 + Math.sin(this.time * 6) * 0.14 : star.tier === "xf" ? 1.6 : 1.3);
+      s.rotation.y = yaw;
+      // a bit toward the camera, so his legs don't hide it
+      s.position.set(b.x + Math.sin(yaw) * 0.45, 0.028, b.z + Math.cos(yaw) * 0.45);
     }
   }
 
@@ -612,6 +651,7 @@ export class GameRenderer {
         this.catchRing.material.opacity = 0.9 * (1 - k);
       }
     }
+    this.updateStarMarks(m, view, bodies);
     // controlled player
     const c = m.controlled;
     if (c && user >= 0 && c.team === user && (presnap || live) && c.state !== "down" && !view.replay) {
@@ -632,7 +672,7 @@ export class GameRenderer {
       this.carrierRing.position.set(holder.x, 0.035, holder.z);
       this.carrierGlow.position.set(holder.x, 0.032, holder.z);
       // above the control arrow when it's your player
-      const over = this.ctrlArrow.visible && c === holder ? (m.pro ? 4.1 : 3.45) : 2.95;
+      const over = this.ctrlArrow.visible && c === holder ? 3.45 : 2.95;
       this.carrierIcon.position.set(holder.x, over + (holder.y || 0) + Math.sin(this.time * 4) * 0.06, holder.z);
       this.carrierRing.visible = this.carrierGlow.visible = this.carrierIcon.visible = true;
     } else this.carrierRing.visible = this.carrierGlow.visible = this.carrierIcon.visible = false;

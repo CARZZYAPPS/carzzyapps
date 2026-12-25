@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
-import { PlayerModel, TeamLook } from "../render/players.js";
+import * as FOOTBALL from "../render/players.js";
 import { makeReflections } from "../render/outfit.js";
 import {
   lookOf, randomLook, heightLabel, HEIGHT, WEIGHT, LOOK_CHOICES, SKIN_TONES, SKIN_NAMES, SKIN_ORDER,
@@ -30,7 +30,10 @@ const TABS = [["body", "Body"], ["face", "Face"], ["hair", "Hair"], ["gear", "Eq
 export const lookEditorOpen = () => !!document.querySelector(".look-bg");
 
 // opts: { player (id, pos, num, last, skin, look), team, audio, onSave(look) }
-export function openLookEditor({ player, team, audio, onSave }) {
+// Another game's players (Hockey): models { TeamLook, PlayerModel }, gear (its equipment choices) and body (a standing player).
+export function openLookEditor({ player, team, audio, onSave, models = FOOTBALL, gear = ["mask", "visor", "eyeblack", "gloves", "sleeves", "band", "shoes", "socks", "towel"], body: stand = {} }) {
+  const { PlayerModel, TeamLook } = models;
+  const tabList = TABS.filter(([id]) => id !== "gear" || gear.length);
   const prevFocus = document.activeElement;
   let look = lookOf(player), tab = "body";
   const start = look;
@@ -46,7 +49,7 @@ export function openLookEditor({ player, team, audio, onSave }) {
   for (const [color, power, x, y, z] of [[0xfff3e4, 2.6, 2.2, 2.6, 3], [0xcfe0ff, 0.7, -3, 1.2, 2.5], [0xffffff, 1.8, -1.5, 3, -3.5]]) {
     const l = new THREE.DirectionalLight(color, power); l.position.set(x, y, z); scene.add(l);
   }
-  const body = { x: 0, z: 0, vx: 0, vz: 0, face: 0, state: "ok", anim: "", pos: player.pos, slot: "", hasBall: false };
+  const body = { x: 0, z: 0, vx: 0, vz: 0, face: 0, state: "ok", anim: "", pos: player.pos, slot: "", hasBall: false, ...stand };
   const apply = () => {
     model.setHelmet(helmet);
     model.setPlayer({ ...player, skin: look.skin, look });
@@ -122,14 +125,14 @@ export function openLookEditor({ player, team, audio, onSave }) {
     body: () => [slider("h", "Height", HEIGHT, 1, heightLabel), slider("w", "Weight", WEIGHT, 5, (v) => `${v} lb`), swatches("skin", "Skin color", SKIN_TONES, SKIN_NAMES, null, SKIN_ORDER)],
     face: () => [chips("face", FACE), chips("eyes", FACE), swatches("eyeC", "Eye color", EYE_COLORS, EYE_COLOR_NAMES, FACE), chips("brow", FACE), chips("nose", FACE), chips("mouth", FACE), chips("ears", FACE), chips("marks", FACE)],
     hair: () => [chips("hair", FACE), swatches("hairC", "Hair color", HAIR_COLORS, HAIR_COLOR_NAMES, FACE), chips("beard", FACE)],
-    gear: () => [chips("mask", HELMET), chips("visor", HELMET), chips("eyeblack", HELMET), ...["gloves", "sleeves", "band", "shoes", "socks", "towel"].map((k) => chips(k, BODY))],
+    gear: () => gear.map((k) => chips(k, ["mask", "visor", "eyeblack"].includes(k) ? HELMET : BODY)),
   };
   const controls = h("div", { class: "look-controls", role: "tabpanel", id: "look-panel" });
   const drawControls = () => { controls.replaceChildren(...PANELS[tab]()); };
-  const tabs = TABS.map(([id, name]) => h("button", { type: "button", role: "tab", id: "look-tab-" + id, "aria-controls": "look-panel", on: { click: () => { openTab(id); audio?.ui("click"); } } }, name));
+  const tabs = tabList.map(([id, name]) => h("button", { type: "button", role: "tab", id: "look-tab-" + id, "aria-controls": "look-panel", on: { click: () => { openTab(id); audio?.ui("click"); } } }, name));
   const openTab = (id) => {
     tab = id;
-    TABS.forEach(([t], i) => { tabs[i].setAttribute("aria-selected", String(t === id)); tabs[i].tabIndex = t === id ? 0 : -1; });
+    tabList.forEach(([t], i) => { tabs[i].setAttribute("aria-selected", String(t === id)); tabs[i].tabIndex = t === id ? 0 : -1; });
     controls.setAttribute("aria-labelledby", "look-tab-" + id);
     drawControls();
     controls.scrollTop = 0;
@@ -139,8 +142,8 @@ export function openLookEditor({ player, team, audio, onSave }) {
     const d = e.code === "ArrowRight" ? 1 : e.code === "ArrowLeft" ? -1 : 0;
     if (!d) return;
     e.preventDefault();
-    const i = (TABS.findIndex(([t]) => t === tab) + d + TABS.length) % TABS.length;
-    openTab(TABS[i][0]); tabs[i].focus();
+    const i = (tabList.findIndex(([t]) => t === tab) + d + tabList.length) % tabList.length;
+    openTab(tabList[i][0]); tabs[i].focus();
   } } }, tabs);
 
   const btn = (label, fn, cls = "btn small") => h("button", { class: cls, type: "button", on: { click: () => { fn(); audio?.ui("click"); } } }, label);

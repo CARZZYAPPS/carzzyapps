@@ -185,6 +185,24 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    // Hockey (/games/hockey/): coach profile, season and Be a Pro career, and the
+    // game in progress of each, written by games/football/js/cloud.js.
+    match /hockeySaves/{playerId} {
+      function validHockeyField(data, field) {
+        return !(field in data) || (data[field] is string && data[field].size() <= 900000);
+      }
+      allow read, delete: if request.auth != null && request.auth.uid == playerId;
+      allow create, update: if request.auth != null
+        && request.auth.uid == playerId
+        && request.resource.data.keys().hasOnly(['profile', 'season', 'live', 'proSeason', 'proLive', 'updatedAt'])
+        && validHockeyField(request.resource.data, 'profile')
+        && validHockeyField(request.resource.data, 'season')
+        && validHockeyField(request.resource.data, 'live')
+        && validHockeyField(request.resource.data, 'proSeason')
+        && validHockeyField(request.resource.data, 'proLive')
+        && request.resource.data.updatedAt == request.time;
+    }
+
     match /cremaRushYesGraphicsSaves/{playerId} {
       allow read: if request.auth != null && request.auth.uid == playerId;
       allow create, update: if request.auth != null
@@ -328,6 +346,14 @@ service cloud.firestore {
     match /leaderboards/{board} {
       allow read: if true;
       allow write: if false;
+    }
+
+    // Football leaderboard points per player. Only the Worker adds them
+    // (worker/football.js); players can read their own and delete it along
+    // with the rest of their data.
+    match /footballScores/{uid} {
+      allow get, delete: if request.auth != null && request.auth.uid == uid;
+      allow list, create, update: if false;
     }
 
     // Carzzy XP (worker/xp.js). Only the Worker awards it, so players can't

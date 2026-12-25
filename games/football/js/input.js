@@ -6,7 +6,7 @@ const KEYMAP = {
   Digit1: "p1", Digit2: "p2", Digit3: "p3", Digit4: "p4", Digit5: "p5",
   Numpad1: "p1", Numpad2: "p2", Numpad3: "p3", Numpad4: "p4", Numpad5: "p5",
   KeyQ: "jukeL", KeyE: "jukeR", KeyR: "spin", KeyF: "stiff", KeyX: "giveup", KeyG: "pump",
-  Tab: "switch", KeyC: "cycle", KeyZ: "cycleBack", KeyO: "onside", KeyB: "block",
+  Tab: "switch", KeyC: "cycle", KeyZ: "cycleBack", KeyO: "onside", KeyB: "block", KeyN: "audible",
   KeyT: "timeout", KeyP: "pause", Escape: "pause", KeyV: "camera", KeyH: "help", KeyY: "replay",
 };
 const MOVE = {

@@ -89,9 +89,9 @@ export function confirmModal(title, body, { ok = "OK", cancel = "Cancel", danger
 
 // Share dialog for a private online game's code: copy the code or an invite
 // link, or use the device's share sheet where there is one.
-export function shareCodeModal(code) {
-  const url = `${location.origin}/games/football/?join=${code}`;
-  const text = `Play me in Carzzy Football! Join with code ${code}`;
+export function shareCodeModal(code, { name = "Carzzy Football", path = "/games/football/" } = {}) {
+  const url = `${location.origin}${path}?join=${code}`;
+  const text = `Play me in ${name}! Join with code ${code}`;
   const prevFocus = document.activeElement;
   const status = h("p", { class: "center small muted", role: "status", "aria-live": "polite", style: { minHeight: "1.4em", margin: "8px 0 0" } });
   const close = () => { window.removeEventListener("keydown", onKey, true); bg.remove(); prevFocus?.focus?.(); };
@@ -104,7 +104,7 @@ export function shareCodeModal(code) {
     h("button", { class: "btn primary", on: { click: () => copy(url, "Invite link copied.") } }, ico("copy"), " Copy invite link"),
     h("button", { class: "btn", on: { click: () => copy(code, "Code copied.") } }, ico("copy"), " Copy code"),
   ];
-  if (navigator.share) btns.push(h("button", { class: "btn", on: { click: () => navigator.share({ title: "Carzzy Football", text, url }).catch(() => {}) } }, ico("share"), " Share..."));
+  if (navigator.share) btns.push(h("button", { class: "btn", on: { click: () => navigator.share({ title: name, text, url }).catch(() => {}) } }, ico("share"), " Share..."));
   const closeBtn = h("button", { class: "btn", on: { click: close } }, "Close");
   btns.push(closeBtn);
   const link = h("input", { type: "text", readonly: true, value: url, "aria-label": "Invite link",

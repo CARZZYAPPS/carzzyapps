@@ -1,7 +1,8 @@
-// Carzzy XP (testing: staff only for now).
+// Carzzy XP: every signed-in player earns it; the top 100 are on the
+// Carzzy XP leaderboard (leaderboards/carzzyXp, kept by worker/leaderboard.js).
 //
 // Players earn XP for:
-//   - each active minute on a game page ............ 50 XP
+//   - each active minute on any game page ........... 50 XP
 //   - each finished round, by how well it went ...... 100 to 1,500 XP
 //     (Mastermind tops out at 1,000)
 //   - beating their personal best in a game ......... 500 XP
@@ -10,9 +11,9 @@
 // XP has no cap; the tiers (TIERS below) end at Legend, 1,000,000 XP.
 //
 // One Firestore document per player, written only by this Worker:
-//   xpPlayers/{uid} { xp, tz, streak, lastDay, lastMinuteAt, round, bests }
+//   xpPlayers/{uid} { xp, tz, streak, lastDay, lastMinuteAt, round, bests, boardAt }
 //
-// Routes (body: { idToken, ... }), all refused (403) for non-staff:
+// Routes (body: { idToken, ... }), refused (403) for guests:
 //   POST /api/xp/status        -> the player's XP, tier and streak
 //   POST /api/xp/minute        { path, visibleMs, untrusted, events }
 //   POST /api/xp/round-start   { game }
@@ -28,7 +29,8 @@
 // round must last at least its game's minSeconds (timed by the server).
 
 import { verifyIdToken } from "./shared-session.js";
-import { accessToken, getDoc, getDocs } from "./leaderboard.js";
+import { accessToken, getDoc, syncBoard } from "./leaderboard.js";
+import { MAX_POINTS } from "../games/football/js/engine/points.js";
 
 const PROJECT_ID = "carzzy-apps";
 const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
@@ -47,7 +49,7 @@ export const TIERS = [
   { name: "Legend", min: 1000000 },
 ];
 
-// Games that report rounds (their pages don't earn active-minute XP).
+// Games that report rounds (their pages earn active-minute XP too).
 // par: the score that earns the game's most XP per round (maxXp, 1,500 unless
 // set; less scores earn less, never under 100). curve: 1 scales evenly up to
 // par; above 1 keeps middling rounds low so only strong ones pay well.
@@ -58,11 +60,16 @@ export const GAMES = {
   // Score is 11 minus the guesses used (0 for a loss). Full 1,000 XP only
   // for cracking it in 2 guesses or fewer; 3 guesses ~810, 5 ~500, 7 ~280.
   mastermind: { par: 9, max: 10, minSeconds: 15, maxXp: 1000, curve: 2 },
+  // Score is the game's Football points (games/football/js/engine/points.js):
+  // 2,000 is a 45-10 win on Pro or a 30-20 win on Legend. A season game can be continued
+  // near its end, so a round can be short.
+  football: { par: 2000, max: MAX_POINTS, minSeconds: 30 },
 };
 
 // Pages where time counts as play (path prefixes, matched case-insensitively).
-// Rhythm Runner and Mastermind singleplayer earn XP by rounds instead.
+// Keep in step with isGamePage in /carzzy-xp.js.
 const GAME_PAGES = [
+  "/games/rhythm-runner/", "/games/mastermind/singleplayer/", "/games/football/",
   "/games/basketball/", "/games/hockey-shootout/", "/games/hockey/", "/games/mastermind/multiplayer/",
   "/games/decrossybus/", "/games/crema-rush/", "/games/card-games/", "/other/radical-clicker/", "/games/trivia/",
   "/games/right-on-time/", "/tools/carzzy-chords/", "/games/jeopardy/",
@@ -202,9 +209,9 @@ function summary(state, nowMs) {
 // ---------- Routes ----------
 
 export const xpRoutes = {
-  "POST /api/xp/status": (request, env) => handle(request, env, () => ({})),
+  "POST /api/xp/status": (request, env, ctx) => handle(request, env, ctx, () => ({})),
 
-  "POST /api/xp/minute": (request, env) => handle(request, env, (state, body, now) => {
+  "POST /api/xp/minute": (request, env, ctx) => handle(request, env, ctx, (state, body, now) => {
     if (!isGamePage(body.path)) return { result: { counted: false, reason: "not-a-game" } };
     if (state.lastMinuteAt && now - state.lastMinuteAt < 55000) {
       return { result: { counted: false, reason: "too-soon" } };
@@ -217,13 +224,13 @@ export const xpRoutes = {
     return { save: true, result: { counted: true, gained } };
   }),
 
-  "POST /api/xp/round-start": (request, env) => handle(request, env, (state, body, now) => {
+  "POST /api/xp/round-start": (request, env, ctx) => handle(request, env, ctx, (state, body, now) => {
     if (!GAMES[body.game]) return { error: "Unknown game", status: 400 };
     state.round = { game: body.game, startedAt: now };
     return { save: true, result: { started: true } };
   }),
 
-  "POST /api/xp/round-end": (request, env) => handle(request, env, (state, body, now) => {
+  "POST /api/xp/round-end": (request, env, ctx) => handle(request, env, ctx, (state, body, now) => {
     const game = GAMES[body.game];
     if (!game) return { error: "Unknown game", status: 400 };
     const round = state.round;
@@ -247,9 +254,13 @@ export const xpRoutes = {
   }),
 };
 
-// Checks the token and staff role, loads the player's state, runs `change`
-// on it, and saves it if asked (retrying if another tab saved meanwhile).
-async function handle(request, env, change) {
+// The leaderboard is updated after a round, and after active minutes at most
+// every few minutes, so a steady stream of minutes doesn't rewrite it each time.
+const BOARD_EVERY_MS = 3 * 60000;
+
+// Checks the token, loads the player's state, runs `change` on it, and saves
+// it if asked (retrying if another tab saved meanwhile).
+async function handle(request, env, ctx, change) {
   const body = await request.json().catch(() => ({}));
   if (typeof body.idToken !== "string") return reply({ error: "Missing idToken" }, 400);
   let claims;
@@ -261,9 +272,6 @@ async function handle(request, env, change) {
   if (claims.firebase && claims.firebase.sign_in_provider === "anonymous") return reply({ error: "Sign in to earn XP" }, 403);
   const uid = claims.sub;
   const token = await accessToken(env);
-  const [staff] = await getDocs(token, [`staffRoles/${uid}`]);
-  const role = staff && staff.fields && staff.fields.role && staff.fields.role.stringValue;
-  if (!role) return reply({ error: "XP is in testing" }, 403);
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const doc = await getDoc(token, `xpPlayers/${uid}`);
@@ -275,16 +283,24 @@ async function handle(request, env, change) {
     const now = Date.now();
     const out = change(state, body, now) || {};
     if (out.error) return reply({ error: out.error }, out.status || 400);
+    const result = out.result || {};
+    const updateBoard = result.gained > 0 && (result.round !== undefined || !(now - (state.boardAt || 0) < BOARD_EVERY_MS));
+    if (updateBoard) state.boardAt = now;
     if (out.save || !doc) {
       const saved = await commit(token, `xpPlayers/${uid}`, state, doc ? { updateTime: doc.updateTime } : { exists: false });
       if (!saved) continue;
+    }
+    if (updateBoard) {
+      const sync = syncBoard(token, "leaderboards/carzzyXp", claims).catch((err) => console.error("XP leaderboard sync failed", err));
+      if (ctx && ctx.waitUntil) ctx.waitUntil(sync);
+      else await sync;
     }
     return reply({ ...(out.result || {}), ...summary(state, now) });
   }
   return reply({ error: "Busy, try again" }, 409);
 }
 
-async function commit(token, path, state, precondition) {
+export async function commit(token, path, state, precondition) {
   const res = await fetch(`${DOCS}:commit`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -326,7 +342,7 @@ function fromValue(v) {
   return null;
 }
 
-function fromFields(fields) {
+export function fromFields(fields) {
   const out = {};
   for (const [k, v] of Object.entries(fields)) out[k] = fromValue(v);
   return out;

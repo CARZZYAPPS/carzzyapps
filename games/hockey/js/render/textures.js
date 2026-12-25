@@ -1,0 +1,146 @@
+// Canvas pictures for the hockey game: ice, boards, jerseys, the scoreboard.
+import * as THREE from "three";
+import { contrastText, drawLogo } from "../../../football/js/render/textures.js";
+import { RINK } from "../engine/data.js";
+
+export function canvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+export function texture(c, aniso = 8) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = aniso;
+  return t;
+}
+export const mix = (a, b, t) => "#" + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
+const FONT = `"Arial Narrow", "Roboto Condensed", Impact, Arial, sans-serif`;
+
+export const ICE = {
+  classic: { ice: "#eef5fa", red: "#c8202c", blue: "#1f4fa8", crease: "#9fd3ee", scratch: "rgba(120,150,175,0.10)", rough: 0.16 },
+  frost: { ice: "#d3ebfa", red: "#d43a55", blue: "#1b57c4", crease: "#6fbdf0", scratch: "rgba(255,255,255,0.35)", rough: 0.1 },
+  outdoor: { ice: "#b9d3dc", red: "#a33a3a", blue: "#33608f", crease: "#86b6c9", scratch: "rgba(255,255,255,0.45)", rough: 0.28 },
+  vintage: { ice: "#efe6cf", red: "#a83a2a", blue: "#3b5470", crease: "#cdbf98", scratch: "rgba(120,100,70,0.12)", rough: 0.35 },
+  neon: { ice: "#0d1226", red: "#ff2f6d", blue: "#23c8ff", crease: "#5b2cff", scratch: "rgba(120,160,255,0.10)", rough: 0.12, neon: true },
+};
+
+export function iceTexture(home, style = "classic", big = true) {
+  const S = ICE[style] || ICE.classic, { L, W, GOAL, BLUE } = RINK;
+  const k = big ? 60 : 32, w = Math.round(W * 2 * k), h = Math.round(L * 2 * k), c = canvas(w, h), g = c.getContext("2d");
+  const X = (x) => (x + W) * k, Z = (z) => (z + L) * k;
+  g.fillStyle = S.ice; g.fillRect(0, 0, w, h);
+  // cloudy patches and skate marks
+  let n = 7;
+  const r = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
+  for (let i = 0; i < 90; i++) {
+    const x = r() * w, y = r() * h, q = (2 + r() * 6) * k, a = g.createRadialGradient(x, y, 0, x, y, q);
+    a.addColorStop(0, S.neon ? "rgba(70,90,190,0.10)" : r() < 0.5 ? "rgba(255,255,255,0.22)" : "rgba(140,175,205,0.10)"); a.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = a; g.fillRect(x - q, y - q, q * 2, q * 2);
+  }
+  g.lineWidth = k * 0.025; g.strokeStyle = S.scratch;
+  for (let i = 0; i < 1100; i++) { const x = r() * w, y = r() * h, q = (1 + r() * 7) * k, a = r() * 6.3; g.beginPath(); g.arc(x, y, q, a, a + 0.15 + r() * 0.6); g.stroke(); }
+  if (S.neon) { g.shadowBlur = k * 0.35; }
+  const line = (z, t, col) => { g.shadowColor = col; g.fillStyle = col; g.fillRect(0, Z(z) - t * k / 2, w, t * k); };
+  const circle = (x, z, q, col, t = 0.11) => { g.shadowColor = col; g.strokeStyle = col; g.lineWidth = t * k; g.beginPath(); g.arc(X(x), Z(z), q * k, 0, 7); g.stroke(); };
+  const dot = (x, z, q, col) => { g.shadowColor = col; g.fillStyle = col; g.beginPath(); g.arc(X(x), Z(z), q * k, 0, 7); g.fill(); };
+  // the home team's logo at center, under the lines
+  g.save(); g.globalAlpha = S.neon ? 0.9 : 0.92; g.shadowBlur = 0;
+  // drawn to read from the near end
+  g.translate(X(0), Z(0)); g.rotate(Math.PI); drawLogo(g, 0, 0, 4.1 * k, home, S.neon);
+  g.restore();
+  // words in the neutral zone
+  const words = (text, x, z, size, rot) => { g.save(); g.shadowBlur = 0; g.translate(X(x), Z(z)); g.rotate(rot); g.font = `900 ${size * k}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = S.neon ? "#8fa8ff" : mix(home.primary, S.ice, 0.12); g.fillText(text, 0, 0); g.restore(); };
+  words("CARZZY", 9.6, 0, 1.7, Math.PI / 2); words("HOCKEY", -9.6, 0, 1.7, -Math.PI / 2);
+  line(0, 0.33, S.red);
+  g.shadowBlur = 0; g.fillStyle = "rgba(255,255,255,0.9)";
+  for (let x = -W; x < W; x += 0.8) g.fillRect(X(x), Z(0) - k * 0.05, k * 0.35, k * 0.1);
+  if (S.neon) g.shadowBlur = k * 0.35;
+  line(BLUE, 0.4, S.blue); line(-BLUE, 0.4, S.blue);
+  line(GOAL, 0.08, S.red); line(-GOAL, 0.08, S.red);
+  circle(0, 0, RINK.CIRCLE, S.blue); dot(0, 0, 0.17, S.blue);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = sx * RINK.DOT_X, z = sz * RINK.DOT_Z;
+    circle(x, z, RINK.CIRCLE, S.red); dot(x, z, 0.33, S.red); dot(x, sz * RINK.NDOT_Z, 0.33, S.red);
+    g.fillStyle = S.red;
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { g.fillRect(X(x + a * 0.28) - (a < 0 ? k * 0.9 : 0), Z(z + b * 0.65) - k * 0.03, k * 0.9, k * 0.06); g.fillRect(X(x + a * 0.28) - k * 0.03, b < 0 ? Z(z - 0.65) - k * 1.2 : Z(z + 0.65), k * 0.06, k * 1.2); }
+    for (const a of [-1, 1]) for (const b of [-1, 1]) g.fillRect(a < 0 ? X(x - RINK.CIRCLE) - k * 0.65 : X(x + RINK.CIRCLE), Z(z + b * 0.55) - k * 0.03, k * 0.65, k * 0.06);
+  }
+  for (const s of [-1, 1]) {      // creases and the trapezoid
+    g.shadowColor = S.crease; g.fillStyle = S.crease; g.beginPath(); g.arc(X(0), Z(s * GOAL), RINK.CREASE * k, s > 0 ? Math.PI : 0, s > 0 ? 0 : Math.PI); g.fill();
+    g.strokeStyle = S.red; g.shadowColor = S.red; g.lineWidth = 0.06 * k; g.stroke();
+    g.beginPath(); for (const a of [-1, 1]) { g.moveTo(X(a * 3.67), Z(s * GOAL)); g.lineTo(X(a * 4.67), Z(s * L)); } g.stroke();
+  }
+  g.strokeStyle = S.red; g.beginPath(); g.arc(X(W), Z(0), 3.33 * k, Math.PI / 2, Math.PI * 1.5); g.stroke();
+  return texture(c, 16);
+}
+
+// The boards' picture: ads from around the site. Repeats along the wall.
+export function boardsTexture(home, neon = false) {
+  const c = canvas(4096, 128), g = c.getContext("2d");
+  g.fillStyle = neon ? "#141a34" : "#f4f6f8"; g.fillRect(0, 0, 4096, 128);
+  const ads = [["CARZZY APPS", home.primary, home.secondary], ["MASTERMIND", "#1f6f54", "#ffffff"], ["RHYTHM RUNNER", "#5a2bd0", "#7df9ff"], [`${home.city} ${home.name}`.toUpperCase(), home.secondary, home.primary], ["CARZZY FOOTBALL", "#7a1e1e", "#ffd34d"], ["METRONOME", "#17395c", "#ffffff"], ["JEOPARDY", "#0a1f9c", "#ffcf3f"], ["CARZZY CUP", "#111418", "#e8c04a"]];
+  ads.forEach(([t, bg, fg], i) => {
+    const x = i * 512 + 16;
+    g.fillStyle = bg; g.fillRect(x, 16, 480, 84);
+    g.fillStyle = new THREE.Color(bg).getHSL({}).l > 0.6 && new THREE.Color(fg).getHSL({}).l > 0.6 ? "#111" : fg;
+    let s = 62;
+    do { g.font = `900 ${s}px ${FONT}`; s -= 3; } while (g.measureText(t).width > 440 && s > 16);
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(t, x + 240, 60);
+  });
+  g.fillStyle = "#e8b820"; g.fillRect(0, 112, 4096, 16);
+  g.fillStyle = "#1c4aa0"; g.fillRect(0, 0, 4096, 8);
+  const t = texture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
+// A jersey, split like football's: front [0, .42], back [.42, .84] and sleeves [.84, 1] of its width.
+// Heights run from the hem to the collar. pattern: draws something of its own (the referee's stripes).
+export const JERSEY = { y0: 0.86, y1: 1.8, half: 0.42, front: [0, 0.42], back: [0.42, 0.84], sleeve: [0.84, 1] };
+export function jerseyTexture({ team, num, name, bg, fg, outline, trim, W = 512, pattern }) {
+  const H = W / 2, c = canvas(W, H), g = c.getContext("2d");
+  const span = JERSEY.y1 - JERSEY.y0, px = H / span, Y = (y) => H * (1 - (y - JERSEY.y0) / span), sx = (W * 0.42 / (JERSEY.half * 2)) / px;
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  if (pattern) pattern(g, W, H);
+  if (trim) {
+    const band = (x, w, y0, y1, col) => { g.fillStyle = col; g.fillRect(x, H * (1 - y1), w, H * (y1 - y0)); };
+    band(0, W * 0.84, 0.03, 0.065, trim[0]); band(0, W * 0.84, 0.065, 0.12, trim[1]); band(0, W * 0.84, 0.12, 0.155, trim[0]);
+    band(0, W * 0.84, 0.955, 1, trim[0]);
+    band(W * 0.84, W * 0.16, 0.16, 0.22, trim[0]); band(W * 0.84, W * 0.16, 0.22, 0.34, trim[1]); band(W * 0.84, W * 0.16, 0.34, 0.4, trim[0]);
+    band(W * 0.84, W * 0.16, 0.86, 1, trim[0]);
+  }
+  if (team) {
+    g.save(); g.translate(W * 0.21, Y(1.37)); g.scale(sx, 1); drawLogo(g, 0, 0, 0.165 * px, team); g.restore();
+  }
+  if (num != null) {
+    const text = (s, x, y, size, max, wt = 0.16) => {
+      g.save(); g.translate(x, y); g.scale(sx, 1); g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+      g.font = `900 ${size}px ${FONT}`;
+      const w = g.measureText(s).width;
+      if (w > max) g.scale(max / w, 1);
+      g.lineWidth = size * wt; g.strokeStyle = outline; g.strokeText(s, 0, 0); g.fillStyle = fg; g.fillText(s, 0, 0);
+      g.restore();
+    };
+    text(String(num), W * 0.63, Y(1.33), 0.36 * px, 0.4 * px, 0.1);
+    text(String(name || "").toUpperCase(), W * 0.63, Y(1.585), 0.092 * px, 0.42 * px, 0.12);
+    text(String(num), W * 0.92, Y(1.45), 0.12 * px, 0.12 * px, 0.14);
+  }
+  // soft folds
+  for (let i = 0; i < 26; i++) { const x = (i * 97.3 % 100) / 100 * W; const a = g.createLinearGradient(x - W * 0.012, 0, x + W * 0.012, 0); a.addColorStop(0, "rgba(0,0,0,0)"); a.addColorStop(0.5, i % 2 ? "rgba(0,0,0,0.07)" : "rgba(255,255,255,0.05)"); a.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = a; g.fillRect(x - W * 0.012, H * 0.3, W * 0.024, H * 0.7); }
+  return texture(c, 4);
+}
+export const refereeStripes = (g, W, H) => { g.fillStyle = "#15171a"; for (let x = 0; x < W * 0.84; x += W * 0.042) g.fillRect(x, 0, W * 0.021, H); for (let y = 0; y < H; y += H / 9) g.fillRect(W * 0.84, y, W * 0.16, H / 18); };
+
+export function drawScoreboard(c, v) {
+  const g = c.getContext("2d"), { width: w, height: h } = c;
+  g.fillStyle = "#070a10"; g.fillRect(0, 0, w, h);
+  for (const [i, T] of v.teams.entries()) {
+    const x = i ? w * 0.68 : 0;
+    g.fillStyle = T.primary; g.fillRect(x, 0, w * 0.32, h);
+    drawLogo(g, x + w * 0.16, h * 0.3, h * 0.22, T);
+    g.fillStyle = contrastText(T.primary); g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = `900 ${h * 0.4}px ${FONT}`; g.fillText(v.score[i], x + w * 0.16, h * 0.76);
+  }
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#ffd34d"; g.font = `900 ${h * 0.24}px ${FONT}`; g.fillText(v.clock, w / 2, h * 0.3);
+  g.fillStyle = "#ffffff"; g.font = `800 ${h * 0.15}px ${FONT}`; g.fillText(v.period, w / 2, h * 0.52);
+  g.fillStyle = "#ff5252"; let s = h * 0.15; do { g.font = `900 ${s}px ${FONT}`; s -= 2; } while (g.measureText(v.msg || "").width > w * 0.33 && s > 8);
+  g.fillText(v.msg || "", w / 2, h * 0.78);
+}

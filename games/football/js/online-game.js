@@ -5,14 +5,12 @@
 // work as usual.
 import { EMPTY_INPUT } from "./engine/match.js";
 import { OFF_PLAY_BY_ID, DEF_PLAY_BY_ID } from "./engine/playbook.js";
+import { SnapshotBuffer, same, DELAY, diffState, mergeState } from "./net-buffer.js";
+export { DELAY, diffState, mergeState };
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const r1 = (v) => Math.round(v * 10) / 10;
-// how far behind the host the guest starts out showing the game (seconds): room for
-// packets that arrive unevenly. It then adapts to how evenly they really arrive.
-export const DELAY = { direct: 0.06, relay: 0.2 };
-const DELAY_MIN = 0.03, DELAY_MAX = 0.35;
 
 // ---------------------------------------------------------------- host: packing
 const bodyRef = (m, b) => (b && b.idx != null && m.bodies[b.idx] === b ? b.idx : -1);
@@ -58,6 +56,8 @@ export function packState(m, guest, events, ack = 0) {
     km: K ? { phase: K.phase, aim: K.aim, power: K.power, tap: !!K.tap, kind: K.kind } : null,
     ack, cm: (() => { const c = m.sideField(guest, "controlled"); return c ? [r3(c.maxSpd), r3(c.accel), r3(c.burst ?? 1), c.r("agi")] : null; })(),
     ctl: bodyRef(m, m.sideField(guest, "controlled")), hrs: bodyRef(m, m.sideField(guest, "hotRouteSel")),
+    // X-Factors on their way to the zone or in it
+    xf: Object.entries(m.xfState).filter(([, x]) => x.prog || x.on).map(([pid, x]) => [pid, x.id, x.prog, x.on ? 1 : 0]),
     gat: m.gatorade || null, wind: m.wind, b: bodies, ball, pass, play,
     ev: events.filter((e) => !(e.only != null && e.only !== guest) && !(e.side != null && e.side !== guest)).map((e) => packEvent(m, e)),
   };
@@ -72,49 +72,6 @@ export function packStats(m) {
     teams: m.teams.map((t) => ({ stats: t.stats, qScores: t.qScores })),
     pstats: Object.fromEntries(m.pstats), flags: [...m.achievementFlags], maxDeficit: m.maxDeficit,
   }));
-}
-
-// ---------------------------------------------------------------- deltas (the reliable path)
-// Packets on the reliable path arrive in order, so after a full one only what
-// changed is sent: the fields that differ and the bodies that moved. The
-// database fallback carries every packet this way, so this is most of what it
-// downloads. bT names the packet a delta builds on.
-const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
-
-export function diffState(base, st) {
-  const out = { t: "s", dlt: 1, bT: base.T };
-  for (const k of Object.keys(st)) {
-    if (k === "t" || k === "ev") continue;
-    if (k === "b") {
-      // each changed player: [index, field, value, field, value, ...]
-      const bd = [];
-      st.b.forEach((a, i) => {
-        const p = base.b[i];
-        if (same(a, p)) return;
-        const row = [i];
-        a.forEach((v, j) => { if (!p || v !== p[j]) row.push(j, v); });
-        bd.push(row);
-      });
-      if (bd.length) out.bd = bd;
-      if (st.b.length !== base.b.length) out.nb = st.b.length;
-    } else if (!same(st[k], base[k])) out[k] = st[k];
-  }
-  if (st.ev?.length) out.ev = st.ev;
-  return out;
-}
-
-export function mergeState(base, d) {
-  const full = { ...base, ev: d.ev || [] };
-  for (const [k, v] of Object.entries(d)) if (k !== "dlt" && k !== "bT" && k !== "bd" && k !== "nb" && k !== "ev") full[k] = v;
-  if (d.bd) {
-    full.b = base.b.slice(0, d.nb ?? base.b.length);
-    for (const row of d.bd) {
-      const a = (full.b[row[0]] || []).slice();
-      for (let j = 1; j < row.length; j += 2) a[row[j]] = row[j + 1];
-      full.b[row[0]] = a;
-    }
-  }
-  return full;
 }
 
 // Stats too: only the players whose numbers changed.
@@ -159,65 +116,7 @@ export function packInput(inp, presses, click, autoSwitch, n = 0) {
 }
 
 // ---------------------------------------------------------------- guest: the mirror
-export class Mirror {
-  constructor(m, delay) {
-    this.m = m;
-    this.delay = delay;
-    this.queue = [];      // packets not shown yet, oldest first
-    this.cur = null;      // the last packet shown
-    this.offset = null;   // local time minus host time
-    this.lateRun = 0;
-    this.lastAt = 0;
-    this.lastT = -1;
-    this.latest = null;   // the newest packet received (prediction starts from it)
-    this.lateEv = [];     // events from a packet that arrived after a newer one
-    this.spacing = 1 / 30;
-    this.jitter = 0.01;
-  }
-
-  push(st, now) {
-    // Fast-path packets can arrive out of order: show only newer ones, but keep every event.
-    if (st.T <= this.lastT) { if (st.ev?.length) this.lateEv.push(...st.ev); return; }
-    if (this.lastT >= 0) this.spacing += (Math.min(0.5, st.T - this.lastT) - this.spacing) * 0.05;
-    this.lastT = st.T;
-    this.latest = st;
-    const sample = now / 1000 - st.T;
-    if (this.offset != null) {
-      // how unevenly packets arrive, and so how much buffer it takes to smooth them
-      this.jitter += (Math.min(0.5, Math.abs(sample - this.offset)) - this.jitter) * 0.05;
-      this.delay = Math.min(DELAY_MAX, Math.max(DELAY_MIN, this.spacing * 1.25 + this.jitter * 2));
-    }
-    if (this.offset == null || sample < this.offset) { this.offset = sample; this.lateRun = 0; }
-    else if (sample > this.offset + 0.35) {
-      // packets keep coming late (the host's tab was in the background): catch up
-      if (++this.lateRun >= 3) { this.offset = sample; this.lateRun = 0; }
-    } else { this.lateRun = 0; this.offset += (sample - this.offset) * 0.01; }
-    this.queue.push(st);
-    this.lastAt = now;
-    // far behind: skip ahead rather than fall further back
-    if (this.queue.length > 90) this.queue.splice(0, this.queue.length - 30);
-  }
-
-  // Shows the game as it was `delay` seconds ago on the host. Returns the events to play.
-  step(now) {
-    const events = [];
-    if (this.offset == null) return events;
-    const t = now / 1000 - this.offset - this.delay;
-    for (const e of this.lateEv.splice(0)) events.push(this.unpackEvent(e));
-    while (this.queue.length && this.queue[0].T <= t) {
-      this.cur = this.queue.shift();
-      this.apply(this.cur);
-      for (const e of this.cur.ev || []) events.push(this.unpackEvent(e));
-    }
-    // smooth movement toward the next packet
-    const next = this.queue[0];
-    if (this.cur && next && next.T > this.cur.T) {
-      const k = Math.min(1, Math.max(0, (t - this.cur.T) / (next.T - this.cur.T)));
-      this.blend(this.cur, next, k);
-    }
-    return events;
-  }
-
+export class Mirror extends SnapshotBuffer {
   unpackEvent(e) {
     const o = {};
     for (const [k, v] of Object.entries(e)) o[k] = v && typeof v === "object" && v.$b != null ? this.m.bodies[v.$b] : v;
@@ -236,6 +135,10 @@ export class Mirror {
     m.kickMeter = st.km;
     m.gatorade = st.gat;
     if (st.wind) m.wind = st.wind;
+    if (st.xf) {
+      for (const x of Object.values(m.xfState)) { x.prog = 0; x.on = false; }
+      for (const [pid, id, prog, on] of st.xf) if (m.xfState[pid]) Object.assign(m.xfState[pid], { id, prog, on: !!on });
+    }
     st.b.forEach((a, i) => {
       const b = m.bodies[i];
       const rp = a[0] >= 0 ? m.teams[b.team].def.roster[a[0]] : null;

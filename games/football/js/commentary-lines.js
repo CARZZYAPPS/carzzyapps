@@ -119,6 +119,8 @@ export const CAL = {
   hurt: ["And {p} is down on the field. Let's hope he's all right."],
   rushing: ["{p} is up to| {n:50-199} yards| on the ground."],
   receiving: ["{p} is up to| {n:50-199} yards| receiving."],
+  zoneIn: ["{p} is in the zone right now.", "{p} just got in the zone."],
+  zoneOut: ["That knocks {p} out of the zone.", "And {p} cools off."],
   close: ["This is anybody's game."],
 };
 
@@ -131,7 +133,7 @@ export const DUKE = {
   goForIt: ["I like the guts. You have to trust your guys here.", "This tells you what the coach thinks of his offense."],
   preFlag: ["You can't give yards away like that.", "That's just a lack of focus."],
   twoMin: ["Now the clock matters as much as the yards."],
-  zone: ["Somebody out there is heating up, Cal. Watch out."],
+  zone: ["Watch out, Cal. He can take over a game."],
   finalClose: ["What a finish. Both teams left everything out there."],
   finalRout: ["That was a statement, Cal. Total domination."],
   final: ["They made the big plays when it counted. Good, tough win."],

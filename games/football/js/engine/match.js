@@ -1,9 +1,10 @@
 // The match engine: rules, clock, downs, play setup, CPU play calling and stats.
 // It has no rendering code, so it also runs headless (tests and simulations).
 import { clamp, lerp, dist, gauss, mulberry32, pick, weightedPick, chance, fmtClock, ordinal } from "./util.js";
-import { overall, depthChart, chosenSpots, DIFFICULTIES, shortName, ensureAttrs, positionsOf, SIDE_OF, STARTERS, XFACTORS, XF_NEED, xfactorFor, xfactorPlayers } from "./data.js";
+import { overall, depthChart, chosenSpots, DIFFICULTIES, shortName, ensureAttrs, positionsOf, SIDE_OF, STARTERS } from "./data.js";
+import { XFACTORS, ABILITIES, starsOf, judgeXFactor } from "./xfactors.js";
 import {
-  FORMATIONS, OFF_PLAY_BY_ID, DEF_PLAY_BY_ID, OFF_PLAYS, DEF_PLAYS, ROUTES, ZONES, COVERAGES,
+  FORMATIONS, OFF_PLAY_BY_ID, audiblePlays, DEF_PLAY_BY_ID, OFF_PLAYS, DEF_PLAYS, ROUTES, ZONES, COVERAGES,
   SLOT_PERSONNEL, DEF_FORMATIONS, defPersonnel, underneathZones, OL_SLOTS,
 } from "./playbook.js";
 import { SIM } from "./sim.js";
@@ -41,6 +42,8 @@ export class Body {
     this.hasBall = false;
     this.key = 0;
     this.R = {};
+    this.xf = null;       // the X-Factor he's in the zone with on this play
+    this.ab = [];         // his always-on abilities
     this.maxSpd = 8; this.accel = 15;
     this.burst = 1;
     this.distRun = 0;
@@ -49,6 +52,8 @@ export class Body {
     this.leftField = false;
   }
   r(a) { return this.R[a] ?? 50; }
+  zone(id) { return this.xf === id; }
+  has(id) { return this.ab.includes(id); }
   histPos(delay) {
     const frames = clamp(Math.round(delay * 60), 0, HN - 1);
     const i = (this.histI - 1 - frames + HN * 8) % HN;
@@ -77,13 +82,13 @@ const NEW_TSTATS = () => ({
   thirdAtt: 0, thirdConv: 0, fourthAtt: 0, fourthConv: 0, sacks: 0, top: 0, redZone: 0, redZoneTD: 0, bigPlays: 0,
 });
 
-const RECORDED_CALLS = ["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime"];
+const RECORDED_CALLS = ["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime", "audible"];
 // Fields that belong to one human player. In a two-player game (opts.humans)
 // each team has its own copy: the local player's are kept on the Match, the
 // other side's in sideStore, and asSide() swaps them in while that side's
 // input is handled.
 const SIDE_KEYS = ["userTeam", "controlled", "input", "hotRouteSel", "userDefSlot", "mouseThrow", "throwKey", "pendingAutoSwitch", "autoSwitch"];
-const PERSONAL_EVENTS = new Set(["hot", "hotsel", "switch", "meter", "onside", "fair"]);
+const PERSONAL_EVENTS = new Set(["hot", "hotsel", "switch", "meter", "onside", "fair", "audible"]);
 const CK_KEYS = ["quarter", "clock", "poss", "down", "los", "fdYfog", "ballX", "dir", "ot", "momentum", "twoMinDone", "openingReceiver",
   "userDefSlot", "tempo", "patPending", "wind", "records", "maxDeficit", "drive", "drives", "highlights", "xfState"];
 
@@ -112,15 +117,17 @@ export class Match {
     this.chosen = this.teams.map((t) => chosenSpots(t.def)); // starters picked by the coach
     // Be a Pro: the user plays as this one player only ({ id }: a player on the user's team)
     this.pro = !this.humans && opts.pro && this.userTeam >= 0 ? { id: opts.pro.id } : null;
-    // X-Factors: player id -> { id: ability, team, prog: big plays so far, on: in the zone }
+    // the star players: player id -> his X-Factor and always-on abilities (see xfactors.js)
+    this.stars = {};
+    // X-Factors: player id -> { id: ability, team, prog: steps toward the zone, on: in the
+    // zone, cold: plays since his last big one }
     this.xfState = {};
     this.teams.forEach((t, i) => {
-      const list = xfactorPlayers(t.def);
-      if (this.pro && i === this.userTeam) {
-        const me = t.def.roster.find((p) => p.id === this.pro.id);
-        if (me && !list.includes(me)) list.push(me);
+      const stars = starsOf(t.def, this.pro && i === this.userTeam ? this.pro.id : null);
+      for (const [pid, s] of Object.entries(stars)) {
+        this.stars[pid] = { ...s, team: i };
+        if (s.id) this.xfState[pid] = { id: s.id, team: i, prog: 0, on: false, cold: 0 };
       }
-      for (const p of list) { const id = xfactorFor(p); if (id) this.xfState[p.id] = { id, team: i, prog: 0, on: false }; }
     });
     this.energy = new Map();
     for (const t of this.teams) for (const p of t.def.roster) this.energy.set(p.id, 100);
@@ -235,6 +242,13 @@ export class Match {
   proBody() { return this.pro ? this.teamBodies(this.userTeam).find((b) => b.rp && b.rp.id === this.pro.id) || null : null; }
   // Does the user call this team's plays? (A pro only calls them as the quarterback.)
   userCalls(team) { return this.isUser(team) && (!this.pro || (team === this.poss && this.proPos() === "QB")); }
+  // Does the user call the coin toss? (A pro only does as a captain; otherwise his team's captain
+  // calls it. Same captains as captainOf in season.js.)
+  userTosses(team) {
+    if (!this.isUser(team) || !this.pro) return this.isUser(team);
+    const T = this.teams[team].def, p = this.proPlayer();
+    return !!p && (T.captains ? Object.values(T.captains).includes(p.id) : !!p.captain);
+  }
   // Does the user snap the ball for this team?
   userSnaps(team) { return this.isUser(team) && (!this.pro || (this.play?.kind === "scrimmage" && this.proPos() === "QB" && !!this.proBody())); }
   // Does the user kick for this team? (kind: kickoff, punt or fg)
@@ -272,6 +286,7 @@ export class Match {
     const en = this.energy.get(rp.id) ?? 100;
     const fat = en < 75 ? (75 - en) * 0.12 : 0;
     for (const k in R) R[k] = clamp(R[k] + mod - (k === "spd" || k === "acc" || k === "agi" ? fat : fat * 0.4), 20, 99);
+    for (const id of this.stars?.[rp.id]?.ab || []) { const boost = ABILITIES[id].boost; for (const k in boost) R[k] = Math.min(99, R[k] + boost[k]); }
     const xf = this.xfState?.[rp.id];
     if (xf?.on) { const boost = XFACTORS[xf.id].boost; for (const k in boost) R[k] = Math.min(105, R[k] + boost[k]); }
     if (this.weather === "rain") { R.cth -= 5; R.car -= 4; R.tha -= 3; }
@@ -345,6 +360,9 @@ export class Match {
   assignBody(b, rp, slot, pos) {
     b.rp = rp; b.slot = slot; b.pos = pos && positionsOf(rp).includes(pos) ? pos : rp.pos; b.num = rp.num;
     b.R = this.ratingsFor(rp, b.team);
+    b.xf = this.xfState[rp.id]?.on ? this.xfState[rp.id].id : null;
+    b.ab = this.stars[rp.id]?.ab || [];
+    b.xfUsed = false; b.beatBy = null;
     b.maxSpd = (6.0 + b.R.spd * 0.05) * (this.weather === "snow" ? 0.95 : 1);
     b.accel = (9.6 + b.R.acc * 0.12) * (this.weather === "snow" ? 0.85 : this.weather === "rain" ? 0.93 : 1);
     b.vx = 0; b.vz = 0; b.y = 0;
@@ -382,10 +400,10 @@ export class Match {
     this.phaseT += dt;
     switch (this.phase) {
       case "cointoss":
-        if (this.userTeam < 0 && this.phaseT > 0.2) this.coinToss(this.rng() < 0.5 ? "heads" : "tails");
+        if ((this.userTeam < 0 && this.phaseT > 0.2) || (this.pro && this.phaseT > 2 && !this.userTosses(this.userTeam))) this.coinToss(this.rng() < 0.5 ? "heads" : "tails");
         break;
       case "coinchoice":
-        if (this.phaseT > 1.2 && !this.isUser(this.coinWinner)) this.coinChoice("kick");
+        if (this.phaseT > 1.2 && !this.userTosses(this.coinWinner)) this.coinChoice("kick");
         break;
       case "playcall":
         this.stepPlaycall(dt);
@@ -681,11 +699,18 @@ export class Match {
       const rp = form.snapTo && slot === "C" ? this.pickSnapper(off, used) : this.pickPersonnel(off, slot, used);
       this.assignBody(b, rp, slot, (SLOT_PERSONNEL[slot] || [])[0]);
       const [lat, depth] = form.slots[slot];
-      this.place(b, lat * flip, depth);
+      // backed up near his own goal line, the punter stands closer so he isn't past the end line
+      this.place(b, lat * flip, slot === "P" ? Math.max(depth, -(this.los + 8.5)) : depth);
       this.faceDir(b, this.dir[off]);
       b.state = "stance";
     }
-    // key labels for eligible receivers on pass plays
+    this.labelReceivers(op);
+  }
+
+  // key labels for eligible receivers on pass plays
+  labelReceivers(op) {
+    const bodies = this.teamBodies(this.play.off);
+    for (const b of bodies) b.key = 0;
     this.play.receivers = [];
     if (op.type === "pass") {
       const order = [...(op.pass.prog || [])];
@@ -1066,6 +1091,27 @@ export class Match {
     }
   }
 
+  // Can team t change its play at the line right now?
+  canAudible(t = this.userTeam) {
+    const P = this.play;
+    return this.phase === "presnap" && P?.kind === "scrimmage" && !P.snapped && P.off === t && this.userSnaps(t) && audiblePlays(P.offPlay).length > 0;
+  }
+
+  // Audible: a new play from the same formation, so everyone stays where he is. Hot routes are cleared.
+  // The defense isn't told.
+  audible(id, team = this.userTeam) {
+    if (!this.canAudible(team)) return false;
+    const P = this.play;
+    const op = audiblePlays(P.offPlay).find((p) => p.id === id);
+    if (!op) return false;
+    P.offPlay = op;
+    this.lastCall[team] = op.id;
+    this.labelReceivers(op);
+    this.asSide(team, () => { this.hotRouteSel = null; });
+    this.emit({ t: "audible", side: team, name: op.name });
+    return true;
+  }
+
   cameraFlipForOffense() { return false; }
 
   // Kick meter: A/D aims, hold SPACE to build power, let go to kick. Power
@@ -1365,52 +1411,55 @@ export class Match {
   }
 
   // ---------------- X-Factors
-  // Big plays fill a star's zone meter; at XF_NEED he's in the zone (ratings boost from
-  // the next play on) until a bad play knocks him out.
+  // The facts of the play that just ended, for judgeXFactor.
+  playFacts(res) {
+    const P = this.play;
+    if (P.kind === "fg" || P.kind === "punt") {
+      const fg = P.kind === "fg";
+      const pinned = !fg && res.team === P.def && res.z != null && res.kind !== "touchback" && res.kind !== "td" && this.yfog(P.def, res.z) <= 20;
+      return { kick: true, kicker: this.offBody(fg ? "K" : "P"), kickGood: fg ? res.kind === "fg_good" : pinned && !P.blocked, kickBad: fg ? res.kind !== "fg_good" : res.kind === "touchback" || !!P.blocked };
+    }
+    if (P.kind !== "scrimmage") return { kick: false, scrimmage: false };
+    const off = P.off;
+    const turnover = (res.team ?? P.possTeam) !== off;
+    const caught = !!P.completion && !P.interception;
+    // the defender on the man it was thrown to
+    const near = P.coverBy || (P.thrownTo ? this.nearestOpponent(P.thrownTo) : null);
+    const cover = near && near.d < 3 ? near.b : null;
+    const live = res.kind !== "incomplete" && res.kind !== "spike" && res.kind !== "kneel";
+    return {
+      scrimmage: true, off, turnover, sack: !!P.sack, int: !!P.interception, complete: caught && !turnover,
+      incomplete: res.kind === "incomplete" && !!P.thrown && !P.throwAway,
+      gain: !live || turnover ? 0 : res.kind === "td" ? this.gain(off, P.losZ, this.zOf(off, 100)) : res.z != null ? this.gain(off, P.losZ, res.z) : 0,
+      passer: P.passer, target: P.thrownTo, receiver: P.completion?.receiver, dropper: caught ? null : P.dropBy,
+      carrier: live ? P.carrier || (P.sack ? P.passer : null) : null, fumbler: P.fumbleBy && turnover ? P.fumbleBy : null,
+      // a sack or a tackle that ended the play (not one after a turnover)
+      stopper: live && !turnover && res.kind !== "td" && res.kind !== "oob" ? P.lastTackler : null,
+      beaten: P.sack ? P.lastTackler?.beatBy : null, picker: P.intercepter, breaker: caught || P.interception ? null : P.brokenUpBy, cover,
+      pass: !!(P.thrown || P.sack), missed: P.missed || new Set(),
+    };
+  }
+
+  // Moves every X-Factor on the field toward the zone, into it or out of it. A zone ability
+  // works from the next play on.
   updateXFactors(res) {
     const P = this.play;
     if (!P || P.isPAT) return;
-    const good = new Set(), bad = new Set();
-    const add = (set, b) => { if (b?.rp && this.xfState[b.rp.id]) set.add(b); };
-    if (P.kind === "scrimmage") {
-      const off = P.off;
-      const turnover = (res.team ?? P.possTeam) !== off;
-      const gain = res.kind === "td" && res.team === off ? 99 : res.z != null ? this.gain(off, P.losZ, res.z) : 0;
-      const ol = this.teamBodies(off).filter((b) => b.pos === "OL");
-      if (P.interception) { add(good, P.intercepter); add(bad, P.passer); }
-      else if (turnover && P.fumbleBy) { add(bad, P.fumbleBy); add(good, P.fumbleRecoverer); add(good, P.lastTackler); }
-      else if (P.sack) { add(good, P.lastTackler); add(bad, P.passer); for (const b of ol) add(bad, b); }
-      else if (P.completion && !turnover) {
-        if (gain >= 15) { add(good, P.passer); add(good, P.completion.receiver); for (const b of ol) add(good, b); }
-      } else if (!turnover && P.carrier && res.kind !== "incomplete") {
-        if (gain >= 10) { add(good, P.carrier); for (const b of ol) add(good, b); }
-        else if (gain < 0) { add(good, P.lastTackler); add(bad, P.carrier); }
-      }
-      if (res.kind === "incomplete" && P.passTarget && P.thrown && !P.throwAway) {
-        // a pass broken up: the closest defender wins that one
-        const t = P.passTarget, d = this.nearestOpponent(t);
-        if (d.b && d.d < 2) add(good, d.b);
-      }
-    } else if (P.kind === "fg") {
-      const k = this.offBody("K");
-      if (res.kind === "fg_good" && (P.fgDist || 0) >= 40) add(good, k);
-      else if (res.kind !== "fg_good") add(bad, k);
-    } else if (P.kind === "punt" || P.kind === "kickoff") {
-      if (res.kind === "td" && P.returner) add(good, P.returner);
-    }
-    for (const b of bad) {
-      const x = this.xfState[b.rp.id];
-      x.prog = 0;
-      if (x.on) { x.on = false; this.emit({ t: "xf", on: false, team: x.team, text: `${shortName(b.rp)} is out of the zone (${XFACTORS[x.id].name}).` }); }
-    }
-    for (const b of good) {
-      if (bad.has(b)) continue;
-      const x = this.xfState[b.rp.id];
-      if (x.on) continue;
-      x.prog++;
-      if (x.prog >= XF_NEED) {
-        x.on = true;
-        this.emit({ t: "xf", on: true, team: x.team, text: `X-Factor: ${shortName(b.rp)} is in the zone! ${XFACTORS[x.id].name}: ${XFACTORS[x.id].desc.toLowerCase()}.` });
+    const F = this.playFacts(res);
+    for (const b of this.bodies) {
+      const x = b.rp && this.xfState[b.rp.id];
+      if (!x) continue;
+      const X = XFACTORS[x.id];
+      const { good, bad, reset } = judgeXFactor(x.id, b, F);
+      const say = (on) => this.emit({ t: "xf", on, team: x.team, pid: b.rp.id, id: x.id, who: b.rp.last, name: shortName(b.rp), num: b.num });
+      if (good) x.cold = 0;
+      else if (F.scrimmage && b.team !== F.off) x.cold = (x.cold || 0) + 1;
+      if (bad || (x.on && X.cold && x.cold >= X.cold)) {
+        x.prog = 0;
+        if (x.on) { x.on = false; say(false); }
+      } else if (!x.on) {
+        x.prog = reset ? 0 : Math.min(X.need, x.prog + good);
+        if (x.prog >= X.need) { x.on = true; say(true); }
       }
     }
   }
@@ -1636,23 +1685,28 @@ export class Match {
       next = { type: "kickoff", team: res.team, free: true };
       this.result = { text: "Safety on the return." };
     } else if (res.kind === "touchback") {
-      this.startPossession(recv, 25, "Kickoff");
+      // (a fumble out of the other end zone gives the kicking team the touchback)
+      this.startPossession(endTeam, endTeam === recv ? 25 : 20, "Kickoff");
       this.ballX = 0;
-      this.result = { text: "Touchback." };
+      this.result = { text: res.text || "Touchback." };
     } else if (res.kind === "kick_oob") {
-      this.startPossession(recv, 40, "Kickoff");
+      // 25 yards from where it was kicked (the 40 on a normal kickoff), or where it went out if that's better
+      this.startPossession(recv, Math.max(100 - (P.kickY + 25), this.yfog(recv, res.z)), "Kickoff");
       this.ballX = 0;
-      this.result = { text: "Kickoff out of bounds. Ball at the 40." };
+      this.result = { text: `Kickoff out of bounds. Ball at the ${this.yardLineText(recv, this.los)}.` };
     } else {
       this.startPossession(endTeam, this.yfog(endTeam, res.z), "Kickoff");
       this.ballX = this.spotX(res.x);
-      if (endTeam === kick) {
+      if (endTeam === kick && P.fumbleBy) {
+        this.banner("FUMBLE RECOVERED!", this.teams[kick].abbr + " ball", "turnover", 2.4);
+        this.result = { text: "The return man fumbled and the kicking team recovered!" };
+      } else if (endTeam === kick) {
         const onside = P.onside;
         this.banner(onside ? "ONSIDE RECOVERED!" : "KICKING TEAM RECOVERS!", this.teams[kick].abbr + " ball", "turnover", 2.4);
         if (onside) this.achievementFlags.add("onside_" + kick);
         this.result = { text: onside ? "Onside kick recovered by the kicking team!" : "Muffed kickoff recovered by the kicking team!" };
       }
-      else this.result = { text: res.text || `Return to the ${this.yardLineText(endTeam, this.los)}.` };
+      else this.result = { text: res.kind === "fair" ? `Fair catch at the ${this.yardLineText(recv, this.los)}.` : res.text || `Return to the ${this.yardLineText(endTeam, this.los)}.` };
     }
     this.logPlay(this.result.text);
     this.pendingNext = next;
@@ -1685,25 +1739,27 @@ export class Match {
       this.emit({ t: "td", team: res.team }); this.play.tdScored = true;
       this.poss = res.team;
       next = { type: "pat", team: res.team };
-      this.result = { text: "Punt returned for a touchdown!" };
+      this.result = { text: res.team === recv ? "Punt returned for a touchdown!" : res.text || "Touchdown!" };
     } else if (res.kind === "safety") {
       this.score(this.other(res.team), 2, "safety");
       this.banner("SAFETY!", "", "td", 2.4);
       next = { type: "kickoff", team: res.team, free: true };
-      this.result = { text: "Safety!" };
+      this.result = { text: res.text || "Safety!" };
     } else if (res.kind === "touchback") {
-      this.startPossession(recv, 20, "Punt");
+      // (a fumble out of the other end zone gives the kicking team the touchback)
+      this.startPossession(endTeam, 20, "Punt");
       this.ballX = 0;
-      this.result = { text: "Punt into the end zone. Touchback." };
-    } else if (res.kind === "fake_fail" || (endTeam === kick && !P.kicked)) {
+      this.result = { text: res.text || "Punt into the end zone. Touchback." };
+    } else if (res.kind === "fake_fail" || (endTeam === kick && !P.kicked && !P.fumbleBy)) {
       // fake punt or blocked/recovered by kicking team behind the line
       return this.resolveScrimmageFromPunt(res);
     } else {
       const y = this.yfog(endTeam, res.z);
       this.startPossession(endTeam, y, "Punt");
       this.ballX = this.spotX(res.x);
-      if (endTeam === kick) { this.banner("MUFFED PUNT!", this.teams[kick].abbr + " recovers", "turnover", 2.4); this.result = { text: "Muffed punt recovered by the kicking team!" }; }
-      else this.result = { text: res.kind === "fair" ? `Fair catch at the ${this.yardLineText(recv, this.los)}.` : res.kind === "downed" ? `Punt downed at the ${this.yardLineText(recv, this.los)}.` : `Punt returned to the ${this.yardLineText(recv, this.los)}.` };
+      if (endTeam === kick && P.fumbleBy) { this.banner("FUMBLE RECOVERED!", this.teams[kick].abbr + " ball", "turnover", 2.4); this.result = { text: "The return man fumbled and the kicking team recovered!" }; }
+      else if (endTeam === kick) { this.banner("MUFFED PUNT!", this.teams[kick].abbr + " recovers", "turnover", 2.4); this.result = { text: "Muffed punt recovered by the kicking team!" }; }
+      else this.result = { text: res.kind === "fair" ? `Fair catch at the ${this.yardLineText(recv, this.los)}.` : res.oob ? `Out of bounds at the ${this.yardLineText(recv, this.los)}.` : res.kind === "downed" ? `Punt downed at the ${this.yardLineText(recv, this.los)}.` : `Punt returned to the ${this.yardLineText(recv, this.los)}.` };
     }
     this.logPlay(this.result.text);
     this.pendingNext = next;
@@ -2120,7 +2176,10 @@ export class Match {
 
   restore(S) {
     const keys = [...CK_KEYS, "time", "lastCall", "playClock"];
+    const fresh = this.xfState;
     for (const k of keys) if (S[k] !== undefined) this[k] = S[k];
+    // a game saved before the X-Factors changed: whoever has a different one now starts over
+    this.xfState = Object.fromEntries(Object.entries(fresh).map(([pid, x]) => [pid, S.xfState?.[pid]?.id === x.id ? { ...x, ...S.xfState[pid] } : x]));
     S.teams.forEach((t, i) => Object.assign(this.teams[i], t));
     this.pstats = new Map(Object.entries(S.pstats || {}));
     this.injured = new Set(S.injured || []);

@@ -48,6 +48,13 @@ var PROJECTS = [
         tags: ['3D', 'Sports']
     },
     {
+        id: 'hockey', img: '/images/hockey.jpg',
+        title: 'Hockey', url: '/games/hockey/',
+        cats: ['games'], kind: 'Sports', isNew: true,
+        desc: 'A 3D hockey game. Skate, deke, check and score, play a friend online, or chase the Carzzy Cup in the CHL, the Carzzy Hockey League.',
+        tags: ['3D', 'Sports', 'Multiplayer', 'Mobile friendly']
+    },
+    {
         id: 'decrossybus', img: '/images/decrossybus.jpg',
         title: 'DeCrossyBus', url: '/games/DeCrossyBus/',
         cats: ['games'], kind: 'Arcade',

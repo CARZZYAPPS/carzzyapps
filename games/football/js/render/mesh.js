@@ -41,11 +41,12 @@ export function shareAttributes(geometry) {
 
 export class MeshBuilder {
   // detail: 1, or less for fewer triangles
-  constructor(detail = 1) { this.detail = detail; this.pos = []; this.uv = []; this.col = []; this.si = []; this.sw = []; this.part = []; this.idx = []; this.parts = []; }
+  constructor(detail = 1) { this.detail = detail; this.pos = []; this.uv = []; this.col = []; this.si = []; this.sw = []; this.part = []; this.idx = []; this.parts = []; this.nrm = []; }
 
   // A grid of points. Rows run top to bottom and columns from the front toward +x (that's what faces outward).
   // at(i, j) -> [x, y, z]; o: { color (a color or (i, j, p) -> color), part (a number, or (i, j, p) -> number, for recolor()),
-  // uv(i, j, p) -> [u, v], bones(i, j, p) -> [a, b, weight of b], m (matrix), keep(i, j) -> false to leave a hole }
+  // uv(i, j, p) -> [u, v], bones(i, j, p) -> [a, b, weight of b], m (matrix), keep(i, j) -> false to leave a hole,
+  // normal(i, j, p) -> [x, y, z] to set which way a spot faces, or null to work it out from the shape }
   grid(rows, cols, at, o = {}) {
     const base = this.pos.length / 3;
     const fixed = typeof o.color === "function" ? null : new THREE.Color(o.color ?? "#fff");
@@ -54,6 +55,8 @@ export class MeshBuilder {
       const p = at(i, j);
       v.set(p[0], p[1], p[2]);
       if (o.m) v.applyMatrix4(o.m);
+      const n = o.normal && o.normal(i, j, p);
+      if (n) this.nrm.push([this.pos.length / 3, n]);
       this.pos.push(v.x, v.y, v.z);
       const c = fixed || new THREE.Color(o.color(i, j, p));
       this.col.push(c.r, c.g, c.b);
@@ -136,6 +139,7 @@ export class MeshBuilder {
         for (const i of same) N.setXYZ(i, x / l, y / l, z / l);
       }
     }
+    for (const [i, [x, y, z]] of this.nrm) { const l = Math.hypot(x, y, z) || 1; N.setXYZ(i, x / l, y / l, z / l); }
     return g;
   }
 }

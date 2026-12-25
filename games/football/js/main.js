@@ -11,6 +11,7 @@ import { ROUTE_LABELS } from "./engine/playbook.js";
 import * as S from "./engine/season.js";
 import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, loadSeason, deleteSeason, setStorage, loadLiveGame, saveLiveGame, clearLiveGame } from "./engine/progress.js";
 import { loadCloudSave, cloudStore, setCloudErrorHandler, setBeforeHide, isSignedIn } from "./cloud.js";
+import { pointsGameStarted, pointsGameFinished } from "./score.js";
 import { Hud } from "./ui/hud.js";
 import { deleteLogos, uploadedLogoOf } from "./logo-upload.js";
 import { loadLogoImage, BUILTIN_LOGO_URLS } from "./render/logos.js";
@@ -34,7 +35,7 @@ const SEND_IDLE = { direct: 200, relay: 400 };
 // a full packet at least this often on the reliable path (ms), in case a delta can't be used
 const KEYFRAME_EVERY = 3000;
 // commands a guest's prompts can send to the host
-const GUEST_CMDS = new Set(["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime"]);
+const GUEST_CMDS = new Set(["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime", "audible"]);
 
 class App {
   constructor() {
@@ -179,6 +180,7 @@ class App {
       } catch (err) { console.error("Couldn't resume the saved game.", err); }
     }
     if (cfg.mode === "season") this.saveLive();
+    pointsGameStarted(cfg);
     // the tutorial has its own instructions, so the commentators sit it out
     if (cfg.mode === "tutorial") this.booth.stop();
     else this.booth.start(this.match, { resumed: !!cfg.resume, playoff: cfg.mode === "season" && !!cfg.playoff, final: !!cfg.game?.final, weather: cfg.weather });
@@ -207,7 +209,7 @@ class App {
       { label: "Keep practicing", sub: "Stay on the field", fn: () => this.resume() },
       { label: "All lessons", fn: () => this.quitGame() },
     ].filter(Boolean);
-    this.hud.showModal("LESSON COMPLETE", `You finished the ${T.lesson.title} lesson.${next ? "" : " That's every lesson: you're ready for a real game!"}`, choices);
+    this.hud.showModal("Lesson complete", `You finished the ${T.lesson.title} lesson.${next ? "" : " That's every lesson: you're ready for a real game!"}`, choices);
     this.hud.modal.onEsc = () => this.resume();
     this.prompt = "pause";
   }
@@ -384,6 +386,7 @@ class App {
     const m = this.match;
     const cfg = this.gameCfg;
     const rewards = recordGame(this.profile, m, { mode: cfg.mode, playoff: cfg.playoff });
+    const points = pointsGameFinished(cfg, m);
     let subtitle = "";
     if (cfg.mode === "season") {
       const L = this.league;
@@ -410,7 +413,7 @@ class App {
     this.mode = "post";
     this.paused = false;
     if (rewards.levelUps.length) this.audio.ui("level");
-    this.screens.show("post", { match: m, rewards, mode: cfg.mode, subtitle });
+    this.screens.show("post", { match: m, rewards, points, mode: cfg.mode, subtitle });
     if (this.online) this.endOnlineGame();
   }
 
@@ -437,6 +440,21 @@ class App {
     m.submitPlay(id, flip, tempo);
     this.hud.closeOverlay();
     this.prompt = null;
+    this.input.clear();
+  }
+
+  openAudible() {
+    const m = this.match;
+    if (this.mode !== "game" || this.paused || this.replay || this.hud.pc || this.hud.modal || !m?.canAudible()) return;
+    this.input.clear();
+    this.audio.ui("click");
+    this.hud.openAudible(m);
+  }
+
+  callAudible(id) {
+    if (this.tutorial && !this.tutorial.allowPlay(id)) return;
+    this.hud.closeOverlay();
+    this.cmd("audible", id);
     this.input.clear();
   }
 
@@ -498,8 +516,9 @@ class App {
     const body = h("div", { class: "center muted" },
       `${m.teams[1].abbr} ${m.teams[1].score} – ${m.teams[0].abbr} ${m.teams[0].score} · ${m.quarter > 4 ? "OT" : "Q" + m.quarter} ${fmtClock(m.clock)}`,
       this.online ? h("div", { class: "small", style: { marginTop: "6px" } }, "Online game: the clock keeps running while this menu is open.") : null);
-    this.hud.showModal("PAUSED", body, [
+    this.hud.showModal("Paused", body, [
       { label: "Resume", fn: () => this.resume() },
+      { label: "X-Factors", sub: "Both teams' stars", fn: () => this.showStarsModal() },
       { label: "Controls", fn: () => this.showHelpModal() },
       { label: "Settings", fn: () => this.showSettingsModal() },
       cfg.mode === "online" ? { label: "Leave game", sub: "Ends the game for both of you", fn: () => this.quitGame() }
@@ -512,15 +531,21 @@ class App {
   showHelpModal() {
     const wasPaused = this.paused;
     this.paused = true;
-    const el = this.hud.showModal("CONTROLS", this.screens.helpContent(), [{ label: "Back", fn: () => (wasPaused ? this.showPauseMenu() : this.resume()) }], { kind: "help" });
+    const el = this.hud.showModal("Controls", this.screens.helpContent(), [{ label: "Back", fn: () => (wasPaused ? this.showPauseMenu() : this.resume()) }], { kind: "help" });
     el.querySelector(".modal").style.maxWidth = "980px";
     this.hud.modal.onEsc = () => (wasPaused ? this.showPauseMenu() : this.resume());
     this.prompt = "pause";
   }
 
+  showStarsModal() {
+    const el = this.hud.showModal("X-Factors and Superstars", this.hud.starList(this.match), [{ label: "Back", fn: () => this.showPauseMenu() }], { kind: "stars" });
+    el.querySelector(".modal").style.maxWidth = "980px";
+    this.hud.modal.onEsc = () => this.showPauseMenu();
+  }
+
   showSettingsModal() {
-    const el = this.hud.showModal("SETTINGS", this.screens.settingsPanel(), [{ label: "Back", fn: () => this.showPauseMenu() }], { kind: "settings" });
-    el.querySelector(".modal").style.maxWidth = "880px";
+    const el = this.hud.showModal("Settings", this.screens.settingsPanel(), [{ label: "Back", fn: () => this.showPauseMenu() }], { kind: "settings" });
+    el.querySelector(".modal").style.maxWidth = "980px";
     this.hud.modal.onEsc = () => this.showPauseMenu();
   }
 
@@ -569,8 +594,8 @@ class App {
     let want = null;
     const two = !!this.online;
     // online: the visiting team calls the toss and the other player waits
-    if (m.phase === "cointoss") want = !two || u === 1 ? "coin" : "coinwait";
-    else if (m.phase === "coinchoice" && m.coinWinner === u) want = "choice";
+    if (m.phase === "cointoss") want = two ? (u === 1 ? "coin" : "coinwait") : m.userTosses(u) ? "coin" : null;
+    else if (m.phase === "coinchoice" && m.coinWinner === u && m.userTosses(u)) want = "choice";
     else if (m.phase === "coinchoice" && two) want = "choicewait";
     else if (m.phase === "playcall") { const need = m.needsUserCall(); if (need) want = `pc-${need}`; }
     else if (m.phase === "pat" && m.patTeam === u && m.userCalls(u)) want = "pat";
@@ -581,16 +606,16 @@ class App {
     this.prompt = want;
     if (!want) return;
     if (want === "coin") {
-      this.hud.showModal("COIN TOSS", `You're the ${u === 0 ? "home" : "visiting"} team. Call it in the air!`, [
+      this.hud.showModal("Coin toss", `You're the ${u === 0 ? "home" : "visiting"} team. Call it in the air!`, [
         { label: "Heads", fn: () => this.cmd("coinToss", "heads") },
         { label: "Tails", fn: () => this.cmd("coinToss", "tails") },
       ]);
     } else if (want === "coinwait") {
-      this.hud.showModal("COIN TOSS", `The visiting team calls the toss. Waiting for ${opp}...`, []);
+      this.hud.showModal("Coin toss", `The visiting team calls the toss. Waiting for ${opp}...`, []);
     } else if (want === "choicewait") {
-      this.hud.showModal("COIN TOSS", `${m.teams[m.coinWinner].def.city} ${m.teams[m.coinWinner].def.name} won the toss. Waiting for ${opp} to choose...`, []);
+      this.hud.showModal("Coin toss", `${m.teams[m.coinWinner].def.city} ${m.teams[m.coinWinner].def.name} won the toss. Waiting for ${opp} to choose...`, []);
     } else if (want === "choice") {
-      this.hud.showModal("YOU WON THE TOSS", "Do you want the ball first?", [
+      this.hud.showModal("You won the toss", "Do you want the ball first?", [
         { label: "Receive", sub: "Get the ball now", fn: () => this.cmd("coinChoice", "receive") },
         { label: "Kick", sub: "Defer: ball to start the 2nd half", fn: () => this.cmd("coinChoice", "kick") },
       ]);
@@ -598,7 +623,7 @@ class App {
       this.hud.openPlaycall(want.slice(3), m, { user: u });
     } else if (want === "pat") {
       const d = m.teams[u].score - m.teams[1 - u].score;
-      this.hud.showModal("TOUCHDOWN! TRY FOR POINTS", `You ${d > 0 ? "lead" : d < 0 ? "trail" : "are tied"}${d ? ` by ${Math.abs(d)}` : ""} · ${m.quarter > 4 ? "OT" : "Q" + m.quarter} ${fmtClock(m.clock)}`, [
+      this.hud.showModal("Touchdown! Try for points", `You ${d > 0 ? "lead" : d < 0 ? "trail" : "are tied"}${d ? ` by ${Math.abs(d)}` : ""} · ${m.quarter > 4 ? "OT" : "Q" + m.quarter} ${fmtClock(m.clock)}`, [
         { label: "Kick PAT", sub: "1 point · from the 15", fn: () => this.cmd("choosePAT", "kick") },
         { label: "Go for two", sub: "2 points · from the 2", fn: () => this.cmd("choosePAT", "two") },
       ]);
@@ -612,7 +637,7 @@ class App {
           row("Rushing", T[1].stats.rushYds, T[0].stats.rushYds), row("First downs", T[1].stats.firstDowns, T[0].stats.firstDowns),
           row("Turnovers", T[1].stats.turnovers, T[0].stats.turnovers))),
         h("div", { class: "small muted center", style: { marginTop: "8px" } }, "Players got a breather: energy restored."));
-      this.hud.showModal("HALFTIME", body, [{ label: "Start 2nd half", fn: () => this.cmd("continueHalftime") }]);
+      this.hud.showModal("Halftime", body, [{ label: "Start 2nd half", fn: () => this.cmd("continueHalftime") }]);
     }
   }
 
@@ -665,6 +690,7 @@ class App {
         case "quarter": A.horn(); break;
         case "injury": if (loud) toast(`Injury: ${m.teams[e.team].abbr} ${e.pos} ${e.name} is down.`, "bad"); break;
         case "hot": if (loud) { A.ui("confirm"); toast(`Receiver ${e.key} hot route: ${ROUTE_LABELS[e.route] || e.route}`); } break;
+        case "audible": if (loud) { A.ui("confirm"); toast(`Audible: ${e.name}`); } break;
         case "hotsel": if (loud) A.ui("move"); break;
         case "switch": if (loud) A.ui("move"); break;
         case "meter": if (loud) A.ui("meter"); break;
@@ -672,7 +698,7 @@ class App {
         case "coin": if (loud) toast(`It's ${e.result}! ${m.teams[e.winner].def.city} ${m.teams[e.winner].def.name} win the toss.`); break;
         case "fair": if (loud) toast("Fair catch signaled."); break;
         case "move": if (e.kind === "hit") A.hit(0.5); break;
-        case "xf": if (loud) { toast(e.text, e.on ? (e.team === user ? "good" : "bad") : "info", 4200); if (e.on) A.crowd(0.6); } break;
+        case "xf": this.hud.xfactor(e); if (e.on) A.crowd(0.6); break;
         case "recall": if (loud) toast("Timeout: back to the huddle. Both teams can call a new play."); break;
         default: break;
       }
@@ -693,6 +719,7 @@ class App {
       if (code === "Escape" || code === "KeyP") { this.pause(); return; }
       if (code === "KeyV") { this.cycleCamera(); return; }
       if (code === "KeyT") { this.callTimeout(); return; }
+      if (code === "KeyN") { this.openAudible(); return; }
       if (code === "KeyH") { this.showHelpModal(); return; }
       if (code === "KeyY") { this.startReplay(); return; }
       if (code === "KeyM") { this.settings.minimap = !this.settings.minimap; saveProfile(this.profile); return; }
@@ -870,6 +897,7 @@ class App {
     if (name === "submitPlay") {
       if (m.phase === "playcall") m.submitPlay(String(a[0]), a[1] === -1 ? -1 : 1, ["normal", "hurry", "chew"].includes(a[2]) ? a[2] : "normal", g);
     } else if (name === "callTimeout") m.callTimeout(g);
+    else if (name === "audible") m.audible(String(a[0]), g);
     else if (name === "coinToss") { if (m.phase === "cointoss" && g === 1) m.coinToss(a[0] === "tails" ? "tails" : "heads"); }
     else if (name === "coinChoice") { if (m.phase === "coinchoice" && m.coinWinner === g) m.coinChoice(a[0] === "kick" ? "kick" : "receive"); }
     else if (name === "choosePAT") { if (m.phase === "pat" && m.patTeam === g) m.choosePAT(a[0] === "two" ? "two" : "kick"); }
@@ -1002,7 +1030,7 @@ class App {
     this.leaveOnline();
     this.booth.stop();
     this.paused = true;
-    this.hud.showModal("GAME OVER", text, [{ label: "Main menu", fn: () => { this.paused = false; this.quitGame(); } }]);
+    this.hud.showModal("Game over", text, [{ label: "Main menu", fn: () => { this.paused = false; this.quitGame(); } }]);
     this.prompt = "pause";
   }
 
@@ -1083,6 +1111,8 @@ class App {
       } else {
         if (inp.pressed.has("pause")) this.pause();
         if (inp.pressed.has("timeout")) this.callTimeout();
+        // LB at the line (on defense it switches players)
+        if (inp.pressed.has("cycle")) this.openAudible();
       }
     }
     if (this.mode === "game" && m) {

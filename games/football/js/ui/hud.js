@@ -1,12 +1,19 @@
 // In-game HUD: scorebug, banners, results, hints, kick meter, minimap, play calling and in-game modals.
 import { h, mount, clear } from "./dom.js";
 import { drawOffensePlay, drawDefensePlay } from "./diagram.js";
-import { OFF_GROUPS, playsInGroup, OFF_PLAY_BY_ID, DEF_GROUPS, defPlaysInGroup, DEF_PLAY_BY_ID, ROUTE_LABELS } from "../engine/playbook.js";
+import { OFF_GROUPS, playsInGroup, OFF_PLAY_BY_ID, DEF_GROUPS, defPlaysInGroup, audiblePlays, DEF_PLAY_BY_ID, ROUTE_LABELS } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
-import { shortName, overall, XFACTORS, XF_NEED } from "../engine/data.js";
+import { shortName, overall } from "../engine/data.js";
+import { XFACTORS, ABILITIES } from "../engine/xfactors.js";
 import { contrastText } from "../render/textures.js";
 import { playUnlocked } from "../engine/progress.js";
 import { icon, svg } from "./icons.js";
+
+// How far an X-Factor is from the zone: one mark per step.
+function xfPips(x) {
+  const n = XFACTORS[x.id].need;
+  return h("span", { class: `xf-pips${x.on ? " on" : ""}`, role: "img", "aria-label": x.on ? "In the zone" : `${x.prog} of ${n}` }, Array.from({ length: n }, (_, i) => h("i", { class: x.on || i < x.prog ? "f" : "" })));
+}
 
 export class Hud {
   constructor(app) {
@@ -39,15 +46,17 @@ export class Hud {
       h("div", { class: "ptag hidden", id: "ptag" }),
       h("div", { class: "prostat hidden", id: "prostat", role: "status" }),
       h("div", { class: "proedge hidden", id: "proedge", "aria-hidden": "true" }, h("span", { html: svg("up") }), h("b", null, "YOU")),
+      h("div", { class: "xfcard hidden", id: "xfcard", role: "status" }),
       h("div", { class: "wind hidden", id: "wind" }),
       h("div", { id: "meterBox" }),
       this.mini);
-    for (const id of ["sb-s0", "sb-s1", "sb-q", "sb-clock", "sb-dd", "sb-pc", "sb-to0", "sb-to1", "sb-p0", "sb-p1", "bannerBox", "result", "hint", "ptag", "prostat", "proedge", "wind", "meterBox"]) this.els[id] = document.getElementById(id);
+    for (const id of ["sb-s0", "sb-s1", "sb-q", "sb-clock", "sb-dd", "sb-pc", "sb-to0", "sb-to1", "sb-p0", "sb-p1", "bannerBox", "result", "hint", "ptag", "prostat", "proedge", "xfcard", "wind", "meterBox"]) this.els[id] = document.getElementById(id);
     if (m.wind && m.wind.mph >= 4 && m.weather !== "clear") {
       this.els.wind.classList.remove("hidden");
     }
     this.hintKey = "";
     this.ptKey = ""; this.proKey = "";
+    this.xfQueue = []; this.xfT = 0;
     this.root.classList.toggle("pro", !!m.pro);
     this.root.classList.remove("hidden");
   }
@@ -63,6 +72,8 @@ export class Hud {
     E["sb-s1"].textContent = m.teams[1].score;
     E["sb-q"].textContent = m.quarter > 4 ? "OT" : ordinal(m.quarter).toUpperCase();
     E["sb-clock"].textContent = fmtClock(m.clock);
+    // the ball was snapped (or the play blown dead) with the audible menu open
+    if (this.pc?.kind === "audible" && !m.canAudible()) this.closeOverlay();
     if (this.pc) this.updatePlaycallScore();
     for (const i of [0, 1]) {
       const tos = E[`sb-to${i}`].children;
@@ -84,6 +95,9 @@ export class Hud {
     // banner/result timers
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) clear(E.bannerBox); }
     if (this.resultT > 0) { this.resultT -= dt; if (this.resultT <= 0) E.result.classList.add("hidden"); }
+    // X-Factor cards, one at a time
+    if (this.xfT > 0) { this.xfT -= dt; if (this.xfT <= 0) E.xfcard.classList.add("hidden"); }
+    if (this.xfT <= 0 && this.xfQueue.length) this.showXfCard(this.xfQueue.shift());
     // wind
     if (!E.wind.classList.contains("hidden") && ctx.basis) {
       const w = m.wind;
@@ -116,9 +130,44 @@ export class Hud {
     this.ptKey = key;
     const e = m.energy.get(c.rp.id) ?? 100;
     const X = xf ? XFACTORS[xf.id] : null;
+    const ab = m.stars?.[c.rp.id]?.ab || [];
     mount(el, h("div", null, h("b", null, `#${c.rp.num} ${shortName(c.rp)}`), ` · ${c.pos || c.rp.pos}`, m.pro ? h("span", { class: "gold" }, " · PRO") : null),
       h("div", { class: "small muted" }, `OVR ${overall(c.rp)} · SPD ${c.rp.r.spd} · ${c.slot} · Energy ${Math.round(e)}%`),
-      X ? h("div", { class: "small", style: { color: xf.on ? "#ffd23f" : "#9aa4b2" } }, `X-Factor ${X.name}: ${xf.on ? "IN THE ZONE" : `${xf.prog}/${XF_NEED} big plays to get in the zone`}`) : null);
+      X ? h("div", { class: "small", style: { marginTop: "4px" } }, xfPips(xf), h("span", { class: xf.on ? "xf-on" : "" }, ` ${X.name}${xf.on ? ": in the zone" : ""}`)) : null,
+      X ? h("div", { class: "small muted" }, xf.on ? X.desc : X.how) : null,
+      ab.length ? h("div", { class: "small muted" }, icon("star"), ` ${ab.map((id) => ABILITIES[id].name).join(", ")}`) : null);
+  }
+
+  // A star got in the zone, or was knocked out of it.
+  xfactor(e) {
+    if (this.els?.xfcard) this.xfQueue = [...this.xfQueue.slice(-2), e];
+  }
+
+  showXfCard(e) {
+    const m = this.m, T = m.teams[e.team].def, X = XFACTORS[e.id];
+    const el = this.els.xfcard;
+    el.className = `xfcard${e.on ? " on" : ""}`;
+    mount(el, h("div", { class: "xf-badge" }, icon("xf")),
+      h("div", null, h("div", { class: "xf-who" }, `${T.abbr} #${e.num} ${e.name}`), h("div", { class: "xf-name" }, e.on ? X.name : "Out of the zone"), h("div", { class: "small" }, e.on ? X.desc : `Lost ${X.name}`)));
+    this.xfT = e.on ? 4.2 : 2.8;
+  }
+
+  // Both teams' stars: what each one does and how close he is to the zone (the pause menu).
+  starList(m) {
+    const team = (i) => {
+      const T = m.teams[i].def;
+      const stars = T.roster.filter((p) => m.stars[p.id]).sort((a, b) => (m.xfState[b.id] ? 1 : 0) - (m.xfState[a.id] ? 1 : 0) || overall(b) - overall(a));
+      return h("div", null, h("h3", null, `${T.city} ${T.name}`),
+        stars.length ? stars.map((p) => {
+          const x = m.xfState[p.id], X = x && XFACTORS[x.id];
+          return h("div", { class: `xf-row${x?.on ? " on" : ""}` },
+            h("div", null, h("b", null, `${p.pos} #${p.num} ${shortName(p)}`), m.injured.has(p.id) ? h("span", { class: "tag inj", style: { marginLeft: "6px" } }, "INJ") : null, X ? null : h("span", { class: "muted small" }, " · Superstar")),
+            X ? h("div", { class: "small" }, xfPips(x), h("span", { class: x.on ? "xf-on" : "gold" }, ` ${X.name}${x.on ? ": in the zone" : ""}`), ` · ${X.desc}`) : null,
+            X ? h("div", { class: "small muted" }, x.on ? `Knocked out if he ${X.out[0].toLowerCase()}${X.out.slice(1)}` : `${X.how} (${x.prog}/${X.need})`) : null,
+            m.stars[p.id].ab.map((id) => h("div", { class: "small muted" }, icon("star"), ` ${ABILITIES[id].name}: ${ABILITIES[id].desc.toLowerCase()}`)));
+        }) : h("div", { class: "small muted" }, "No stars on this team."));
+    };
+    return h("div", { class: "xf-list" }, team(1), team(0));
   }
 
   // Be a Pro: is he on the field or on the sideline (and why)? When he's on the field but
@@ -179,7 +228,7 @@ export class Hud {
         if (P.def === u && P.kind === "scrimmage") lines.push(`${K("WASD")} to shift before the snap · don't cross the line!`);
       } else if (P.off === u && P.kind === "scrimmage") {
         lines.push(`${K("SPACE")} or click the field to snap${P.offPlay?.type === "pass" ? ` · ${K("1")}-${K("5")} then ${K("W")}${K("S")}${K("A")}${K("D")}/${K("B")} hot route` : ""}`);
-        lines.push(`${K("T")} timeout · ${K("V")} camera · ${K("ESC")} pause`);
+        lines.push(`${m.canAudible(u) ? `${K("N")} audible (change the play) · ` : ""}${K("T")} timeout · ${K("V")} camera · ${K("ESC")} pause`);
       } else if (P.def === u && P.kind === "scrimmage") {
         lines.push(`${K("TAB")} or click a player to switch · ${K("WASD")} or hold the mouse to move him`);
         lines.push(`Don't cross the line before the snap!`);
@@ -203,7 +252,7 @@ export class Hud {
         } else if ((P.kind === "fg" || P.kind === "punt") && P.def === u && !P.kicked && !P.blocked) {
           lines.push(`${K("SPACE")} jump to block the kick`);
         } else if ((P.kind === "punt" || P.kind === "kickoff") && B.st === "air" && P.def === u) {
-          lines.push(`Your returner moves under the ball on his own${P.kind === "punt" ? ` · ${K("X")} fair catch` : ""}`);
+          lines.push(`Your returner moves under the ball on his own · ${K("X")} fair catch`);
         } else if (B.holder && B.holder.team !== u) {
           lines.push(`Your defender plays on his own until you move him · ${K("SPACE")} tackle${m.pro ? "" : " (switches player if you're far away)"}`);
           lines.push(`${K("WASD")} or hold the mouse to run at the pointer${m.pro ? "" : " · click a player to switch"} · ${K("SHIFT")} sprint`);
@@ -358,7 +407,7 @@ export class Hud {
     const score = h("div", { class: "scorebug pc-score" }, sbTeam(1), sbTeam(0),
       h("div", { class: "sb-mid" }, sbRefs.q = h("span", { class: "q" }, ""), sbRefs.clock = h("span", null, "")));
     const head = h("div", { class: "pc-head" },
-      h("div", null, h("div", { class: "pc-title" }, kind === "offense" ? "OFFENSE — CALL A PLAY" : "DEFENSE — CALL A PLAY"), h("div", { class: "pc-sit" }, sitText)),
+      h("div", null, h("div", { class: "pc-title" }, kind === "offense" ? "Offense: call a play" : "Defense: call a play"), h("div", { class: "pc-sit" }, sitText)),
       score);
     const groupBar = h("div", { class: "pc-groups" });
     const cards = h("div", { class: "pc-cards" });
@@ -427,6 +476,56 @@ export class Hud {
     pc.renderFoot = renderFoot;
   }
 
+  // Audible: at the line, pick another play from the same formation. The play clock keeps running,
+  // so the menu leaves the field and the scorebug in view.
+  openAudible(m) {
+    this.closeOverlay();
+    const P = m.play, u = m.userTeam;
+    const list = audiblePlays(P.offPlay).filter((p) => playUnlocked(this.app.profile, p));
+    const col = u === 0 ? m.teams[u].def.primary : "#f3f4f6";
+    const cancel = () => { this.app.audio.ui("back"); this.closeOverlay(); this.app.input.clear(); };
+    const cards = h("div", { class: "pc-cards" });
+    // Only presses that start on the menu count: on a phone it opens under the finger that
+    // tapped the Audible button, and letting go must not pick the card there.
+    let armed = false;
+    const tap = (fn) => () => { if (armed) fn(); };
+    const wrap = h("div", { class: "playcall audible", on: { pointerdown: () => { armed = true; } } },
+      h("div", { class: "pc-head" },
+        h("div", null, h("div", { class: "pc-title" }, "AUDIBLE"), h("div", { class: "pc-sit" }, `Current play: ${P.offPlay.name}`)),
+        h("button", { class: "btn", style: { marginLeft: "auto" }, on: { click: tap(cancel) } }, "Keep play", h("span", { class: "keyhint" }, " (N)"))),
+      cards);
+    const pc = { kind: "audible", sel: 0, list, wrap, cancel, renderFoot() {} };
+    pc.highlight = () => { pc.cardEls.forEach((e, i) => e.classList.toggle("sel", i === pc.sel)); pc.cardEls[pc.sel]?.scrollIntoView({ block: "nearest" }); };
+    pc.cardEls = list.map((p, i) => {
+      const cv = h("canvas");
+      drawOffensePlay(cv, p, P.flip, col);
+      return h("div", { class: "pcard", on: { click: tap(() => this.app.callAudible(p.id)), mouseenter: () => { if (this.app.input.touchMode) return; pc.sel = i; pc.highlight(); } } },
+        cv, h("div", { class: "pn" }, h("span", { class: "keyhint" }, `${i + 1}. `), p.name), h("div", { class: "pt" }, p.type === "pass" ? "Pass" : "Run"));
+    });
+    cards.append(...pc.cardEls);
+    this.overlay.appendChild(wrap);
+    this.pc = pc;
+    pc.highlight();
+  }
+
+  audibleKey(code) {
+    const pc = this.pc;
+    const cols = Math.max(1, getComputedStyle(pc.wrap.querySelector(".pc-cards")).gridTemplateColumns.split(" ").length);
+    const last = pc.list.length - 1;
+    const num = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+    if (num) { const p = pc.list[num[1] - 1]; if (p) this.app.callAudible(p.id); return true; }
+    if (code === "Enter" || code === "Space") { this.app.callAudible(pc.list[pc.sel].id); return true; }
+    if (code === "KeyN" || code === "Escape" || code === "KeyQ") { pc.cancel(); return true; }
+    if (code === "ArrowRight" || code === "KeyD") pc.sel = Math.min(last, pc.sel + 1);
+    else if (code === "ArrowLeft" || code === "KeyA") pc.sel = Math.max(0, pc.sel - 1);
+    else if (code === "ArrowDown" || code === "KeyS") pc.sel = Math.min(last, pc.sel + cols);
+    else if (code === "ArrowUp" || code === "KeyW") pc.sel = Math.max(0, pc.sel - cols);
+    else return false;
+    this.app.audio.ui("move");
+    pc.highlight();
+    return true;
+  }
+
   updatePlaycallScore() {
     const m = this.m, R = this.pc?.sb;
     if (!m || !R) return;
@@ -454,6 +553,7 @@ export class Hud {
   playcallKey(code) {
     const pc = this.pc;
     if (!pc) return false;
+    if (pc.kind === "audible") return this.audibleKey(code);
     const cols = Math.max(1, Math.floor((pc.wrap.querySelector(".pc-cards").clientWidth + 10) / 206));
     const n = pc.list.length;
     const groups = pc.kind === "offense" ? OFF_GROUPS : DEF_GROUPS;
@@ -481,7 +581,7 @@ export class Hud {
 export { ROUTE_LABELS };
 
 // Gamepad users see their buttons instead of keyboard keys (see input.js).
-const PAD_KEYS = { SPACE: "A", X: "X", SHIFT: "RT", TAB: "RB", C: "LB", R: "B", F: "Y", T: "Back", ESC: "Start", WASD: "L-stick" };
+const PAD_KEYS = { N: "LB", SPACE: "A", X: "X", SHIFT: "RT", TAB: "RB", C: "LB", R: "B", F: "Y", T: "Back", ESC: "Start", WASD: "L-stick" };
 function padLabels(line) {
   return line
     .replace(/ or click the field/g, "").replace(/Mouse: click a receiver to throw \(quick click = bullet, hold = lob\) · /g, "").replace(/Hold the mouse to run at the pointer · /g, "").replace(/ or right-click/g, "")

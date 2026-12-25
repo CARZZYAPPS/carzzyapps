@@ -260,7 +260,10 @@ export class Booth {
   on_timeout(e) { this.say(RESULT, this.cal({ t: e.team }, "timeout")); }
   on_twomin() { this.say(RESULT, this.cal({}, "twoMin"), this.duke("twoMin")); }
   on_injury(e) { this.injury = e.name.replace(/^\S+\s/, ""); }
-  on_xf(e) { if (e.on) this.say(CHAT, this.duke("zone")); }
+  on_xf(e) {
+    if (e.on) this.say(CHAT, this.cal({ p: e.who }, "zoneIn"), this.odds(0.5) && this.duke("zone"));
+    else if (this.odds(0.6)) this.say(CHAT, this.cal({ p: e.who }, "zoneOut"));
+  }
 
   on_quarter(e) {
     if (this.m.phase === "final") return;

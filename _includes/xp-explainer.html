@@ -1,0 +1,67 @@
+{% comment %}
+  How Carzzy XP works, shown with the leaderboards (home page Leaderboards
+  section and /games/Leaderboards/XP/). The numbers must match worker/xp.js
+  (XP_PER_MINUTE, GAMES maxXp, BEST_BONUS_XP, streakMultiplier, TIERS).
+  Parameter: board="yes" adds the "XP leaderboard" button.
+{% endcomment %}
+<style>
+    .hxp { margin-top: 20px; padding: 26px 26px 24px; border: 1px solid rgba(167, 139, 250, 0.35); border-radius: 18px;
+        background: radial-gradient(520px 260px at 0 0, rgba(167, 139, 250, 0.16), transparent 70%),
+                    radial-gradient(520px 260px at 100% 100%, rgba(0, 209, 178, 0.12), transparent 70%), #151515;
+        box-shadow: 0 18px 50px rgba(124, 77, 255, 0.12); color: #f2f2f2; text-align: left; }
+    .hxp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .hxp-title { display: flex; align-items: center; gap: 14px; }
+    .hxp-title svg { flex: none; width: 46px; height: 46px; filter: drop-shadow(0 0 10px rgba(107, 255, 230, 0.55)); }
+    .hxp-title h3 { margin: 0; font-size: 1.45rem; font-weight: 800; }
+    .hxp-title p { margin: 4px 0 0; color: #aaa; line-height: 1.5; }
+    .hxp-btn, .hxp-btn:visited { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px;
+        background: linear-gradient(90deg, #2ef0d1, #a78bfa); color: #0a0a0a; font-weight: 800; text-decoration: none; }
+    .hxp-btn:hover { box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.25), 0 6px 22px rgba(46, 240, 209, 0.45); }
+    .hxp-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 20px 0 0; padding: 0; list-style: none; }
+    .hxp-ways li { padding: 14px 16px; border: 1px solid #2c2c2c; border-radius: 14px; background: rgba(255, 255, 255, 0.03); }
+    .hxp-ways b { display: block; color: #6bffe6; font-size: 1.2rem; font-weight: 800; }
+    .hxp-ways span { display: block; margin-top: 2px; font-weight: 700; }
+    .hxp-ways small { display: block; margin-top: 4px; color: #aaa; font-size: 0.85rem; line-height: 1.45; }
+    .hxp-ranks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
+    .hxp-ranks li { padding: 10px 8px; border-top: 3px solid var(--c); border-radius: 10px; background: rgba(255, 255, 255, 0.03); text-align: center; }
+    .hxp-ranks b { display: block; color: var(--c); font-weight: 800; }
+    .hxp-ranks small { color: #aaa; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+    .hxp-fair { margin: 16px 0 0; color: #aaa; font-size: 0.9rem; line-height: 1.5; }
+    @media (max-width: 860px) {
+        .hxp-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .hxp-ranks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 480px) {
+        .hxp { padding: 20px 16px; }
+        .hxp-ways { grid-template-columns: minmax(0, 1fr); }
+        .hxp-ranks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .hxp-title svg { width: 38px; height: 38px; }
+    }
+</style>
+<div class="hxp" id="carzzy-xp">
+    <div class="hxp-top">
+        <div class="hxp-title">
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><defs><linearGradient id="hxp-outer" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0e1ff"/><stop offset=".45" stop-color="#d08cff"/><stop offset="1" stop-color="#a855f7"/></linearGradient><linearGradient id="hxp-inner" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6fffa"/><stop offset=".45" stop-color="#6bffe6"/><stop offset="1" stop-color="#1af2cf"/></linearGradient></defs><path d="M10 1l7.8 4.5v9L10 19l-7.8-4.5v-9z" fill="url(#hxp-outer)"/><path d="M10 3.2l5.9 3.4v6.8L10 16.8l-5.9-3.4V6.6z" fill="url(#hxp-inner)"/><path d="M10 3.2l5.9 3.4L10 10 4.1 6.6z" fill="#fff" opacity=".35"/></svg>
+            <div>
+                <h3>Carzzy XP</h3>
+                <p>Every game you play earns XP toward your rank. Sign in and your XP shows next to your picture at the top of every page.</p>
+            </div>
+        </div>
+        {% if include.board == "yes" %}<a class="hxp-btn" href="/games/Leaderboards/XP/">XP leaderboard <svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>{% endif %}
+    </div>
+    <ul class="hxp-ways">
+        <li><b>50 XP</b><span>Every active minute</span><small>In any game. Keep playing, not just keeping the tab open.</small></li>
+        <li><b>Up to 1,500 XP</b><span>Each round</span><small>The better you play, the more you earn, and harder games pay more.</small></li>
+        <li><b>+500 XP</b><span>New personal best</span><small>Beat your own best score in a game.</small></li>
+        <li><b>Up to 1.5x</b><span>Daily streak</span><small>Play every day: your XP multiplier grows each day and tops out on day 7.</small></li>
+    </ul>
+    <ul class="hxp-ranks" aria-label="Ranks">
+        <li style="--c:#a6a6a6"><b>Rookie</b><small>0</small></li>
+        <li style="--c:#4ade80"><b>Challenger</b><small>10,000</small></li>
+        <li style="--c:#38bdf8"><b>Pro</b><small>50,000</small></li>
+        <li style="--c:#a78bfa"><b>Elite</b><small>150,000</small></li>
+        <li style="--c:#f59e0b"><b>Master</b><small>400,000</small></li>
+        <li style="--c:#00d1b2"><b>Legend</b><small>1,000,000</small></li>
+    </ul>
+    <p class="hxp-fair">Only real play counts. Autoclickers, macros, mouse movers and idle tabs don't earn XP, and there's no limit on how much you can earn.</p>
+</div>

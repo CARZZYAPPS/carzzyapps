@@ -418,35 +418,6 @@ export const DIFFICULTIES = [
   { id: 3, name: "Legend", cpu: 10, user: -4, react: 0.68, qbIQ: 1.0, desc: "Elite CPU. Every mistake gets punished." },
 ];
 
-// X-Factors: a team's best players have one. Two big plays put him "in the zone"
-// (the boost below for the rest of the game) until a bad play knocks him out of it.
-export const XFACTORS = {
-  bazooka: { name: "Bazooka", pos: ["QB"], desc: "Throws farther and harder", boost: { thp: 10, tha: 4 } },
-  dime: { name: "Dime Dropper", pos: ["QB"], desc: "Pinpoint accuracy", boost: { tha: 10, awr: 6 } },
-  freight: { name: "Freight Train", pos: ["RB", "TE"], desc: "Runs through arm tackles", boost: { str: 12, car: 10, agi: 4 } },
-  speed: { name: "Speed Demon", pos: ["RB", "WR"], desc: "Extra burst and top speed", boost: { spd: 7, acc: 8 } },
-  glue: { name: "Glue Hands", pos: ["WR", "TE"], desc: "Catches anything near him", boost: { cth: 12, awr: 4 } },
-  wall: { name: "The Wall", pos: ["OL"], desc: "Holds every block", boost: { blk: 12, str: 8 } },
-  unstoppable: { name: "Unstoppable", pos: ["DL"], desc: "Sheds blocks fast", boost: { str: 10, agi: 6, tak: 4 } },
-  enforcer: { name: "Enforcer", pos: ["LB", "S"], desc: "Big hits and sure tackles", boost: { tak: 12, str: 6 } },
-  lockdown: { name: "Lockdown", pos: ["CB", "S"], desc: "Sticks to his man", boost: { cov: 12, spd: 3 } },
-  hawk: { name: "Ball Hawk", pos: ["CB", "S", "LB"], desc: "Turns tips into picks", boost: { cth: 12, awr: 8 } },
-  leg: { name: "Big Leg", pos: ["K", "P"], desc: "More power, steadier aim", boost: { kpw: 8, kac: 8 } },
-};
-export const XF_NEED = 2;
-
-// The X-Factor a player gets (the same one every game, picked from his id).
-export function xfactorFor(p) {
-  const ids = Object.keys(XFACTORS).filter((k) => XFACTORS[k].pos.includes(p.pos));
-  if (!ids.length) return null;
-  return ids[hashString(String(p.id)) % ids.length];
-}
-
-// The players on a team with an X-Factor: its three best, if they're good enough.
-export function xfactorPlayers(team) {
-  return [...team.roster].filter((p) => !p.inj).sort((a, b) => overall(b) - overall(a)).slice(0, 3).filter((p) => overall(p) >= 76);
-}
-
 export const WEATHERS = [
   { id: "clear", name: "Clear" },
   { id: "cloudy", name: "Overcast" },

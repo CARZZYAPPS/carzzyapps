@@ -19,6 +19,9 @@
     <loc>https://www.carzzyapps.com/games/football/</loc>
   </url>
   <url>
+    <loc>https://www.carzzyapps.com/games/hockey/</loc>
+  </url>
+  <url>
     <loc>https://www.carzzyapps.com/tools/Metronome/</loc>
   </url>
   <url>
@@ -53,6 +56,12 @@
   </url>
   <url>
     <loc>https://www.carzzyapps.com/games/Leaderboards/RR/</loc>
+  </url>
+  <url>
+    <loc>https://www.carzzyapps.com/games/Leaderboards/Football/</loc>
+  </url>
+  <url>
+    <loc>https://www.carzzyapps.com/games/Leaderboards/XP/</loc>
   </url>
   <url>
     <loc>https://www.carzzyapps.com/contact-us/</loc>
