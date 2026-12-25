@@ -518,6 +518,7 @@ class App {
       this.online ? h("div", { class: "small", style: { marginTop: "6px" } }, "Online game: the clock keeps running while this menu is open.") : null);
     this.hud.showModal("Paused", body, [
       { label: "Resume", fn: () => this.resume() },
+      { label: "X-Factors", sub: "Both teams' stars", fn: () => this.showStarsModal() },
       { label: "Controls", fn: () => this.showHelpModal() },
       { label: "Settings", fn: () => this.showSettingsModal() },
       cfg.mode === "online" ? { label: "Leave game", sub: "Ends the game for both of you", fn: () => this.quitGame() }
@@ -534,6 +535,12 @@ class App {
     el.querySelector(".modal").style.maxWidth = "980px";
     this.hud.modal.onEsc = () => (wasPaused ? this.showPauseMenu() : this.resume());
     this.prompt = "pause";
+  }
+
+  showStarsModal() {
+    const el = this.hud.showModal("X-Factors and Superstars", this.hud.starList(this.match), [{ label: "Back", fn: () => this.showPauseMenu() }], { kind: "stars" });
+    el.querySelector(".modal").style.maxWidth = "980px";
+    this.hud.modal.onEsc = () => this.showPauseMenu();
   }
 
   showSettingsModal() {
@@ -691,7 +698,7 @@ class App {
         case "coin": if (loud) toast(`It's ${e.result}! ${m.teams[e.winner].def.city} ${m.teams[e.winner].def.name} win the toss.`); break;
         case "fair": if (loud) toast("Fair catch signaled."); break;
         case "move": if (e.kind === "hit") A.hit(0.5); break;
-        case "xf": if (loud) { toast(e.text, e.on ? (e.team === user ? "good" : "bad") : "info", 4200); if (e.on) A.crowd(0.6); } break;
+        case "xf": this.hud.xfactor(e); if (e.on) A.crowd(0.6); break;
         case "recall": if (loud) toast("Timeout: back to the huddle. Both teams can call a new play."); break;
         default: break;
       }

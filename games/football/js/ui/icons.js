@@ -14,6 +14,8 @@ const PATHS = {
   chevR: [STROKE, '<path d="M6 3l5 5-5 5"/>'],
   play: [FILL, '<path d="M4.5 2.5v11l9-5.5z"/>'],
   star: [FILL, '<path d="M8 1.6l1.9 4 4.4.5-3.3 3 .9 4.3L8 11.2l-3.9 2.2.9-4.3-3.3-3 4.4-.5z"/>'],
+  // the X-Factor badge
+  xf: [STROKE, '<path d="M8 1.3l5.8 3.3v6.8L8 14.7l-5.8-3.3V4.6z"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8"/>'],
   diamond: [FILL, '<path d="M8 2l5 6-5 6-5-6z"/>'],
   lock: [STROKE, '<rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/>'],
   unlock: [STROKE, '<rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 014.8-1"/>'],

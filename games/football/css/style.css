@@ -218,6 +218,27 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .proedge b { font-family: var(--head); font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .prostat.flip { animation: none; } }
 @media (max-width: 760px) { .ptag { top: 74px; } }
+
+/* X-Factors: the card when a star gets in the zone, progress marks, the pause menu's list */
+.xf-on { color: #ff7a4d; font-weight: 700; }
+.xf-super { color: #7cc4ff; }
+.xf-pips { display: inline-flex; gap: 3px; vertical-align: 0.05em; }
+.xf-pips i { width: 12px; height: 6px; border-radius: 1px; background: rgba(255,255,255,0.22); }
+.xf-pips i.f { background: var(--gold); }
+.xf-pips.on i { background: #ff3d14; }
+.xfcard { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 12px; max-width: 320px; padding: 10px 16px 10px 12px; border-radius: 6px; background: rgba(8,12,18,0.9); border-left: 4px solid #8a94a3; box-shadow: 0 4px 18px rgba(0,0,0,0.45); animation: xfIn .3s ease-out; }
+.xfcard.hidden { display: none; }
+.xfcard.on { border-left-color: #ff3d14; }
+.xf-badge { font-size: 40px; line-height: 1; color: #8a94a3; }
+.xfcard.on .xf-badge { color: #ff7a4d; }
+.xf-who { font-size: 13px; color: #cfd7e2; }
+.xf-name { font-family: var(--head); font-size: 24px; line-height: 1.15; }
+@keyframes xfIn { from { opacity: 0; transform: translate(-30px, -50%); } to { opacity: 1; transform: translate(0, -50%); } }
+@media (prefers-reduced-motion: reduce) { .xfcard { animation: none; } }
+.xf-list { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-height: 60vh; overflow: auto; text-align: left; }
+.xf-row { padding: 8px 10px; margin-top: 6px; border-radius: 4px; background: rgba(255,255,255,0.05); border-left: 3px solid transparent; }
+.xf-row.on { border-left-color: #ff3d14; }
+@media (max-width: 760px) { .xf-list { grid-template-columns: 1fr; } }
 .wind { position: absolute; right: 18px; top: 74px; background: rgba(8,12,18,0.7); padding: 6px 10px; border-radius: 4px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
 .wind .arr { display: inline-block; font-size: 16px; }
 #minimap { position: absolute; right: 18px; bottom: 64px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.15); background: rgba(10,40,18,0.65); }
@@ -410,6 +431,10 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .gp-touch .wind { right: auto; left: 8px; top: 50px; }
 .gp-touch .prostat { left: 8px; top: 50px; padding: 5px 10px; gap: 7px; font-size: 11px; }
 .gp-touch .prostat b { font-size: 13px; }
+.gp-touch .xfcard { left: 8px; top: 34%; max-width: 230px; padding: 6px 10px 6px 8px; gap: 8px; font-size: 11px; pointer-events: none; }
+.gp-touch .xf-badge { font-size: 26px; }
+.gp-touch .xf-name { font-size: 16px; }
+.gp-touch .xf-who, .gp-touch .xfcard .small { font-size: 11px; }
 .gp-touch #hud.pro .wind { top: 84px; }
 .gp-touch .meter { top: 54px; width: min(320px, calc(100% - 24px)); }
 .gp-touch.gp-ingame #toasts { top: 50px; }

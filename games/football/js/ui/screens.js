@@ -1,6 +1,7 @@
 // Menu screens: main menu, quick game setup, season (setup, hub, draft), postgame, profile, settings, help.
 import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal, shareCodeModal } from "./dom.js";
-import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, makePlayer, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS, POSITIONS, positionsOf, posLabel, XFACTORS, xfactorFor } from "../engine/data.js";
+import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, makePlayer, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS, POSITIONS, positionsOf, posLabel } from "../engine/data.js";
+import { XFACTORS, ABILITIES, xfactorFor, starsOf } from "../engine/xfactors.js";
 import { makeLogoDataURL } from "../render/textures.js";
 import { SHAPES, EMBLEMS, logoOf, logoImageReady, loadLogoImage } from "../render/logos.js";
 import { LESSONS } from "../tutorial.js";
@@ -309,7 +310,7 @@ export class Screens {
     const playerBox = h("div", { class: "panel", style: { marginTop: "14px" } });
     const xfLine = (p) => {
       const id = xfactorFor(p);
-      return id ? h("div", { class: "small", style: { marginTop: "6px" } }, h("span", { class: "gold" }, `X-Factor: ${XFACTORS[id].name}`), ` · ${XFACTORS[id].desc}. Make two big plays to get in the zone.`) : null;
+      return id ? h("div", { class: "small", style: { marginTop: "6px" } }, h("span", { class: "gold" }, `X-Factor: ${XFACTORS[id].name}`), ` · ${XFACTORS[id].desc}. To get in the zone: ${lowFirst(XFACTORS[id].how)} (${XFACTORS[id].need}).`) : null;
     };
     const renderPlayer = () => {
       const howSeg = seg([{ id: "pick", name: "Pick a player" }, { id: "create", name: "Create your own" }], q.how, (v) => { q.how = v; renderPlayer(); }, { audio: this.audio });
@@ -1204,10 +1205,12 @@ export class Screens {
     const rows = S.rosterView(L, L.userTeam);
     if (!this.selPlayer || !rows.some((r) => r.p.id === this.selPlayer)) this.selPlayer = rows[0].p.id;
     const sel = rows.find((r) => r.p.id === this.selPlayer);
+    const stars = starsOf(team, L.pro?.id);
+    const starTag = (p) => { const s = stars[p.id]; return s ? h("span", { class: s.id ? "xf-on" : "xf-super", style: { marginLeft: "6px" }, role: "img", "aria-label": s.id ? "X-Factor" : "Superstar", title: s.id ? `X-Factor: ${XFACTORS[s.id].name}` : "Superstar" }, icon(s.id ? "xf" : "star")) : null; };
     const table = h("table", { class: "tbl" },
       h("thead", null, h("tr", null, h("th", null, "Pos"), h("th", null, "#"), h("th", null, "Name"), h("th", { class: "num" }, "Age"), h("th", { class: "num" }, "OVR"), h("th", { class: "num" }, "Salary"), h("th", { class: "num" }, "Yrs"), h("th", { class: "wide-only" }, "XP"), h("th", null, ""))),
       h("tbody", null, rows.map((r) => h("tr", { class: "click" + (r.p.id === this.selPlayer ? " me" : ""), on: { click: () => { this.selPlayer = r.p.id; this.audio.ui("click"); rerender(); } } },
-        h("td", null, posLabel(r.p)), h("td", null, r.p.num), h("td", null, fullName(r.p), L.pro?.id === r.p.id ? h("span", { class: "tag st", style: { marginLeft: "6px" } }, "YOU") : null, captain(r.p) ? h("span", { class: "tag st", style: { marginLeft: "6px" }, title: `${captain(r.p)} captain` }, "C") : null), h("td", { class: "num" }, r.p.age), h("td", { class: "num" }, ovrBadge(r.ovr)),
+        h("td", null, posLabel(r.p)), h("td", null, r.p.num), h("td", null, fullName(r.p), starTag(r.p), L.pro?.id === r.p.id ? h("span", { class: "tag st", style: { marginLeft: "6px" } }, "YOU") : null, captain(r.p) ? h("span", { class: "tag st", style: { marginLeft: "6px" }, title: `${captain(r.p)} captain` }, "C") : null), h("td", { class: "num" }, r.p.age), h("td", { class: "num" }, ovrBadge(r.ovr)),
         h("td", { class: "num small" }, S.fmtMoney(r.p.sal || 0)), h("td", { class: "num small", style: { color: r.p.yrs <= 1 ? "#ffd23f" : "" }, title: r.p.yrs <= 1 ? "Final season of his contract" : "" }, r.p.yrs || 1),
         h("td", { class: "wide-only" }, h("div", { class: "xpbar", style: { width: "60px" } }, h("div", { style: { width: `${S.playerLevelInfo(r.p).pct * 100}%` } }))),
         h("td", null, r.starts.length ? h("span", { class: "tag st", title: `Starts at ${r.starts.join(" and ")}` }, r.starts.length > 1 ? `Starter ${r.starts.join("/")}` : "Starter") : null, r.p.inj ? h("span", { class: "tag inj", style: { marginLeft: "4px" } }, `INJ ${r.p.inj}w`) : null)))));
@@ -1319,6 +1322,7 @@ export class Screens {
           if (S.releasePlayer(L, p.id)) { this.audio.ui("back"); this.app.saveLeague(); rerender(); }
         } } }, "Release")),
       L.pro ? null : this.contractBox(L, p, rerender),
+      starBox(S.teamById(L, L.userTeam), p, L.pro?.id),
       p.inj ? h("div", { class: "tag inj", style: { margin: "8px 0" } }, `Injured · out ${p.inj} week(s)`) : null,
       h("div", { class: "small muted", style: { margin: "8px 0 4px" } }, `Progress to next level-up: ${S.playerLevelInfo(p).xp}/100 XP`),
       h("div", { class: "xpbar" }, h("div", { style: { width: `${S.playerLevelInfo(p).pct * 100}%` } })),
@@ -1799,7 +1803,9 @@ export class Screens {
           row([K("SPACE")], "On defense against a punt or field goal: jump to block the kick. Get close to the kicker first"))),
         h("h3", { style: { marginTop: "12px" } }, "X-Factors"),
         h("table", null, h("tbody", null,
-          row([], "Each team's stars have an X-Factor. Two big plays put a star in the zone and boost his ratings; a bad play (a sack, a pick, a fumble, a miss) knocks him out of it"))),
+          row([], "A team's best players are X-Factors: before the snap they have an X on the grass under them. Each one has his own way to get in the zone, like a receiver catching two passes for 10+ yards. The X then glows and his zone ability works on every play until he's knocked out of it, like a quarterback by a sack"),
+          row([], "Superstars have a star under them. Their abilities, and an X-Factor's two extra ones, are always on"),
+          row([], "Pause the game and pick X-Factors to see what every star does, how he gets in the zone and how to knock him out"))),
         h("h3", { style: { marginTop: "12px" } }, "Be a Pro"),
         h("table", null, h("tbody", null,
           row([], "Pick a player from any club, or create your own, and play his whole career, season after season. Spend skill points to make him better, and ask for a trade from My Player if you want a new club. He's lit up in gold when he's on the field, and you watch from the sideline when he's off it. The CPU plays everyone else and calls the plays unless he's the quarterback")))),
@@ -1875,6 +1881,19 @@ export class Screens {
     this.root.appendChild(el);
     this.keyHandler = (code) => { if (code === "Escape") { this.show("main"); return true; } return false; };
   }
+}
+
+const lowFirst = (s) => s[0].toLowerCase() + s.slice(1);
+
+// A star's X-Factor and abilities, for his player card.
+function starBox(team, p, proId) {
+  const s = starsOf(team, proId)[p.id];
+  if (!s) return null;
+  const X = s.id && XFACTORS[s.id];
+  return h("div", null, h("h3", { style: { marginTop: "12px" } }, X ? "X-Factor" : "Superstar"),
+    X ? h("div", { class: "small" }, h("span", { class: "xf-on" }, icon("xf"), ` ${X.name}`), ` · ${X.desc}`) : null,
+    X ? h("div", { class: "small muted" }, `Gets in the zone: ${lowFirst(X.how)} (${X.need}). Knocked out: ${lowFirst(X.out)}.`) : null,
+    s.ab.map((id) => h("div", { class: "small", style: { marginTop: "3px" } }, h("span", { class: "xf-super" }, icon("star")), ` ${ABILITIES[id].name} · ${ABILITIES[id].desc} (always on)`)));
 }
 
 function nextUnlock(profile) {

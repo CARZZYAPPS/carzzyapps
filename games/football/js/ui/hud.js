@@ -3,10 +3,17 @@ import { h, mount, clear } from "./dom.js";
 import { drawOffensePlay, drawDefensePlay } from "./diagram.js";
 import { OFF_GROUPS, playsInGroup, OFF_PLAY_BY_ID, DEF_GROUPS, defPlaysInGroup, audiblePlays, DEF_PLAY_BY_ID, ROUTE_LABELS } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
-import { shortName, overall, XFACTORS, XF_NEED } from "../engine/data.js";
+import { shortName, overall } from "../engine/data.js";
+import { XFACTORS, ABILITIES } from "../engine/xfactors.js";
 import { contrastText } from "../render/textures.js";
 import { playUnlocked } from "../engine/progress.js";
 import { icon, svg } from "./icons.js";
+
+// How far an X-Factor is from the zone: one mark per step.
+function xfPips(x) {
+  const n = XFACTORS[x.id].need;
+  return h("span", { class: `xf-pips${x.on ? " on" : ""}`, role: "img", "aria-label": x.on ? "In the zone" : `${x.prog} of ${n}` }, Array.from({ length: n }, (_, i) => h("i", { class: x.on || i < x.prog ? "f" : "" })));
+}
 
 export class Hud {
   constructor(app) {
@@ -39,15 +46,17 @@ export class Hud {
       h("div", { class: "ptag hidden", id: "ptag" }),
       h("div", { class: "prostat hidden", id: "prostat", role: "status" }),
       h("div", { class: "proedge hidden", id: "proedge", "aria-hidden": "true" }, h("span", { html: svg("up") }), h("b", null, "YOU")),
+      h("div", { class: "xfcard hidden", id: "xfcard", role: "status" }),
       h("div", { class: "wind hidden", id: "wind" }),
       h("div", { id: "meterBox" }),
       this.mini);
-    for (const id of ["sb-s0", "sb-s1", "sb-q", "sb-clock", "sb-dd", "sb-pc", "sb-to0", "sb-to1", "sb-p0", "sb-p1", "bannerBox", "result", "hint", "ptag", "prostat", "proedge", "wind", "meterBox"]) this.els[id] = document.getElementById(id);
+    for (const id of ["sb-s0", "sb-s1", "sb-q", "sb-clock", "sb-dd", "sb-pc", "sb-to0", "sb-to1", "sb-p0", "sb-p1", "bannerBox", "result", "hint", "ptag", "prostat", "proedge", "xfcard", "wind", "meterBox"]) this.els[id] = document.getElementById(id);
     if (m.wind && m.wind.mph >= 4 && m.weather !== "clear") {
       this.els.wind.classList.remove("hidden");
     }
     this.hintKey = "";
     this.ptKey = ""; this.proKey = "";
+    this.xfQueue = []; this.xfT = 0;
     this.root.classList.toggle("pro", !!m.pro);
     this.root.classList.remove("hidden");
   }
@@ -86,6 +95,9 @@ export class Hud {
     // banner/result timers
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) clear(E.bannerBox); }
     if (this.resultT > 0) { this.resultT -= dt; if (this.resultT <= 0) E.result.classList.add("hidden"); }
+    // X-Factor cards, one at a time
+    if (this.xfT > 0) { this.xfT -= dt; if (this.xfT <= 0) E.xfcard.classList.add("hidden"); }
+    if (this.xfT <= 0 && this.xfQueue.length) this.showXfCard(this.xfQueue.shift());
     // wind
     if (!E.wind.classList.contains("hidden") && ctx.basis) {
       const w = m.wind;
@@ -118,9 +130,44 @@ export class Hud {
     this.ptKey = key;
     const e = m.energy.get(c.rp.id) ?? 100;
     const X = xf ? XFACTORS[xf.id] : null;
+    const ab = m.stars?.[c.rp.id]?.ab || [];
     mount(el, h("div", null, h("b", null, `#${c.rp.num} ${shortName(c.rp)}`), ` · ${c.pos || c.rp.pos}`, m.pro ? h("span", { class: "gold" }, " · PRO") : null),
       h("div", { class: "small muted" }, `OVR ${overall(c.rp)} · SPD ${c.rp.r.spd} · ${c.slot} · Energy ${Math.round(e)}%`),
-      X ? h("div", { class: "small", style: { color: xf.on ? "#ffd23f" : "#9aa4b2" } }, `X-Factor ${X.name}: ${xf.on ? "IN THE ZONE" : `${xf.prog}/${XF_NEED} big plays to get in the zone`}`) : null);
+      X ? h("div", { class: "small", style: { marginTop: "4px" } }, xfPips(xf), h("span", { class: xf.on ? "xf-on" : "" }, ` ${X.name}${xf.on ? ": in the zone" : ""}`)) : null,
+      X ? h("div", { class: "small muted" }, xf.on ? X.desc : X.how) : null,
+      ab.length ? h("div", { class: "small muted" }, icon("star"), ` ${ab.map((id) => ABILITIES[id].name).join(", ")}`) : null);
+  }
+
+  // A star got in the zone, or was knocked out of it.
+  xfactor(e) {
+    if (this.els?.xfcard) this.xfQueue = [...this.xfQueue.slice(-2), e];
+  }
+
+  showXfCard(e) {
+    const m = this.m, T = m.teams[e.team].def, X = XFACTORS[e.id];
+    const el = this.els.xfcard;
+    el.className = `xfcard${e.on ? " on" : ""}`;
+    mount(el, h("div", { class: "xf-badge" }, icon("xf")),
+      h("div", null, h("div", { class: "xf-who" }, `${T.abbr} #${e.num} ${e.name}`), h("div", { class: "xf-name" }, e.on ? X.name : "Out of the zone"), h("div", { class: "small" }, e.on ? X.desc : `Lost ${X.name}`)));
+    this.xfT = e.on ? 4.2 : 2.8;
+  }
+
+  // Both teams' stars: what each one does and how close he is to the zone (the pause menu).
+  starList(m) {
+    const team = (i) => {
+      const T = m.teams[i].def;
+      const stars = T.roster.filter((p) => m.stars[p.id]).sort((a, b) => (m.xfState[b.id] ? 1 : 0) - (m.xfState[a.id] ? 1 : 0) || overall(b) - overall(a));
+      return h("div", null, h("h3", null, `${T.city} ${T.name}`),
+        stars.length ? stars.map((p) => {
+          const x = m.xfState[p.id], X = x && XFACTORS[x.id];
+          return h("div", { class: `xf-row${x?.on ? " on" : ""}` },
+            h("div", null, h("b", null, `${p.pos} #${p.num} ${shortName(p)}`), m.injured.has(p.id) ? h("span", { class: "tag inj", style: { marginLeft: "6px" } }, "INJ") : null, X ? null : h("span", { class: "muted small" }, " · Superstar")),
+            X ? h("div", { class: "small" }, xfPips(x), h("span", { class: x.on ? "xf-on" : "gold" }, ` ${X.name}${x.on ? ": in the zone" : ""}`), ` · ${X.desc}`) : null,
+            X ? h("div", { class: "small muted" }, x.on ? `Knocked out if he ${X.out[0].toLowerCase()}${X.out.slice(1)}` : `${X.how} (${x.prog}/${X.need})`) : null,
+            m.stars[p.id].ab.map((id) => h("div", { class: "small muted" }, icon("star"), ` ${ABILITIES[id].name}: ${ABILITIES[id].desc.toLowerCase()}`)));
+        }) : h("div", { class: "small muted" }, "No stars on this team."));
+    };
+    return h("div", { class: "xf-list" }, team(1), team(0));
   }
 
   // Be a Pro: is he on the field or on the sideline (and why)? When he's on the field but

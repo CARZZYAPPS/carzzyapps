@@ -566,6 +566,11 @@ export const SIM = {
       // edge defenders fight off their blocks when the run comes around their side
       // (less extra on the hard difficulties, where everyone already reacts fast)
       if (this.wideRun(d)) rate *= 1 + 1.7 * Math.min(1, this.diff.react) ** 2;
+      // abilities (The Wall and Unstoppable cancel out)
+      const wall = es.some((e) => e.o.zone("wall")), power = d.zone("unstoppable");
+      if (wall !== power) rate *= wall ? 0.4 : 2;
+      if (es.some((e) => e.o.has(mode === "pass" ? "passpro" : "mauler"))) rate *= 0.8;
+      if (d.has(mode === "pass" ? "rusher" : "stuffer")) rate *= 1.25;
       d.shed = (d.shed || 0) + dt * rate * (0.6 + this.rng() * 0.8);
       // holding
       if (P.kind === "scrimmage" && !P.isTwoPt && !P.penalties.some((p) => !p.pre) && defPow - blkPow > 6 && this.rng() < dt * 0.006 * (1 + (defPow - blkPow) / 10)) {
@@ -573,6 +578,7 @@ export const SIM = {
       }
       if (d.shed >= 1) {
         d.shed = 0;
+        d.beatBy = o; // if he gets the sack, it's on this blocker
         for (const e of [...es]) { e.o.beatT = mode === "pass" ? 1.05 : 0.75; this.breakEng(e); }
         d.immuneT = mode === "pass" ? 1.0 : 0.7;
         d.vx += gx * 2.5; d.vz += gz * 2.5;
@@ -668,8 +674,9 @@ export const SIM = {
     for (const d of this.teamBodies(this.other(qb.team))) {
       if (d.state === "down") continue;
       const dd = dist(d.x, d.z, qb.x, qb.z);
-      const w = d.engaged ? 0.4 : 1;
-      if (dd < 3.2) p = Math.max(p, (3.2 - dd) / 3.2 * w);
+      const crush = d.zone("crusher");
+      const w = d.engaged && !crush ? 0.4 : 1, near = crush ? 4.5 : 3.2;
+      if (dd < near) p = Math.max(p, (near - dd) / near * w);
     }
     return p;
   },
@@ -681,7 +688,7 @@ export const SIM = {
     const bullet = opts.bullet ?? 0.6;
     const rx = qb.x + Math.sin(qb.face) * 0.35, rz = qb.z + Math.cos(qb.face) * 0.35, ry = 2.0;
     const vBul = 16 + thp * 0.1, vLob = 10.5 + thp * 0.075;
-    const vh = lerp(vLob, vBul, bullet);
+    const vh = lerp(vLob, vBul, bullet) * (qb.zone("bazooka") ? 1.1 : 1) * (qb.has("gunslinger") ? 1.05 : 1);
     let px = rec.x, pz = rec.z;
     for (let i = 0; i < 4; i++) {
       const d = dist(rx, rz, px, pz);
@@ -695,14 +702,18 @@ export const SIM = {
     px = clamp(px, -HALF_W - 1, HALF_W + 1);
     pz = clamp(pz, -END + 0.5, END - 0.5);
     let d = dist(rx, rz, px, pz);
-    const maxD = 30 + thp * 0.42;
+    const maxD = 30 + thp * 0.42 + (qb.zone("bazooka") ? 12 : 0);
     if (d > maxD) { const s = maxD / d; px = rx + (px - rx) * s; pz = rz + (pz - rz) * s; d = maxD; }
     const flight = Math.max(0.32, d / vh);
-    const pressure = this.pressureOn(qb);
-    const moving = clamp(qb.speed / qb.maxSpd, 0, 1);
+    const pressure = this.pressureOn(qb) * (qb.has("poise") ? 0.5 : 1);
+    const onMove = qb.zone("onmove") && qb.speed > 1.5;
+    const moving = onMove ? 0 : clamp(qb.speed / qb.maxSpd, 0, 1);
     let sigma = (0.22 + d * 0.026) * (1.5 - tha / 100 * 1.05) * (1 + pressure * 1.1) * (1 + moving * 0.5);
     if (this.userTeam >= 0) sigma *= this.isUser(qb.team) ? 1 - this.diff.user * 0.035 : 1 - this.diff.cpu * 0.02;
     if (this.weather === "wind") sigma *= 1.1;
+    if (qb.zone("dime")) sigma *= 0.35;
+    if (onMove) sigma *= 0.45;
+    if (qb.has("redarm") && this.los >= 80) sigma *= 0.7;
     if (opts.away) sigma = 0.5;
     const tx = px + gauss(this.rng) * sigma;
     const tz = pz + gauss(this.rng) * sigma * 0.8;
@@ -713,7 +724,7 @@ export const SIM = {
     B.st = "air"; B.holder = null; qb.hasBall = false;
     B.pass = { kind: "pass", thrower: qb, target: opts.away ? null : rec, tx, tz, t0: P.t, flight, attempted: new Set(), lateral: false, bullet, fromZ: qb.z };
     B.spin = 18;
-    P.thrown = true; P.passTarget = opts.away ? null : rec; P.throwT = P.t;
+    P.thrown = true; P.passTarget = P.thrownTo = opts.away ? null : rec; P.throwT = P.t;
     if (P.offPlay?.pass?.hail) P.hail = true;
     this.ps(qb.rp).pAtt++;
     if (!opts.away) this.ps(rec.rp).tgt++;
@@ -729,7 +740,7 @@ export const SIM = {
       if (dl.state === "down" || !(dl.pos === "DL" || dl.pos === "LB")) continue;
       const ex = dl.x - qb.x, ez = dl.z - qb.z;
       const along = ex * fx + ez * fz, perp = Math.abs(ex * fz - ez * fx);
-      if (along > 0.3 && along < 2.2 && perp < 0.8 && bullet > 0.4 && this.rng() < 0.12 + dl.r("tip") * 0.0035) {
+      if (along > 0.3 && along < 2.2 && perp < 0.8 && bullet > 0.4 && this.rng() < 0.12 + dl.r("tip") * 0.0035 + (dl.has("swat") ? 0.15 : 0)) {
         B.vx *= 0.15; B.vz *= 0.15; B.vy = 3 + this.rng() * 2;
         B.pass.target = null; B.pass.batted = true;
         this.ps(dl.rp).pd++;
@@ -1049,7 +1060,12 @@ export const SIM = {
       let p = 0.62 + b.r("cth") * 0.0036;
       p -= rel * 0.12;
       const opp = this.nearestOpponent(b);
-      if (opp.d < 1.7 && opp.b) p -= 0.36 * (this.coverRating(opp.b) / 80) * Math.pow((1.7 - opp.d) / 1.7, 0.8);
+      const glue = b.zone("glue");
+      if (!P.coverBy) P.coverBy = opp;
+      // how much a defender on him matters
+      let tight = glue ? 0.2 : opp.b?.zone("lockdown") ? 1.5 : 1;
+      if ((b.has("redtarget") && this.los >= 80) || (b.has("deep") && this.depthOf(b.z) >= 20)) tight *= 0.6;
+      if (opp.d < 1.7 && opp.b) p -= 0.36 * tight * (this.coverRating(opp.b) / 80) * Math.pow((1.7 - opp.d) / 1.7, 0.8);
       const sp = Math.hypot(B.vx, B.vz);
       if (sp > 22 && dist(b.x, b.z, pass.thrower.x, pass.thrower.z) < 11) p -= 0.08;
       if (b.state === "dive") p -= 0.1;
@@ -1061,7 +1077,8 @@ export const SIM = {
       const open = !opp.b || opp.d > 2.2;
       if (open && b === pass.target && b.state !== "dive" && !pass.batted && !pass.tipped && rel < 0.75) p = Math.max(p, 0.94 + (1 - rel) * 0.06);
       if (this.rng() < clamp(p, 0.05, 0.99)) { this.catchPass(b); return; }
-      // drop or tip
+      // drop or tip (it's on him if nobody was there to make it hard)
+      if (open && b === pass.target && !pass.tipped && !pass.batted) P.dropBy = b;
       if (this.rng() < 0.22) {
         B.vx = B.vx * 0.2 + gauss(this.rng) * 1.5; B.vz = B.vz * 0.2 + gauss(this.rng) * 1.5; B.vy = 2.5 + this.rng() * 2;
         this.tipBall(b);
@@ -1080,6 +1097,8 @@ export const SIM = {
     let pDef = clamp(0.3 + (this.coverRating(b) - 55) * 0.007, 0.12, 0.65) * (1 - rel * 0.3);
     if (b.ctrl && b.state === "jump") { pInt += 0.12; pDef += 0.1; }
     if (pass.tipped) pInt = pInt * 0.6 + 0.04;
+    if (b.zone("hawk")) pInt = pInt * 1.8 + 0.04;
+    if (b.zone("lockdown")) pDef += 0.15;
     pInt *= 1 + userBoost * 0.03;
     const r = this.rng();
     if (r < pInt) { this.interceptPass(b); return; }
@@ -1087,6 +1106,7 @@ export const SIM = {
       B.vx = B.vx * 0.25 + gauss(this.rng) * 1.6; B.vz = B.vz * 0.25 + gauss(this.rng) * 1.6; B.vy = 1.5 + this.rng() * 2.5;
       this.tipBall(b);
       P.brokenUpBy = b;
+      if (!P.coverBy) P.coverBy = { b, d: 0 };
       this.ps(b.rp).pd++;
       this.emit({ t: "deflect" });
       if (this.humans) this.emit({ t: "banner", text: "PASS BROKEN UP", sub: "", kind: "info", dur: 1, only: b.team });
@@ -1489,9 +1509,17 @@ export const SIM = {
       if (this.isUser(c.team)) p -= this.diff.user * 0.012 + (this.diff.cpu > 0 ? 0 : 0.02);
       else p -= this.diff.cpu * 0.01;
     }
+    if (c.has("goalback") && this.yfog(c.team, c.z) >= 90) p -= 0.12;
     p = clamp(p * factor, 0.06, 0.97);
+    // zone abilities: one tackler a play is beaten outright, unless he's an Enforcer in the zone
+    const sure = d.zone("enforcer");
+    const dodging = c.state === "juke" || c.state === "spin";
+    const beats = c.state !== "dive" && !c.xfUsed && (c.zone("freight") || (c.zone("ankles") && dodging) || (c.zone("yac") && P.completion?.receiver === c));
+    if (beats) { c.xfUsed = true; if (!sure) p = Math.min(p, 0.1); }
+    else if (sure && factor === 1) p = Math.max(p, 0.94);
     if (this.rng() < p) {
-      const fumP = 0.01 + Math.max(0, 75 - c.r("car")) * 0.0013 + (d.hitStick ? 0.08 : 0) + (c === P.passer && !P.thrown ? 0.035 : 0) - (c.state === "dive" ? 0.008 : 0);
+      const loose = (sure ? 0.03 : 0) + (d.has("strip") ? 0.02 : 0);
+      const fumP = (c.has("grip") ? 0.25 : 1) * (loose + 0.01 + Math.max(0, 75 - c.r("car")) * 0.0013 + (d.hitStick ? 0.08 : 0) + (c === P.passer && !P.thrown ? 0.035 : 0) - (c.state === "dive" ? 0.008 : 0));
       if (this.rng() < fumP && c.state !== "kneel") {
         d.state = "down"; d.stT = 1.2;
         this.ps(d.rp).tkl++;
@@ -1502,6 +1530,7 @@ export const SIM = {
       this.carrierDown(c, d, "tackle");
     } else {
       d.tackleCd = 0.9;
+      if (factor === 1) (P.missed ||= new Set()).add(d);
       if (d.state === "dive") { d.state = "down"; d.stT = 1.0; }
       else { d.state = "stumble"; d.stT = 0.55; }
       c.vx *= 0.78; c.vz *= 0.78;

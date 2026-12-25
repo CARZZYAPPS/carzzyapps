@@ -282,7 +282,10 @@ export class Booth {
   on_timeout(e) { this.say(RESULT, [CAL, `Timeout, ${this.m.teams[e.team].def.name}.`]); }
   on_twomin() { this.say(RESULT, [CAL, "That's the two-minute warning."], [DUKE, "Now the clock matters as much as the yards."]); }
   on_injury(e) { this.injury = e.name.replace(/^\S+\s/, ""); }
-  on_xf(e) { if (e.on) this.say(CHAT, [DUKE, "Watch this guy, Cal. He's in the zone right now!"]); }
+  on_xf(e) {
+    if (e.on) this.say(CHAT, [DUKE, this.one("xf", `Watch ${e.who}, Cal. He's in the zone right now!`, `${e.who} is feeling it. He's in the zone!`, `Look out, ${e.who} just got in the zone.`)]);
+    else this.say(CHAT, this.odds(0.6) && [DUKE, this.one("xfout", `That cools off ${e.who}. He's out of the zone.`, `That's how you knock ${e.who} out of the zone.`)]);
+  }
 
   on_quarter(e) {
     const m = this.m;

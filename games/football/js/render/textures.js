@@ -346,6 +346,34 @@ export function footballIconTexture() {
   return t;
 }
 
+// The badge on the grass under a star player: a hexagon with an X (X-Factor, `lit` in the zone)
+// or a star (Superstar).
+export function starBadgeTexture(kind, lit = false) {
+  const c = canvas(128, 128);
+  const g = c.getContext("2d");
+  const poly = (n, r, turn, r2 = r) => {
+    g.beginPath();
+    for (let i = 0; i < n; i++) { const a = turn + i / n * Math.PI * 2, q = i % 2 ? r2 : r; g.lineTo(64 + Math.cos(a) * q, 64 + Math.sin(a) * q); }
+    g.closePath();
+  };
+  g.lineJoin = g.lineCap = "round";
+  if (kind === "xf") {
+    poly(6, 56, Math.PI / 6);
+    g.fillStyle = lit ? "#ff3d14" : "rgba(10,14,20,0.8)"; g.fill();
+    g.lineWidth = 8; g.strokeStyle = lit ? "#ffe9a8" : "#e8edf4"; g.stroke();
+    g.beginPath(); g.moveTo(42, 40); g.lineTo(86, 88); g.moveTo(86, 40); g.lineTo(42, 88);
+    g.lineWidth = 15; g.strokeStyle = "#ffffff"; g.stroke();
+  } else {
+    poly(10, 58, -Math.PI / 2, 25);
+    g.fillStyle = "#7cc4ff"; g.fill();
+    g.lineWidth = 6; g.strokeStyle = "rgba(10,14,20,0.85)"; g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
 export function makeScoreboardCanvas() { return canvas(1024, 512); }
 
 export function drawScoreboard(c, home, away, hs, as, q, clock, msg = "") {

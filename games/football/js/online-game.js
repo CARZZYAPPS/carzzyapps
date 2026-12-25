@@ -58,6 +58,8 @@ export function packState(m, guest, events, ack = 0) {
     km: K ? { phase: K.phase, aim: K.aim, power: K.power, tap: !!K.tap, kind: K.kind } : null,
     ack, cm: (() => { const c = m.sideField(guest, "controlled"); return c ? [r3(c.maxSpd), r3(c.accel), r3(c.burst ?? 1), c.r("agi")] : null; })(),
     ctl: bodyRef(m, m.sideField(guest, "controlled")), hrs: bodyRef(m, m.sideField(guest, "hotRouteSel")),
+    // X-Factors on their way to the zone or in it
+    xf: Object.entries(m.xfState).filter(([, x]) => x.prog || x.on).map(([pid, x]) => [pid, x.id, x.prog, x.on ? 1 : 0]),
     gat: m.gatorade || null, wind: m.wind, b: bodies, ball, pass, play,
     ev: events.filter((e) => !(e.only != null && e.only !== guest) && !(e.side != null && e.side !== guest)).map((e) => packEvent(m, e)),
   };
@@ -236,6 +238,10 @@ export class Mirror {
     m.kickMeter = st.km;
     m.gatorade = st.gat;
     if (st.wind) m.wind = st.wind;
+    if (st.xf) {
+      for (const x of Object.values(m.xfState)) { x.prog = 0; x.on = false; }
+      for (const [pid, id, prog, on] of st.xf) if (m.xfState[pid]) Object.assign(m.xfState[pid], { id, prog, on: !!on });
+    }
     st.b.forEach((a, i) => {
       const b = m.bodies[i];
       const rp = a[0] >= 0 ? m.teams[b.team].def.roster[a[0]] : null;

@@ -1,7 +1,7 @@
 // Three.js stadium renderer: field, stands, players, ball, markers, weather, camera.
 import * as THREE from "three";
 import { BallHands } from "./hands.js";
-import { makeFieldTexture, makeCrowdTexture, badgeTexture, footballIconTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
+import { makeFieldTexture, makeCrowdTexture, badgeTexture, footballIconTexture, starBadgeTexture, makeScoreboardCanvas, drawScoreboard, contrastText } from "./textures.js";
 import { TeamLook, PlayerModel } from "./players.js";
 import { makeReflections } from "./outfit.js";
 import { RefCrew } from "./refs.js";
@@ -390,6 +390,15 @@ export class GameRenderer {
     this.carrierIcon = new THREE.Sprite(new THREE.SpriteMaterial({ map: footballIconTexture(), depthTest: false, transparent: true }));
     this.carrierIcon.scale.set(0.85, 0.85, 1); this.carrierIcon.renderOrder = 11; this.carrierIcon.visible = false;
     root.add(this.carrierGlow, this.carrierRing, this.carrierIcon);
+    // badges on the grass under star players (X-Factors and Superstars)
+    this.starTex = { super: starBadgeTexture("super"), xf: starBadgeTexture("xf"), zone: starBadgeTexture("xf", true) };
+    const starGeo = new THREE.PlaneGeometry(1, 1);
+    this.starMarks = Array.from({ length: 22 }, () => {
+      const s = new THREE.Mesh(starGeo, new THREE.MeshBasicMaterial({ map: this.starTex.super, transparent: true, depthWrite: false }));
+      s.rotation.set(-Math.PI / 2, 0, 0, "YXZ"); s.position.y = 0.028; s.visible = false;
+      root.add(s);
+      return s;
+    });
     // catch flash: a ring that bursts out from the player who caught the ball
     this.catchRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 40), new THREE.MeshBasicMaterial({ color: 0x4cd685, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
     this.catchRing.rotation.x = -Math.PI / 2; this.catchRing.position.y = 0.05; this.catchRing.visible = false;
@@ -591,6 +600,28 @@ export class GameRenderer {
     }
   }
 
+  // Before the snap every star has his badge under him; during the play only the ones in the
+  // zone keep it, so the field stays easy to read.
+  updateStarMarks(m, view, bodies) {
+    const presnap = m.phase === "presnap", show = (presnap || m.phase === "live") && !view.attractClean && !view.replay && view.user >= 0;
+    const el = this.camera.matrixWorld.elements;
+    const yaw = Math.atan2(el[8], el[10]); // turned to be read from where the camera is
+    for (let i = 0; i < 22; i++) {
+      const s = this.starMarks[i], b = bodies[i];
+      const star = show && b?.rp && b.state !== "down" ? m.stars?.[b.rp.id] : null;
+      const zone = !!star && !!m.xfState[b.rp.id]?.on;
+      s.visible = !!star && (presnap || zone);
+      if (!s.visible) continue;
+      const tex = this.starTex[zone ? "zone" : star.tier];
+      if (s.material.map !== tex) s.material.map = tex;
+      s.material.opacity = zone ? 1 : 0.9;
+      s.scale.setScalar(zone ? 2 + Math.sin(this.time * 6) * 0.14 : star.tier === "xf" ? 1.6 : 1.3);
+      s.rotation.y = yaw;
+      // a bit toward the camera, so his legs don't hide it
+      s.position.set(b.x + Math.sin(yaw) * 0.45, 0.028, b.z + Math.cos(yaw) * 0.45);
+    }
+  }
+
   updateMarkers(dt, m, view, bodies, B) {
     const P = m.play;
     const user = view.user;
@@ -619,6 +650,7 @@ export class GameRenderer {
         this.catchRing.material.opacity = 0.9 * (1 - k);
       }
     }
+    this.updateStarMarks(m, view, bodies);
     // controlled player
     const c = m.controlled;
     if (c && user >= 0 && c.team === user && (presnap || live) && c.state !== "down" && !view.replay) {
