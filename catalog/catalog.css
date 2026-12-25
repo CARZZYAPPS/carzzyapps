@@ -199,7 +199,7 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
 /* ---------- Category tiles ---------- */
 .cz-cats {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
 }
 .cz-cat {
@@ -260,8 +260,6 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
 /* ---------- Cover art (patterns, per category) ---------- */
 [data-cover="games"] { --pattern: repeating-linear-gradient(135deg, rgba(0, 209, 178, 0.22) 0 2px, transparent 2px 16px); }
 [data-cover="tools"] { --pattern: radial-gradient(rgba(0, 209, 178, 0.45) 1.4px, transparent 1.6px) 0 0 / 18px 18px; }
-[data-cover="math"]  { --pattern: linear-gradient(rgba(0, 209, 178, 0.22) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, rgba(0, 209, 178, 0.22) 1px, transparent 1px) 0 0 / 22px 22px; }
-[data-cover="music"] { --pattern: repeating-linear-gradient(90deg, rgba(0, 209, 178, 0.3) 0 3px, transparent 3px 12px); }
 
 .cz-cover {
     --glow: 50%;
@@ -280,10 +278,6 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
     background: var(--pattern);
     opacity: 0.8;
     transition: transform 0.6s ease;
-}
-[data-cover="music"] .cz-cover::before {
-    -webkit-mask-image: linear-gradient(0deg, #000 20%, transparent 90%);
-    mask-image: linear-gradient(0deg, #000 20%, transparent 90%);
 }
 .cz-cover::after {
     content: "";
@@ -584,7 +578,6 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
 /* ---------- Responsive ---------- */
 @media (max-width: 960px) {
     .hero-grid { grid-template-columns: 1fr; gap: 36px; }
-    .cz-cats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cz-shelf { grid-auto-columns: minmax(260px, 42%); }
 }
 

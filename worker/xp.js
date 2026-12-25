@@ -59,7 +59,7 @@ export const GAMES = {
 // Rhythm Runner and Mastermind singleplayer earn XP by rounds instead.
 const GAME_PAGES = [
   "/games/basketball/", "/games/hockey-shootout/", "/games/hockey/", "/games/mastermind/multiplayer/",
-  "/games/decrossybus/", "/games/crema-rush/", "/games/card-games/", "/math/radical-clicker/", "/games/trivia/",
+  "/games/decrossybus/", "/games/crema-rush/", "/games/card-games/", "/games/radical-clicker/", "/games/trivia/",
   "/games/right-on-time/", "/tools/carzzy-chords/", "/games/jeopardy/",
 ];
 

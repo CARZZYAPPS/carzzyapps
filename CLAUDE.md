@@ -6,7 +6,7 @@
 - The repo moved to `https://github.com/CARZZYAPPS/carzzyapps.git`. If `origin` still points to the old `carzzyapps.github.io` URL, update it: `git remote set-url origin https://github.com/CARZZYAPPS/carzzyapps.git`.
 
 ## Folders
-- Every game and tool lives in its main category's folder (`/games/mastermind/`, `/tools/Metronome/`, `/math/Radical-Clicker/`), which is also the first of its `cats` in `/catalog/catalog.js`. If a new one fits more than one category, ask which folder it goes in.
+- There are two categories, Games and Tools. Every game and tool lives in its main category's folder (`/games/mastermind/`, `/tools/Metronome/`), which is also the first of its `cats` in `/catalog/catalog.js`. If a new one fits more than one category, ask which folder it goes in.
 - When a page moves, add its old address to `_redirects` (Cloudflare reads it; both the plain path and the `/*` line are needed) so old and shared links keep working.
 
 ## Shared auth scripts
