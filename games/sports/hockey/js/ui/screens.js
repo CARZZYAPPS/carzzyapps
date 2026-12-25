@@ -230,7 +230,7 @@ export class Screens {
       if (this.cur !== "onlineLobby" || app.room !== room) return;
       if (!room.opponentUid) {
         mount(box, h("div", { class: "panel center", style: { maxWidth: "560px" } }, room.code ? [h("div", { class: "muted small" }, "GAME CODE"), h("div", { class: "bigcode" }, room.code), h("div", { class: "small muted" }, "Send this code to a friend. They pick Online Multiplayer, then Join."),
-          this.btn([icon("share"), " Share"], () => shareCodeModal(room.code, { name: "Carzzy Hockey", path: "/games/hockey/" }), "btn primary", { style: { marginTop: "12px" } })] : h("div", null, "Looking for an opponent..."),
+          this.btn([icon("share"), " Share"], () => shareCodeModal(room.code, { name: "Carzzy Hockey", path: "/games/sports/hockey/" }), "btn primary", { style: { marginTop: "12px" } })] : h("div", null, "Looking for an opponent..."),
         h("div", { class: "small muted", style: { marginTop: "10px" } }, "Waiting for another player to join.")));
         return;
       }

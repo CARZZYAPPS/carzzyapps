@@ -89,7 +89,7 @@ export function confirmModal(title, body, { ok = "OK", cancel = "Cancel", danger
 
 // Share dialog for a private online game's code: copy the code or an invite
 // link, or use the device's share sheet where there is one.
-export function shareCodeModal(code, { name = "Carzzy Football", path = "/games/football/" } = {}) {
+export function shareCodeModal(code, { name = "Carzzy Football", path = "/games/sports/football/" } = {}) {
   const url = `${location.origin}${path}?join=${code}`;
   const text = `Play me in ${name}! Join with code ${code}`;
   const prevFocus = document.activeElement;

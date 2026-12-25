@@ -25,7 +25,7 @@ export class Audio {
     this.clips = {};
     // which recordings to load and from where (hockey sets its own)
     this.clipNames = CLIPS;
-    this.clipUrl = (name) => `/games/football/audio/${name}.mp3?v=1`;
+    this.clipUrl = (name) => `/games/sports/football/audio/${name}.mp3?v=1`;
     this.loops = LOOPS;
     this.lastCheer = -99;
     this.lastOoh = -99;

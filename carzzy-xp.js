@@ -302,7 +302,7 @@
     function isGamePage() {
         // Rhythm Runner, Mastermind singleplayer and Football earn XP by rounds instead.
         // Keep in step with GAME_PAGES in worker/xp.js.
-        return /^\/(games\/(rhythm-runner|mastermind\/singleplayer|football|basketball|hockey-shootout|hockey|mastermind\/multiplayer|decrossybus|crema-rush|card-games|trivia|right-on-time|jeopardy)|tools\/carzzy-chords|other\/radical-clicker)\//i
+        return /^\/(games\/(rhythm-runner|mastermind\/singleplayer|sports\/(football|basketball|hockey-shootout|hockey)|mastermind\/multiplayer|decrossybus|crema-rush|card-games|trivia|right-on-time|jeopardy)|tools\/carzzy-chords|other\/radical-clicker)\//i
             .test(location.pathname);
     }
 

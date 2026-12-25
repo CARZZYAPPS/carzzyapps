@@ -4,7 +4,7 @@
 //   POST /api/hockey/score
 //   body: { idToken, gameId, mode: "quick" | "season" | "pro", difficulty: 0-3, us, them }
 //
-// The page sends each finished game's score (js/score.js in games/football/ and games/hockey/). The
+// The page sends each finished game's score (js/score.js in games/sports/football/ and games/sports/hockey/). The
 // points are worked out here, with the same formula the page shows
 // (js/engine/points.js in each game), and saved in
 //   footballScores/{uid} { points, games, wins, best, quick, season, pro, lastGame, lastAt }   (hockey: hockeyScores/{uid})
@@ -17,8 +17,8 @@
 import { verifyIdToken } from "./shared-session.js";
 import { accessToken, getDoc, syncBoard } from "./leaderboard.js";
 import { commit, fromFields } from "./xp.js";
-import { gamePoints, POINTS_MODES, POINTS_MULT, MAX_TEAM_SCORE } from "../games/football/js/engine/points.js";
-import { gamePoints as hockeyPoints, POINTS_MULT as HOCKEY_MULT, MAX_GOALS } from "../games/hockey/js/engine/points.js";
+import { gamePoints, POINTS_MODES, POINTS_MULT, MAX_TEAM_SCORE } from "../games/sports/football/js/engine/points.js";
+import { gamePoints as hockeyPoints, POINTS_MULT as HOCKEY_MULT, MAX_GOALS } from "../games/sports/hockey/js/engine/points.js";
 
 const FOOTBALL = {
   scores: "footballScores", board: "leaderboards/footballBest", points: gamePoints, mults: POINTS_MULT,

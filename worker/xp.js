@@ -30,7 +30,7 @@
 
 import { verifyIdToken } from "./shared-session.js";
 import { accessToken, getDoc, syncBoard } from "./leaderboard.js";
-import { MAX_POINTS } from "../games/football/js/engine/points.js";
+import { MAX_POINTS } from "../games/sports/football/js/engine/points.js";
 
 const PROJECT_ID = "carzzy-apps";
 const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
@@ -60,7 +60,7 @@ export const GAMES = {
   // Score is 11 minus the guesses used (0 for a loss). Full 1,000 XP only
   // for cracking it in 2 guesses or fewer; 3 guesses ~810, 5 ~500, 7 ~280.
   mastermind: { par: 9, max: 10, minSeconds: 15, maxXp: 1000, curve: 2 },
-  // Score is the game's Football points (games/football/js/engine/points.js):
+  // Score is the game's Football points (games/sports/football/js/engine/points.js):
   // 2,000 is a 45-10 win on Pro or a 30-20 win on Legend. A season game can be continued
   // near its end, so a round can be short.
   football: { par: 2000, max: MAX_POINTS, minSeconds: 30 },
@@ -69,8 +69,8 @@ export const GAMES = {
 // Pages where time counts as play (path prefixes, matched case-insensitively).
 // Keep in step with isGamePage in /carzzy-xp.js.
 const GAME_PAGES = [
-  "/games/rhythm-runner/", "/games/mastermind/singleplayer/", "/games/football/",
-  "/games/basketball/", "/games/hockey-shootout/", "/games/hockey/", "/games/mastermind/multiplayer/",
+  "/games/rhythm-runner/", "/games/mastermind/singleplayer/", "/games/sports/football/",
+  "/games/sports/basketball/", "/games/sports/hockey-shootout/", "/games/sports/hockey/", "/games/mastermind/multiplayer/",
   "/games/decrossybus/", "/games/crema-rush/", "/games/card-games/", "/other/radical-clicker/", "/games/trivia/",
   "/games/right-on-time/", "/tools/carzzy-chords/", "/games/jeopardy/",
 ];

@@ -17,9 +17,9 @@ exclude:
   - firestore.rules
   - database.rules.json
   - functions
-  - games/football/voice-src
-  - games/hockey/audio/make-murmur.py
-  - games/hockey/audio/make-sticks.py
+  - games/sports/football/voice-src
+  - games/sports/hockey/audio/make-murmur.py
+  - games/sports/hockey/audio/make-sticks.py
   - worker
   - wrangler.jsonc
   - package.json

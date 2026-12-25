@@ -621,7 +621,7 @@ class App {
     this.audio.update(dt);
   }
 
-  // carzzyapps.com/games/hockey/?fps shows how fast it's drawing, for finding out why it's slow somewhere.
+  // carzzyapps.com/games/sports/hockey/?fps shows how fast it's drawing, for finding out why it's slow somewhere.
   showSpeed(ms) {
     const F = this.fps;
     F.n++; F.sum += ms; F.worst = Math.max(F.worst, ms);
@@ -763,7 +763,7 @@ setStorage(cloudStore);
 setBeforeHide(() => window.carzzyHockey?.saveLive());
 try {
   const app = window.carzzyHockey = new App();
-  // invite link: /games/hockey/?join=CODE joins that private online game
+  // invite link: /games/sports/hockey/?join=CODE joins that private online game
   const join = cleanCode(new URLSearchParams(location.search).get("join"));
   if (join.length === 5) {
     history.replaceState(null, "", location.pathname);

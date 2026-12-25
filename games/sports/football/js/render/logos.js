@@ -365,7 +365,7 @@ export const DEFAULT_LOGOS = {
   SEA: { shape: "seal", emblem: "orca" },
   PHX: { shape: "none", emblem: "scorpion" },
   // a picture logo that ships with the game (see BUILTIN_PREFIX)
-  TWI: { shape: "none", emblem: "upload", url: "/games/football/img/boca-twisters.png" },
+  TWI: { shape: "none", emblem: "upload", url: "/games/sports/football/img/boca-twisters.png" },
   ATL: { shape: "shield", emblem: "flame" },
   KC: { shape: "circle", emblem: "bolt" },
   SD: { shape: "seal", emblem: "crown" },
@@ -378,7 +378,7 @@ export function isUploadedLogoUrl(url) {
   return typeof url === "string" && url.length < 400 && url.startsWith(UPLOAD_PREFIX) && !/[\s"'<>\\]/.test(url);
 }
 // Clubs' own picture logos, served with the game.
-const BUILTIN_PREFIX = "/games/football/img/";
+const BUILTIN_PREFIX = "/games/sports/football/img/";
 export const isBuiltinLogoUrl = (url) => typeof url === "string" && url.startsWith(BUILTIN_PREFIX) && /^[\w/.-]+\.png$/.test(url);
 export const BUILTIN_LOGO_URLS = Object.values(DEFAULT_LOGOS).filter((l) => isBuiltinLogoUrl(l.url)).map((l) => l.url);
 

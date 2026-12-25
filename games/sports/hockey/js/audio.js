@@ -25,7 +25,7 @@ export class Audio extends Base {
     super();
     this.music = 0.4; this.hornStyle = "arena"; this.tune = 0;
     this.clipNames = CLIPS;
-    this.clipUrl = (name) => `/games/hockey/audio/${name}.${STICKS.includes(name) ? "wav?v=1" : "mp3?v=2"}`;
+    this.clipUrl = (name) => `/games/sports/hockey/audio/${name}.${STICKS.includes(name) ? "wav?v=1" : "mp3?v=2"}`;
     this.loops = { murmur: 24, cheering: 10 };
   }
   ensure() {

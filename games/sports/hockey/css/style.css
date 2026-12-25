@@ -1,4 +1,4 @@
-/* Hockey's own styles, on top of football's (/games/football/css/style.css), which has the shared menus, panels, touch controls and boxes. */
+/* Hockey's own styles, on top of football's (/games/sports/football/css/style.css), which has the shared menus, panels, touch controls and boxes. */
 .logo span { color: #7fd0ff; }
 .btn.big { font-size: 18px; padding: 14px 34px; }
 .red { color: var(--red); }

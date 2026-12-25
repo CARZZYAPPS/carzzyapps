@@ -2,7 +2,7 @@
 // between them. voice/index.json says where each one is: { key: [file, start, length] },
 // in files that are many short MP3s one after the other. Each player's name is a file of
 // its own, so a game only loads the names on its two rosters.
-const DIR = "/games/football/voice/";
+const DIR = "/games/sports/football/voice/";
 const VERSION = 4; // change it when the recordings change
 const QUIET = 0.0015;      // anything softer at a piece's edges is silence the MP3 added
 const JOIN = 0.09;        // seconds between two pieces of a sentence: a short breath

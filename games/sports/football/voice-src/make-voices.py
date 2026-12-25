@@ -6,7 +6,7 @@ each commentator (made with voice models too; they're nobody's real voice).
 Run it after changing js/commentary-lines.js or the player and team names:
 
     pip install chatterbox-tts faster-whisper "setuptools<81"     (Python 3.11; also needs ffmpeg and node)
-    python games/football/voice-src/make-voices.py CACHE_FOLDER
+    python games/sports/football/voice-src/make-voices.py CACHE_FOLDER
 
 Every take is checked with speech recognition and said again if words went wrong. Takes
 already in the cache folder aren't recorded again. All of it takes about an hour, on every

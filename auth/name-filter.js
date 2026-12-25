@@ -1,5 +1,5 @@
 // Word filter shared by usernames (/auth/username.js) and Carzzy Football
-// custom team and player names (games/football/js/engine/names.js), so nothing rude,
+// custom team and player names (games/sports/football/js/engine/names.js), so nothing rude,
 // hateful or adult shows up on the site.
 // The word lists are ROT13-encoded so they aren't readable in the page source.
 

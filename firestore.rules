@@ -185,8 +185,8 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
-    // Hockey (/games/hockey/): coach profile, season and Be a Pro career, and the
-    // game in progress of each, written by games/football/js/cloud.js.
+    // Hockey (/games/sports/hockey/): coach profile, season and Be a Pro career, and the
+    // game in progress of each, written by games/sports/football/js/cloud.js.
     match /hockeySaves/{playerId} {
       function validHockeyField(data, field) {
         return !(field in data) || (data[field] is string && data[field].size() <= 900000);

@@ -1221,7 +1221,7 @@ setBeforeHide(() => window.carzzyFootball?.saveLive());
 
 try {
   window.carzzyFootball = new App();
-  // invite link: /games/football/?join=CODE joins that private online game
+  // invite link: /games/sports/football/?join=CODE joins that private online game
   const join = cleanCode(new URLSearchParams(location.search).get("join"));
   if (join.length === 5) {
     history.replaceState(null, "", location.pathname);

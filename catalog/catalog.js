@@ -41,7 +41,7 @@ var PROJECTS = [
     },
     {
         id: 'football', img: '/images/football.jpg?v=2',
-        title: 'Football', url: '/games/football/',
+        title: 'Football', url: '/games/sports/football/',
         cats: ['games'], kind: 'Sports', featured: true, isNew: true,
         desc: 'A 3D football game. Call plays, then lead your team through a season of the CFL, the Carzzy Football League.',
         featureDesc: 'Call plays, run, pass and kick in 3D. Play a quick game, play online with a friend, become a pro as one player, or lead your own team through a CFL season and try to win the Carzzy Cup.',
@@ -49,7 +49,7 @@ var PROJECTS = [
     },
     {
         id: 'hockey', img: '/images/hockey.jpg',
-        title: 'Hockey', url: '/games/hockey/',
+        title: 'Hockey', url: '/games/sports/hockey/',
         cats: ['games'], kind: 'Sports', soon: true,
         desc: 'A 3D hockey game. Skate, deke, check and score, play a friend online, or chase the Carzzy Cup in the CHL, the Carzzy Hockey League.',
         tags: ['3D', 'Sports', 'Multiplayer', 'Mobile friendly']
@@ -70,7 +70,7 @@ var PROJECTS = [
     },
     {
         id: 'hockey-shootout', img: '/images/hockey-shootout.jpg',
-        title: 'Hockey Shootout', url: '/games/Hockey-Shootout/',
+        title: 'Hockey Shootout', url: '/games/sports/Hockey-Shootout/',
         cats: ['games'], kind: 'Sports',
         desc: 'Exactly what it sounds like.',
         tags: ['Sports', 'Arcade']
@@ -84,7 +84,7 @@ var PROJECTS = [
     },
     {
         id: '2k-hoops', img: '/images/2k-hoops.jpg',
-        title: '2K Hoops', url: '/games/Basketball/',
+        title: '2K Hoops', url: '/games/sports/Basketball/',
         cats: ['games'], kind: 'Sports · Made by ACM',
         desc: 'A fun online basketball game.',
         tags: ['Sports', 'Arcade', '❌ Not mobile friendly (yet!)']
