@@ -67,10 +67,10 @@ export class Mirror extends SnapshotBuffer {
 }
 
 // ---------------------------------------------------------------- the guest's controls
-export const packInput = (inp, presses, auto) => ({ t: "in", mx: r3(inp.mx), mz: r3(inp.mz), sp: inp.sprint ? 1 : 0, pr: [...presses], hd: [...inp.held], ac: auto ? 1 : 0 });
+export const packInput = (inp, presses, auto) => ({ t: "in", mx: r3(inp.mx), mz: r3(inp.mz), sp: inp.sprint ? 1 : 0, ms: inp.mouse ? 1 : 0, am: inp.aim ? inp.aim.map(r2) : 0, pr: [...presses], hd: [...inp.held], ac: auto ? 1 : 0 });
 const num = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
 const acts = (v) => new Set((Array.isArray(v) ? v : []).filter((a) => ACTIONS.has(a)));
-export const unpackInput = (m) => ({ mx: num(m.mx), mz: num(m.mz), sprint: !!m.sp, pressed: acts(m.pr), held: acts(m.hd) });
+export const unpackInput = (m) => ({ mx: num(m.mx), mz: num(m.mz), sprint: !!m.sp, mouse: !!m.ms, aim: Array.isArray(m.am) ? [num(m.am[0]), num(m.am[1])] : null, pressed: acts(m.pr), held: acts(m.hd) });
 
 // The guest's player moves the moment they steer. From where the host last had him, the steering the host hasn't
 // used yet is played forward; every packet corrects it. Hits, dekes and falls are always the host's.

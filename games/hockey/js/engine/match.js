@@ -3,7 +3,7 @@
 // Units are yards and seconds. x is across the rink, z is along it, y is up.
 import { clamp, dist, turnToward, angleDiff, mulberry32, gauss } from "../../../football/js/engine/util.js";
 import { RINK, DIFFICULTIES, lineupOf, starOf, shooters, shortName } from "./data.js";
-import { thinkSkater, thinkGoalie, thinkShooter, chooseChanges } from "./ai.js";
+import { thinkSkater, thinkGoalie, thinkShooter, chooseChanges, receive } from "./ai.js";
 
 const { L, W, R, GOAL, BLUE, NET_W, NET_H, NET_D } = RINK;
 export const SLOTS = ["C", "LW", "RW", "LD", "RD", "G"];
@@ -481,13 +481,13 @@ export class Match {
   // ---------------------------------------------------------------- skating
   topSpeed(b) {
     const e = this.energy[b.p.id] ?? 1;
-    let v = 6.1 + b.p.r.spd * 0.036;
+    let v = 6.7 + b.p.r.spd * 0.036;
     if (this.star(b) === "jets") v += 0.45;
     v *= 0.84 + 0.16 * Math.min(1, e / 0.45);
     if (this.puck.owner === b.i) v *= 0.95;
     if (b.blockT > 0) v *= 0.35;
     if (b.wind >= 0) v *= 0.72;
-    if (!this.human[b.side]) v *= this.diff(b.side).spd;
+    if (!this.human[b.side]) v *= this.diff(b.side).spd * (this.cfg.easy || 1);   // easy: the tutorial's slower opponents
     return v;
   }
   skate(b, mx, mz, sprint, dt, look = null) {
@@ -655,7 +655,7 @@ export class Match {
     if (this.puck.owner !== b.i) return;
     const p = this.puck, s = this.stickPoint(b);
     let v = 17;
-    if (tgt) { dx = tgt.x - s.x; dz = tgt.z - s.z; v = tgt.v; }
+    if (tgt) { dx = tgt.x - s.x; dz = tgt.z - s.z; v = tgt.v * (this.cfg.easy ? 0.72 : 1); }
     const h = Math.hypot(dx, dz) || 1;
     let sig = 0.012 + (99 - b.p.r.pas) * 0.0011;
     if (this.star(b) === "playmaker") sig *= 0.5;
@@ -691,6 +691,7 @@ export class Match {
     if (this.star(b) === "thief") c += 0.13;
     if (this.star(o) === "dangler") c -= 0.1;
     if (o.wind >= 0) c += 0.12;
+    if (this.cfg.easy && this.human[b.side]) c += 0.5;   // the tutorial
     if (this.isG(o)) c = 0;
     // reaching from behind takes his feet out
     const behind = Math.cos(o.face) * (o.z - b.z) + Math.sin(o.face) * (o.x - b.x) > 0.5;
@@ -731,6 +732,7 @@ export class Match {
     const rel = Math.hypot(a.vx - b.vx, a.vz - b.vz);
     let f = 0.42 + (a.p.r.chk - b.p.r.str) * 0.011 + (rel - 5) * 0.055 + (this.star(a) === "wrecker" ? 0.18 : 0);
     if (b.dekeT > 0) f -= 0.4;
+    if (this.cfg.easy && this.human[a.side]) f += 0.5;
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1;
     if (this.rng() > f) {        // he stays up, but it costs both some speed
       a.vx *= 0.4; a.vz *= 0.4; b.vx *= 0.75; b.vz *= 0.75;
@@ -806,19 +808,23 @@ export class Match {
       if (inp.pressed.has("deke") && !mate) this.block(b);
       if (this.cfg.pro && mate && inp.pressed.has("pass")) { mate.ai.call = this.time; this.emit("call", { i: b.i }); }
       b.armed = !b.ot;
+      // he skates to a pass by himself while you aim: always with the mouse, and once you've called for a one-timer
+      if (this.puck.pass?.to === b.i && (inp.mouse || b.ot)) return receive(this, b, dt);
     }
     this.skate(b, mx, mz, inp.sprint && this.energy[b.p.id] > 0.08, dt, b.wind >= 0 ? Math.atan2(-b.x * 0.8, A * GOAL - b.z) : null);
   }
   // Stick left or right picks the corner, forward goes high and back goes low. With no stick it finds the open side.
+  // The mouse points at the spot itself (inp.aim), or anywhere else for the open side.
   userAim(b, inp, A) {
+    if (inp.aim) return inp.aim;
     const g = this.goalie(1 - b.side);
-    let ax = Math.abs(inp.mx) > 0.3 ? Math.sign(inp.mx) * 0.92 : null;
+    let ax = !inp.mouse && Math.abs(inp.mx) > 0.3 ? Math.sign(inp.mx) * 0.92 : null;
     if (ax === null) {
       const near = Math.abs(b.z - A * GOAL) || 1;
       const seen = b.x + (g.x - b.x) * near / (Math.abs(b.z - g.z) || 1); // where the goalie covers on the goal line
       ax = seen > 0 ? -0.8 : 0.8;
     }
-    const f = inp.mz * A;
+    const f = inp.mouse ? 0 : inp.mz * A;
     return [ax, f > 0.55 ? 0.86 : f < -0.35 ? 0.05 : 0.42];
   }
   controlGoalie(b, inp, dt) {
@@ -841,12 +847,14 @@ export class Match {
     }
   }
   switchCtrl(side, inp) {
+    // the press that made a pass doesn't also switch players: you're the one it's going to
+    const P = this.puck.pass, passed = P && this.puck.side === side && (P.to >= 0 || this.time - P.at < 0.05);
     if (this.phase === "shootout") return;
     if (this.cfg.pro?.side === side) { this.ctrl[side] = this.pickCtrl(side); return; }
     const o = this.owner(), c = this.bodies[this.ctrl[side]];
     if (o && o.side === side) { this.ctrl[side] = this.isG(o) ? this.ctrl[side] : o.i; }
     else if (!c || !c.on || c.change || this.isG(c) || c.down > 0.7) this.ctrl[side] = this.pickCtrl(side);
-    else if (inp.pressed.has("pass")) {
+    else if (inp.pressed.has("pass") && !passed) {
       const list = this.skaters(side).filter((b) => b !== c && b.down <= 0 && !b.change).sort((a, b) => dist(a.x, a.z, this.puck.x, this.puck.z) - dist(b.x, b.z, this.puck.x, this.puck.z));
       if (list[0]) { this.ctrl[side] = list[0].i; this.emit("switch", { side, i: list[0].i }); }
     }
@@ -1084,7 +1092,7 @@ export class Match {
     const r = g.p.r, off = (p.x - g.x) * gs * -1; // his glove side is +
     const need = Math.abs(p.x - g.x);
     const age = sh ? this.time - sh.at : 0.5;
-    const skill = (r.ref - 78) * 0.0045 + (this.star(g) === "wall" ? 0.06 : 0) + (this.human[g.side] ? 0.012 : D.goalie);
+    const skill = (r.ref - 78) * 0.0045 + (this.star(g) === "wall" ? 0.06 : 0) + (this.human[g.side] ? 0.012 : D.goalie) - (this.cfg.easy ? 0.22 : 0);
     let react = 0.205 - (r.ref - 78) * 0.0018 + (sh?.screen || 0) * 0.05 + (sh?.tip ? 0.07 : 0);
     const hi = p.y > 0.55;
     const quick = hi ? (off > 0 ? r.glv : r.blk) : r.agi;

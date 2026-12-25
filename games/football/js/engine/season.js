@@ -11,6 +11,8 @@ import { mulberry32, gauss, clamp, pick, shuffle, randInt, weightedPick } from "
 
 // Every season is a full 17-game regular season.
 export const SEASON_GAMES = 17;
+// Preseason games come first. They're real games, but don't count in the standings, stats or records, and nobody gets hurt.
+export const PRESEASON_GAMES = 3;
 const ROSTER_RATINGS_VERSION = 2;
 export const TRAINING_FOCUS = [
   { id: "balanced", name: "Balanced", desc: "Small XP boost for the whole roster.", groups: null },
@@ -53,7 +55,7 @@ export function createLeague({ userTeam, difficulty = 1, qtrMin = 5, seed, ident
     return t;
   });
   const L = {
-    v: 1, rosterRatingsVersion: ROSTER_RATINGS_VERSION, seed, year: 1, week: 0, phase: "regular",
+    v: 1, rosterRatingsVersion: ROSTER_RATINGS_VERSION, seed, year: 1, week: 0, phase: "preseason",
     userTeam, difficulty, qtrMin, length: "full", replaced,
     teams, schedule: [], playoffs: null,
     stats: {}, history: [], news: [], training: "balanced",
@@ -61,8 +63,9 @@ export function createLeague({ userTeam, difficulty = 1, qtrMin = 5, seed, ident
     userRecordAllTime: { w: 0, l: 0, t: 0, titles: 0, seasons: 0 },
   };
   ensureContracts(L);
+  L.preseason = makePreseason(L);
   L.schedule = makeSchedule(L, SEASON_GAMES);
-  addNews(L, `Welcome to Year ${L.year}! The ${teamName(L, userTeam)} open the season in Week 1.`, "info");
+  addNews(L, `Welcome to Year ${L.year}! The ${teamName(L, userTeam)} open with ${PRESEASON_GAMES} preseason games.`, "info");
   return L;
 }
 
@@ -109,7 +112,7 @@ function proStarts(L) {
   T.starters = starters;
 }
 
-function rngFor(L, salt) { return mulberry32((L.seed + L.year * 7907 + L.week * 131 + salt * 17) >>> 0); }
+function rngFor(L, salt) { return mulberry32((L.seed + L.year * 7907 + L.week * 131 + (L.phase === "preseason" ? 60013 : 0) + salt * 17) >>> 0); }
 
 export function teamById(L, id) { return L.teams.find((t) => t.id === id); }
 export function teamAbbr(L, id) { return teamById(L, id)?.abbr || id; }
@@ -200,8 +203,9 @@ const BYE = "_bye";
 // Circle-method round robin. Each round every team plays once. With more weeks
 // than one round robin has, the extra weeks are rematches with home and away
 // swapped, division rivals first.
-function makeSchedule(L, weeks) {
-  const rng = rngFor(L, 1);
+function makePreseason(L) { return makeSchedule(L, PRESEASON_GAMES, 2).map((games, w) => games.map((g, i) => ({ ...g, id: `y${L.year}p${w}g${i}` }))); }
+function makeSchedule(L, weeks, salt = 1) {
+  const rng = rngFor(L, salt);
   const ids = L.teams.map((t) => t.id);
   // With an odd number of teams, one team has a bye each week.
   if (ids.length % 2) ids.push(BYE);
@@ -236,6 +240,7 @@ function makeSchedule(L, weeks) {
 
 // ------------------------------------------------------------------ queries
 export function weekGames(L) {
+  if (L.phase === "preseason") return L.preseason[L.week] || [];
   if (L.phase === "regular") return L.schedule[L.week] || [];
   if (L.phase === "playoffs" && L.playoffs) return L.playoffs.rounds[L.playoffs.round] || [];
   return [];
@@ -246,6 +251,7 @@ export function userGame(L) {
 }
 
 export function weekLabel(L) {
+  if (L.phase === "preseason") return `Preseason game ${L.week + 1} of ${L.preseason.length}`;
   if (L.phase === "regular") return `Week ${L.week + 1} of ${L.schedule.length}`;
   if (L.phase === "playoffs") return L.playoffs.round === 0 ? "CFL Semifinals" : "Carzzy Cup";
   if (L.phase === "offseason") return "Offseason";
@@ -428,6 +434,7 @@ function playerById(L, id) {
 }
 
 function finishGame(L, g, res, rng) {
+  const pre = L.phase === "preseason";
   g.played = true; g.hs = res.hs; g.as = res.as; g.ot = !!res.ot;
   const H = teamById(L, g.home), A = teamById(L, g.away);
   const reports = [];
@@ -435,19 +442,19 @@ function finishGame(L, g, res, rng) {
     for (const p of T.roster) {
       const ps = res.box[p.id];
       if (!ps) continue;
-      mergeStats(L, T.id, p.id, ps);
-      const gain = xpFromStats(p, ps) + 12;
+      if (!pre) mergeStats(L, T.id, p.id, ps);
+      const gain = Math.round((xpFromStats(p, ps) + 12) * (pre ? 0.5 : 1));
       addXP(L, T, p, gain, reports);
     }
   }
-  for (const pid of res.inj || []) {
+  for (const pid of pre ? [] : res.inj || []) {
     const f = playerById(L, pid);
     if (!f || f.p.inj) continue;
     f.p.inj = randInt(rng, 1, 4);
     if (f.t.id === L.userTeam) addNews(L, `${f.p.pos} ${fullName(f.p)} is injured and will miss ${f.p.inj} week${f.p.inj > 1 ? "s" : ""}.`, "injury");
   }
   // your pro's game log
-  if (L.pro && (g.home === L.userTeam || g.away === L.userTeam)) {
+  if (!pre && L.pro && (g.home === L.userTeam || g.away === L.userTeam)) {
     const home = g.home === L.userTeam;
     const s = Object.fromEntries(Object.entries(res.box[L.pro.id] || {}).filter(([k, v]) => typeof v === "number" && v && k !== "team"));
     L.pro.log.push({ wk: L.phase === "playoffs" ? (g.final ? "Final" : "Semi") : `Wk ${L.week + 1}`, opp: home ? g.away : g.home, home, team: L.userTeam, us: home ? g.hs : g.as, them: home ? g.as : g.hs, s });
@@ -460,10 +467,12 @@ function finishGame(L, g, res, rng) {
     const userWon = win && win.id === L.userTeam;
     const opp = g.home === L.userTeam ? A : H;
     const rec = L.userRecordAllTime;
-    if (!win) rec.t++; else if (userWon) rec.w++; else rec.l++;
-    L.points += userWon ? 2 : 1;
-    addNews(L, win ? `${userWon ? "WIN" : "LOSS"}: ${teamName(L, L.userTeam)} ${userWon ? "beat" : "fell to"} the ${opp.name} ${ws}-${ls}${g.ot ? " (OT)" : ""}.` : `TIE: ${teamName(L, L.userTeam)} and the ${opp.name} tie ${ws}-${ls}.`, userWon ? "win" : win ? "loss" : "info");
-  } else if (win && lose) {
+    if (!pre) {
+      if (!win) rec.t++; else if (userWon) rec.w++; else rec.l++;
+      L.points += userWon ? 2 : 1;
+    }
+    addNews(L, win ? `${userWon ? "WIN" : "LOSS"}: ${teamName(L, L.userTeam)} ${userWon ? "beat" : "fell to"} the ${opp.name} ${ws}-${ls}${g.ot ? " (OT)" : ""}${pre ? " in the preseason" : ""}.` : `TIE: ${teamName(L, L.userTeam)} and the ${opp.name} tie ${ws}-${ls}.`, userWon ? "win" : win ? "loss" : "info");
+  } else if (win && lose && !pre) {
     const rW = teamRatings(win).ovr, rL = teamRatings(lose).ovr;
     if (rL - rW >= 4) addNews(L, `Upset! ${win.city} stuns ${lose.city} ${ws}-${ls}.`, "league");
     else if (ws - ls >= 28) addNews(L, `${win.city} routs ${lose.city} ${ws}-${ls}.`, "league");
@@ -777,7 +786,7 @@ export function tradeValue(p) {
   return round1(v);
 }
 
-export function canTradeNow(L) { return L.phase === "regular" || L.phase === "champion" || L.phase === "offseason"; }
+export function canTradeNow(L) { return L.phase === "preseason" || L.phase === "regular" || L.phase === "champion" || L.phase === "offseason"; }
 
 // Returns { ok, accept, why, giveValue, getValue } for giving `giveIds` (yours) for `getIds` (theirs).
 export function evaluateTrade(L, otherId, giveIds, getIds) {
@@ -1064,7 +1073,9 @@ export function advanceWeek(L) {
   weeklyTraining(L, reports);
   report.progress = reports.filter((r) => r.team === L.userTeam);
   for (const r of report.progress) addNews(L, r.text, "progress");
-  if (L.phase === "regular") {
+  if (L.phase === "preseason") {
+    if (++L.week >= L.preseason.length) { L.phase = "regular"; L.week = 0; report.phaseChange = "regular"; addNews(L, `The preseason is over. The ${teamName(L, L.userTeam)} open the season in Week 1.`, "info"); }
+  } else if (L.phase === "regular") {
     L.week++;
     if (L.week >= L.schedule.length) startPlayoffs(L), (report.phaseChange = "playoffs");
   } else if (L.phase === "playoffs") {
@@ -1411,7 +1422,7 @@ export function startNewSeason(L) {
   for (const p of cuts) addNews(L, `Released ${p.pos} ${fullName(p)} to get under the roster and cap limits.`, "info");
   L.year++;
   L.week = 0;
-  L.phase = "regular";
+  L.phase = "preseason";
   L.playoffs = null;
   L.champion = null;
   L.awards = null;
@@ -1421,6 +1432,7 @@ export function startNewSeason(L) {
   L.points += 3;
   addMissingClubs(L);
   L.length = "full";
+  L.preseason = makePreseason(L);
   L.schedule = makeSchedule(L, SEASON_GAMES);
   addNews(L, `Year ${L.year} kicks off! Your team rating: ${teamRatings(teamById(L, L.userTeam)).ovr} OVR.`, "info");
   return true;
@@ -1486,9 +1498,9 @@ export function setCaptain(L, side, pid) {
   return true;
 }
 
-// The difficulty can change between seasons: from the end of the playoffs until your first game of the next one.
+// The difficulty can change between seasons: from the end of the playoffs until your first regular season game of the next one.
 export function canChangeDifficulty(L) {
-  if (L.phase === "champion" || L.phase === "draft") return true;
+  if (["champion", "draft", "preseason"].includes(L.phase)) return true;
   return L.phase === "regular" && L.week === 0 && !userGame(L)?.played;
 }
 

@@ -1,7 +1,7 @@
 // How computer players think: carrying, passing, shooting, forechecking, covering and goaltending.
 // Positions are worked out as u (toward the goal the team attacks) and w (its left), so both ends work the same.
 import { clamp, dist, turnToward } from "../../../football/js/engine/util.js";
-import { RINK } from "./data.js";
+import { RINK, NHL, SCALE } from "./data.js";
 
 const { L, W, GOAL, BLUE, NET_W } = RINK;
 
@@ -22,7 +22,7 @@ function shotQuality(M, b) {
   const A = M.att(b.side), d = dist(b.x, b.z, 0, A * GOAL), ahead = GOAL - b.z * A;
   if (ahead < 1.2) return 0;
   const ang = Math.atan2(Math.abs(b.x), ahead);
-  let q = Math.exp(-Math.max(0, d - 3) / 9.5) * clamp(1.25 - ang * 0.75, 0.1, 1);
+  let q = Math.exp(-Math.max(0, d - 3.6) / 11) * clamp(1.25 - ang * 0.75, 0.1, 1);
   const lane = M.laneOpen(b, 0, A * GOAL, b.side);
   q *= 0.5 + 0.5 * lane;
   const g = M.goalie(1 - b.side);
@@ -55,16 +55,17 @@ function carry(M, b, dt) {
     const pr = M.pressure(b), held = M.time - (ai.got || 0);
     // a one-timer or a chance too good to pass up
     if (u > BLUE - 2 || M.pulled[1 - b.side] && u > -4) {
+      if (M.cfg.easy) return steer(M, b, A, u), M.skate(b, ai.mx, ai.mz, false, dt);   // the tutorial: he just carries it
       const q = shotQuality(M, b), d = dist(b.x, b.z, 0, A * GOAL);
-      const want = 0.40 - T.style.shoot * 0.1 - Math.min(0.2, held * 0.035) + (M.onPP(b.side) ? 0.05 : 0);
-      const quick = held < 0.3 && d < 14;
+      const want = 0.35 - T.style.shoot * 0.1 - Math.min(0.2, held * 0.035) + (M.onPP(b.side) ? 0.05 : 0);
+      const quick = held < 0.3 && d < 16;
       if (q > want && M.rng() < (quick ? 0.85 : 0.6)) {
         if (quick && q > 0.3) return M.shoot(b, { power: 0.6, oneTimer: true, ...aimSpot(M, b) });
         if (d > 12 && pr < 0.4) { b.wind = 0; ai.pow = 0.5 + M.rng() * 0.4; return; }
         return M.shoot(b, { power: 0.12 + M.rng() * 0.28, ...aimSpot(M, b) });
       }
       // point shots through traffic
-      if (b.k > 2 && b.k < 5 && u > BLUE && d < 23 && held > 0.6 && M.laneOpen(b, 0, A * GOAL, b.side) > 0.45 && M.rng() < 0.16) { b.wind = 0; ai.pow = 0.7; return; }
+      if (b.k > 2 && b.k < 5 && u > BLUE && d < 27 && held > 0.6 && M.laneOpen(b, 0, A * GOAL, b.side) > 0.45 && M.rng() < 0.16) { b.wind = 0; ai.pow = 0.7; return; }
     }
     if (M.time - (ai.call || -9) < 1.2) {     // the pro wants it
       const pro = M.bodies[M.ctrl[b.side]];
@@ -78,13 +79,13 @@ function carry(M, b, dt) {
       const mu = m.z * A;
       if (M.cfg.rules.offside && u < BLUE && mu > BLUE - 0.2) continue;
       const t = M.leadPass(b, m), d = dist(b.x, b.z, t.x, t.z);
-      if (d < 3 || d > 32) continue;
+      if (d < 3 || d > 37) continue;
       if (M.cfg.rules.offside && u < BLUE && u > -BLUE && t.z * A > BLUE + 1 && M.skaters(b.side).some((q) => q !== m && q.z * A > BLUE + 0.3)) continue;
       const lane = M.laneOpen(b, t.x, t.z, b.side);
       if (lane < 0.22) continue;
       let s = (value(M, m, t.x, t.z) - here) * 1.15 + lane * 0.3 + pr * 0.42 - 0.42 - d * 0.006 - M.pressure(m) * 0.35;
       if (u < -BLUE && mu < u - 1) s -= 0.3;                    // not back toward our own net
-      if (u < -14 && Math.abs(t.x) < 5 && t.z * A < -14) s -= 0.5; // or through the slot
+      if (u < -17 && Math.abs(t.x) < 6 && t.z * A < -17) s -= 0.5; // or through the slot
       if (ai.from === m.i && held < 1) s -= 0.2;
       if (s > bs) { bs = s; best = { b: m, ...t }; }
     }
@@ -122,7 +123,7 @@ function steer(M, b, A, u) {
     tx = cut ? b.x * 0.25 : -b.x; tz = A * (GOAL - 5);
     if (b.k > 2 && b.k < 5 && M.pressure(b) > 0.2) { tz = A * (BLUE + 2.5); tx = b.x + Math.sign(b.x || 1) * -5; }
   } else {
-    const lane = ai.lane ?? (ai.lane = (Math.abs(b.x) > 4 ? Math.sign(b.x) : M.rng() < 0.5 ? 1 : -1) * (5 + M.rng() * 5));
+    const lane = ai.lane ?? (ai.lane = (Math.abs(b.x) > 4 ? Math.sign(b.x) : M.rng() < 0.5 ? 1 : -1) * (6 + M.rng() * 6));
     tx = lane; tz = A * (u < -GOAL + 2 ? -GOAL + 3 : u + 14);
     if (u < -GOAL + 1 && Math.abs(b.x) < 3) tx = Math.sign(b.x || 1) * 7;
   }
@@ -147,7 +148,7 @@ function steer(M, b, A, u) {
   ai.fast = u < BLUE || bs < -0.8;
 }
 
-function receive(M, b, dt) {
+export function receive(M, b, dt) {
   const p = M.puck, sp = Math.hypot(p.vx, p.vz) || 1;
   // meet it where it's going
   const ux = p.vx / sp, uz = p.vz / sp;
@@ -191,9 +192,9 @@ function loosePuck(M, b, dt) {
 }
 const offsideNow = (M, b, A) => M.cfg.rules.offside && M.puck.z * A < BLUE && b.z * A > BLUE - 0.2;
 
-// Rough places to be, by position and where the puck is.
+// Rough places to be, by position and where the puck is. Worked out on a true-size rink, then scaled up to ours.
 function spot(M, b, A, px, pz, attack) {
-  const pu = pz * A, pw = px * A, k = b.k, left = k === 1 || k === 3 ? 1 : -1;
+  const { GOAL, BLUE } = NHL, pu = pz * A / SCALE, pw = px * A / SCALE, k = b.k, left = k === 1 || k === 3 ? 1 : -1;
   const sway = Math.sin(M.time * 0.9 + b.i * 1.7);
   let u, w;
   const s = Math.sign(pw || 1);
@@ -234,7 +235,7 @@ function spot(M, b, A, px, pz, attack) {
     }
     if (k === 5) { u = pu - 3; w = pw * 0.4; }
   }
-  return { x: clamp(w * A, -W + 1.2, W - 1.2), z: clamp(u * A, -L + 1.2, L - 1.2) };
+  return { x: clamp(w * A * SCALE, -W + 1.2, W - 1.2), z: clamp(u * A * SCALE, -L + 1.2, L - 1.2) };
 }
 
 // ---------------------------------------------------------------- a teammate has it
@@ -374,7 +375,7 @@ function hold(M, g, dt, A) {
     for (const b of M.skaters(g.side)) {
       if (b.down > 0 || b.change) continue;
       const t = M.leadPass(g, b), d = dist(g.x, g.z, t.x, t.z);
-      if (d > 20) continue;
+      if (d > 24) continue;
       const s = M.laneOpen(g, t.x, t.z, g.side) - M.pressure(b) * 0.6 - d * 0.012;
       if (s > bs) { bs = s; best = { b, ...t }; }
     }

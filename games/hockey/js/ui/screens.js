@@ -101,7 +101,7 @@ export class Screens {
   // ---------------------------------------------------------------- quick game
   scr_quick() {
     const st = this.profile.settings, P = this.profile, league = this.app.franchise(), choices = customChoices(P, league);
-    const q = this.quick ||= { user: "BOS", opp: "CHI", home: true, difficulty: st.difficulty, min: st.periodMin, ot: false };
+    const q = this.quick ||= { user: "BOS", opp: "CHI", home: true, difficulty: st.difficulty, min: st.periodMin };
     const ids = [...TEAMS.map((t) => t.id), ...choices.map((c) => c.key)], choice = (k) => choices.find((c) => c.key === k), made = new Map();
     const make = (k, id) => { const c = choice(k); return c ? buildCustomTeam(c, id) : clubTeam(k, league); };
     const team = (k) => { if (!made.has(k)) made.set(k, make(k)); return made.get(k); };
@@ -142,7 +142,7 @@ export class Screens {
     const desc = h("div", { class: "small muted" }, DIFFICULTIES[q.difficulty].desc);
     const go = () => {
       const a = make(q.user, "CUS"), b = make(q.opp, "CU2");
-      this.app.startMatch({ mode: "quick", home: q.home ? a : b, away: q.home ? b : a, side: q.home ? 0 : 1, difficulty: q.difficulty, periodMin: q.min, playoff: q.ot });
+      this.app.startMatch({ mode: "quick", home: q.home ? a : b, away: q.home ? b : a, side: q.home ? 0 : 1, difficulty: q.difficulty, periodMin: q.min });
     };
     this.root.appendChild(h("div", { class: "screen dim" },
       h("div", { class: "topbar" }, this.back(), h("h1", null, "Quick Game")),
@@ -152,7 +152,7 @@ export class Screens {
         this.opt("Rink", this.seg([{ id: true, name: "Home" }, { id: false, name: "Away" }], q.home, (v) => { q.home = v; })),
         this.opt("Difficulty", this.seg(this.diffOpts(), q.difficulty, (v) => { q.difficulty = v; desc.textContent = DIFFICULTIES[v].desc; })), this.opt("", desc),
         this.opt("Period length", this.seg(PERIODS, q.min, (v) => { q.min = v; })),
-        this.opt("If it's tied", this.seg([{ id: false, name: "Overtime, then a shootout" }, { id: true, name: "Overtime until someone scores" }], q.ot, (v) => { q.ot = v; }))),
+        h("div", { class: "small muted" }, "Tied after three periods: 5 minutes of 3-on-3 overtime, then a shootout.")),
       h("div", { class: "row", style: { marginTop: "18px" } }, this.btn(["DROP THE PUCK ", icon("play")], go, "btn primary big"), h("span", { class: "muted small keyhint" }, "Enter to start · left and right arrow keys change your team"))));
     this.keyHandler = (code) => {
       if (code === "Enter") go(); else if (code === "ArrowLeft") me.cycle(-1); else if (code === "ArrowRight") me.cycle(1); else if (code === "Escape") this.show("main"); else return false;
@@ -337,6 +337,7 @@ export class Screens {
     return h("div", { class: "panel", style: { maxWidth: "820px" } },
       h("h3", null, "Sound"), this.opt("Volume", range("volume")), this.opt("Organ", range("music")), this.opt("Goal horn", pick("horn", this.lockable(HORNS))),
       head("Camera"), this.opt("View", pick("camera", CAMERAS)), this.opt("Goal replays", yes("replays")), this.opt("Screen shake", yes("shake")),
+      head("Controls"), this.opt("Steer with the mouse", yes("mouseSteer")), note("He skates to where you point. Pressing W, A, S, D or an arrow key switches to the keyboard, and moving the mouse switches back."),
       head("Game"), this.opt("Default difficulty", pick("difficulty", this.diffOpts())), this.opt("Default period", pick("periodMin", PERIODS)), this.opt("Automatic line changes", yes("autoChange")), this.opt("Play the goalie in shootouts", yes("shootoutGoalie")), this.opt("Control hints", yes("hints")), this.opt("Minimap", yes("minimap")),
       head("Rules"), this.opt("Penalties", yes("penalties")), this.opt("Offside", yes("offside")), this.opt("Icing", yes("icing")), note("Rules apply from your next quick game or season. Online games always use all of them."),
       head("Graphics"), this.opt("Quality", pick("quality", [{ id: "low", name: "Low" }, { id: "medium", name: "Medium" }, { id: "high", name: "High" }])), this.opt("Shadows", yes("shadows")), this.opt("Rink", pick("iceStyle", this.lockable(ICE_STYLES))), this.opt("Puck", pick("puckFx", this.lockable(PUCK_FX))), note("The rink and shadows change from the next game."));
@@ -360,7 +361,7 @@ export class Screens {
     const list = LESSONS.map((L, i) => h("button", { class: "mbtn", on: { click: () => { this.audio.ui("confirm"); this.app.startTutorial(L.id); } } },
       h("span", { class: "ico" }, done[L.id] ? h("span", { class: "gold" }, icon("check")) : h("span", { class: "tut-num" }, i + 1)), h("span", null, L.title, h("small", null, `${L.sub}${done[L.id] ? " · Done" : ""}`))));
     this.root.appendChild(h("div", { class: "screen dim" }, h("div", { class: "topbar" }, this.back(), h("h1", null, "Tutorial")),
-      h("div", { class: "small muted", style: { maxWidth: "560px", marginBottom: "16px", lineHeight: 1.6 } }, "Each lesson puts you on the ice with a checklist. Do each thing for real and the game checks it off."), h("div", { class: "menu" }, list)));
+      h("div", { class: "small muted", style: { maxWidth: "560px", marginBottom: "16px", lineHeight: 1.6 } }, "Each lesson puts you on the ice and tells you exactly what to press, one step at a time. Follow the yellow light."), h("div", { class: "menu" }, list)));
     this.menuNav(list, "main");
   }
   helpContent() {
@@ -369,7 +370,10 @@ export class Screens {
     const touch = h("div", { class: "help touch-only" }, table("Touch controls", [
       [K("Stick"), "Put your left thumb on the left half of the ice and slide to skate. Push all the way out to sprint"], [K("Shoot"), "Tap for a wrist shot, hold for a slap shot. Steer while holding to pick a corner"], [K("Pass"), "To the teammate you're steering at"], [K("One-timer"), "While a pass is on its way: shoot it first touch"],
       [K("Deke"), "Slip past a defender"], [K("Poke"), "Knock the puck away. Facing him is safe; from behind you might trip him"], [K("Check"), "Hit the puck carrier"], [K("Block"), "Drop to block a shot"], [K("Change"), "Send on a fresh line"], [K("Draw"), "Face-off: tap right when the puck drops"]]));
-    return h("div", null, touch, h("div", { class: "help grid2 keyhelp" },
+    return h("div", null, touch, h("div", { class: "help keyhelp" }, table("With the mouse (the easiest way)", [
+      [K("POINT"), "He skates to where you point. Point farther away to sprint"], [K("LEFT CLICK"), "With the puck: shoot. Click for a wrist shot, hold and let go for a slap shot, and point at the part of the net you want. Without it: poke check. On a face-off: win the draw"],
+      [K("RIGHT CLICK"), "With the puck: pass to the teammate you're pointing at. Without it: switch to another player"], [K("Q", "F"), "Deke and body check, with your other hand (the wheel button also checks)"]])),
+    h("div", { class: "help grid2 keyhelp" },
       h("div", null, table("With the puck", [
         [K("W", "A", "S", "D"), "Skate (arrow keys work too)"], [K("SHIFT"), "Sprint. It uses up energy"], [K("SPACE"), "Shoot. Tap for a wrist shot, hold and let go for a slap shot. While holding, left and right pick a corner, up is high, down is low"],
         [K("E"), "Pass to the teammate in the ring"], [K("Q"), "Deke left or right"], [K("F"), "Dump the puck deep into their end"]]),
@@ -378,10 +382,9 @@ export class Screens {
       h("div", null, table("Without the puck", [
         [K("SPACE"), "Poke check"], [K("F"), "Body check. Only the puck carrier: hitting anyone else can cost you a penalty"], [K("Q"), "Drop to block a shot"], [K("E"), "Switch to another player (in Be a Pro: call for a pass)"], [K("C"), "Change lines"], [K("G"), "Pull the goalie, or send him back"]]),
       table("Other keys", [[K("V"), "Change the camera"], [K("Y"), "Watch the last play again"], [K("M"), "Minimap"], [K("U"), "Full screen"], [K("P"), "Pause (or ESC)"]]),
-      h("div", { class: "small muted", style: { marginTop: "10px" } }, "Mouse: left button shoots, right button passes, wheel button checks."),
       h("div", { class: "small muted", style: { marginTop: "6px" } }, "Gamepad: left stick to skate, X or RT shoots, A passes, B checks, Y dekes, LT sprints, View changes lines, up on the D-pad pulls the goalie, Menu pauses."))),
     h("div", { class: "help" }, table("Star skills", Object.values(STARS).map((s) => [h("span", { class: "gold" }, icon(s.icon), ` ${s.name}`), s.desc])), table("Rules", [
-      ["Offside", "Your team can't be over their blue line before the puck. If it happens, everyone back out"], ["Icing", "Don't shoot the puck from your half past their goal line, unless you're short-handed"], ["Penalties", "Tripping, late hits and hits from behind cost you a player for 2 minutes"], ["Overtime", "3 on 3, next goal wins, then a shootout. In the playoffs it's 5 on 5 until someone scores"]])));
+      ["Offside", "Your team can't be over their blue line before the puck. If it happens, everyone back out"], ["Icing", "Don't shoot the puck from your half past their goal line, unless you're short-handed"], ["Penalties", "Tripping, late hits and hits from behind cost you a player for 2 minutes"], ["Overtime", "5 minutes of 3 on 3, next goal wins, then a shootout. In the playoffs and the Carzzy Cup Final there's no shootout: it's 5 on 5 until someone scores"]])));
   }
   scr_help() {
     this.root.appendChild(h("div", { class: "screen full" }, h("div", { class: "topbar" }, this.back(), h("h1", null, "How to Play"), this.btn(["Try the tutorial ", icon("right")], () => this.show("tutorial"), "btn primary", { style: { marginLeft: "auto" } })),

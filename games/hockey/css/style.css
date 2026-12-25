@@ -31,6 +31,7 @@
 .pc-en { height: 6px; margin-top: 5px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
 .pc-en i { display: block; height: 100%; border-radius: 3px; }
 #hud .hint { bottom: 92px; }
+#hud .hint:empty { display: none; }
 .shotbar { position: absolute; left: 0; top: 0; width: 74px; height: 9px; border-radius: 5px; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.7); overflow: hidden; }
 .shotbar i { display: block; height: 100%; }
 .hmap { position: absolute; right: 66px; bottom: 14px; width: 236px; height: 112px; opacity: .92; }
@@ -60,7 +61,13 @@
 .pp-goal.next { font-weight: 800; color: var(--gold); }
 .tut2 { right: 18px; top: 16px; width: 300px; box-sizing: border-box; font-size: 14px; }
 .tut2-t { font: 16px var(--head); margin-bottom: 6px; }
-.tut2 p { margin: 8px 0 0; line-height: 1.5; }
+.tut2-t small { float: right; font: 12px/20px var(--body); color: var(--dim); }
+.tut-prompt { bottom: 18px; font-size: 22px; pointer-events: none; }
+@media (min-width: 900px) { html:not(.gp-touch) .tut-prompt { max-width: min(600px, calc(100vw - 540px)); } }
+.tut-prompt kbd { font-size: 20px; }
+.tut-key { white-space: nowrap; }
+.tut-mousepic svg { font-size: 30px; vertical-align: -0.4em; margin: 0 2px 0 6px; }
+.gp-mouse #gl { cursor: crosshair; }
 
 /* ---- menus */
 .teamgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
@@ -120,6 +127,7 @@ tr.cutoff td { border-top: 2px dashed rgba(255,255,255,.25); }
 .gp-touch .pcard2 .pc-role, .gp-touch .pcard2 .pc-star { display: none; }
 .gp-touch .propanel, .gp-touch .tut2 { top: 8px; right: calc(60px + env(safe-area-inset-right, 0px)); font-size: 11px; padding: 6px 10px; }
 .gp-touch .tut2 { width: min(260px, 42vw); }
+.gp-touch .tut2 .pp-goal:not(.next) { display: none; }
 .gp-touch #hud .replaytag { top: 60px; }
 @media (orientation: portrait) {
   .gp-touch .propanel, .gp-touch .tut2 { top: 80px; right: 8px; }

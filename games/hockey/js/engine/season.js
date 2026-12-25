@@ -29,14 +29,14 @@ const addLine = (to, s) => { for (const k in s) if (typeof s[k] === "number") to
 
 // ---------------------------------------------------------------- making a league
 export function createLeague({ userTeam, difficulty = 1, periodMin = 3, games = 30, series = 3, seed = (Math.random() * 2 ** 31) | 0, identity = null, rules = null } = {}) {
-  const L = { v: 1, year: 1, userTeam, difficulty, periodMin, games, series, rs: seed, serial: 1, phase: "regular", week: 0, training: "balanced", news: [], fa: [], playoffs: null, champions: [], awards: [], rules, champ: null };
+  const L = { v: 1, year: 1, userTeam, difficulty, periodMin, games, series, rs: seed, serial: 1, phase: "preseason", week: 0, training: "balanced", news: [], fa: [], playoffs: null, champions: [], awards: [], rules, champ: null };
   L.teams = TEAMS.map((d) => { const T = makeTeam(d); delete T.style; T.style = { ...d.style }; T.rec = blankRec(); return T; });
   if (identity) setTeamIdentity(L, userTeam, identity);
   for (const T of L.teams) fitCap(L, T);
   rand(L, (rng) => { for (let i = 0; i < 40; i++) L.fa.push(newFA(L, rng, POSITIONS[i % 5], -6 - rng() * 8)); });
   for (const T of L.teams) for (const p of T.roster) p.s = blankLine();
   makeSchedule(L);
-  addNews(L, `Season ${L.year} is here. ${teamName(L, userTeam)} open the season ${nextOpponentText(L)}.`);
+  addNews(L, `Season ${L.year} is here. ${teamName(L, userTeam)} open the preseason ${nextOpponentText(L)}.`);
   return L;
 }
 const blankRec = () => ({ w: 0, l: 0, otl: 0, gf: 0, ga: 0, streak: 0, last: [] });
@@ -122,6 +122,8 @@ export function setTeamIdentity(L, id, ident) {
 export function addNews(L, text, kind = "info") { L.news.unshift({ text, kind, week: L.week, phase: L.phase, year: L.year }); L.news.length = Math.min(40, L.news.length); }
 
 // ---------------------------------------------------------------- schedule and standings
+// Preseason games come first. They're real games, but don't count in the standings or the stats, and nobody gets hurt.
+export const PRESEASON_GAMES = 3;
 function makeSchedule(L) {
   rand(L, (rng) => {
     const ids = shuffle(rng, L.teams.map((t) => t.id)), n = ids.length, single = [];
@@ -134,11 +136,13 @@ function makeSchedule(L) {
       single.push(day);
       ids.splice(1, 0, ids.pop());
     }
+    L.preseason = shuffle(rng, [...single]).slice(0, PRESEASON_GAMES).map((day) => day.map((g) => ({ ...g })));
     L.schedule = [];
     for (let c = 0; L.schedule.length < L.games; c++) for (const day of shuffle(rng, [...single])) if (L.schedule.length < L.games) L.schedule.push(day.map((g) => (c % 2 ? { h: g.a, a: g.h } : { ...g })));
   });
 }
 export function weekGames(L) {
+  if (L.phase === "preseason") return L.preseason[L.week] || [];
   if (L.phase === "regular") return L.schedule[L.week] || [];
   if (L.phase === "playoffs") return L.playoffs.day;
   return [];
@@ -147,6 +151,7 @@ export const isUserGame = (L, g) => g.h === L.userTeam || g.a === L.userTeam;
 export const userGame = (L) => weekGames(L).find((g) => !g.played && isUserGame(L, g)) || null;
 function nextOpponentText(L) { const g = userGame(L); return g ? (g.h === L.userTeam ? `at home against the ${teamName(L, g.a)}` : `on the road against the ${teamName(L, g.h)}`) : ""; }
 export function weekLabel(L) {
+  if (L.phase === "preseason") return `Preseason game ${L.week + 1} of ${L.preseason.length}`;
   if (L.phase === "regular") return `Game ${Math.min(L.week + 1, L.games)} of ${L.games}`;
   if (L.phase === "playoffs") return ROUND_NAMES[L.playoffs.round];
   return L.phase === "offseason" ? "Offseason" : `Season ${L.year}`;
@@ -159,7 +164,7 @@ export function standings(L, div = null) {
 
 function applyResult(L, g, playoff) {
   const H = teamById(L, g.h), A = teamById(L, g.a), hw = g.hs > g.as;
-  if (playoff) return;
+  if (playoff || L.phase === "preseason") return;
   for (const [T, us, them, won] of [[H, g.hs, g.as, hw], [A, g.as, g.hs, !hw]]) {
     const r = T.rec;
     r.gf += us; r.ga += them;
@@ -223,6 +228,7 @@ export function recordUserGame(L, g, M) {
 }
 
 function finishGame(L, g, lines, playoff, rng) {
+  const pre = L.phase === "preseason";
   g.played = true;
   applyResult(L, g, playoff);
   for (const id of [g.h, g.a]) {
@@ -231,10 +237,10 @@ function finishGame(L, g, lines, playoff, rng) {
       if (p.inj > 0) p.inj--;
       const l = lines[p.id];
       if (!l) continue;
-      if (playoff) addLine(p.ps ||= blankLine(), l); else addLine(p.s, l);
+      if (playoff) addLine(p.ps ||= blankLine(), l); else if (!pre) addLine(p.s, l);
       const bonus = p.pos === "G" ? l.sv * 1.3 + l.w * 14 + l.so * 25 : l.g * 14 + l.a * 9 + l.sog * 2 + l.hit * 2 + l.blk * 2 + l.tk + Math.max(0, l.pm) * 2;
-      gainXP(L, p, 14 + bonus, mine, rng);
-      if (!p.pro && rng() < 0.006) { p.inj = randInt(rng, 1, 6); if (mine) addNews(L, `${fullName(p)} is hurt and will miss ${p.inj} game${p.inj > 1 ? "s" : ""}.`, "bad"); }
+      gainXP(L, p, (14 + bonus) * (pre ? 0.5 : 1), mine, rng);
+      if (!pre && !p.pro && rng() < 0.006) { p.inj = randInt(rng, 1, 6); if (mine) addNews(L, `${fullName(p)} is hurt and will miss ${p.inj} game${p.inj > 1 ? "s" : ""}.`, "bad"); }
       if (l.g >= 3) addNews(L, `Hat trick! ${fullName(p)} (${T.abbr}) scores ${l.g} against ${teamAbbr(L, id === g.h ? g.a : g.h)}.`);
     }
   }
@@ -340,7 +346,7 @@ export function tradeValue(p) {
   v -= Math.max(0, p.sal - marketValue(p)) * 9;
   return Math.max(2, v) * (p.inj > 3 ? 0.8 : 1);
 }
-export const canTrade = (L) => L.phase === "regular" ? L.week < L.games * 0.8 : L.phase === "offseason";
+export const canTrade = (L) => L.phase === "regular" ? L.week < L.games * 0.8 : L.phase === "offseason" || L.phase === "preseason";
 export function evaluateTrade(L, otherId, giveIds, getIds) {
   const U = teamById(L, L.userTeam), O = teamById(L, otherId);
   const give = giveIds.map((id) => U.roster.find((p) => p.id === id)).filter(Boolean), get = getIds.map((id) => O.roster.find((p) => p.id === id)).filter(Boolean);
@@ -421,7 +427,9 @@ export function advance(L) {
   if (!weekDone(L)) return ev;
   if (L.pro) { proAfterDay(L); proOffers(L); }
   cpuMoves(L);
-  if (L.phase === "regular") {
+  if (L.phase === "preseason") {
+    if (++L.week >= L.preseason.length) { L.phase = "regular"; L.week = 0; addNews(L, `The preseason is over. ${teamName(L, L.userTeam)} open the season ${nextOpponentText(L)}.`); }
+  } else if (L.phase === "regular") {
     L.week++;
     if (L.week >= L.games) {
       const r = teamById(L, L.userTeam).rec;
@@ -435,7 +443,7 @@ export function advance(L) {
 }
 function proAfterDay(L) {
   const p = proPlayer(L), pts = p.s.g * 1.2 + p.s.a;
-  L.pro.fame = clamp(Math.round(pts / Math.max(5, p.s.gp) * 45 + (p.c ? Math.min(30, p.c.g + p.c.a) : 0)), 0, 100);
+  if (L.phase !== "preseason") L.pro.fame = clamp(Math.round(pts / Math.max(5, p.s.gp) * 45 + (p.c ? Math.min(30, p.c.g + p.c.a) : 0)), 0, 100);
   proLine(L);
   makeProGoals(L);
 }
@@ -641,10 +649,10 @@ export function startNewSeason(L) {
     for (const pos of POSITIONS) while (L.fa.filter((p) => p.pos === pos).length < 5) L.fa.push(newFA(L, rng, pos, -7 - rng() * 6));
   });
   for (const p of L.fa) p.s = blankLine();
-  L.year++; L.week = 0; L.phase = "regular"; L.playoffs = null; L.draft = null; L.champ = null; L.awards = []; L.changes = null;
+  L.year++; L.week = 0; L.phase = "preseason"; L.playoffs = null; L.draft = null; L.champ = null; L.awards = []; L.changes = null;
   makeSchedule(L);
   if (L.pro) { proLine(L); makeProGoals(L); }
-  addNews(L, `Season ${L.year} is here. ${teamName(L, L.userTeam)} open ${nextOpponentText(L)}.`);
+  addNews(L, `Season ${L.year} is here. ${teamName(L, L.userTeam)} open the preseason ${nextOpponentText(L)}.`);
 }
 // Why the next season can't start yet, or "".
 export function seasonProblem(L) {

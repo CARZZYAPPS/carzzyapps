@@ -269,7 +269,7 @@ class App {
     if (!snap) return;
     this.liveSavedAt = now;
     const c = this.gameCfg;
-    saveLiveGame({ year: L.year, week: L.week, home: g.home, away: g.away, weather: c.weather, time: c.time, snap }, !!L.pro);
+    saveLiveGame({ year: L.year, week: L.week, pre: L.phase === "preseason", home: g.home, away: g.away, weather: c.weather, time: c.time, snap }, !!L.pro);
   }
 
   // The saved, unfinished season game for this week, if there is one.
@@ -277,7 +277,7 @@ class App {
     const L = this.league, live = loadLiveGame(!!L?.pro);
     if (!L || !live) return null;
     const g = S.userGame(L);
-    if (!g || g.played || live.year !== L.year || live.week !== L.week || g.home !== live.home || g.away !== live.away) return null;
+    if (!g || g.played || live.year !== L.year || live.week !== L.week || !!live.pre !== (L.phase === "preseason") || g.home !== live.home || g.away !== live.away) return null;
     return live;
   }
 
@@ -317,6 +317,14 @@ class App {
     }
     const rewards = this.completeWeek();
     this.showRewardToasts(rewards);
+    this.screens.show("hub");
+  }
+
+  // Sims the preseason games that are left.
+  skipPreseason() {
+    const L = this.league;
+    clearLiveGame(!!L.pro);
+    while (L.phase === "preseason") { S.simWeek(L, true); this.showRewardToasts(this.completeWeek()); }
     this.screens.show("hub");
   }
 
@@ -394,7 +402,7 @@ class App {
       clearLiveGame(!!L.pro);
       S.recordUserGame(L, g, m);
       const u = m.userTeam;
-      const won = m.winner === u;
+      const won = m.winner === u, pre = L.phase === "preseason";
       if (L.phase === "playoffs") subtitle = won ? (g.final ? "CHAMPIONS!" : "On to the Carzzy Cup!") : "Your playoff run is over.";
       const extra = this.completeWeek();
       rewards.items.push(...extra.items);
@@ -402,6 +410,7 @@ class App {
       rewards.unlocked.push(...extra.unlocked);
       rewards.achievements.push(...extra.achievements);
       rewards.xp += extra.xp;
+      if (pre) subtitle = `Preseason · ${L.phase === "preseason" ? S.weekLabel(L).replace("Preseason game", "next is game") : "the regular season is next"}`;
       if (!subtitle) subtitle = `${S.teamName(L, L.userTeam)} · ${S.recordOf(L, L.userTeam)}`;
     } else if (cfg.mode === "online") {
       subtitle = `Online game vs ${this.room?.opponentName || "Guest"}`;

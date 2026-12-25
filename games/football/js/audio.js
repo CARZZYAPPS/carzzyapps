@@ -6,7 +6,6 @@
 // (timmyg62, a college football game), cheer-3 130568 (benfree), groan 763880
 // (ShangusBurger), ooh 324897.
 const CLIPS = ["murmur", "cheering", "cheer-1", "cheer-2", "cheer-3", "groan", "ooh"];
-const CLIP_URL = (name) => `/games/football/audio/${name}.mp3?v=1`;
 // Each loop file repeats its first half second at the end, so looping between
 // these points has no gap or click whatever padding the MP3 decoder adds.
 const LOOP_IN = 0.2;
@@ -24,6 +23,10 @@ export class Audio {
     this.crowdLevel = 0.25;
     this.crowdTarget = 0.25;
     this.clips = {};
+    // which recordings to load and from where (hockey sets its own)
+    this.clipNames = CLIPS;
+    this.clipUrl = (name) => `/games/football/audio/${name}.mp3?v=1`;
+    this.loops = LOOPS;
     this.lastCheer = -99;
     this.lastOoh = -99;
     this.cheerN = 0;
@@ -61,9 +64,9 @@ export class Audio {
   }
 
   async loadCrowd() {
-    await Promise.all(CLIPS.map(async (name) => {
+    await Promise.all(this.clipNames.map(async (name) => {
       try {
-        const res = await fetch(CLIP_URL(name));
+        const res = await fetch(this.clipUrl(name));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.arrayBuffer();
         this.clips[name] = await new Promise((ok, no) => this.ctx.decodeAudioData(data, ok, no));
@@ -88,10 +91,10 @@ export class Audio {
     src.buffer = this.clips[name];
     src.loop = true;
     src.loopStart = LOOP_IN;
-    src.loopEnd = LOOP_IN + LOOPS[name];
+    src.loopEnd = LOOP_IN + this.loops[name];
     src.playbackRate.value = rate;
     src.connect(this.panned(to, pan));
-    src.start(0, LOOP_IN + LOOPS[name] * startAt);
+    src.start(0, LOOP_IN + this.loops[name] * startAt);
   }
 
   // One crowd reaction. A second, slightly slower copy on the other side makes

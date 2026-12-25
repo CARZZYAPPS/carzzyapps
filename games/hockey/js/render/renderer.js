@@ -1,7 +1,7 @@
 // Draws a hockey game (a Match, or an online Mirror of one): arena, players, puck, effects and cameras.
 import * as THREE from "three";
 import { clamp, fmtClock } from "../../../football/js/engine/util.js";
-import { RINK, TEAMS, makeTeam } from "../engine/data.js";
+import { RINK, SCALE, TEAMS, makeTeam } from "../engine/data.js";
 import { Arena, glowTexture } from "./rink.js";
 import { PlayerModel, TeamLook } from "./players.js";
 import { canvas, texture } from "./textures.js";
@@ -70,7 +70,7 @@ export class Renderer {
     root.add(new THREE.HemisphereLight(neon ? "#8f8cff" : "#eaf2ff", neon ? "#1b1d4a" : "#b9c6d2", neon ? 1.7 : 0.95));
     const sun = this.sun = new THREE.DirectionalLight(neon ? "#c9b8ff" : outdoor ? "#ffe3bd" : "#ffffff", neon ? 2.6 : 2.6);
     sun.castShadow = shadows; sun.shadow.mapSize.setScalar(hi ? 2048 : 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
-    Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 24, bottom: -24, near: 1, far: 60 }); sun.shadow.radius = 3;
+    Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 26, bottom: -26, near: 1, far: 60 }); sun.shadow.radius = 3;
     root.add(sun, sun.target);
     this.teams = [home, away];
     this.arena = new Arena(root, { home, away, style, quality: q, env });
@@ -111,6 +111,12 @@ export class Renderer {
     this.passRing = flat(0.5, 0.6, "#ffd34d", 0.8);
     const rc = canvas(128, 128), g = rc.getContext("2d"); g.strokeStyle = "#ffdf5a"; g.lineWidth = 9; g.beginPath(); g.arc(64, 64, 42, 0, 7); g.moveTo(64, 4); g.lineTo(64, 40); g.moveTo(64, 88); g.lineTo(64, 124); g.moveTo(4, 64); g.lineTo(40, 64); g.moveTo(88, 64); g.lineTo(124, 64); g.stroke();
     this.aim = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), new THREE.MeshBasicMaterial({ map: texture(rc, 1), transparent: true, depthTest: false })); this.aim.renderOrder = 10; root.add(this.aim);
+    // the tutorial's "over here": a ring and a beam of light
+    this.mark = new THREE.Group(); this.mark.visible = false; root.add(this.mark);
+    const mm = (o) => new THREE.MeshBasicMaterial({ color: "#ffd23f", transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o });
+    this.markRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 48), mm({ opacity: 0.95 })); this.markRing.rotation.x = -Math.PI / 2; this.markRing.position.y = 0.03; this.markRing.renderOrder = 3;
+    this.markBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 7, 32, 1, true), mm({ opacity: 0.2 })); this.markBeam.position.y = 3.5; this.markBeam.renderOrder = 6;
+    this.mark.add(this.markRing, this.markBeam);
     // ---- snow from the skates, and confetti
     this.bits = this.pool(q === "low" ? 160 : 520, 0.085, "#ffffff", 0.85); this.paper = this.pool(q === "low" ? 150 : 700, 0.17, null, 1);
     this.seen = {}; this.lastPhase = null;
@@ -158,7 +164,7 @@ export class Renderer {
     const p = M.puck, o = this.settings, A = side < 0 ? 1 : M.att(side), c = ctrl >= 0 ? M.bodies[ctrl] : null, portrait = this.h > this.w;
     let mode = this.mode || o.camera, tx, ty, tz, lx, ly = 0.4, lz, fov = 46, snap = false, rate = 4.5;
     if (mode === "orbit") {
-      const a = this.time * 0.05; tx = Math.sin(a) * 23; tz = Math.cos(a) * 31; ty = 10.5; lx = p.x * 0.2; lz = p.z * 0.35; fov = 42; rate = 2;
+      const a = this.time * 0.05; tx = Math.sin(a) * 26; tz = Math.cos(a) * 37; ty = 10.5; lx = p.x * 0.2; lz = p.z * 0.35; fov = 42; rate = 2;
     } else if (mode === "intro") {
       const a = this.time * 0.2; tx = Math.sin(a) * 9; tz = Math.cos(a) * 9; ty = 3.2; lx = 0; lz = 0; ly = 1; rate = 3;
     } else if (mode === "replay" || mode === "celebrate") {
@@ -175,10 +181,10 @@ export class Renderer {
       // follow the puck, leaning toward your own player
       const fx = c ? p.x * 0.65 + c.x * 0.35 : p.x, fz = c ? p.z * 0.72 + c.z * 0.28 : p.z, lead = clamp((p.owner >= 0 ? M.bodies[p.owner].vz : p.vz) * 0.28, -3, 3);
       const u = fz * A;
-      if (mode === "broadcast") { const z = clamp(fz + lead, -19, 19); tx = -A * (W + 16); ty = 14.5; tz = z * 0.88; lx = fx * 0.35 - A * 1.2; lz = z; fov = portrait ? 60 : 37; }
-      else if (mode === "high") { const v = clamp(u + lead * A, -21, 20); tx = fx * 0.3; ty = 23; tz = A * (v - 10); lx = fx * 0.45; lz = A * (v + 1.5); fov = portrait ? 62 : 44; }
-      else if (mode === "close" && c) { const v = clamp(c.z * A, -27, 26); tx = c.x * 0.86; ty = 4.3; tz = A * (v - 7.2); lx = c.x * 0.7 + p.x * 0.3; lz = A * (v + 5.5); fov = portrait ? 66 : 54; }
-      else { const v = clamp(u + lead * A, -23.5, 19); tx = fx * 0.58; ty = 8.6; tz = A * (v - 11.6); lx = fx * 0.68; lz = A * (v + 3.4); fov = portrait ? 66 : 47; }
+      if (mode === "broadcast") { const z = clamp(fz + lead, -19 * SCALE, 19 * SCALE); tx = -A * (W + 15); ty = 14.5; tz = z * 0.88; lx = fx * 0.35 - A * 1.2; lz = z; fov = portrait ? 60 : 37; }
+      else if (mode === "high") { const v = clamp(u + lead * A, -21 * SCALE, 20 * SCALE); tx = fx * 0.3; ty = 23; tz = A * (v - 10); lx = fx * 0.45; lz = A * (v + 1.5); fov = portrait ? 62 : 44; }
+      else if (mode === "close" && c) { const v = clamp(c.z * A, -27 * SCALE, 26 * SCALE); tx = c.x * 0.86; ty = 4.3; tz = A * (v - 7.2); lx = c.x * 0.7 + p.x * 0.3; lz = A * (v + 5.5); fov = portrait ? 66 : 54; }
+      else { const v = clamp(u + lead * A, -23.5 * SCALE, 21 * SCALE); tx = fx * 0.58; ty = 8.6; tz = A * (v - 11.6); lx = fx * 0.68; lz = A * (v + 3.4); fov = portrait ? 66 : 47; }
     }
     const key = `${mode === "orbit" ? "o" : M.phase === "shootout" ? "s" + M.so.turn : mode}${A}`;
     if (key !== this.camKey) { snap = this.camKey === undefined || mode === "replay" || this.wasReplay || M.phase === "shootout" || this.camKey.slice(-1) !== key.slice(-1); this.camKey = key; this.wasReplay = mode === "replay"; }
@@ -194,6 +200,17 @@ export class Renderer {
   }
   // Which way "up" and "right" on the screen are, on the ice.
   basis() { const fx = this.look.x - this.cam.x, fz = this.look.z - this.cam.z, d = Math.hypot(fx, fz) || 1; return { fx: fx / d, fz: fz / d, rx: -fz / d, rz: fx / d }; }
+  // A point of the page, seen on the ice: { x, z }. Above the far boards it's a long way off in that direction.
+  ray(px, py) {
+    const r = this.gl.domElement.getBoundingClientRect(), o = this.camera.position;
+    return { o, d: new THREE.Vector3((px - r.left) / r.width * 2 - 1, 1 - (py - r.top) / r.height * 2, 0.5).unproject(this.camera).sub(o).normalize() };
+  }
+  groundPoint(px, py) {
+    const { o, d } = this.ray(px, py), t = d.y < -0.02 ? Math.min(90, -o.y / d.y) : 90;
+    return { x: o.x + d.x * t, z: o.z + d.z * t };
+  }
+  // The same on the upright plane of a goal mouth: { x, y }, or null if it's behind the camera.
+  netPoint(px, py, z) { const { o, d } = this.ray(px, py), t = (z - o.z) / d.z; return t > 0 && Number.isFinite(t) ? { x: o.x + d.x * t, y: o.y + d.y * t } : null; }
   project(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.camera); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, behind: v.z > 1 }; }
 
   // o: { side (whose view, -1 for nobody's), ctrl, passTo, aim, still (draw without moving anything on), msg }
@@ -238,11 +255,14 @@ export class Renderer {
     const pt = o.passTo >= 0 && !this.mode ? M.bodies[o.passTo] : null;
     this.passRing.visible = !!pt; if (pt) this.passRing.position.set(pt.x, 0.02, pt.z);
     this.aim.visible = !!o.aim && !this.mode; if (o.aim) { this.aim.position.set(o.aim.x, o.aim.y, o.aim.z); this.aim.quaternion.copy(this.camera.quaternion); this.aim.scale.setScalar(1.35 - (o.aim.power || 0) * 0.45); }
+    const mk = !this.mode && o.mark;
+    this.mark.visible = !!mk;
+    if (mk) { this.mark.position.set(mk.x, 0, mk.z); const k = (mk.r || 1) * (1 + Math.sin(this.time * 6) * 0.08); this.mark.scale.set(k, 1, k); for (const m of [this.markRing, this.markBeam]) m.material.color.set(mk.color || "#ffd23f"); }
     this.stepPool(this.bits, dt, 7, 0.8); this.stepPool(this.paper, dt, 2.2, 1.4);
     this.setCamera(dt, M, side, ctrl);
-    this.excite += ((M.phase === "goal" || M.phase === "final" ? 0.95 : 0.16 + (Math.abs(p.z) > 14 ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
+    this.excite += ((M.phase === "goal" || M.phase === "final" ? 0.95 : 0.16 + (Math.abs(p.z) > 17 ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
     this.arena.update(dt, this.time, this.excite, this.camera, { teams: this.teams, score: M.score, clock: M.so ? "SO" : fmtClock(M.clock), period: M.periodName, msg: o.msg || (M.phase === "goal" ? "GOAL!" : M.onPP?.(0) || M.onPP?.(1) ? "POWER PLAY" : "") });
-    const cz = clamp(this.look.z, -24, 24);
+    const cz = clamp(this.look.z, -29, 29);
     this.sun.position.set(6, 30, cz + 5); this.sun.target.position.set(0, 0, cz);
     this.gl.render(this.scene, this.camera);
   }
@@ -252,7 +272,7 @@ export class Renderer {
     if (still || !dt) return;
     let tx, tz;
     if (fo) { tx = M.fo.x + (M.fo.x > 0 ? -1.5 : 1.5); tz = M.fo.z; if (M.pt < 0.1) { b.x = tx; b.z = tz; b.vx = b.vz = 0; } }
-    else { tx = clamp((p.x > 0 ? -1 : 1) * (W - 2.2), -W + 1.5, W - 1.5); tz = clamp(p.z * 0.85, -26, 26); }
+    else { tx = clamp((p.x > 0 ? -1 : 1) * (W - 2.2), -W + 1.5, W - 1.5); tz = clamp(p.z * 0.85, -26 * SCALE, 26 * SCALE); }
     const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz), v = Math.min(7.5, d * 1.4), k = Math.min(1, dt * 3);
     b.vx += ((d > 0.3 ? dx / d * v : 0) - b.vx) * k; b.vz += ((d > 0.3 ? dz / d * v : 0) - b.vz) * k;
     // out of the way of the play
