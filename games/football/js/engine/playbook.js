@@ -213,6 +213,12 @@ export function playsInGroup(group, coachLevel = 99) {
   return OFF_PLAYS.filter((p) => p.form === group && !p.tags.includes("special") && !p.tags.includes("trick"));
 }
 
+// Plays an offense can audible to at the line: runs and passes from the formation it's already in.
+export function audiblePlays(play) {
+  const ok = (p) => p.type === "run" || p.type === "pass";
+  return play && ok(play) ? OFF_PLAYS.filter((p) => p.form === play.form && p !== play && ok(p)) : [];
+}
+
 // ---- Defense
 // Base alignments; CBs / nickel are moved over receivers at the snap.
 const DL4 = { DE1: [-4.3, 1], DT1: [-1.1, 1], DT2: [1.1, 1], DE2: [4.3, 1] };

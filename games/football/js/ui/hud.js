@@ -1,7 +1,7 @@
 // In-game HUD: scorebug, banners, results, hints, kick meter, minimap, play calling and in-game modals.
 import { h, mount, clear } from "./dom.js";
 import { drawOffensePlay, drawDefensePlay } from "./diagram.js";
-import { OFF_GROUPS, playsInGroup, OFF_PLAY_BY_ID, DEF_GROUPS, defPlaysInGroup, DEF_PLAY_BY_ID, ROUTE_LABELS } from "../engine/playbook.js";
+import { OFF_GROUPS, playsInGroup, OFF_PLAY_BY_ID, DEF_GROUPS, defPlaysInGroup, audiblePlays, DEF_PLAY_BY_ID, ROUTE_LABELS } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
 import { shortName, overall, XFACTORS, XF_NEED } from "../engine/data.js";
 import { contrastText } from "../render/textures.js";
@@ -63,6 +63,8 @@ export class Hud {
     E["sb-s1"].textContent = m.teams[1].score;
     E["sb-q"].textContent = m.quarter > 4 ? "OT" : ordinal(m.quarter).toUpperCase();
     E["sb-clock"].textContent = fmtClock(m.clock);
+    // the ball was snapped (or the play blown dead) with the audible menu open
+    if (this.pc?.kind === "audible" && !m.canAudible()) this.closeOverlay();
     if (this.pc) this.updatePlaycallScore();
     for (const i of [0, 1]) {
       const tos = E[`sb-to${i}`].children;
@@ -179,7 +181,7 @@ export class Hud {
         if (P.def === u && P.kind === "scrimmage") lines.push(`${K("WASD")} to shift before the snap · don't cross the line!`);
       } else if (P.off === u && P.kind === "scrimmage") {
         lines.push(`${K("SPACE")} or click the field to snap${P.offPlay?.type === "pass" ? ` · ${K("1")}-${K("5")} then ${K("W")}${K("S")}${K("A")}${K("D")}/${K("B")} hot route` : ""}`);
-        lines.push(`${K("T")} timeout · ${K("V")} camera · ${K("ESC")} pause`);
+        lines.push(`${m.canAudible(u) ? `${K("N")} audible (change the play) · ` : ""}${K("T")} timeout · ${K("V")} camera · ${K("ESC")} pause`);
       } else if (P.def === u && P.kind === "scrimmage") {
         lines.push(`${K("TAB")} or click a player to switch · ${K("WASD")} or hold the mouse to move him`);
         lines.push(`Don't cross the line before the snap!`);
@@ -427,6 +429,56 @@ export class Hud {
     pc.renderFoot = renderFoot;
   }
 
+  // Audible: at the line, pick another play from the same formation. The play clock keeps running,
+  // so the menu leaves the field and the scorebug in view.
+  openAudible(m) {
+    this.closeOverlay();
+    const P = m.play, u = m.userTeam;
+    const list = audiblePlays(P.offPlay).filter((p) => playUnlocked(this.app.profile, p));
+    const col = u === 0 ? m.teams[u].def.primary : "#f3f4f6";
+    const cancel = () => { this.app.audio.ui("back"); this.closeOverlay(); this.app.input.clear(); };
+    const cards = h("div", { class: "pc-cards" });
+    // Only presses that start on the menu count: on a phone it opens under the finger that
+    // tapped the Audible button, and letting go must not pick the card there.
+    let armed = false;
+    const tap = (fn) => () => { if (armed) fn(); };
+    const wrap = h("div", { class: "playcall audible", on: { pointerdown: () => { armed = true; } } },
+      h("div", { class: "pc-head" },
+        h("div", null, h("div", { class: "pc-title" }, "AUDIBLE"), h("div", { class: "pc-sit" }, `Current play: ${P.offPlay.name}`)),
+        h("button", { class: "btn", style: { marginLeft: "auto" }, on: { click: tap(cancel) } }, "Keep play", h("span", { class: "keyhint" }, " (N)"))),
+      cards);
+    const pc = { kind: "audible", sel: 0, list, wrap, cancel, renderFoot() {} };
+    pc.highlight = () => { pc.cardEls.forEach((e, i) => e.classList.toggle("sel", i === pc.sel)); pc.cardEls[pc.sel]?.scrollIntoView({ block: "nearest" }); };
+    pc.cardEls = list.map((p, i) => {
+      const cv = h("canvas");
+      drawOffensePlay(cv, p, P.flip, col);
+      return h("div", { class: "pcard", on: { click: tap(() => this.app.callAudible(p.id)), mouseenter: () => { if (this.app.input.touchMode) return; pc.sel = i; pc.highlight(); } } },
+        cv, h("div", { class: "pn" }, h("span", { class: "keyhint" }, `${i + 1}. `), p.name), h("div", { class: "pt" }, p.type === "pass" ? "Pass" : "Run"));
+    });
+    cards.append(...pc.cardEls);
+    this.overlay.appendChild(wrap);
+    this.pc = pc;
+    pc.highlight();
+  }
+
+  audibleKey(code) {
+    const pc = this.pc;
+    const cols = Math.max(1, getComputedStyle(pc.wrap.querySelector(".pc-cards")).gridTemplateColumns.split(" ").length);
+    const last = pc.list.length - 1;
+    const num = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+    if (num) { const p = pc.list[num[1] - 1]; if (p) this.app.callAudible(p.id); return true; }
+    if (code === "Enter" || code === "Space") { this.app.callAudible(pc.list[pc.sel].id); return true; }
+    if (code === "KeyN" || code === "Escape" || code === "KeyQ") { pc.cancel(); return true; }
+    if (code === "ArrowRight" || code === "KeyD") pc.sel = Math.min(last, pc.sel + 1);
+    else if (code === "ArrowLeft" || code === "KeyA") pc.sel = Math.max(0, pc.sel - 1);
+    else if (code === "ArrowDown" || code === "KeyS") pc.sel = Math.min(last, pc.sel + cols);
+    else if (code === "ArrowUp" || code === "KeyW") pc.sel = Math.max(0, pc.sel - cols);
+    else return false;
+    this.app.audio.ui("move");
+    pc.highlight();
+    return true;
+  }
+
   updatePlaycallScore() {
     const m = this.m, R = this.pc?.sb;
     if (!m || !R) return;
@@ -454,6 +506,7 @@ export class Hud {
   playcallKey(code) {
     const pc = this.pc;
     if (!pc) return false;
+    if (pc.kind === "audible") return this.audibleKey(code);
     const cols = Math.max(1, Math.floor((pc.wrap.querySelector(".pc-cards").clientWidth + 10) / 206));
     const n = pc.list.length;
     const groups = pc.kind === "offense" ? OFF_GROUPS : DEF_GROUPS;
@@ -481,7 +534,7 @@ export class Hud {
 export { ROUTE_LABELS };
 
 // Gamepad users see their buttons instead of keyboard keys (see input.js).
-const PAD_KEYS = { SPACE: "A", X: "X", SHIFT: "RT", TAB: "RB", C: "LB", R: "B", F: "Y", T: "Back", ESC: "Start", WASD: "L-stick" };
+const PAD_KEYS = { N: "LB", SPACE: "A", X: "X", SHIFT: "RT", TAB: "RB", C: "LB", R: "B", F: "Y", T: "Back", ESC: "Start", WASD: "L-stick" };
 function padLabels(line) {
   return line
     .replace(/ or click the field/g, "").replace(/Mouse: click a receiver to throw \(quick click = bullet, hold = lob\) · /g, "").replace(/Hold the mouse to run at the pointer · /g, "").replace(/ or right-click/g, "")

@@ -34,7 +34,7 @@ const SEND_IDLE = { direct: 200, relay: 400 };
 // a full packet at least this often on the reliable path (ms), in case a delta can't be used
 const KEYFRAME_EVERY = 3000;
 // commands a guest's prompts can send to the host
-const GUEST_CMDS = new Set(["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime"]);
+const GUEST_CMDS = new Set(["submitPlay", "callTimeout", "coinToss", "coinChoice", "choosePAT", "continueHalftime", "audible"]);
 
 class App {
   constructor() {
@@ -440,6 +440,21 @@ class App {
     this.input.clear();
   }
 
+  openAudible() {
+    const m = this.match;
+    if (this.mode !== "game" || this.paused || this.replay || this.hud.pc || this.hud.modal || !m?.canAudible()) return;
+    this.input.clear();
+    this.audio.ui("click");
+    this.hud.openAudible(m);
+  }
+
+  callAudible(id) {
+    if (this.tutorial && !this.tutorial.allowPlay(id)) return;
+    this.hud.closeOverlay();
+    this.cmd("audible", id);
+    this.input.clear();
+  }
+
   callTimeout() {
     const m = this.match;
     if (this.mode !== "game" || !m) return;
@@ -665,6 +680,7 @@ class App {
         case "quarter": A.horn(); break;
         case "injury": if (loud) toast(`Injury: ${m.teams[e.team].abbr} ${e.pos} ${e.name} is down.`, "bad"); break;
         case "hot": if (loud) { A.ui("confirm"); toast(`Receiver ${e.key} hot route: ${ROUTE_LABELS[e.route] || e.route}`); } break;
+        case "audible": if (loud) { A.ui("confirm"); toast(`Audible: ${e.name}`); } break;
         case "hotsel": if (loud) A.ui("move"); break;
         case "switch": if (loud) A.ui("move"); break;
         case "meter": if (loud) A.ui("meter"); break;
@@ -693,6 +709,7 @@ class App {
       if (code === "Escape" || code === "KeyP") { this.pause(); return; }
       if (code === "KeyV") { this.cycleCamera(); return; }
       if (code === "KeyT") { this.callTimeout(); return; }
+      if (code === "KeyN") { this.openAudible(); return; }
       if (code === "KeyH") { this.showHelpModal(); return; }
       if (code === "KeyY") { this.startReplay(); return; }
       if (code === "KeyM") { this.settings.minimap = !this.settings.minimap; saveProfile(this.profile); return; }
@@ -870,6 +887,7 @@ class App {
     if (name === "submitPlay") {
       if (m.phase === "playcall") m.submitPlay(String(a[0]), a[1] === -1 ? -1 : 1, ["normal", "hurry", "chew"].includes(a[2]) ? a[2] : "normal", g);
     } else if (name === "callTimeout") m.callTimeout(g);
+    else if (name === "audible") m.audible(String(a[0]), g);
     else if (name === "coinToss") { if (m.phase === "cointoss" && g === 1) m.coinToss(a[0] === "tails" ? "tails" : "heads"); }
     else if (name === "coinChoice") { if (m.phase === "coinchoice" && m.coinWinner === g) m.coinChoice(a[0] === "kick" ? "kick" : "receive"); }
     else if (name === "choosePAT") { if (m.phase === "pat" && m.patTeam === g) m.choosePAT(a[0] === "two" ? "two" : "kick"); }
@@ -1083,6 +1101,8 @@ class App {
       } else {
         if (inp.pressed.has("pause")) this.pause();
         if (inp.pressed.has("timeout")) this.callTimeout();
+        // LB at the line (on defense it switches players)
+        if (inp.pressed.has("cycle")) this.openAudible();
       }
     }
     if (this.mode === "game" && m) {
