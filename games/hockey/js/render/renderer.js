@@ -13,6 +13,10 @@ export const CAMERAS = [
 ];
 const REF = { id: "ref", num: 0, last: "Ref", first: "The", pos: "REF", hand: "L" };
 
+// How to draw less when the computer can't keep up, step by step (see pace):
+// the sharpest picture allowed, simple fans everywhere, and how often the shadows are redrawn.
+const EASE = [[2, false, 1], [1.5, false, 1], [1.25, true, 1], [1, true, 2], [0.8, true, 3], [0.65, true, 3]], EASE_KEY = "carzzyhockey.ease";
+
 export function makeReflections(renderer, neon = false) {
   const scene = new THREE.Scene(), g = new THREE.SphereGeometry(10, 24, 16), P = g.attributes.position, col = [];
   const [sky, low, ground] = (neon ? ["#0a0820", "#2b1f66", "#1a2350"] : ["#1a2230", "#5a6675", "#dfe9f2"]).map((c) => new THREE.Color(c));
@@ -36,14 +40,43 @@ export class Renderer {
     this.cam = new THREE.Vector3(0, 12, -30); this.look = new THREE.Vector3();
     this.scene = new THREE.Scene();
     this.time = 0; this.shake = 0; this.excite = 0.15;
+    this.ease = 0; this.quality = settings.quality; this.pacing = { n: 0, sum: 0, good: 0, climbs: 0, from: 0, off: false };
+    try { this.ease = clamp(Math.round(+localStorage.getItem(EASE_KEY)) || 0, 0, EASE.length - 1); } catch { /* storage blocked */ }
     this.resize();
   }
   resize() {
     const box = this.gl.domElement.parentElement, w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, q = this.settings.quality;
-    this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, q === "high" ? 2 : q === "medium" ? 1.25 : 0.9));
+    if (q !== this.quality) { this.quality = q; this.setEase(0); this.pacing = { n: 0, sum: 0, good: 0, climbs: 0, from: 0, off: false }; }
+    this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, q === "high" ? 2 : q === "medium" ? 1.25 : 0.9, EASE[this.ease][0]));
     this.gl.setSize(w, h, false);
     this.w = w; this.h = h;
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  }
+
+  setEase(n) {
+    this.ease = n;
+    try { localStorage.setItem(EASE_KEY, n); } catch { /* storage blocked */ }
+  }
+  // Watches how long frames take (ms: since the last one) and draws less while they're slow, or more again once there's room.
+  pace(ms) {
+    const P = this.pacing;
+    if (P.off || !this.root || ms <= 0) return;
+    P.sum += Math.min(ms, 60); P.n++;   // one long wait shouldn't count for much
+    if (P.sum < 1000) return;
+    const avg = P.sum / P.n, was = this.ease;
+    P.sum = P.n = 0;
+    if (this.settle) { this.settle--; return; }
+    if (avg > 20.5) {
+      P.good = 0;
+      if (P.up) { P.climbs++; P.up = false; }
+      P.from ||= avg;
+      if (this.ease < EASE.length - 1) this.ease = Math.min(EASE.length - 1, this.ease + (avg > 34 ? 2 : 1));
+      else if (avg > P.from * 0.85) { this.ease = 2; P.off = true; }   // drawing less didn't help (a 30 Hz screen, or saving battery)
+    } else {
+      P.from = 0;
+      if (++P.good > 20) { P.good = 0; P.up = false; if (this.ease && P.climbs < 2) { this.ease--; P.up = true; } }
+    }
+    if (this.ease !== was) { this.setEase(this.ease); this.resize(); }
   }
 
   clear() {
@@ -59,6 +92,7 @@ export class Renderer {
   // Sets up an arena for two teams.
   build({ home, away, style = "classic" }) {
     this.clear();
+    this.settle = 2; this.prep = [];   // the first seconds are always slow
     const q = this.settings.quality, hi = q === "high", shadows = this.settings.shadows && q !== "low";
     this.style = style;
     const root = this.root = new THREE.Group(); this.scene.add(root);
@@ -93,7 +127,7 @@ export class Renderer {
     }
     // ---- the puck, a halo so it's easy to follow, and its trail
     const fx = this.settings.puckFx, gold = fx === "gold";
-    this.puck = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.06, 24), new THREE.MeshStandardMaterial(gold ? { color: "#ffc93a", metalness: 0.9, roughness: 0.2, envMap: env, emissive: "#6b4a00", emissiveIntensity: 0.6 } : { color: neon ? "#ffffff" : "#0b0c0e", roughness: 0.55, emissive: neon ? "#7df9ff" : "#000", emissiveIntensity: 0.9 }));
+    this.puck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.045, 24), new THREE.MeshStandardMaterial(gold ? { color: "#ffc93a", metalness: 0.9, roughness: 0.2, envMap: env, emissive: "#6b4a00", emissiveIntensity: 0.6 } : { color: neon ? "#ffffff" : "#0b0c0e", roughness: 0.55, emissive: neon ? "#7df9ff" : "#000", emissiveIntensity: 0.9 }));
     this.puck.castShadow = shadows; root.add(this.puck);
     const flat = (r0, r1, color, op) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 2; root.add(m); return m; };
     this.halo = flat(0.2, 0.27, gold ? "#ffb300" : "#ff5a1f", 0.55);
@@ -120,7 +154,7 @@ export class Renderer {
     // ---- snow from the skates, and confetti
     this.bits = this.pool(q === "low" ? 160 : 520, 0.085, "#ffffff", 0.85); this.paper = this.pool(q === "low" ? 150 : 700, 0.17, null, 1);
     this.seen = {}; this.lastPhase = null;
-    for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) if (hi) this.prep = (this.prep || []).concat([[s, p]]);
+    for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) this.prep.push([s, p]);
   }
   pool(n, size, color, opacity) {
     const g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3).fill(-50);
@@ -224,7 +258,11 @@ export class Renderer {
     if (!this.root) return;
     this.time += dt;
     const side = o.side ?? -1, ctrl = o.ctrl ?? -1, still = o.still;
-    if (this.prep?.length && this.time > 0.5) { const [s, p] = this.prep.pop(); if (this.teams[s].roster.includes(p)) this.looks[s].prepare(p); }
+    // players still on the bench are made ready one at a time, mostly while the puck isn't in play
+    if (this.prep.length && (this.mode || M.phase !== "live" || this.time - this.prepAt > 0.4)) {
+      const [s, p] = this.prep.pop(); this.prepAt = this.time;
+      if (this.teams[s].roster.includes(p)) { this.looks[s].prepare(p); this.gl.initTexture(this.looks[s].shirt(p).map); }
+    }
     const pre = M.phase === "faceoff";
     M.bodies.forEach((b, i) => {
       const m = this.players[i];
@@ -247,12 +285,12 @@ export class Renderer {
     // puck
     const p = M.puck, sp = Math.hypot(p.vx, p.vz);
     const fo = pre && M.fo;
-    this.puck.visible = true; this.puck.scale.setScalar(fo ? 1.5 : 1);   // easier to see in the referee's hand
-    this.puck.position.set(p.x, p.y + 0.035, p.z); this.puck.rotation.y += dt * sp * 0.4; this.puck.rotation.z = p.y > 0.15 ? Math.sin(this.time * 18) * 0.3 : 0;
+    this.puck.visible = true;
+    this.puck.position.set(p.x, p.y + 0.025, p.z); this.puck.rotation.y += dt * sp * 0.4; this.puck.rotation.z = p.y > 0.15 ? Math.sin(this.time * 18) * 0.3 : 0;
     this.halo.visible = !p.hide;
     if (fo) { this.halo.position.copy(this.puck.position); this.halo.quaternion.copy(this.camera.quaternion); }   // around the puck itself, so it shows against a dark logo
     else { this.halo.position.set(p.x, 0.015, p.z); this.halo.rotation.set(-Math.PI / 2, 0, 0); }
-    this.halo.material.opacity = p.owner >= 0 ? 0.3 : 0.65; this.halo.scale.setScalar(1 + (p.owner < 0 ? 0.35 : 0) + Math.sin(this.time * 6) * 0.06);
+    this.halo.material.opacity = p.owner >= 0 ? 0.3 : 0.65; this.halo.scale.setScalar(fo ? 0.6 : 1 + (p.owner < 0 ? 0.35 : 0) + Math.sin(this.time * 6) * 0.06);
     this.drawTrail(p, sp, still);
     // markers
     const c = ctrl >= 0 && M.phase !== "final" && !this.mode ? M.bodies[ctrl] : null, T = c && this.teams[c.side];
@@ -276,6 +314,9 @@ export class Renderer {
     this.arena.update(dt, this.time, this.excite, this.camera, { teams: this.teams, score: M.score, clock: M.so ? "SO" : fmtClock(M.clock), period: M.periodName, msg: o.msg || (M.phase === "goal" ? "GOAL!" : M.onPP?.(0) || M.onPP?.(1) ? "POWER PLAY" : "") });
     const cz = clamp(this.look.z, -L + 11, L - 11);
     this.sun.position.set(6, 30, cz + 5); this.sun.target.position.set(0, 0, cz);
+    const [, simple, every] = EASE[this.ease], sm = this.gl.shadowMap;
+    if (this.arena.crowd) this.arena.crowd.simple = simple;
+    sm.autoUpdate = every === 1; if (every > 1 && (this.tickN = (this.tickN || 0) + 1) % every === 0) sm.needsUpdate = true;
     this.gl.render(this.scene, this.camera);
   }
   // Which side of the dot the referee stands on: toward the middle of the ice.

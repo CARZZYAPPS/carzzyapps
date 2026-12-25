@@ -589,8 +589,9 @@ class App {
   // ---------------------------------------------------------------- the loop
   tick(now) {
     requestAnimationFrame(this.tick);
-    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)), M = this.match, game = this.mode === "game";
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)), rawMs = now - this.last, M = this.match, game = this.mode === "game";
     this.last = now;
+    this.renderer.pace(rawMs);
     this.touch.update();
     const busy = !game || this.paused || this.hud.modal, raw = this.input.poll(this.renderer.basis(), busy, (x, y) => this.steerTo(x, y)), inp = busy || this.replay ? NONE : raw;
     if (this.replay && raw.pressed.size && this.input.usingPad) this.skipReplay();
@@ -602,7 +603,9 @@ class App {
     else if (!this.paused || this.online) this.play(dt, inp, now);
     else still = true;
     if (this.online && this.room && game) this.watchConnection(now);
+    const back = view === M && this.between(M);
     this.draw(dt, view, inp, still);
+    back?.();
     this.audio.update(dt);
   }
 
@@ -619,6 +622,28 @@ class App {
     return { mx: dx / d * k, mz: dz / d * k, sprint: d > 9 && !this.puffed, aim };
   }
 
+  // The game moves 60 times a second, but screens don't draw at exactly that pace. So everything is drawn
+  // part way between the last two steps, or skating would stutter. keep: where things are before a step.
+  // between: puts them part way; what it returns puts them back.
+  keep(M) {
+    const at = (o) => ({ x: o.x, y: o.y, z: o.z, face: o.face, p: o.p });
+    this.kept = { M, bodies: M.bodies.map(at), puck: at(M.puck) };
+  }
+  between(M) {
+    const K = this.kept, k = Math.min(1, this.acc / STEP), undo = [];
+    if (K?.M !== M) return null;
+    const move = (o, a, far) => {
+      if (!a || a.p !== o.p || Math.hypot(o.x - a.x, o.z - a.z) > far) return;   // changed places: nothing in between
+      const { x, y, z, face } = o;
+      undo.push(() => { o.x = x; o.z = z; if (y !== undefined) o.y = y; if (face !== undefined) o.face = face; });
+      o.x = a.x + (x - a.x) * k; o.z = a.z + (z - a.z) * k;
+      if (y !== undefined) o.y = a.y + (y - a.y) * k;
+      if (face !== undefined) o.face = a.face + Math.atan2(Math.sin(face - a.face), Math.cos(face - a.face)) * k;
+    };
+    M.bodies.forEach((b, i) => move(b, K.bodies[i], 0.6)); move(M.puck, K.puck, 1.5);
+    return () => { for (const f of undo) f(); };
+  }
+
   play(dt, inp, now) {
     const M = this.match, bench = M.cfg.pro && M.proOff && ["live", "whistle"].includes(M.phase);
     this.fast = bench;
@@ -633,6 +658,7 @@ class App {
       const both = [NONE, NONE];
       both[this.side] = me;
       if (this.online) both[1 - this.side] = this.remoteInput(n === 0);
+      this.keep(M);
       M.step(STEP, both);
       if (["live", "goal", "shootout", "whistle"].includes(M.phase)) this.record();
     }
@@ -673,7 +699,7 @@ class App {
   idle(dt) {
     const M = this.match;
     this.acc += dt;
-    for (let i = 0; this.acc >= STEP && i < 6; i++, this.acc -= STEP) M.step(STEP, [NONE, NONE]);
+    for (let i = 0; this.acc >= STEP && i < 6; i++, this.acc -= STEP) { this.keep(M); M.step(STEP, [NONE, NONE]); }
     if (this.acc > STEP) this.acc = 0;
     this.handleEvents(M.drain());
     if (this.mode === "menu") { if (M.phase === "intermission") M.nextPeriod(); if (M.phase === "final") { this.endAt ||= performance.now() + 5000; if (performance.now() > this.endAt) { this.endAt = 0; this.startAttract(); } } }
