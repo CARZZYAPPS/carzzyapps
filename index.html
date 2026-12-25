@@ -75,7 +75,7 @@ layout: null
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,96,600;1,96,500&display=swap">
-    <link rel="stylesheet" href="/catalog/catalog.css?v=2">
+    <link rel="stylesheet" href="/catalog/catalog.css?v=3">
 <script src="/shabbos-gate.js"></script>
 </head>
 
@@ -192,6 +192,7 @@ layout: null
                         <h3>See who&#39;s on top</h3>
                         <p>Beat your best score, pass your friends and claim a spot on the board.</p>
                         <div class="hlb-links">
+                            <a class="cz-play hlb-xp" href="/games/Leaderboards/XP/">Carzzy XP</a>
                             <a class="cz-play" href="/games/Leaderboards/RR/">Rhythm Runner</a>
                             <a class="cz-play" href="/games/Leaderboards/Football/">Football</a>
                             <a class="cz-play hlb-lazer" href="/arcade/leaderboard/">Lazer Arcade</a>
@@ -205,6 +206,7 @@ layout: null
                     <a class="hlb-full" href="/games/Leaderboards/RR/">Full leaderboard <svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
                 </div>
             </div>
+            {% include xp-explainer.html board="yes" %}
             <script src="/firebase-config.js" defer></script>
             <script src="/home-leaderboard.js?v=1" defer></script>
         </section>
