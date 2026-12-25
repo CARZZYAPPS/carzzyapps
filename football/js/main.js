@@ -198,7 +198,7 @@ class App {
       { label: "Keep practicing", sub: "Stay on the field", fn: () => this.resume() },
       { label: "All lessons", fn: () => this.quitGame() },
     ].filter(Boolean);
-    this.hud.showModal("LESSON COMPLETE", `You finished the ${T.lesson.title} lesson.${next ? "" : " That's every lesson: you're ready for a real game!"}`, choices);
+    this.hud.showModal("Lesson complete", `You finished the ${T.lesson.title} lesson.${next ? "" : " That's every lesson: you're ready for a real game!"}`, choices);
     this.hud.modal.onEsc = () => this.resume();
     this.prompt = "pause";
   }
@@ -488,7 +488,7 @@ class App {
     const body = h("div", { class: "center muted" },
       `${m.teams[1].abbr} ${m.teams[1].score} – ${m.teams[0].abbr} ${m.teams[0].score} · ${m.quarter > 4 ? "OT" : "Q" + m.quarter} ${fmtClock(m.clock)}`,
       this.online ? h("div", { class: "small", style: { marginTop: "6px" } }, "Online game: the clock keeps running while this menu is open.") : null);
-    this.hud.showModal("PAUSED", body, [
+    this.hud.showModal("Paused", body, [
       { label: "Resume", fn: () => this.resume() },
       { label: "Controls", fn: () => this.showHelpModal() },
       { label: "Settings", fn: () => this.showSettingsModal() },
@@ -502,15 +502,15 @@ class App {
   showHelpModal() {
     const wasPaused = this.paused;
     this.paused = true;
-    const el = this.hud.showModal("CONTROLS", this.screens.helpContent(), [{ label: "Back", fn: () => (wasPaused ? this.showPauseMenu() : this.resume()) }], { kind: "help" });
+    const el = this.hud.showModal("Controls", this.screens.helpContent(), [{ label: "Back", fn: () => (wasPaused ? this.showPauseMenu() : this.resume()) }], { kind: "help" });
     el.querySelector(".modal").style.maxWidth = "980px";
     this.hud.modal.onEsc = () => (wasPaused ? this.showPauseMenu() : this.resume());
     this.prompt = "pause";
   }
 
   showSettingsModal() {
-    const el = this.hud.showModal("SETTINGS", this.screens.settingsPanel(), [{ label: "Back", fn: () => this.showPauseMenu() }], { kind: "settings" });
-    el.querySelector(".modal").style.maxWidth = "880px";
+    const el = this.hud.showModal("Settings", this.screens.settingsPanel(), [{ label: "Back", fn: () => this.showPauseMenu() }], { kind: "settings" });
+    el.querySelector(".modal").style.maxWidth = "980px";
     this.hud.modal.onEsc = () => this.showPauseMenu();
   }
 
@@ -571,16 +571,16 @@ class App {
     this.prompt = want;
     if (!want) return;
     if (want === "coin") {
-      this.hud.showModal("COIN TOSS", `You're the ${u === 0 ? "home" : "visiting"} team. Call it in the air!`, [
+      this.hud.showModal("Coin toss", `You're the ${u === 0 ? "home" : "visiting"} team. Call it in the air!`, [
         { label: "Heads", fn: () => this.cmd("coinToss", "heads") },
         { label: "Tails", fn: () => this.cmd("coinToss", "tails") },
       ]);
     } else if (want === "coinwait") {
-      this.hud.showModal("COIN TOSS", `The visiting team calls the toss. Waiting for ${opp}...`, []);
+      this.hud.showModal("Coin toss", `The visiting team calls the toss. Waiting for ${opp}...`, []);
     } else if (want === "choicewait") {
-      this.hud.showModal("COIN TOSS", `${m.teams[m.coinWinner].def.city} ${m.teams[m.coinWinner].def.name} won the toss. Waiting for ${opp} to choose...`, []);
+      this.hud.showModal("Coin toss", `${m.teams[m.coinWinner].def.city} ${m.teams[m.coinWinner].def.name} won the toss. Waiting for ${opp} to choose...`, []);
     } else if (want === "choice") {
-      this.hud.showModal("YOU WON THE TOSS", "Do you want the ball first?", [
+      this.hud.showModal("You won the toss", "Do you want the ball first?", [
         { label: "Receive", sub: "Get the ball now", fn: () => this.cmd("coinChoice", "receive") },
         { label: "Kick", sub: "Defer: ball to start the 2nd half", fn: () => this.cmd("coinChoice", "kick") },
       ]);
@@ -588,7 +588,7 @@ class App {
       this.hud.openPlaycall(want.slice(3), m, { user: u });
     } else if (want === "pat") {
       const d = m.teams[u].score - m.teams[1 - u].score;
-      this.hud.showModal("TOUCHDOWN! TRY FOR POINTS", `You ${d > 0 ? "lead" : d < 0 ? "trail" : "are tied"}${d ? ` by ${Math.abs(d)}` : ""} · ${m.quarter > 4 ? "OT" : "Q" + m.quarter} ${fmtClock(m.clock)}`, [
+      this.hud.showModal("Touchdown! Try for points", `You ${d > 0 ? "lead" : d < 0 ? "trail" : "are tied"}${d ? ` by ${Math.abs(d)}` : ""} · ${m.quarter > 4 ? "OT" : "Q" + m.quarter} ${fmtClock(m.clock)}`, [
         { label: "Kick PAT", sub: "1 point · from the 15", fn: () => this.cmd("choosePAT", "kick") },
         { label: "Go for two", sub: "2 points · from the 2", fn: () => this.cmd("choosePAT", "two") },
       ]);
@@ -602,7 +602,7 @@ class App {
           row("Rushing", T[1].stats.rushYds, T[0].stats.rushYds), row("First downs", T[1].stats.firstDowns, T[0].stats.firstDowns),
           row("Turnovers", T[1].stats.turnovers, T[0].stats.turnovers))),
         h("div", { class: "small muted center", style: { marginTop: "8px" } }, "Players got a breather: energy restored."));
-      this.hud.showModal("HALFTIME", body, [{ label: "Start 2nd half", fn: () => this.cmd("continueHalftime") }]);
+      this.hud.showModal("Halftime", body, [{ label: "Start 2nd half", fn: () => this.cmd("continueHalftime") }]);
     }
   }
 
@@ -990,7 +990,7 @@ class App {
     if (!this.online || this.mode !== "game") return;
     this.leaveOnline();
     this.paused = true;
-    this.hud.showModal("GAME OVER", text, [{ label: "Main menu", fn: () => { this.paused = false; this.quitGame(); } }]);
+    this.hud.showModal("Game over", text, [{ label: "Main menu", fn: () => { this.paused = false; this.quitGame(); } }]);
     this.prompt = "pause";
   }
 
