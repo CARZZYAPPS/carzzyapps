@@ -7,7 +7,7 @@ export { DELAY, diffState, mergeState } from "../../football/js/net-buffer.js";
 
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
 const ACTS = ["", "wrist", "slap", "pass", "poke", "check", "save", "cheer"];
-const ACTIONS = new Set(["shoot", "pass", "check", "deke", "dekeL", "dekeR", "change", "pull"]);
+const ACTIONS = new Set(["shoot", "slap", "pass", "check", "deke", "dekeL", "dekeR", "change", "pull"]);
 
 // ack: the number of the guest's last controls this game has used
 export function packState(M, guest, events, ack) {

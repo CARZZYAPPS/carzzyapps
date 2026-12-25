@@ -6,12 +6,12 @@ import { icon } from "../../football/js/ui/icons.js";
 const R = 54;            // px from the middle of the stick to its edge
 const B = (act, label, slot, sub) => ({ act, label, slot, sub });
 const SETS = {
-  puck: [B("shoot", "Shoot", "main", "hold"), B("pass", "Pass", "s1"), B("deke", "Deke", "s2"), B("check", "Dump", "s3")],
+  puck: [B("shoot", "Shoot", "main", "2x: slap"), B("pass", "Pass", "s1"), B("deke", "Deke", "s2"), B("check", "Dump", "s3")],
   mate: [B("shoot", "One-timer", "main"), B("pass", "Call", "s1"), B("change", "Change", "s3")],
   defend: [B("shoot", "Poke", "main"), B("pass", "Switch", "s1"), B("check", "Check", "s2"), B("deke", "Block", "s3"), B("change", "Change", "s4")],
   face: [B("shoot", "Draw", "main")],
   goalie: [B("shoot", "Poke", "main")],
-  solo: [B("shoot", "Shoot", "main", "hold"), B("deke", "Deke", "s2")],
+  solo: [B("shoot", "Shoot", "main", "2x: slap"), B("deke", "Deke", "s2")],
 };
 
 export class TouchControls {
@@ -63,7 +63,7 @@ export class TouchControls {
         e.preventDefault();
         // the button can be replaced while it's held: keep getting this finger's events
         try { this.el.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ }
-        this.input.queue.add(b.act);
+        this.input.press(b.act);
         this.holds.set(e.pointerId, b.act); this.sync();
         el.classList.add("down");
       });
