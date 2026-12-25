@@ -1,7 +1,7 @@
 // Animated hockey players, goalies and the referee. The legs skate (the planted foot stays on the ice), and the
 // arms reach for wherever the stick is, so shots, passes and pokes only have to say where the stick goes.
 import * as THREE from "three";
-import { DEKE_TIME } from "../engine/data.js";
+import { DEKE_TURN, dekeCut } from "../engine/data.js";
 import { SKIN_TONES, lookOf, bodyScale } from "../../../football/js/engine/looks.js";
 import { joints } from "../../../football/js/render/body.js";
 import { buildFace } from "../../../football/js/render/face.js";
@@ -191,7 +191,13 @@ export class PlayerModel {
     const blade = t1.set(hand * 0.24, 0.0, 0.92), butt = t2.set(-hand * 0.24, 1.02, 0.3);
     if (!has) { blade.x += s * w * 0.16; butt.x += s * w * 0.05; }      // the stick swings with his strides
     if (has && sp > 1) blade.x += Math.sin(time * 9 + (b.i || 0)) * 0.05;
-    if (b.dekeT > 0) { const k = Math.sin((1 - b.dekeT / DEKE_TIME) * Math.PI) * b.dekeDir; blade.x += k * 0.95; P.roll -= k * 0.42; butt.x += k * 0.25; }
+    const cut = dekeCut(b);
+    this.turn = cut * DEKE_TURN;
+    if (cut) {      // a deke: he drops low, pushes off his outside leg and throws his whole body across, the puck with him
+      const c = Math.abs(cut), push = legTo(0.12 + 0.46 * c, hip - 0.13 * c, -0.14 * c, 0.1 + 0.4 * c), lead = legTo(0.12 + 0.05 * c, hip - 0.17 * c, 0.05 + 0.2 * c, 0.1);
+      if (cut > 0) { R = push; L = lead; } else { L = push; R = lead; }
+      blade.x += cut * 0.3; butt.x += cut * 0.12; P.roll -= cut * 0.5; P.pitch += 0.12 * c; P.sway = cut * 0.12; P.twist = 0;
+    }
     const a = b.act, k = a ? a.t : 0;
     let quick = 14;
     const foot = (blade, L1) => { if ((hand > 0) === blade) L = L1; else R = L1; };      // the leg on the blade's side, or the other
@@ -249,7 +255,7 @@ export class PlayerModel {
       P.rx = this.fallDir[0] * 1.45 * u; P.rz = -this.fallDir[1] * 1.45 * u; P.lift = 0.2 * u;
       P.pitch = 0.1; blade.set(hand * 0.8, 0.9, 0.7); butt.set(-hand * 0.2, 1.3, 0.45); L = { x: -0.5, z: 0.3, kn: 0.9 }; R = { x: 0.1, z: 0.2, kn: 0.5 };
     } else this.wasDown = false;
-    if (this.look.ref) { P.pitch = this.hold ? 0.62 : 0.18; P.headX = this.hold ? 0.1 : -0.1; P.noStick = true; }
+    if (this.look.ref) { P.pitch = this.hold ? this.bend || 0.62 : 0.18; P.headX = this.hold ? 0.1 : -0.1; P.noStick = true; if (this.hold) quick = this.quick || 14; }
     this.apply(P, L, R, blade, butt, hand, dt, quick);
   }
 

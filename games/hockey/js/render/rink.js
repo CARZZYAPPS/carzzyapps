@@ -63,22 +63,22 @@ export class Arena {
       im.count = c; root.add(im);
     }
     // ---- floor, stands and fans
-    const floor = add(new THREE.PlaneGeometry(220, 220), new THREE.MeshStandardMaterial({ color: outdoor ? "#dfe8ee" : "#151920", roughness: 1 }));
+    const floor = add(new THREE.PlaneGeometry(220, 220), new THREE.MeshLambertMaterial({ color: outdoor ? "#dfe8ee" : "#151920" }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -0.06;
     const ring = (d) => outline(d, 2);
     const sections = [];
     const tier = (d0, y0, d1, y1) => { const a = ring(d0), b = ring(d1); for (let i = 1; i < a.length; i++) if (Math.hypot(a[i][0] - a[i - 1][0], a[i][1] - a[i - 1][1]) > 0.5) sections.push({ p0: [a[i - 1][0], y0, a[i - 1][1]], p1: [a[i][0], y0, a[i][1]], p2: [b[i][0], y1, b[i][1]], p3: [b[i - 1][0], y1, b[i - 1][1]] }); };
     tier(3.4, 1.2, 15.5, 7.4);
     if (hi && !outdoor) tier(19, 11.5, 27, 17.5);
-    const steps = new THREE.MeshStandardMaterial({ color: outdoor ? "#8b98a3" : "#262c36", roughness: 1, side: THREE.DoubleSide });
-    for (const s of sections) add(makeStepsGeometry(s.p0, s.p1, s.p2, s.p3), steps);
+    const steps = new THREE.MeshLambertMaterial({ color: outdoor ? "#8b98a3" : "#262c36", side: THREE.DoubleSide });
+    add(joined(sections.map((s) => makeStepsGeometry(s.p0, s.p1, s.p2, s.p3))), steps);
     if (!outdoor) {
       const wm = new THREE.MeshStandardMaterial({ color: neon ? "#2a1c66" : home.primary, roughness: 0.7, side: THREE.DoubleSide, ...(neon ? { emissive: "#3a22b0", emissiveIntensity: 0.6 } : {}) });
       add(wall(3.3, 0, 1.25, 20), wm);
       if (hi) add(wall(18.8, 9.6, 11.6, 20), wm);
       add(wall(hi ? 27.5 : 16, hi ? 17 : 7, 30, 20), new THREE.MeshBasicMaterial({ color: "#10151f", side: THREE.DoubleSide, fog: false }));
     }
-    this.crowd = buildCrowd(root, { home, away, night: true, sections, density: quality === "low" ? density * 0.55 : density, light: !hi });
+    this.crowd = buildCrowd(root, { home, away, night: true, sections, density: quality === "low" ? density * 0.55 : density, light: true });   // the simple fans: they're a long way off, and thousands of better ones slow the game down
     const cm = this.crowd?.blocks[0]?.mesh.material;
     if (cm) cm.color.set(outdoor ? "#b9c0c8" : "#8a8f9c");
     // ---- nets
@@ -161,6 +161,20 @@ export class Arena {
   dispose() { this.crowd?.dispose(); }
 }
 
+// Several shapes as one, so they're drawn in one go.
+function joined(list) {
+  const pos = [], nor = [], idx = [];
+  for (const g of list) {
+    const at = pos.length / 3;
+    for (const v of g.attributes.position.array) pos.push(v);
+    for (const v of g.attributes.normal.array) nor.push(v);
+    for (const i of g.index.array) idx.push(at + i);
+    g.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  return g;
+}
 const seen = new THREE.Frustum(), clip = new THREE.Matrix4(), ball = new THREE.Sphere();
 let glow = null;
 export function glowTexture() {

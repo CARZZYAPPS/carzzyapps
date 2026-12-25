@@ -63,6 +63,11 @@ class App {
     this.tick = this.tick.bind(this);
     setInterval(() => this.hostBackground(), 500);
     requestAnimationFrame(this.tick);
+    if (new URLSearchParams(location.search).has("fps")) {
+      this.fps = { n: 0, sum: 0, worst: 0, el: h("div", { style: { position: "absolute", left: "8px", bottom: "4px", zIndex: 50, font: "12px monospace", color: "#fff", background: "rgba(0,0,0,.7)", padding: "2px 6px", pointerEvents: "none" } }) };
+      this.box.append(this.fps.el);
+    }
+    if (/swiftshader|llvmpipe|software|basic render/i.test(this.renderer.gpu)) toast("Your browser isn't using your graphics chip, so the game will be slow. Turn on graphics (hardware) acceleration in your browser's settings, then restart it.", "bad");
     const boot = document.getElementById("boot");
     boot?.classList.add("gone"); setTimeout(() => boot?.remove(), 700);
   }
@@ -592,6 +597,7 @@ class App {
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)), rawMs = now - this.last, M = this.match, game = this.mode === "game";
     this.last = now;
     this.renderer.pace(rawMs);
+    if (this.fps) this.showSpeed(rawMs);
     this.touch.update();
     const busy = !game || this.paused || this.hud.modal, raw = this.input.poll(this.renderer.basis(), busy, (x, y) => this.steerTo(x, y)), inp = busy || this.replay ? NONE : raw;
     if (this.replay && raw.pressed.size && this.input.usingPad) this.skipReplay();
@@ -609,11 +615,21 @@ class App {
     this.audio.update(dt);
   }
 
+  // carzzyapps.com/games/hockey/?fps shows how fast it's drawing, for finding out why it's slow somewhere.
+  showSpeed(ms) {
+    const F = this.fps;
+    F.n++; F.sum += ms; F.worst = Math.max(F.worst, ms);
+    if (F.sum < 1000) return;
+    const R = this.renderer, c = R.gl.domElement;
+    F.el.textContent = `${Math.round(F.n * 1000 / F.sum)} frames a second, slowest ${Math.round(F.worst)} ms, level ${R.ease}, ${c.width} x ${c.height}, ${R.gpu}`;
+    F.n = F.sum = F.worst = 0;
+  }
+
   // Mouse steering: skate to the pointer, faster the farther away it is. Pointing at the net picks where a shot goes.
   steerTo(px, py) {
     const M = this.match, c = M?.bodies[M.ctrl[this.side]];
     if (!c) return null;
-    const g = this.renderer.groundPoint(px, py), dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, dz) || 1, k = d < 0.7 ? 0 : Math.min(1, 0.3 + (d - 0.7) / 2.5) * (c.wind >= 0 ? 0.4 : 1); // he glides while he winds up
+    const g = this.renderer.groundPoint(px, py), dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, dz) || 1, k = d < 0.7 ? 0 : Math.min(1, 0.3 + (d - 0.7) / 2.5); // he glides while he winds up
     // sprints on its own toward a far point, and rests before he's worn out
     const e = M.energy[c.p?.id] ?? 1;
     this.puffed = e < (this.puffed ? 0.55 : 0.3);

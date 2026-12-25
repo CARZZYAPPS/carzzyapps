@@ -1,7 +1,7 @@
 // Draws a hockey game (a Match, or an online Mirror of one): arena, players, puck, effects and cameras.
 import * as THREE from "three";
 import { clamp, fmtClock } from "../../../football/js/engine/util.js";
-import { RINK, SCALE, TEAMS, makeTeam } from "../engine/data.js";
+import { RINK, SCALE, TEAMS, DROP_FALL, makeTeam } from "../engine/data.js";
 import { Arena, glowTexture } from "./rink.js";
 import { PlayerModel, TeamLook } from "./players.js";
 import { canvas, texture } from "./textures.js";
@@ -14,8 +14,8 @@ export const CAMERAS = [
 const REF = { id: "ref", num: 0, last: "Ref", first: "The", pos: "REF", hand: "L" };
 
 // How to draw less when the computer can't keep up, step by step (see pace):
-// the sharpest picture allowed, simple fans everywhere, and how often the shadows are redrawn.
-const EASE = [[2, false, 1], [1.5, false, 1], [1.25, true, 1], [1, true, 2], [0.8, true, 3], [0.65, true, 3]], EASE_KEY = "carzzyhockey.ease";
+// the sharpest picture allowed, nobody on the benches, and how often the shadows are redrawn.
+const EASE = [[1.5, false, 1], [1.25, true, 1], [1, true, 2], [0.8, true, 3], [0.65, true, 4], [0.5, true, 4]], EASE_KEY = "carzzyhockey.ease";
 
 export function makeReflections(renderer, neon = false) {
   const scene = new THREE.Scene(), g = new THREE.SphereGeometry(10, 24, 16), P = g.attributes.position, col = [];
@@ -47,12 +47,14 @@ export class Renderer {
   resize() {
     const box = this.gl.domElement.parentElement, w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight, q = this.settings.quality;
     if (q !== this.quality) { this.quality = q; this.setEase(0); this.pacing = { n: 0, sum: 0, good: 0, climbs: 0, from: 0, off: false }; }
-    this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, q === "high" ? 2 : q === "medium" ? 1.25 : 0.9, EASE[this.ease][0]));
+    this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, q === "high" ? 1.5 : q === "medium" ? 1.25 : 0.9, EASE[this.ease][0]));
     this.gl.setSize(w, h, false);
     this.w = w; this.h = h;
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
+  // The graphics chip, or the program standing in for one.
+  get gpu() { const g = this.gl.getContext(), x = g.getExtension("WEBGL_debug_renderer_info"); return String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); }
   setEase(n) {
     this.ease = n;
     try { localStorage.setItem(EASE_KEY, n); } catch { /* storage blocked */ }
@@ -66,7 +68,7 @@ export class Renderer {
     const avg = P.sum / P.n, was = this.ease;
     P.sum = P.n = 0;
     if (this.settle) { this.settle--; return; }
-    if (avg > 20.5) {
+    if (avg > 19) {
       P.good = 0;
       if (P.up) { P.climbs++; P.up = false; }
       P.from ||= avg;
@@ -74,7 +76,7 @@ export class Renderer {
       else if (avg > P.from * 0.85) { this.ease = 2; P.off = true; }   // drawing less didn't help (a 30 Hz screen, or saving battery)
     } else {
       P.from = 0;
-      if (++P.good > 20) { P.good = 0; P.up = false; if (this.ease && P.climbs < 2) { this.ease--; P.up = true; } }
+      if (++P.good > 45) { P.good = 0; P.up = false; if (this.ease && P.climbs < 1) { this.ease--; P.up = true; } }
     }
     if (this.ease !== was) { this.setEase(this.ease); this.resize(); }
   }
@@ -108,7 +110,7 @@ export class Renderer {
     root.add(sun, sun.target);
     this.teams = [home, away];
     this.arena = new Arena(root, { home, away, style, quality: q, env });
-    const o = { hi, env, texW: hi ? 768 : 384, detail: hi ? 1 : q === "medium" ? 0.7 : 0.45 };
+    const o = { hi, env, texW: hi ? 768 : 384, detail: q === "low" ? 0.45 : 0.7 };
     this.looks = [new TeamLook(home, true, o), new TeamLook(away, false, o), new TeamLook(home, false, { ...o, texW: 256, ref: true })];
     this.players = [];
     for (let i = 0; i < 12; i++) { const m = new PlayerModel(this.looks[i < 6 ? 0 : 1], shadows); m.root.visible = false; root.add(m.root); this.players.push(m); }
@@ -155,6 +157,18 @@ export class Renderer {
     this.bits = this.pool(q === "low" ? 160 : 520, 0.085, "#ffffff", 0.85); this.paper = this.pool(q === "low" ? 150 : 700, 0.17, null, 1);
     this.seen = {}; this.lastPhase = null;
     for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) this.prep.push([s, p]);
+    this.warm();
+  }
+  // Draws everything once, very small: the first time something is drawn is slow, and that shouldn't be in the middle of a play.
+  warm() {
+    const all = [];
+    this.players.forEach((m, i) => { const T = this.teams[i < 6 ? 0 : 1].roster, g = T.filter((p) => p.pos === "G"), o = T.filter((p) => p.pos !== "G"); m.setPlayer(i % 6 === 5 ? g[0] : o[i % 6], i % 6 === 5); });
+    this.root.traverse((o) => { all.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    this.gl.setViewport(0, 0, 8, 8);
+    this.gl.shadowMap.needsUpdate = true;
+    this.gl.render(this.scene, this.camera);
+    for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; }
+    this.gl.setViewport(0, 0, this.w, this.h);
   }
   pool(n, size, color, opacity) {
     const g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3).fill(-50);
@@ -228,9 +242,10 @@ export class Renderer {
     if (face) snap = this.faceKey !== `${face.x},${face.z},${face.drop}`;
     this.faceKey = face ? `${face.x},${face.z},${face.drop}` : "";
     this.faceDir = face ? (o.camera === "broadcast" ? { fx: A, fz: 0, rx: 0, rz: A } : { fx: 0, fz: A, rx: -A, rz: 0 }) : null;
-    const k = snap ? 1 : 1 - Math.exp(-dt * rate);
-    this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k; this.cam.z += (tz - this.cam.z) * k;
-    this.look.x += (lx - this.look.x) * k; this.look.y += (ly - this.look.y) * k; this.look.z += (lz - this.look.z) * k;
+    // it lets a deke go by instead of following it, so you see him move
+    const k = snap ? 1 : 1 - Math.exp(-dt * rate), kx = c?.dekeT > 0 && !snap ? 1 - Math.exp(-dt * 0.8) : k;
+    this.cam.x += (tx - this.cam.x) * (mode === "broadcast" ? k : kx); this.cam.y += (ty - this.cam.y) * k; this.cam.z += (tz - this.cam.z) * k;
+    this.look.x += (lx - this.look.x) * (mode === "broadcast" ? k : kx); this.look.y += (ly - this.look.y) * k; this.look.z += (lz - this.look.z) * k;
     this.shake = Math.max(0, this.shake - dt * 1.2);
     const q = o.shake ? this.shake * 0.35 : 0;
     this.camera.position.set(this.cam.x + (Math.random() - 0.5) * q, this.cam.y + (Math.random() - 0.5) * q, this.cam.z + (Math.random() - 0.5) * q);
@@ -272,7 +287,7 @@ export class Renderer {
       if (!still) m.animate(b, dt, { has: M.puck.owner === i, time: this.time, pre: pre && b.k === 0, celebrate: M.phase === "final" && b.side === M.winner });
       const slide = m.goalie ? m.inner || 0 : 0;
       m.root.position.x = b.x + Math.cos(b.face) * slide; m.root.position.z = b.z - Math.sin(b.face) * slide;
-      m.root.rotation.y = b.face;
+      m.root.rotation.y = b.face + (still ? 0 : m.turn || 0);
       // snow off the blades: hard stops and sharp turns
       const sp = Math.hypot(b.vx, b.vz), was = this.seen[i] || { vx: 0, vz: 0 }, dv = Math.hypot(b.vx - was.vx, b.vz - was.vz) / (dt || 1);
       if (!still && dt > 0 && sp > 3 && dv > 11 && dv < 80 && Math.random() < 0.55) this.spray(b.x, b.z, was.vx * 0.5, was.vz * 0.5, 3, 1.4);
@@ -290,7 +305,7 @@ export class Renderer {
     this.halo.visible = !p.hide;
     if (fo) { this.halo.position.copy(this.puck.position); this.halo.quaternion.copy(this.camera.quaternion); }   // around the puck itself, so it shows against a dark logo
     else { this.halo.position.set(p.x, 0.015, p.z); this.halo.rotation.set(-Math.PI / 2, 0, 0); }
-    this.halo.material.opacity = p.owner >= 0 ? 0.3 : 0.65; this.halo.scale.setScalar(fo ? 0.6 : 1 + (p.owner < 0 ? 0.35 : 0) + Math.sin(this.time * 6) * 0.06);
+    this.halo.material.opacity = p.owner >= 0 || (fo && M.pt < fo.drop) ? 0.3 : 0.65; this.halo.scale.setScalar(fo ? 0.6 : 1 + (p.owner < 0 ? 0.35 : 0) + Math.sin(this.time * 6) * 0.06);
     this.drawTrail(p, sp, still);
     // markers
     const c = ctrl >= 0 && M.phase !== "final" && !this.mode ? M.bodies[ctrl] : null, T = c && this.teams[c.side];
@@ -315,7 +330,7 @@ export class Renderer {
     const cz = clamp(this.look.z, -L + 11, L - 11);
     this.sun.position.set(6, 30, cz + 5); this.sun.target.position.set(0, 0, cz);
     const [, simple, every] = EASE[this.ease], sm = this.gl.shadowMap;
-    if (this.arena.crowd) this.arena.crowd.simple = simple;
+    for (const m of this.extras) if (m.bench !== undefined) m.root.visible = !simple;
     sm.autoUpdate = every === 1; if (every > 1 && (this.tickN = (this.tickN || 0) + 1) % every === 0) sm.needsUpdate = true;
     this.gl.render(this.scene, this.camera);
   }
@@ -334,9 +349,11 @@ export class Renderer {
     for (const o of M.bodies) if (o.on) { const q = Math.hypot(b.x - o.x, b.z - o.z); if (q < 0.9 && q > 0) { b.x += (b.x - o.x) / q * (0.9 - q); b.z += (b.z - o.z) / q * (0.9 - q); } }
     b.x += b.vx * dt; b.z += b.vz * dt;
     const want = Math.atan2(p.x - b.x, p.z - b.z); let a = want - b.face; a = Math.atan2(Math.sin(a), Math.cos(a)); b.face += a * Math.min(1, dt * 6);
-    // he holds the puck out over the dot, and pulls his hand away as it drops
-    const s = this.ref.tall || 1;
-    this.ref.hold = !fo ? null : M.pt < fo.drop ? [0.02, 1.2 / s, 0.94 / s] : [-0.42, 1.45 / s, 0.5 / s];
+    // He holds the puck out over the dot, throws it down with a bend of his back, lets go halfway and pulls his hand up out of the way.
+    const s = this.ref.tall || 1, t = fo ? M.pt - fo.drop : 0, holding = t < DROP_FALL * 0.6;
+    this.ref.hold = !fo ? null : holding ? [0.02, (p.y + 0.07) / s, 0.98 / s] : [-0.16, 1.12 / s, 0.42 / s];
+    this.ref.bend = t < -0.3 ? 0.62 : t < 0 ? 0.5 : t < DROP_FALL ? 1.15 : 0.45;
+    this.ref.quick = t < -0.3 ? 14 : holding ? 70 : 12;
     this.ref.animate(b, dt, { time: this.time });
     this.ref.root.position.x = b.x; this.ref.root.position.z = b.z; this.ref.root.rotation.y = b.face;
   }

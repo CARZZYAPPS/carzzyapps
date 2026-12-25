@@ -272,12 +272,11 @@ export function buildCrowd(root, { home, away, night, sections, density = 1, lig
   }
   return {
     blocks,
-    simple: false, // true: the simple fans everywhere, for a computer that can't keep up
     count,
     update(time, excite, camera) {
       uniforms.uTime.value = time;
       uniforms.uExcite.value = excite;
-      for (const b of blocks) b.mesh.geometry = b.lods[!light && !this.simple && b.sphere.distanceToPoint(camera.position) < NEAR ? 0 : 1];
+      for (const b of blocks) b.mesh.geometry = b.lods[!light && b.sphere.distanceToPoint(camera.position) < NEAR ? 0 : 1];
     },
     dispose() {
       for (const b of blocks) { b.lods.forEach((g) => g.dispose()); b.mesh.dispose(); }

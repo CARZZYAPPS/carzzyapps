@@ -8,6 +8,9 @@ export const SCALE = 1.4;
 // face-offs, in seconds: how long the puck falls, and how long after the drop a draw still counts
 export const DROP_FALL = 0.36, DRAW_WINDOW = 0.8;
 export const DEKE_TIME = 0.6;   // seconds a deke takes
+// how far into the cut he is: 0 to 1 and back to 0, positive to his left
+export const dekeCut = (b) => (b.dekeT > 0 ? Math.sin((1 - b.dekeT / DEKE_TIME) * Math.PI) * b.dekeDir : 0);
+export const DEKE_TURN = 0.6;   // how far he turns into it
 export const NHL = { L: 33.33, W: 14.17, GOAL: 29.67, BLUE: 8.33 };
 export const RINK = {
   L: NHL.L * SCALE,         // center to the end boards

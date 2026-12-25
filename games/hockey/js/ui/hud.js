@@ -1,4 +1,5 @@
 // What's on screen during a game: score bug, player card, shot meter, minimap, messages and boxes to answer.
+import { WRIST_MAX, SLAP_MAX } from "../engine/match.js";
 import { h, clear, mount, ovrBadge } from "../../../football/js/ui/dom.js";
 import { icon } from "../../../football/js/ui/icons.js";
 import { fmtClock } from "../../../football/js/engine/util.js";
@@ -97,7 +98,7 @@ export class Hud {
     if (wind) {
       const q = o.project(c.x, 2.05, c.z);
       E.meter.style.transform = `translate(${q.x}px, ${q.y}px) translate(-50%, -50%)`;
-      E.fill.style.width = `${c.wind * 100}%`; E.fill.style.background = c.wind > 0.45 ? "#ff7a3c" : "#ffe08a";
+      E.fill.style.width = `${Math.min(1, c.wind / (c.slap ? SLAP_MAX : WRIST_MAX)) * 100}%`; E.fill.style.background = c.slap ? "#ff7a3c" : "#ffe08a";
     }
   }
 

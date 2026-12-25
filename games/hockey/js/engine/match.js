@@ -2,7 +2,7 @@
 // No rendering and no DOM, so it runs the same in the browser, on an online host and in Node tests.
 // Units are yards and seconds. x is across the rink, z is along it, y is up.
 import { clamp, dist, turnToward, angleDiff, mulberry32, gauss } from "../../../football/js/engine/util.js";
-import { RINK, DEKE_TIME, DROP_FALL, DRAW_WINDOW, DIFFICULTIES, lineupOf, starOf, shooters, shortName } from "./data.js";
+import { RINK, DEKE_TIME, DEKE_TURN, dekeCut, DROP_FALL, DRAW_WINDOW, DIFFICULTIES, lineupOf, starOf, shooters, shortName } from "./data.js";
 import { thinkSkater, thinkGoalie, thinkShooter, chooseChanges, receive } from "./ai.js";
 
 const { L, W, R, GOAL, BLUE, NET_W, NET_H, NET_D } = RINK;
@@ -13,7 +13,8 @@ const OT_LEN = 300;
 export const RULES = { penalties: true, offside: true, icing: true };
 export const FOULS = { trip: "Tripping", hook: "Hooking", board: "Boarding", interfere: "Interference", charge: "Charging" };
 // how far a person winds up before the shot goes: a wrist shot (0.3 seconds, time for a second press) and a slap shot
-const WRIST_AT = 0.375, WRIST_MAX = 0.44, SLAP_AT = 0.72;
+export const WRIST_MAX = 0.42, SLAP_MAX = 0.85;   // a full wind-up (the shot bar is full)
+const WIND = 1.4;              // how fast he winds up, per second
 const SWING = 0.13;            // seconds a slap shot takes to come down on the puck
 const NO_INPUT = { mx: 0, mz: 0, sprint: false, pressed: new Set(), held: new Set() };
 
@@ -201,10 +202,12 @@ export class Match {
       }
       waiting ||= f.press[s] === null;
     }
-    if (this.pt < f.drop) { this.puck.y = 1.1; return; }
+    // the referee lifts it a little, then throws it down
+    const top = 1.1 + 0.1 * clamp((this.pt - f.drop) / 0.3 + 1, 0, 1);
+    if (this.pt < f.drop) { this.puck.y = top; return; }
     if (!f.dropped) { f.dropped = true; this.emit("drop", {}); }
     const t = this.pt - f.drop;
-    this.puck.y = Math.max(0, 1.1 * (1 - (t / DROP_FALL) ** 2));
+    this.puck.y = t < DROP_FALL ? top * (1 - (t / DROP_FALL) ** 2) : 0.09 * Math.max(0, Math.sin(Math.min(1, (t - DROP_FALL) / 0.2) * Math.PI));   // and it bounces once
     if (t < DROP_FALL || (waiting && t < DRAW_WINDOW)) return;
     const v = [0, 1].map((s) => {
       const c = this.bodies[s * 6], base = (c.p.r.fo - 65) * 0.012 + gauss(this.rng) * 0.32;
@@ -501,7 +504,7 @@ export class Match {
     v *= 0.84 + 0.16 * Math.min(1, e / 0.45);
     if (this.puck.owner === b.i) v *= 0.95;
     if (b.blockT > 0) v *= 0.35;
-    if (b.wind >= 0) v *= 0.72;
+    if (b.wind >= 0) v *= this.human[b.side] ? 0.93 : 0.72;
     if (!this.human[b.side]) v *= this.diff(b.side).spd * (this.cfg.easy || 1);   // easy: the tutorial's slower opponents
     return v;
   }
@@ -514,7 +517,9 @@ export class Match {
       const tx = mx * top, tz = mz * top;
       const dx = tx - b.vx, dz = tz - b.vz, d = Math.hypot(dx, dz);
       const slowing = tx * b.vx + tz * b.vz < 0 || m < 0.1;
-      const acc = b.down > 0 ? 5 : m < 0.1 ? 4.5 : (6 + b.p.r.acl * 0.075) * (slowing ? 1.35 : 1) * (0.92 + b.p.r.agi * 0.001);
+      // winding up, he glides: he keeps his speed unless he's steered the other way
+      const glide = b.wind >= 0 && this.human[b.side] && tx * b.vx + tz * b.vz >= 0 && Math.hypot(tx, tz) < Math.hypot(b.vx, b.vz);
+      const acc = glide ? 1.6 + m * 2.4 : b.down > 0 ? 5 : m < 0.1 ? 4.5 : (6 + b.p.r.acl * 0.075) * (slowing ? 1.35 : 1) * (0.92 + b.p.r.agi * 0.001);
       const s = Math.min(d, acc * dt);
       if (d > 1e-4) { b.vx += dx / d * s; b.vz += dz / d * s; }
     }
@@ -573,9 +578,9 @@ export class Match {
 
   // ---------------------------------------------------------------- things players do
   stickPoint(b, out = {}) {
-    const deke = b.dekeT > 0 ? Math.sin((1 - b.dekeT / DEKE_TIME) * Math.PI) * b.dekeDir * 0.95 : 0;
+    const cut = dekeCut(b), deke = cut * 0.3, face = b.face + cut * DEKE_TURN;
     const hand = b.p?.hand === "R" ? -0.22 : 0.22;
-    const fx = Math.sin(b.face), fz = Math.cos(b.face);
+    const fx = Math.sin(face), fz = Math.cos(face);
     // his left is (fz, -fx) with z forward
     const s = hand + deke, reach = b.wind >= 0 ? 0.7 : 1.0;
     out.x = b.x + fx * reach + fz * s;
@@ -773,7 +778,7 @@ export class Match {
   deke(b, dir) {
     if (b.dekeCd > 0 || b.down > 0 || this.puck.owner !== b.i) return;
     b.dekeT = DEKE_TIME; b.dekeCd = 0.85; b.dekeDir = dir;
-    const wide = 1.9 + b.p.r.agi * 0.012 + (this.star(b) === "dangler" ? 0.5 : 0);   // how far across he goes
+    const wide = 2.2 + b.p.r.agi * 0.012 + (this.star(b) === "dangler" ? 0.5 : 0);   // how far across he goes
     const fx = Math.sin(b.face), fz = Math.cos(b.face);
     b.dekeX = fz * dir * wide; b.dekeZ = -fx * dir * wide;
     // a defender in front of him can bite and lean the wrong way
@@ -818,13 +823,13 @@ export class Match {
       if (b.wind < 0 && !late && (slap || inp.pressed.has("shoot"))) { b.wind = 0; b.slap = false; b.swing = 0; }
       if (slap && b.wind >= 0) b.slap = true;
       if (b.wind >= 0) {
-        b.wind = Math.min(b.slap ? 1 : WRIST_MAX, b.wind + dt / 0.8);
-        const go = b.swing > 0 || (!inp.held.has("shoot") && b.wind >= (b.slap ? SLAP_AT - SWING / 0.8 : WRIST_AT));
+        b.wind = Math.min(b.slap ? SLAP_MAX : WRIST_MAX, b.wind + dt * WIND);
+        const go = b.swing > 0 || (!inp.held.has("shoot") && b.wind >= (b.slap ? SLAP_MAX - SWING * WIND : WRIST_MAX) - 1e-6);
         if (go && b.slap) b.swing = Math.min(1, b.swing + dt / SWING);
         if (go && (!b.slap || b.swing >= 1)) {
           const [ax, ay] = this.userAim(b, inp, A);
           this.skate(b, mx, mz, false, dt);
-          return this.shoot(b, { power: b.slap ? Math.max(b.wind, SLAP_AT) : b.wind, ax, ay });
+          return this.shoot(b, { power: b.slap ? SLAP_MAX : WRIST_MAX, ax, ay });
         }
       }
       if (inp.pressed.has("pass") && this.phase !== "shootout") {
