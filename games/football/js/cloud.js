@@ -38,6 +38,7 @@ const mem = new Map();
 let db = null;
 let uid = null;
 let authUser = null;
+let hasSave = null; // whether the signed-in player has a save (null: signed out, or it couldn't be read)
 let pending = new Set();
 let timer = null;
 let timerDue = 0;
@@ -84,6 +85,22 @@ export function isSignedIn() { return !!uid; }
 // The signed-in Firebase user (for uploads), or null.
 export function signedInUser() { return uid ? authUser : null; }
 
+// Whether to open the tutorial by itself: signed in, when the player has no save yet; signed out,
+// when this browser hasn't shown it before. Call markTutorialShown once it's open.
+const tutorialKey = () => `carzzy${GAME}.tutorialShown`;
+export function shouldShowTutorial() {
+  if (authUser) return hasSave === false;
+  try { return !localStorage.getItem(tutorialKey()); } catch { return false; /* storage blocked: it would open on every visit */ }
+}
+// Signed in, saving the profile (`save`) is what stops it from opening again. While the under-construction
+// screen covers the page nobody has seen it, so this waits until that's gone.
+export function markTutorialShown(save) {
+  const gate = document.getElementById("uc-gate");
+  if (gate && !gate.hidden) { setTimeout(() => markTutorialShown(save), 1000); return; }
+  if (authUser) { save(); return; }
+  try { localStorage.setItem(tutorialKey(), "1"); } catch { /* storage blocked */ }
+}
+
 // Resolves once the player's save (if any) is loaded.
 export function loadCloudSave() {
   return new Promise((resolve) => {
@@ -110,6 +127,7 @@ export function loadCloudSave() {
             const d = snap.exists() ? snap.data() : {};
             for (const [key, field] of Object.entries(FIELDS)) if (typeof d[field] === "string") mem.set(key, unpack(d[field]));
             uid = id;
+            hasSave = snap.exists();
           } catch (err) {
             // Don't save over a save we couldn't read.
             console.error(`Could not load ${GAME} progress.`, err);

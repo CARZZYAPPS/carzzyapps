@@ -267,7 +267,8 @@ function defend(M, b, o, dt) {
   const human = M.human[b.side] ? M.ctrl[b.side] : -1;
   const i = rank.indexOf(b);
   const second = i === 1 && (rank[0].i === human || ou > BLUE && T.style.fore > 0.55 && cost(b) < 8);
-  if (i === 0 || second) return pressurePuck(M, b, o, D, T, dt, net, A);
+  // in the defense lesson, teammates cover and leave the puck carrier to you
+  if ((i === 0 || second) && !(M.only && M.human[b.side])) return pressurePuck(M, b, o, D, T, dt, net, A);
   // cover: the most dangerous free men first
   let s = spot(M, b, A, o.x, o.z, false);
   if (ou < 2) {

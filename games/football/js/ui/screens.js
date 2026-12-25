@@ -1691,13 +1691,13 @@ export class Screens {
   }
 
   // ---------------------------------------------------------------- tutorial lessons
-  scr_tutorial() {
+  scr_tutorial({ first = false } = {}) { // first: opened by itself for a new player
     const done = this.profile.tutorial || {};
     const buttons = LESSONS.map((L, i) => h("button", { class: "mbtn", on: { click: () => { this.audio.ui("confirm"); this.app.startTutorial(L.id); } } },
       h("span", { class: "ico" }, done[L.id] ? h("span", { class: "gold" }, icon("check")) : h("span", { class: "tut-num" }, i + 1)),
       h("span", null, L.title, h("small", null, `${L.sub}${done[L.id] ? " · Done" : ""}`))));
     const el = h("div", { class: "screen full" },
-      h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "Tutorial")),
+      h("div", { class: "topbar" }, this.back(first ? "Skip to main menu" : "Main Menu"), h("h1", null, first ? "New here? Learn to play" : "Tutorial")),
       h("div", { class: "small muted", style: { maxWidth: "560px", marginBottom: "16px", lineHeight: 1.6 } },
         "Each lesson puts you on the field with a checklist. Do each thing in a real play and the game checks it off. Finish every goal to complete the lesson. Big instructions on the field show what to press."),
       h("div", { class: "menu" }, buttons));

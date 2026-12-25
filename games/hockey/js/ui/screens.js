@@ -356,12 +356,12 @@ export class Screens {
   }
 
   // ---------------------------------------------------------------- tutorial and help
-  scr_tutorial() {
+  scr_tutorial({ first = false } = {}) { // first: opened by itself for a new player
     const done = this.profile.tutorial || {};
     const list = LESSONS.map((L, i) => h("button", { class: "mbtn", on: { click: () => { this.audio.ui("confirm"); this.app.startTutorial(L.id); } } },
       h("span", { class: "ico" }, done[L.id] ? h("span", { class: "gold" }, icon("check")) : h("span", { class: "tut-num" }, i + 1)), h("span", null, L.title, h("small", null, `${L.sub}${done[L.id] ? " · Done" : ""}`))));
-    this.root.appendChild(h("div", { class: "screen dim" }, h("div", { class: "topbar" }, this.back(), h("h1", null, "Tutorial")),
-      h("div", { class: "small muted", style: { maxWidth: "560px", marginBottom: "16px", lineHeight: 1.6 } }, "Each lesson puts you on the ice and tells you exactly what to press, one step at a time. Follow the yellow light."), h("div", { class: "menu" }, list)));
+    this.root.appendChild(h("div", { class: "screen dim" }, h("div", { class: "topbar" }, this.back(first ? "Skip to main menu" : "Main Menu"), h("h1", null, first ? "New here? Learn to play" : "Tutorial")),
+      h("div", { class: "small muted", style: { maxWidth: "560px", marginBottom: "16px", lineHeight: 1.6 } }, "Each lesson puts you on the ice and tells you exactly what to press, one step at a time. Follow the yellow light. Nobody gets in your way while you practice; the last lesson is a game against a full team."), h("div", { class: "menu" }, list)));
     this.menuNav(list, "main");
   }
   helpContent() {

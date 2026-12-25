@@ -18,7 +18,7 @@ import { clubTeam, teamFromPick, cleanOnlineTeam, teamsClash, lookOfPick } from 
 import { h, toast } from "../../football/js/ui/dom.js";
 import { fmtClock } from "../../football/js/engine/util.js";
 import { setupFullscreen } from "../../football/js/ui/fullscreen.js";
-import { cloudStore, configureCloud, setCloudErrorHandler, isSignedIn, loadCloudSave, setBeforeHide } from "../../football/js/cloud.js";
+import { cloudStore, configureCloud, setCloudErrorHandler, isSignedIn, loadCloudSave, setBeforeHide, shouldShowTutorial, markTutorialShown } from "../../football/js/cloud.js";
 import { cleanCode, quickMatch, createPrivate, joinCode, setRooms } from "../../football/js/online.js";
 import { loadLogoImage } from "../../football/js/render/logos.js";
 import { deleteLogos, uploadedLogoOf } from "../../football/js/logo-upload.js";
@@ -620,7 +620,7 @@ class App {
     this.fast = bench;
     this.slow = Math.max(0, this.slow - dt);
     for (const a of inp.pressed) this.presses.add(a); // kept for the next step: fast screens draw frames without one
-    this.acc += dt * (bench ? FAST : this.slow > 0 && !this.online ? 0.4 : 1);
+    this.acc += dt * (bench ? FAST : this.slow > 0 && !this.online ? (this.tutorial ? 0.25 : 0.4) : 1);
     let n = 0;
     for (; this.acc >= STEP && n < 8 * (bench ? FAST : 1); n++, this.acc -= STEP) {
       let me = { ...inp, pressed: n ? new Set() : new Set(this.presses) };
@@ -718,6 +718,10 @@ try {
     app.screens.show("online");
     toast(`Joining game ${join}...`);
     app.goOnline("join", join).then((r) => { if (r !== "ok") toast(r === "none" ? "That game is no longer open. Ask your friend for a new code." : "Couldn't join the game. Check your connection and try again.", "bad", 4500); });
+  } else if (shouldShowTutorial()) {
+    // first time playing: open the tutorial (once; signed in, the saved profile remembers it)
+    app.screens.show("tutorial", { first: true });
+    markTutorialShown(() => saveProfile(app.profile));
   }
   if (!isSignedIn()) toast("Sign in to save your progress and seasons.", "info");
 } catch (err) {
