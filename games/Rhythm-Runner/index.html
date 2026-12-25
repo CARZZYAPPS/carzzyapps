@@ -47,7 +47,7 @@ layout: null
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/games/Rhythm-Runner/style.css?v=15">
+  <link rel="stylesheet" href="/games/Rhythm-Runner/style.css?v=16">
 
   <script type="importmap">
     {
@@ -117,6 +117,11 @@ layout: null
         <i class="beat-core"></i>
       </div>
     </div>
+
+    <button type="button" id="rr-fs" class="rr-fs" aria-label="Full screen">
+      <svg class="fs-enter" width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>
+      <svg class="fs-exit" width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/></svg>
+    </button>
 
     <section id="rr-menu" class="rr-screen" aria-labelledby="rr-title">
       <div class="rr-card">
@@ -198,7 +203,7 @@ layout: null
     <div class="rr-howto">
       <span><span class="only-keys"><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg></kbd><kbd><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></kbd></span><span class="only-touch">Arrows or swipe sideways</span></span><span>Turn around the tunnel wall. Hold to keep turning</span>
       <span><span class="only-keys"><kbd>Space</kbd></span><span class="only-touch">Tap, or the color button</span></span><span>Switch color: blue <span class="rr-swap"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3"/></svg></span> pink</span>
-      <span class="only-keys"><kbd>P</kbd> <kbd>M</kbd></span><span class="only-keys">Pause · mute</span>
+      <span class="only-keys"><kbd>P</kbd> <kbd>M</kbd> <kbd>F</kbd></span><span class="only-keys">Pause · mute · full screen</span>
     </div>
     <ul class="rr-rules">
       <li><b style="--c: #19e6ff">Gates</b> come in blue and pink, and only let you through if you're the same color. Watch the next gate on your side of the tunnel and switch color before you reach it: a match lets you through and plays a chord, a mismatch costs a life. Switch right on the beat for a PERFECT.</li>
@@ -226,7 +231,7 @@ layout: null
       startBtn.textContent = "UNAVAILABLE";
     };
     try {
-      const { RhythmRunner } = await import("/games/Rhythm-Runner/game.js?v=18");
+      const { RhythmRunner } = await import("/games/Rhythm-Runner/game.js?v=19");
       window.rrGame = new RhythmRunner();
       startBtn.disabled = false;
       startBtn.innerHTML = '<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="currentColor"><path d="M4.5 2.5v11l9-5.5z"/></svg> PLAY';

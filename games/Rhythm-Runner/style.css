@@ -533,6 +533,45 @@ body {
   text-shadow: 0 0 12px rgba(255, 214, 10, 0.7);
 }
 
+/* ---------- Full screen (initFullscreen in game.js) ---------- */
+
+.rr-fullscreen .cz-nav { display: none; }
+.rr-fullscreen #rr-app { top: 0; }
+.rr-fullscreen .hud-top { top: calc(12px + env(safe-area-inset-top, 0px)); }
+
+.rr-fs {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 6; /* above the menus */
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  background: rgba(10, 10, 24, 0.55);
+  color: #fff;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.rr-fs:focus-visible {
+  outline: 2px solid #ffd60a;
+  outline-offset: 2px;
+}
+
+.rr-fullscreen .rr-fs { top: calc(12px + env(safe-area-inset-top, 0px)); }
+
+/* During a run (paused or not) it sits under the pause button. */
+body.rr-in-run .rr-fs { margin-top: 52px; }
+
+.rr-fs .fs-exit,
+.rr-fullscreen .rr-fs .fs-enter { display: none; }
+.rr-fullscreen .rr-fs .fs-exit { display: inline; }
+
 /* ---------- Screens ---------- */
 
 .rr-screen {
