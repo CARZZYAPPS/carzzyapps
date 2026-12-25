@@ -359,10 +359,11 @@ class App {
       if (!game) continue;
       const B = (...a) => { if (!this.tutorial) this.hud.banner(...a); };
       switch (e.t) {
-        case "shot": A.shot(e.v); if (e.v > 34) A.crowd(0.5); break;
-        case "pass": A.pass(); break;
-        case "catch": case "pickup": A.tap(); break;
-        case "steal": case "intercept": A.tap(); if (mine(e) && M.ctrl[u] === e.i) A.crowd(0.35); break;
+        case "shot": A.shot(e.v, e.power > 0.45 || e.oneTimer); if (e.v > 34) A.crowd(0.5); break;
+        case "pass": A.pass(e.v); break;
+        case "catch": A.receive(); break;
+        case "pickup": A.tap(); break;
+        case "steal": case "intercept": A.receive(); if (mine(e) && M.ctrl[u] === e.i) A.crowd(0.35); break;
         case "hit": A.hit(e.big ? 1 : 0.6); A.boards(e.big ? 16 : 8); if (e.big) { A.ooh(); A.glass(); this.slow = 0.25; if (mine(e)) B("BIG HIT!", shortName(this.playerOf(e.id)), "good", 1.4); } break;
         case "bump": A.thud?.(); break;
         case "block": A.thud?.(); if (mine(e)) B("SHOT BLOCKED", "", "", 1); break;

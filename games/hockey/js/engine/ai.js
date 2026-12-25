@@ -47,6 +47,7 @@ function carry(M, b, dt) {
   const D = M.diff(b.side), A = M.att(b.side), u = b.z * A, ai = b.ai, T = M.teams[b.side];
   if (b.wind >= 0) {              // winding up
     b.wind += dt / 0.8;
+    b.swing = clamp((b.wind - (ai.pow || 0.3)) / 0.16 + 1, 0, 1);       // coming down on the puck
     M.skate(b, 0, A * 0.4, false, dt, Math.atan2(-b.x, A * GOAL - b.z));
     if (b.wind >= (ai.pow || 0.3)) M.shoot(b, { power: Math.min(1, b.wind), ...aimSpot(M, b) });
     return;
@@ -63,11 +64,11 @@ function carry(M, b, dt) {
       const quick = held < 0.3 && d < 16 / NEAR;
       if (q > want && M.rng() < (quick ? 0.85 : 0.6)) {
         if (quick && q > 0.3) return M.shoot(b, { power: 0.6, oneTimer: true, ...aimSpot(M, b) });
-        if (d > 12 && pr < 0.4) { b.wind = 0; ai.pow = 0.5 + M.rng() * 0.4; return; }
+        if (d > 12 && pr < 0.4) { b.wind = 0; b.slap = true; b.swing = 0; ai.pow = 0.5 + M.rng() * 0.4; return; }
         return M.shoot(b, { power: 0.12 + M.rng() * 0.28, ...aimSpot(M, b) });
       }
       // point shots through traffic
-      if (b.k > 2 && b.k < 5 && u > BLUE && d < 27 / NEAR && held > 0.6 && M.laneOpen(b, 0, A * GOAL, b.side) > 0.45 && M.rng() < 0.16) { b.wind = 0; ai.pow = 0.7; return; }
+      if (b.k > 2 && b.k < 5 && u > BLUE && d < 27 / NEAR && held > 0.6 && M.laneOpen(b, 0, A * GOAL, b.side) > 0.45 && M.rng() < 0.16) { b.wind = 0; b.slap = true; b.swing = 0; ai.pow = 0.7; return; }
     }
     if (M.time - (ai.call || -9) < 1.2) {     // the pro wants it
       const pro = M.bodies[M.ctrl[b.side]];
