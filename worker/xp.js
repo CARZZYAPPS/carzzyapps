@@ -2,8 +2,8 @@
 //
 // Players earn XP for:
 //   - each active minute on a game page ............ 50 XP
-//   - each finished round, by how well it went ...... 100 to 2,500 XP
-//     (Mastermind tops out at 1,500)
+//   - each finished round, by how well it went ...... 100 to 1,500 XP
+//     (Mastermind tops out at 1,000)
 //   - beating their personal best in a game ......... 500 XP
 // and everything earned is multiplied by the daily streak: 1x on the first
 // day, rising evenly to 1.5x on the 7th day in a row and staying there.
@@ -35,7 +35,7 @@ const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databas
 
 export const XP_PER_MINUTE = 50;
 export const ROUND_MIN_XP = 100;
-export const ROUND_MAX_XP = 2500;
+export const ROUND_MAX_XP = 1500;
 export const BEST_BONUS_XP = 500;
 
 export const TIERS = [
@@ -48,16 +48,16 @@ export const TIERS = [
 ];
 
 // Games that report rounds (their pages don't earn active-minute XP).
-// par: the score that earns the game's most XP per round (maxXp, 2,500 unless
+// par: the score that earns the game's most XP per round (maxXp, 1,500 unless
 // set; less scores earn less, never under 100). curve: 1 scales evenly up to
 // par; above 1 keeps middling rounds low so only strong ones pay well.
 // max: the highest score the game can really produce; anything above it is
 // refused. minSeconds: the shortest a real round can be.
 export const GAMES = {
   rhythmRunner: { par: 50000, max: 100000000, minSeconds: 10 },
-  // Score is 11 minus the guesses used (0 for a loss). Full 1,500 XP for
-  // cracking it in 3 guesses or fewer; 5 guesses ~890, 7 guesses ~450.
-  mastermind: { par: 8, max: 10, minSeconds: 15, maxXp: 1500, curve: 2 },
+  // Score is 11 minus the guesses used (0 for a loss). Full 1,000 XP only
+  // for cracking it in 2 guesses or fewer; 3 guesses ~810, 5 ~500, 7 ~280.
+  mastermind: { par: 9, max: 10, minSeconds: 15, maxXp: 1000, curve: 2 },
 };
 
 // Pages where time counts as play (path prefixes, matched case-insensitively).
