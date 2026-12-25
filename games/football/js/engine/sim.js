@@ -13,7 +13,7 @@ export const SIM = {
   stepLive(dt) {
     const P = this.play;
     P.t += dt;
-    if (!P.isPAT && !P.isTwoPt && !(P.kind === "kickoff" && !P.kicked)) {
+    if (!P.isPAT && !P.isTwoPt && !(P.kind === "kickoff" && this.kickoffClockWaits())) {
       this.clock = Math.max(0, this.clock - dt);
     }
     this.teams[P.possTeam].stats.top += dt;
@@ -54,6 +54,15 @@ export const SIM = {
       const c = this.ball.holder;
       this.endPlay(c ? { kind: "tackle", z: c.z, x: c.x, team: c.team, text: "Play blown dead." } : { kind: "incomplete", z: P.losZ, x: this.ballX, text: "Play blown dead." });
     }
+  },
+
+  // On a kickoff the clock starts when the receiving team touches the ball in the field
+  // of play, so a touchback or a kick out of bounds takes no time.
+  kickoffClockWaits() {
+    const P = this.play;
+    if (!P.touchedByRecv) return true;
+    const c = this.ball.holder;
+    return !!c && c.team === P.def && P.gainedInEndzone && !c.leftField;
   },
 
   stateExpired(b) {
@@ -243,8 +252,8 @@ export const SIM = {
       else if (pr.has("giveup")) this.giveUp(c);
       return;
     }
-    // receiving a kick: fair catch / kneel
-    if (pr.has("giveup") && c.role?.type === "returner") { c.role.fair = true; this.emit({ t: "fair" }); }
+    // receiving a kick: fair catch (signaled while the kick is in the air)
+    if (pr.has("giveup") && c.role?.type === "returner" && P.kicked && this.ball.st === "air") { c.role.fair = true; this.emit({ t: "fair" }); }
     // defense or receiver without the ball
     // SPACE does the obvious thing: jump for a pass in the air, dive at a
     // runner who's close, or switch to the defender nearest the ball
@@ -557,6 +566,11 @@ export const SIM = {
       // edge defenders fight off their blocks when the run comes around their side
       // (less extra on the hard difficulties, where everyone already reacts fast)
       if (this.wideRun(d)) rate *= 1 + 1.7 * Math.min(1, this.diff.react) ** 2;
+      // abilities (The Wall and Unstoppable cancel out)
+      const wall = es.some((e) => e.o.zone("wall")), power = d.zone("unstoppable");
+      if (wall !== power) rate *= wall ? 0.4 : 2;
+      if (es.some((e) => e.o.has(mode === "pass" ? "passpro" : "mauler"))) rate *= 0.8;
+      if (d.has(mode === "pass" ? "rusher" : "stuffer")) rate *= 1.25;
       d.shed = (d.shed || 0) + dt * rate * (0.6 + this.rng() * 0.8);
       // holding
       if (P.kind === "scrimmage" && !P.isTwoPt && !P.penalties.some((p) => !p.pre) && defPow - blkPow > 6 && this.rng() < dt * 0.006 * (1 + (defPow - blkPow) / 10)) {
@@ -564,6 +578,7 @@ export const SIM = {
       }
       if (d.shed >= 1) {
         d.shed = 0;
+        d.beatBy = o; // if he gets the sack, it's on this blocker
         for (const e of [...es]) { e.o.beatT = mode === "pass" ? 1.05 : 0.75; this.breakEng(e); }
         d.immuneT = mode === "pass" ? 1.0 : 0.7;
         d.vx += gx * 2.5; d.vz += gz * 2.5;
@@ -659,8 +674,9 @@ export const SIM = {
     for (const d of this.teamBodies(this.other(qb.team))) {
       if (d.state === "down") continue;
       const dd = dist(d.x, d.z, qb.x, qb.z);
-      const w = d.engaged ? 0.4 : 1;
-      if (dd < 3.2) p = Math.max(p, (3.2 - dd) / 3.2 * w);
+      const crush = d.zone("crusher");
+      const w = d.engaged && !crush ? 0.4 : 1, near = crush ? 4.5 : 3.2;
+      if (dd < near) p = Math.max(p, (near - dd) / near * w);
     }
     return p;
   },
@@ -672,7 +688,7 @@ export const SIM = {
     const bullet = opts.bullet ?? 0.6;
     const rx = qb.x + Math.sin(qb.face) * 0.35, rz = qb.z + Math.cos(qb.face) * 0.35, ry = 2.0;
     const vBul = 16 + thp * 0.1, vLob = 10.5 + thp * 0.075;
-    const vh = lerp(vLob, vBul, bullet);
+    const vh = lerp(vLob, vBul, bullet) * (qb.zone("bazooka") ? 1.1 : 1) * (qb.has("gunslinger") ? 1.05 : 1);
     let px = rec.x, pz = rec.z;
     for (let i = 0; i < 4; i++) {
       const d = dist(rx, rz, px, pz);
@@ -686,14 +702,18 @@ export const SIM = {
     px = clamp(px, -HALF_W - 1, HALF_W + 1);
     pz = clamp(pz, -END + 0.5, END - 0.5);
     let d = dist(rx, rz, px, pz);
-    const maxD = 30 + thp * 0.42;
+    const maxD = 30 + thp * 0.42 + (qb.zone("bazooka") ? 12 : 0);
     if (d > maxD) { const s = maxD / d; px = rx + (px - rx) * s; pz = rz + (pz - rz) * s; d = maxD; }
     const flight = Math.max(0.32, d / vh);
-    const pressure = this.pressureOn(qb);
-    const moving = clamp(qb.speed / qb.maxSpd, 0, 1);
+    const pressure = this.pressureOn(qb) * (qb.has("poise") ? 0.5 : 1);
+    const onMove = qb.zone("onmove") && qb.speed > 1.5;
+    const moving = onMove ? 0 : clamp(qb.speed / qb.maxSpd, 0, 1);
     let sigma = (0.22 + d * 0.026) * (1.5 - tha / 100 * 1.05) * (1 + pressure * 1.1) * (1 + moving * 0.5);
     if (this.userTeam >= 0) sigma *= this.isUser(qb.team) ? 1 - this.diff.user * 0.035 : 1 - this.diff.cpu * 0.02;
     if (this.weather === "wind") sigma *= 1.1;
+    if (qb.zone("dime")) sigma *= 0.35;
+    if (onMove) sigma *= 0.45;
+    if (qb.has("redarm") && this.los >= 80) sigma *= 0.7;
     if (opts.away) sigma = 0.5;
     const tx = px + gauss(this.rng) * sigma;
     const tz = pz + gauss(this.rng) * sigma * 0.8;
@@ -704,7 +724,7 @@ export const SIM = {
     B.st = "air"; B.holder = null; qb.hasBall = false;
     B.pass = { kind: "pass", thrower: qb, target: opts.away ? null : rec, tx, tz, t0: P.t, flight, attempted: new Set(), lateral: false, bullet, fromZ: qb.z };
     B.spin = 18;
-    P.thrown = true; P.passTarget = opts.away ? null : rec; P.throwT = P.t;
+    P.thrown = true; P.passTarget = P.thrownTo = opts.away ? null : rec; P.throwT = P.t;
     if (P.offPlay?.pass?.hail) P.hail = true;
     this.ps(qb.rp).pAtt++;
     if (!opts.away) this.ps(rec.rp).tgt++;
@@ -713,14 +733,14 @@ export const SIM = {
       rec.role = { type: "catchBall", prev: rec.role, x: tx, z: tz, t: P.t + flight };
       if (this.isUser(rec.team)) this.setControl(rec);
     }
-    this.emit({ t: "throw" });
+    this.emit({ t: "throw", qb: qb.rp?.last || "", to: opts.away ? "" : rec.rp?.last || "", air: Math.round(this.depthOf(tz)), hail: !!P.hail });
     // batted at the line
     const fx = (tx - rx) / d, fz = (tz - rz) / d;
     for (const dl of this.teamBodies(this.other(qb.team))) {
       if (dl.state === "down" || !(dl.pos === "DL" || dl.pos === "LB")) continue;
       const ex = dl.x - qb.x, ez = dl.z - qb.z;
       const along = ex * fx + ez * fz, perp = Math.abs(ex * fz - ez * fx);
-      if (along > 0.3 && along < 2.2 && perp < 0.8 && bullet > 0.4 && this.rng() < 0.12 + dl.r("tip") * 0.0035) {
+      if (along > 0.3 && along < 2.2 && perp < 0.8 && bullet > 0.4 && this.rng() < 0.12 + dl.r("tip") * 0.0035 + (dl.has("swat") ? 0.15 : 0)) {
         B.vx *= 0.15; B.vz *= 0.15; B.vy = 3 + this.rng() * 2;
         B.pass.target = null; B.pass.batted = true;
         this.ps(dl.rp).pd++;
@@ -874,6 +894,7 @@ export const SIM = {
     B.pass = null;
     P.looseT = P.t;
     this.ps(rusher.rp).pd++;
+    this.emit({ t: "blocked", name: rusher.rp?.last || "" });
     this.banner("BLOCKED!", `#${rusher.num} ${shortName(rusher.rp)} gets a hand on it`, "turnover", 1.8);
     this.emit({ t: "deflect" });
     this.emit({ t: "crowd", level: 1 });
@@ -893,6 +914,11 @@ export const SIM = {
     B.x += B.vx * dt; B.y += B.vy * dt; B.z += B.vz * dt;
     if (B.st === "air") {
       const pk = B.pass.kind;
+      // a kick that flies out is spotted where it crossed the sideline, not where it lands
+      if (pk === "punt" || pk === "kickoff" || pk === "onside") {
+        if (Math.abs(B.x) <= HALF_W) P.oobZ = null;
+        else if (P.oobZ == null) P.oobZ = B.z;
+      }
       if ((pk === "fg" || pk === "punt") && !P.blocked && P.t - B.pass.t0 < 0.6) { this.checkKickBlock(); if (B.st !== "air") return; }
       if (pk === "fg") this.checkGoalPosts(prevZ);
       if (P.ended) return;
@@ -1034,7 +1060,12 @@ export const SIM = {
       let p = 0.62 + b.r("cth") * 0.0036;
       p -= rel * 0.12;
       const opp = this.nearestOpponent(b);
-      if (opp.d < 1.7 && opp.b) p -= 0.36 * (this.coverRating(opp.b) / 80) * Math.pow((1.7 - opp.d) / 1.7, 0.8);
+      const glue = b.zone("glue");
+      if (!P.coverBy) P.coverBy = opp;
+      // how much a defender on him matters
+      let tight = glue ? 0.2 : opp.b?.zone("lockdown") ? 1.5 : 1;
+      if ((b.has("redtarget") && this.los >= 80) || (b.has("deep") && this.depthOf(b.z) >= 20)) tight *= 0.6;
+      if (opp.d < 1.7 && opp.b) p -= 0.36 * tight * (this.coverRating(opp.b) / 80) * Math.pow((1.7 - opp.d) / 1.7, 0.8);
       const sp = Math.hypot(B.vx, B.vz);
       if (sp > 22 && dist(b.x, b.z, pass.thrower.x, pass.thrower.z) < 11) p -= 0.08;
       if (b.state === "dive") p -= 0.1;
@@ -1046,7 +1077,8 @@ export const SIM = {
       const open = !opp.b || opp.d > 2.2;
       if (open && b === pass.target && b.state !== "dive" && !pass.batted && !pass.tipped && rel < 0.75) p = Math.max(p, 0.94 + (1 - rel) * 0.06);
       if (this.rng() < clamp(p, 0.05, 0.99)) { this.catchPass(b); return; }
-      // drop or tip
+      // drop or tip (it's on him if nobody was there to make it hard)
+      if (open && b === pass.target && !pass.tipped && !pass.batted) P.dropBy = b;
       if (this.rng() < 0.22) {
         B.vx = B.vx * 0.2 + gauss(this.rng) * 1.5; B.vz = B.vz * 0.2 + gauss(this.rng) * 1.5; B.vy = 2.5 + this.rng() * 2;
         this.tipBall(b);
@@ -1065,12 +1097,16 @@ export const SIM = {
     let pDef = clamp(0.3 + (this.coverRating(b) - 55) * 0.007, 0.12, 0.65) * (1 - rel * 0.3);
     if (b.ctrl && b.state === "jump") { pInt += 0.12; pDef += 0.1; }
     if (pass.tipped) pInt = pInt * 0.6 + 0.04;
+    if (b.zone("hawk")) pInt = pInt * 1.8 + 0.04;
+    if (b.zone("lockdown")) pDef += 0.15;
     pInt *= 1 + userBoost * 0.03;
     const r = this.rng();
     if (r < pInt) { this.interceptPass(b); return; }
     if (r < pInt + pDef) {
       B.vx = B.vx * 0.25 + gauss(this.rng) * 1.6; B.vz = B.vz * 0.25 + gauss(this.rng) * 1.6; B.vy = 1.5 + this.rng() * 2.5;
       this.tipBall(b);
+      P.brokenUpBy = b;
+      if (!P.coverBy) P.coverBy = { b, d: 0 };
       this.ps(b.rp).pd++;
       this.emit({ t: "deflect" });
       if (this.humans) this.emit({ t: "banner", text: "PASS BROKEN UP", sub: "", kind: "info", dur: 1, only: b.team });
@@ -1155,11 +1191,14 @@ export const SIM = {
     P.returnStartZ = b.z;
     if (this.yfog(b.team, b.z) <= 0) P.gainedInEndzone = true;
     this.emit({ t: "catch", b });
-    if (!(P.kind === "punt" && b.role?.fair)) this.catchCallout(b);
-    if (P.kind === "punt" && b.role?.fair) {
-      this.endPlay({ kind: "fair", team: b.team, z: b.z, x: b.x });
+    if (b.role?.fair) {
+      // in the end zone it's a touchback, and so is a kickoff fair caught inside the 25
+      const yf = this.yfog(b.team, b.z);
+      if (yf <= 0 || (P.kind === "kickoff" && yf < 25)) this.endPlay({ kind: "touchback", team: b.team, z: b.z, x: b.x, text: "Fair catch. Touchback." });
+      else this.endPlay({ kind: "fair", team: b.team, z: b.z, x: b.x });
       return;
     }
+    this.catchCallout(b);
     // CPU decides on kneeling deep in the end zone
     if (P.kind === "kickoff" && !this.isUser(b.team) && this.yfog(b.team, b.z) < -3.5) {
       this.endPlay({ kind: "touchback", team: b.team, z: b.z, x: b.x });
@@ -1197,8 +1236,12 @@ export const SIM = {
     const yRecv = this.yfog(recv, B.z);
     P.landZ = B.z;
     if (Math.abs(B.x) > HALF_W) {
-      if (P.kind === "kickoff") this.endPlay({ kind: "kick_oob", team: recv, z: B.z, x: 0 });
-      else this.endPlay({ kind: "downed", team: recv, z: B.z, x: B.x });
+      const z = P.oobZ ?? B.z;
+      P.landZ = z;
+      // over the sideline past the goal line: a touchback, not a kick out of bounds
+      if (this.yfog(recv, z) <= 0) this.endPlay({ kind: "touchback", team: recv, z, x: 0 });
+      else if (P.kind === "kickoff") this.endPlay({ kind: "kick_oob", team: recv, z, x: 0 });
+      else this.endPlay({ kind: "downed", team: recv, z, x: B.x, oob: true });
       return;
     }
     if (yRecv <= 0 && !P.touchedByRecv) {
@@ -1216,20 +1259,30 @@ export const SIM = {
     const P = this.play;
     // out of bounds
     if (Math.abs(B.x) > HALF_W || Math.abs(B.z) > END) {
-      const team = P.kind === "scrimmage" ? B.lastTeam : P.kind === "kickoff" ? P.def : P.def;
-      if (P.kind === "kickoff" && !P.touchedByRecv) { this.endPlay({ kind: "kick_oob", team: P.def, z: B.z, x: 0 }); return; }
+      // a kick nobody has possessed yet (muffs included) belongs to the receiving team
+      const freeKick = P.kind !== "scrimmage" && !P.fumbleBy;
+      const team = freeKick ? P.def : B.lastTeam;
       const yf = this.yfog(team, clamp(B.z, -END, END));
+      if (P.kind === "kickoff" && !P.touchedByRecv && yf > 0) { this.endPlay({ kind: "kick_oob", team: P.def, z: B.z, x: 0 }); return; }
       if (yf <= 0) {
-        if (P.kind === "punt" && !P.touchedByRecv) this.endPlay({ kind: "touchback", team: P.def, z: B.z, x: 0 });
+        // the kick itself carried it into the end zone, even if it was muffed on the way: touchback
+        if (freeKick) this.endPlay({ kind: "touchback", team: P.def, z: B.z, x: 0 });
         else this.endPlay({ kind: P.gainedInEndzone ? "touchback" : "safety", team, z: B.z, x: 0 });
         return;
       }
       if (yf >= 100) {
+        // a blocked kick out of the kicking team's own end zone: safety
+        if (freeKick && P.blocked) { this.endPlay({ kind: "safety", team: P.off, z: B.z, x: 0, text: "Blocked kick out of the end zone. Safety!" }); return; }
         // fumble out of the opponent's end zone: touchback
         this.endPlay({ kind: "touchback", team: this.other(team), z: B.z, x: 0 });
         return;
       }
-      this.endPlay({ kind: P.kind === "punt" ? "downed" : "oob", team, z: B.z, x: B.x, text: "Ball out of bounds." });
+      this.endPlay({ kind: P.kind === "punt" && freeKick ? "downed" : "oob", team, z: B.z, x: B.x, oob: true, text: "Ball out of bounds." });
+      return;
+    }
+    // a kickoff that touches the ground in the end zone is dead: touchback
+    if (P.kind === "kickoff" && P.kicked && !P.touchedByRecv && B.y <= 0.12 && this.yfog(P.def, B.z) <= 0) {
+      this.endPlay({ kind: "touchback", team: P.def, z: B.z, x: 0 });
       return;
     }
     // punt rolling into the end zone
@@ -1243,6 +1296,10 @@ export const SIM = {
           this.endPlay({ kind: "downed", team: P.def, z: B.z, x: B.x, text: "Punt downed." });
           return;
         }
+      }
+      // the CPU leaves a bouncing punt alone, but the player you control can pick it up and run
+      for (const b of this.teamBodies(P.def)) {
+        if (b.ctrl && b.state === "ok" && Math.hypot(b.x - B.x, b.z - B.z) < 0.85 && B.y < 0.9) { this.recoverBall(b); return; }
       }
       return;
     }
@@ -1282,15 +1339,23 @@ export const SIM = {
         if (!P.returner) { P.returner = b; P.returnStartZ = b.z; }
       } else {
         P.possTeam = b.team;
-        // kicking team recovers: dead ball at the spot
         this.emit({ t: "recover", team: b.team });
-        this.endPlay({ kind: "recovered", team: b.team, z: b.z, x: b.x, text: "Recovered by the kicking team!" });
-        return;
+        // A kick or a muff can't be advanced by the kicking team: dead ball at the spot, a touchdown
+        // in the receiving team's end zone, or a safety if it's a blocked kick in their own.
+        // A fumble by the return man (he had possession) is live, so play goes on.
+        if (!P.fumbleBy) {
+          const yf = this.yfog(b.team, b.z);
+          if (yf >= 100) this.endPlay({ kind: "td", team: b.team, z: b.z, x: b.x, text: `${shortName(b.rp)} recovers the muffed kick in the end zone. Touchdown!` });
+          else if (yf <= 0) this.endPlay({ kind: "safety", team: b.team, z: b.z, x: b.x, text: "Blocked kick recovered in the end zone. Safety!" });
+          else this.endPlay({ kind: "recovered", team: b.team, z: b.z, x: b.x, text: "Recovered by the kicking team!" });
+          return;
+        }
       }
     } else {
       P.possTeam = b.team;
     }
-    if (this.yfog(b.team, b.z) <= 0) P.gainedInEndzone = true;
+    // (the kicking team falling on its own blocked field goal in its end zone is a safety)
+    if (this.yfog(b.team, b.z) <= 0 && !(P.blocked && b.team === P.off)) P.gainedInEndzone = true;
     if (changed || b.team !== prevTeam) {
       P.fumbleRecoverer = b;
       this.ps(b.rp).fr++;
@@ -1348,6 +1413,7 @@ export const SIM = {
   onNewCarrier(b, how) {
     const P = this.play;
     P.carrier = b;
+    this.emit({ t: "carry", how, team: b.team, name: b.rp?.last || "", qb: b === P.passer });
     // your defense: jump to the defender nearest a new runner
     this.eachHuman(() => { if (this.autoSwitch && b.team !== this.userTeam && how === "handoff") this.pendingAutoSwitch = true; });
     const runPlay = how === "handoff";
@@ -1443,9 +1509,17 @@ export const SIM = {
       if (this.isUser(c.team)) p -= this.diff.user * 0.012 + (this.diff.cpu > 0 ? 0 : 0.02);
       else p -= this.diff.cpu * 0.01;
     }
+    if (c.has("goalback") && this.yfog(c.team, c.z) >= 90) p -= 0.12;
     p = clamp(p * factor, 0.06, 0.97);
+    // zone abilities: one tackler a play is beaten outright, unless he's an Enforcer in the zone
+    const sure = d.zone("enforcer");
+    const dodging = c.state === "juke" || c.state === "spin";
+    const beats = c.state !== "dive" && !c.xfUsed && (c.zone("freight") || (c.zone("ankles") && dodging) || (c.zone("yac") && P.completion?.receiver === c));
+    if (beats) { c.xfUsed = true; if (!sure) p = Math.min(p, 0.1); }
+    else if (sure && factor === 1) p = Math.max(p, 0.94);
     if (this.rng() < p) {
-      const fumP = 0.01 + Math.max(0, 75 - c.r("car")) * 0.0013 + (d.hitStick ? 0.08 : 0) + (c === P.passer && !P.thrown ? 0.035 : 0) - (c.state === "dive" ? 0.008 : 0);
+      const loose = (sure ? 0.03 : 0) + (d.has("strip") ? 0.02 : 0);
+      const fumP = (c.has("grip") ? 0.25 : 1) * (loose + 0.01 + Math.max(0, 75 - c.r("car")) * 0.0013 + (d.hitStick ? 0.08 : 0) + (c === P.passer && !P.thrown ? 0.035 : 0) - (c.state === "dive" ? 0.008 : 0));
       if (this.rng() < fumP && c.state !== "kneel") {
         d.state = "down"; d.stT = 1.2;
         this.ps(d.rp).tkl++;
@@ -1456,6 +1530,7 @@ export const SIM = {
       this.carrierDown(c, d, "tackle");
     } else {
       d.tackleCd = 0.9;
+      if (factor === 1) (P.missed ||= new Set()).add(d);
       if (d.state === "dive") { d.state = "down"; d.stT = 1.0; }
       else { d.state = "stumble"; d.stT = 0.55; }
       c.vx *= 0.78; c.vz *= 0.78;

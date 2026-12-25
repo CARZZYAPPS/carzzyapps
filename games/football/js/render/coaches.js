@@ -87,13 +87,17 @@ export class Coaches {
       if (m.phase === "final" && GT) { if (winner) { tx = GT.x; tz = GT.z; } else { tx = b.x; tz = b.z; } }
       // pace the sideline
       const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
-      const sp = d > 0.3 ? Math.min(2.6, d * 1.5) : 0;
+      const sp = d > 0.3 ? Math.min(d > 9 ? 4.5 : 2.6, d * 1.5) : 0; // he jogs if the ball is far down the field
       const k = Math.min(1, dt * 5);
       b.vx += ((d > 0.3 ? dx / d * sp : 0) - b.vx) * k;
       b.vz += ((d > 0.3 ? dz / d * sp : 0) - b.vz) * k;
       b.x += b.vx * dt; b.z += b.vz * dt;
       // face the field, turned a little toward the ball
-      const want = Math.atan2(-spot.side * 3, (B.z - b.z) * 0.15);
+      b.gazeAt = Math.atan2(-spot.side * 3, (B.z - b.z) * 0.15);
+      // while walking, he turns partway the way he's going
+      let along = Math.atan2(b.vx, b.vz) - b.gazeAt;
+      along -= Math.PI * 2 * Math.round(along / (Math.PI * 2));
+      const want = b.gazeAt + Math.max(-0.95, Math.min(0.95, along)) * Math.min(1, Math.hypot(b.vx, b.vz) / 1.2);
       let diff = want - b.face;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;

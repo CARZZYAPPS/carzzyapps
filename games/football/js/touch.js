@@ -63,7 +63,7 @@ export class TouchControls {
     if (c.hasBall) return "run";
     if (ball.st === "air" && ball.pass?.kind === "pass") return "air";
     if (placeKick && P.def === u && !P.kicked && !P.blocked) return "block";
-    if (P.kind === "punt" && ball.st === "air" && P.def === u) return "return";
+    if ((P.kind === "punt" || P.kind === "kickoff") && ball.st === "air" && P.def === u) return "return";
     // chasing the runner; on defense the buttons also stay up while nobody holds the ball
     if (ball.holder ? ball.holder.team !== u : P.def === u && P.kind === "scrimmage") return "tackle";
     return "idle";
@@ -75,7 +75,7 @@ export class TouchControls {
     const nums = () => receivers(P).map((k) => B(`p${k}`, String(k), "num", { color: KEY_COLORS[k - 1], aria: `Receiver ${k}` }));
     switch (ctx) {
       case "kick": return [B("action", "Kick", "main", { sub: "hold" }), P.kind === "kickoff" ? B("onside", "Onside", "s1", { on: P.onside }) : null];
-      case "snap": return [B("action", "Snap", "main"), B("timeout", "Time out", "s1"), ...(P.offPlay?.type === "pass" ? nums() : [])];
+      case "snap": return [B("action", "Snap", "main"), B("timeout", "Time out", "s1"), m.canAudible() ? B("audible", "Audible", "s4") : null, ...(P.offPlay?.type === "pass" ? nums() : [])];
       case "route": return [B("up", "Go", "num"), B("down", "Stop", "num"), B("left", "Left", "num", { icon: "left" }), B("right", "Right", "num", { icon: "right" }), B("block", "Block", "num"), B("cancel", "Cancel", "main")];
       case "predef": return sw;
       case "block": return [B("action", "Jump", "main"), ...sw];
@@ -127,6 +127,7 @@ export class TouchControls {
   press(act, id) {
     const ctx = this.ctx;
     if (act === "timeout") { this.app.callTimeout(); return; }
+    if (act === "audible") { this.app.openAudible(); return; }
     if (act === "cancel") { if (this.route) this.input.pressedQ.add(`p${this.route}`); this.route = 0; return; }
     if (act === "action" && (ctx === "pass" || ctx === "run") && performance.now() - this.ctxAt < GUARD_MS) return;
     if (ctx === "snap" && /^p\d$/.test(act)) { this.input.pressedQ.add(act); this.route = +act[1]; return; }

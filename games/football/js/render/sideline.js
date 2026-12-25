@@ -1,11 +1,14 @@
-// Be a Pro: your player on the sideline while he's off the field, and the gold spotlight and
-// name tag that pick him out while he's on it. Purely visual.
+// Be a Pro: your player on the sideline while he's off the field, and the small gold ring
+// and name tag that mark him while he's on it. Purely visual.
 import * as THREE from "three";
 import { PlayerModel } from "./players.js";
 
 const GOLD = 0xffd23f;
 // where a few teammates stand around him: [toward the bench, along the sideline]
-const MATES = [[0.9, 2.3], [0.2, 4.2], [1.3, -4.4], [0.4, -6.2]];
+// (the last two pass in front of the coach, not through him)
+const MATES = [[0.9, 2.3], [0.2, 4.2], [0, -4.4], [-0.1, -6.2]];
+
+const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 export class Sideline {
   constructor(root, { look, shadows, blobGeo, blobMat }) {
@@ -43,14 +46,20 @@ export class Sideline {
       // the coach stands near the middle: they line up a few yards down from him
       const tx = spot.x - spot.side * (1.4 - dx), tz = spot.z * 0.9 + 6 + dz;
       if (!this.on) { b.x = tx; b.z = tz; b.vx = b.vz = 0; b.face = Math.atan2(-spot.side, 0); }
-      // follow the ball up and down the sideline
-      const d = tz - b.z, sp = Math.abs(d) > 1.2 ? Math.sign(d) * Math.min(2.8, Math.abs(d)) : 0;
-      b.vz += (sp - b.vz) * Math.min(1, dt * 4);
+      // follow the ball up and down the sideline: set off once it's a few yards away (not all at
+      // the same moment), jog if it's far, and stop when level with it
+      const d = tz - b.z, far = Math.abs(d);
+      if (!this.on) p.go = false;
+      p.go = far > (p.go ? 0.5 : 2.2 + (i * 0.7) % 1.5);
+      const sp = p.go ? Math.sign(d) * Math.min(far > 9 ? 4.5 : 2, 0.4 + far * 0.7) : 0;
+      b.vz += (sp - b.vz) * Math.min(1, dt * 3);
+      if (!p.go && Math.abs(b.vz) < 0.05) b.vz = 0;
       b.x = tx; b.z += b.vz * dt;
-      let diff = Math.atan2(B.x - b.x, (B.z - b.z) * 0.6) - b.face;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      b.face += diff * Math.min(1, dt * 4);
+      // he turns the way he's walking and keeps his eyes on the ball
+      b.gazeAt = Math.atan2(B.x - b.x, (B.z - b.z) * 0.6);
+      const along = wrap((b.vz < 0 ? Math.PI : 0) - b.gazeAt) * Math.min(1, Math.abs(b.vz) / 1.2);
+      const want = b.gazeAt + Math.max(-0.95, Math.min(0.95, along));
+      b.face += wrap(want - b.face) * Math.min(1, dt * 4);
       b.state = m.phase === "final" && m.winner >= 0 ? (m.winner === m.userTeam ? "celebrate" : "dejected") : "ok";
       p.md.root.visible = !!p.rp;
       p.blob.visible = !!p.rp && !shadows;
@@ -64,32 +73,26 @@ export class Sideline {
   }
 }
 
-export class ProSpotlight {
+export class ProMarker {
   constructor(root, rp) {
-    const basic = (o) => new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o });
-    // a column of light that fades out toward the top
-    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.95, 9, 28, 1, true).translate(0, 4.5, 0),
-      basic({ map: fadeTexture(), opacity: 0.5, blending: THREE.AdditiveBlending, fog: false }));
-    this.glow = new THREE.Mesh(new THREE.CircleGeometry(1.35, 36).rotateX(-Math.PI / 2), basic({ opacity: 0.38 }));
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.52, 44).rotateX(-Math.PI / 2), basic({ opacity: 0.95 }));
-    this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTexture(rp), depthTest: false, transparent: true }));
-    this.tag.scale.set(2.9, 0.58, 1);
+    // the same size as the ring under the player you control in the other modes
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.76, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.7, depthWrite: false }));
+    this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTexture(rp), depthTest: false, transparent: true, opacity: 0.9 }));
     this.tag.renderOrder = 12;
-    root.add(this.beam, this.glow, this.ring, this.tag);
+    root.add(this.ring, this.tag);
     this.hide();
   }
 
-  hide() { this.beam.visible = this.glow.visible = this.ring.visible = this.tag.visible = false; }
+  hide() { this.ring.visible = this.tag.visible = false; }
 
-  show(x, y, z, time, standing) {
-    this.beam.visible = this.glow.visible = this.ring.visible = this.tag.visible = true;
-    this.tag.scale.set(2.9, 0.58, 1);
-    this.beam.position.set(x, 0.03, z);
-    this.glow.position.set(x, 0.028, z);
+  // ring: he has no ring of his own yet. named: show his name too (between plays).
+  show(x, y, z, { ring, named }) {
+    this.ring.visible = ring;
     this.ring.position.set(x, 0.034, z);
-    this.ring.scale.setScalar(1 + Math.sin(time * 5) * 0.07);
-    this.beam.material.opacity = 0.45 + Math.sin(time * 5) * 0.08;
-    this.tag.position.set(x, (standing ? 3.4 : 1.9) + y, z);
+    this.tag.visible = named;
+    this.tag.scale.set(1.7, 0.34, 1);
+    this.tag.position.set(x, 3.25 + y, z);
   }
 
   tagOnly(x, z) {
@@ -98,17 +101,6 @@ export class ProSpotlight {
     this.tag.scale.set(1.1, 0.22, 1); // the camera is right behind him
     this.tag.position.set(x, 2.2, z);
   }
-}
-
-function fadeTexture() {
-  const c = document.createElement("canvas");
-  c.width = 4; c.height = 128;
-  const g = c.getContext("2d");
-  const gr = g.createLinearGradient(0, 0, 0, 128);
-  gr.addColorStop(0, "rgba(255,255,255,0)");
-  gr.addColorStop(1, "rgba(255,255,255,1)");
-  g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
-  return new THREE.CanvasTexture(c);
 }
 
 function tagTexture(rp) {

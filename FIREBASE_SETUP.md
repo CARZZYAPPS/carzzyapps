@@ -119,6 +119,13 @@ are not signed in don't save scores.
 The older `rhythmRunnerScores` collection is no longer written or shown on the
 leaderboard; its data and admin-edit rule are kept.
 
+## Football leaderboard
+
+After each quick, CFL season or Be a Pro game the page sends the final score to
+`POST /api/football/score` (`worker/football.js`), which works out the points and
+adds them to `footballScores/{UID}`. Only the Worker writes that document. The
+public leaderboard is at `/games/Leaderboards/Football/`.
+
 ## Verify
 
 After publishing the files to GitHub Pages and deploying the rules, submit the
@@ -163,7 +170,7 @@ show the role as a tag next to the name.
 
 Roles: `owner`, `admin`, `developer`, `moderator`, `tester` (the list is in
 `.github/scripts/sync-staff-roles.js`; the tag styles are in
-`games/Leaderboards/RR/index.html`).
+`_includes/leaderboard-style.html`).
 
 The list is managed in `.github/staff.json` (`"staff": { "UID": "role" }`).
 Pushing a change to that file on `main` runs the **Firestore rules & staff

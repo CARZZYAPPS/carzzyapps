@@ -476,6 +476,7 @@ export class RhythmRunner {
         this.holds = []; // turns being held down: { id, dir }, newest last
         this.nextTurnAt = 0;
         this.initInput();
+        this.initFullscreen();
         this.resetRun();
         this.onResize();
         if (window.ResizeObserver) new ResizeObserver(() => this.onResize()).observe(this.root);
@@ -1320,6 +1321,60 @@ export class RhythmRunner {
         window.addEventListener('blur', () => {
             if (this.state === 'playing') this.pause();
         });
+    }
+
+    // Full screen: the corner button and the F key. The whole page goes full screen (not
+    // just the game) so dialogs still show; style.css hides the navbar. Where the browser
+    // can't do it (iPhone), the game fills the browser window instead.
+    initFullscreen() {
+        const page = document.documentElement;
+        const btn = $('rr-fs');
+        const active = () => document.fullscreenElement || document.webkitFullscreenElement;
+        let filled = false; // filling the window without the browser's full screen
+        const sync = () => {
+            const on = !!active() || filled;
+            page.classList.toggle('rr-fullscreen', on);
+            const label = on ? 'Exit full screen' : 'Full screen';
+            btn.setAttribute('aria-label', label);
+            btn.title = `${label} (F)`;
+        };
+        const toggle = async () => {
+            if (active()) {
+                await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+                return;
+            }
+            if (filled) {
+                filled = false;
+                sync();
+                return;
+            }
+            const request = page.requestFullscreen || page.webkitRequestFullscreen;
+            try {
+                if (!request) throw new Error('no full screen here');
+                await request.call(page, { navigationUI: 'hide' });
+            } catch {
+                filled = true;
+                sync();
+                return;
+            }
+            // Where the browser allows it, Esc keeps pausing the game (holding it leaves full screen).
+            navigator.keyboard?.lock?.(['Escape']).catch(() => {});
+        };
+        btn.addEventListener('click', () => {
+            btn.blur(); // so Space and Enter go back to the game
+            toggle().catch(() => {});
+        });
+        document.addEventListener('fullscreenchange', sync);
+        document.addEventListener('webkitfullscreenchange', sync);
+        window.addEventListener('keydown', (e) => {
+            if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+            const el = e.target;
+            if (el && (/^(TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable
+                || (el.tagName === 'INPUT' && el.type !== 'range'))) return;
+            e.preventDefault();
+            toggle().catch(() => {});
+        });
+        sync();
     }
 
     dialogOpen() {

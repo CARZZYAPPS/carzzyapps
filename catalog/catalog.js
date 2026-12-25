@@ -62,13 +62,6 @@ var PROJECTS = [
         tags: ['Arcade', 'Mobile friendly']
     },
     {
-        id: 'leaderboards', img: '/images/leaderboards.jpg',
-        title: 'Leaderboards', url: '/games/Leaderboards/',
-        cats: ['games'], kind: 'High scores',
-        desc: "See who's on top. Click here to view the leaderboards.",
-        tags: ['Rankings']
-    },
-    {
         id: 'right-on-time', img: '/images/right-on-time.jpg',
         title: 'Right On Time', url: '/games/right-on-time/',
         cats: ['games'], kind: 'Reflex challenge',

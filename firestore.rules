@@ -348,6 +348,14 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Football leaderboard points per player. Only the Worker adds them
+    // (worker/football.js); players can read their own and delete it along
+    // with the rest of their data.
+    match /footballScores/{uid} {
+      allow get, delete: if request.auth != null && request.auth.uid == uid;
+      allow list, create, update: if false;
+    }
+
     // Carzzy XP (worker/xp.js). Only the Worker awards it, so players can't
     // give themselves XP; they can read their own and delete it along with
     // the rest of their data. Allowlisted admins (adminUsers, the
