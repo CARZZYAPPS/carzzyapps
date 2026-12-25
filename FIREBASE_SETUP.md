@@ -166,9 +166,10 @@ Staff live in the `staffRoles/{UID}` collection (`{ "role": "admin" }`),
 separate from `adminUsers` (the Crema Rush allowlist). Each signed-in user can
 read only their own entry. Any role gets past the "Under construction" screen
 (`/under-construction.js`, Rhythm Runner and its leaderboard), and leaderboards
-show the role as a tag next to the name.
+show the role as a tag next to the name (except `staff`, which has the same
+access but no tag).
 
-Roles: `owner`, `admin`, `developer`, `moderator`, `tester` (the list is in
+Roles: `owner`, `admin`, `developer`, `moderator`, `tester`, `staff` (the list is in
 `.github/scripts/sync-staff-roles.js`; the tag styles are in
 `_includes/leaderboard-style.html`).
 

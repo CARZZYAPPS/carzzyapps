@@ -81,7 +81,7 @@
 - Rules live in `database.rules.json` and are deployed by `.github/workflows/staff-roles.yml` (with `firestore.rules`). Deploying replaces every Realtime Database rule, so any new path must be added there. `lobbies` is Mastermind multiplayer; `footballRooms` is Football online multiplayer (`games/football/js/online.js`).
 
 ## Staff roles
-- Staff are listed in `.github/staff.json` (UID → role: owner, admin, developer, moderator, tester), synced to `staffRoles/{uid}` by `.github/workflows/staff-roles.yml`. Any role passes the under-construction gates and shows a tag on leaderboards. UIDs in its `hiddenFromLeaderboards` list never appear on any leaderboard (enforced in `worker/leaderboard.js` and the sync). The sync deletes `staffRoles` docs not in the file, so never add staff any other way. That workflow also runs on every `firestore.rules` change.
+- Staff are listed in `.github/staff.json` (UID → role: owner, admin, developer, moderator, tester, staff), synced to `staffRoles/{uid}` by `.github/workflows/staff-roles.yml`. Any role passes the under-construction gates and shows a tag on leaderboards, except `staff`, which has the same access but no tag (`UNTAGGED_ROLES` in `worker/leaderboard.js` and the sync script; keep them in step). UIDs in its `hiddenFromLeaderboards` list never appear on any leaderboard (enforced in `worker/leaderboard.js` and the sync). The sync deletes `staffRoles` docs not in the file, so never add staff any other way. That workflow also runs on every `firestore.rules` change.
 
 ## Site footer
 - The footer lives in `/_includes/site-footer.html` (styles in `/site-footer.css`). Pages add it with `{% include site-footer.html %}` just before `</body>`; edit the include, not individual pages.

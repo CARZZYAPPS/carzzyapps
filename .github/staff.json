@@ -1,5 +1,5 @@
 {
-  "_help": "Firebase Auth UID -> staff role. Any role gets into under-construction pages and shows a tag next to the name on leaderboards. Roles: owner, admin, developer, moderator, tester. Pushing a change to main syncs it to Firestore (staffRoles/{uid}). UIDs in hiddenFromLeaderboards never appear on any leaderboard.",
+  "_help": "Firebase Auth UID -> staff role. Any role gets into under-construction pages and shows a tag next to the name on leaderboards, except staff, which has the same access but no tag. Roles: owner, admin, developer, moderator, tester, staff. Pushing a change to main syncs it to Firestore (staffRoles/{uid}). UIDs in hiddenFromLeaderboards never appear on any leaderboard.",
   "staff": {
     "kMDeiwbnfvaiqiJsjq0lp5XWmB23": "owner",
     "JWmSSb9p2Hcs8Nl3NMaIaakCLXF3": "owner",
