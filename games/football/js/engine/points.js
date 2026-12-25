@@ -2,14 +2,14 @@
 // Used by the page (to show them) and by the server (worker/football.js), which counts
 // them itself, so change the scoring here only.
 //
-//   (10 x your score + 10 x the point differential) x the difficulty, never below 0
+//   (25 x your score + 25 x the point differential) x the difficulty, never below 0
 //
 // Quick games, CFL season games and Be a Pro games you play yourself all count;
 // simulated, online and tutorial games don't.
 
 export const POINTS_MODES = ["quick", "season", "pro"];
-export const PER_POINT = 10;
-export const PER_DIFF = 10;
+export const PER_POINT = 25;
+export const PER_DIFF = 25;
 // by difficulty id (DIFFICULTIES in data.js): Rookie, Pro, All-Pro, Legend
 export const POINTS_MULT = [0.5, 1, 1.5, 2];
 export const MAX_TEAM_SCORE = 200; // more than any real game

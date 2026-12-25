@@ -1870,7 +1870,7 @@ export class Screens {
           h("li", null, "Linebackers read run plays: play-action and counters make them pay for guessing."),
           h("li", null, "On defense, control a linebacker or safety. Diving tackles are sure but you'll stay down if you miss."),
           h("li", null, "Wind and weather affect kicks and ball security. Check the wind indicator before long field goals."),
-          h("li", null, "Quick, season and Be a Pro games earn Football points for the leaderboard: 10 for each point you score, plus or minus 10 for each point you win or lose by, times the difficulty (Rookie x0.5, Pro x1, All-Pro x1.5, Legend x2)."),
+          h("li", null, "Quick, season and Be a Pro games earn Football points for the leaderboard: 25 for each point you score, plus or minus 25 for each point you win or lose by, times the difficulty (Rookie x0.5, Pro x1, All-Pro x1.5, Legend x2)."),
           h("li", null, "Win games to earn coach XP: level up to unlock trick plays, Legend difficulty and new fields."))));
     this.root.appendChild(el);
     this.keyHandler = (code) => { if (code === "Escape") { this.show("main"); return true; } return false; };
