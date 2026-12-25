@@ -11,7 +11,10 @@ admin.initializeApp({ credential: admin.credential.cert(sa), projectId: sa.proje
 const db = admin.firestore();
 
 // Keep in step with the role tags on the leaderboard pages.
-const ROLES = ["owner", "admin", "developer", "moderator", "tester"];
+const ROLES = ["owner", "admin", "developer", "moderator", "tester", "staff"];
+// Roles with staff access but no tag: left off the public leaderboard
+// documents. Keep in step with UNTAGGED_ROLES in worker/leaderboard.js.
+const UNTAGGED_ROLES = ["staff"];
 
 (async () => {
   const file = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
@@ -50,7 +53,8 @@ const ROLES = ["owner", "admin", "developer", "moderator", "tester"];
       const kept = entries.filter((e) => !(e && hidden.has(e.uid)));
       if (kept.length !== entries.length) changed = true;
       const next = kept.map((e) => {
-        const role = staff.get(e && e.uid) || "";
+        const staffRole = staff.get(e && e.uid) || "";
+        const role = UNTAGGED_ROLES.includes(staffRole) ? "" : staffRole;
         if ((e.role || "") === role) return e;
         changed = true;
         return { ...e, role };

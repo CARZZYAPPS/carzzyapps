@@ -6,7 +6,7 @@
 //   leaderboards/carzzyXp      the same, by total XP; kept by worker/xp.js
 //
 // role is the player's staff role (staffRoles/{uid}, from .github/staff.json),
-// or "" for none; the page shows it as a tag. The staff-roles workflow also
+// or "" for none or an untagged role; the page shows it as a tag. The staff-roles workflow also
 // updates it when the staff list changes.
 //
 // Players can't write that document (see firestore.rules); only this Worker
@@ -149,9 +149,13 @@ function isHidden(staffDoc) {
   return !!(staffDoc && staffDoc.fields && staffDoc.fields.hidden && staffDoc.fields.hidden.booleanValue);
 }
 
+// Staff roles with no tag: kept out of the public leaderboard documents. Keep
+// in step with .github/scripts/sync-staff-roles.js.
+const UNTAGGED_ROLES = ["staff"];
+
 function roleOf(staffDoc) {
   const role = staffDoc && staffDoc.fields && staffDoc.fields.role && staffDoc.fields.role.stringValue;
-  return typeof role === "string" && /^[a-z]{1,20}$/.test(role) ? role : "";
+  return typeof role === "string" && /^[a-z]{1,20}$/.test(role) && !UNTAGGED_ROLES.includes(role) ? role : "";
 }
 
 // Writes the entries; false if the precondition failed (the board changed).
