@@ -72,6 +72,7 @@ export class Match {
     for (let side = 0; side < 2; side++) for (let k = 0; k < 6; k++) this.bodies.push(this.newBody(side, k));
     this.puck = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, owner: -1, n: 0, by: null, side: -1, shot: null, pass: null, from: 0, still: 0 };
     this.fo = null;
+    this.only = null;            // tutorial lessons: the spots each side has on the ice, like [[0, 3], []] (5 is the goalie)
     this.setFaceoff(0, 0, true);
   }
 
@@ -117,12 +118,12 @@ export class Match {
     const on = this.slotsFor(this.strength(side)), used = new Set();
     for (let k = 0; k < 5; k++) {
       const b = this.bodies[side * 6 + k];
-      b.on = on.includes(k);
+      b.on = on.includes(k) && (!this.only || this.only[side].includes(k));
       b.change = null;
       if (b.on) { b.p = this.playerFor(side, k, this.line[side], this.pair[side], used); used.add(b.p.id); }
     }
     const g = this.goalie(side);
-    g.on = true;
+    g.on = !this.only || this.only[side].includes(5);
     g.p = this.pulled[side] ? this.playerFor(side, 0, this.line[side] + 1, this.pair[side], used) : this.lineups[side].G[0];
   }
 
@@ -202,7 +203,7 @@ export class Match {
     const w = this.bodies[win * 6], l = this.bodies[(1 - win) * 6];
     this.st(w.p).fow++; this.st(l.p).fol++; this.tstats[win].fow++;
     let to = this.bodies[win * 6 + (this.rng() < 0.5 ? 3 : 4)];
-    if (!to.on) to = this.team(win).find((b) => b.on && b.k && !this.isG(b));
+    if (!to.on) to = this.team(win).find((b) => b.on && b.k && !this.isG(b)) || { x: f.x, z: f.z - A * 6 };
     let dx = to.x - f.x, dz = to.z - f.z;
     if (this.human[win] && f.dir[win] && f.press[win] !== null) { [dx, dz] = f.dir[win]; if (dz * A > 0.5) dz *= 0.5; }
     const d = Math.hypot(dx, dz) || 1;
@@ -257,7 +258,7 @@ export class Match {
     if (this.phase === "shootout") { this.endAttempt(true); return; }
     // the last player of the scoring team to touch it gets the goal
     const chain = this.touches.filter((t) => t.side === side).map((t) => t.id);
-    const scorer = p.shot?.side === side ? p.shot.id : chain[chain.length - 1] || this.team(side).find((b) => b.on && !this.isG(b)).p.id;
+    const scorer = p.shot?.side === side ? p.shot.id : chain[chain.length - 1] || (this.team(side).find((b) => b.on && !this.isG(b)) || this.bodies[side * 6]).p.id;
     const as = [];
     for (let i = chain.length - 1; i >= 0 && as.length < 2; i--) if (chain[i] !== scorer && !as.includes(chain[i])) as.push(chain[i]);
     const S = this.st({ id: scorer });
@@ -602,7 +603,7 @@ export class Match {
       const k = ((o.x - s.x) * dx + (o.z - s.z) * dz) / (h * h);
       if (k > 0.35 && k < 0.97 && Math.abs((o.x - s.x) * dz - (o.z - s.z) * dx) / h < 0.55) screen++;
     }
-    const open = this.pulled[1 - b.side];
+    const open = this.pulled[1 - b.side] || !g.on;
     p.shot = { id: b.p.id, side: b.side, i: b.i, v, at: this.time, d, power, oneTimer, screen: Math.min(2, screen), open, tx, ty };
     b.wind = -1; b.noTake = 0.4; b.ot = null;
     b.act = { k: slap ? "slap" : "wrist", t: 0 };
@@ -924,7 +925,7 @@ export class Match {
   }
   stuff(o) {
     const g = this.goalie(1 - o.side), A = this.att(o.side), p = this.puck;
-    const covered = !this.pulled[1 - o.side] && Math.abs(g.x - p.x) < 0.75 + (g.p.r.ref - 75) * 0.006 && Math.abs(g.z - p.z) < 2.2;
+    const covered = g.on && !this.pulled[1 - o.side] && Math.abs(g.x - p.x) < 0.75 + (g.p.r.ref - 75) * 0.006 && Math.abs(g.z - p.z) < 2.2;
     p.owner = -1; o.noTake = 0.5; p.n++;
     p.shot = { id: o.p.id, side: o.side, i: o.i, v: 9, at: this.time, d: 0.5, power: 0, screen: 0 };
     p.side = o.side; p.by = o.p.id;
