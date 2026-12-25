@@ -38,10 +38,11 @@ export class Hud {
     E.fill = h("i"); E.meter = h("div", { class: "shotbar hidden" }, E.fill);
     E.map = h("canvas", { class: "hmap", width: 236, height: 112, "aria-hidden": "true" });
     E.hint = h("div", { class: "hint" });
+    E.draw = h("div", { class: "drawcue hidden", role: "status" }); this.drawKey = "";
     E.pro = h("div", { class: "propanel hidden" });
     E.tag = h("div", { class: "replaytag hidden" });
     E.so = h("div", { class: "sobox hidden" });
-    mount(this.root, E.bug, E.banner, E.card, E.meter, E.map, E.hint, E.pro, E.tag, E.so);
+    mount(this.root, E.bug, E.banner, E.card, E.meter, E.map, E.hint, E.draw, E.pro, E.tag, E.so);
     this.root.classList.toggle("pro", !!M.cfg.pro);
     this.root.classList.remove("hidden");
   }
@@ -74,6 +75,7 @@ export class Hud {
     show(E.map, o.minimap && !o.touch && !M.so);
     if (o.minimap && !o.touch && !M.so) this.drawMap();
     this.hints(o);
+    this.drawCue(o);
     this.shootout();
     this.proPanel(o);
   }
@@ -124,10 +126,23 @@ export class Hud {
       puck: [["SPACE", "shoot (hold for power)"], ["RIGHT CLICK", "pass"], ["Q", "deke left"], ["E", "deke right"], ["F", "dump it in"], mouse ? ["POINT", "far away to sprint"] : ["SHIFT", "sprint"]],
       mate: pro ? [["SPACE", "one-timer as the pass arrives"], ["RIGHT CLICK", "call for the pass"], ["C", "change lines"]] : [["SPACE", "one-timer as the pass arrives"], ["C", "change lines"]],
       defend: [["SPACE", "poke check"], ["F", "body check"], ["Q", "block a shot"], pro ? null : ["RIGHT CLICK", "switch player"], ["C", "change lines"]],
-      face: [["SPACE", "win the draw, right when the puck drops"]], goalie: [["SPACE", "poke check"]], solo: [["SPACE", "shoot"], ["Q", "deke left"], ["E", "deke right"]],
+      face: [["SPACE", "win the draw, as soon as the puck drops"]], goalie: [["SPACE", "poke check"]], solo: [["SPACE", "shoot"], ["Q", "deke left"], ["E", "deke right"]],
     }[ctx];
     show(E.hint, L);
     if (L) mount(E.hint, L.filter(Boolean).map(([k, t]) => h("div", null, kbd((mouse && MOUSE_KEYS[k]) || k), " ", t)));
+  }
+
+  // Taking a face-off: when to wait, and the moment to press.
+  drawCue(o) {
+    const { M, side, els: E } = this, f = M.phase === "faceoff" && M.fo, mine = f && !o.tag && !this.app.tutorial && !this.app.renderer.mode && M.ctrl[side] === side * 6;
+    const state = !mine ? "" : f.press[side] !== null ? "done" : M.pt >= f.drop ? "go" : f.early?.[side] ? "early" : "wait", dev = this.app.input.device, key = state + dev;
+    if (key === this.drawKey) return;
+    this.drawKey = key;
+    show(E.draw, state);
+    if (!state) return;
+    const btn = h("kbd", null, { mouse: "CLICK", pad: "X", touch: "Draw" }[dev] || "SPACE");
+    E.draw.className = `drawcue ${state}`;
+    mount(E.draw, state === "go" ? ["NOW! ", btn] : state === "done" ? "Good draw!" : state === "early" ? "Too early! Wait for the drop" : ["Watch the puck. The moment it drops: ", btn]);
   }
 
   shootout() {

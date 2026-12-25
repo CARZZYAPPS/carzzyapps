@@ -69,6 +69,15 @@
 .tut-mousepic svg { font-size: 30px; vertical-align: -0.4em; margin: 0 2px 0 6px; }
 .gp-mouse #gl { cursor: crosshair; }
 
+/* taking a face-off */
+.drawcue { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 40px); box-sizing: border-box; padding: 10px 20px; border-radius: 6px; text-align: center; font: 18px var(--head); color: #fff; background: rgba(8,12,18,.82); pointer-events: none; }
+.drawcue.early { background: #a3341f; }
+.drawcue.done { background: #2a7d4f; }
+.drawcue.go { font-size: 32px; color: #14181f; background: #ffd23f; }
+.drawcue kbd { font: inherit; }
+.gp-touch .drawcue { bottom: 60px; font-size: 14px; padding: 8px 14px; }
+.gp-touch .drawcue.go { font-size: 24px; }
+
 /* ---- menus */
 .teamgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .clubcard { display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-align: left; color: var(--ink); background: var(--panel); border: 2px solid var(--line); border-radius: 6px; font: inherit; cursor: pointer; }

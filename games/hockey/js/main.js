@@ -351,7 +351,8 @@ class App {
 
   // ---------------------------------------------------------------- what happened: sound, banners, camera
   handleEvents(ev) {
-    const M = this.match, A = this.audio, game = this.mode === "game", u = this.side, T = M.teams, mine = (e) => e.side === u;
+    const M = this.match, A = this.audio, game = this.mode === "game", u = this.side, T = M.teams, home = (e) => e.side === 0, crowd = !this.tutorial,   // the fans are the home team's, whichever team you are
+      mine = (e) => e.side === u;
     if (this.tutorial) this.tutorial.onEvents(ev);
     for (const e of ev) {
       this.renderer.event(e, M);
@@ -376,21 +377,24 @@ class App {
           if (e.why !== "penalty" && Math.random() < 0.55) A.playOrgan();
           break;
         case "delayed": if (!mine(e)) B("DELAYED PENALTY", "Keep the puck: play goes on until they touch it"); break;
-        case "penalty": B(`${T[e.side].abbr} PENALTY`, `${shortName(this.playerOf(e.id))} · 2 minutes for ${FOULS[e.kind].toLowerCase()}`, mine(e) ? "bad" : "good", 2.8); if (!mine(e)) A.cheer(0.5); else if (u === 0) A.boo(); break;
+        case "penalty": B(`${T[e.side].abbr} PENALTY`, `${shortName(this.playerOf(e.id))} · 2 minutes for ${FOULS[e.kind].toLowerCase()}`, mine(e) ? "bad" : "good", 2.8); if (home(e)) A.boo(); else A.cheer(0.5); break;
         case "faceoff": A.stopHorn(); break;
+        case "drop": A.tap(); break;
+        case "foWin": if (e.drawn?.[u]) B(mine(e) ? "FACE-OFF WON" : "FACE-OFF LOST", "", mine(e) ? "good" : "", 1.1); break;
         case "boxOpen": B(mine(e) ? "BACK TO FULL STRENGTH" : "PENALTY OVER", "", "", 1.4); break;
         case "period": A.buzzer(); break;
         case "periodStart": B(M.isOT ? "OVERTIME" : `${M.periodName.toUpperCase()} PERIOD`, M.isOT ? "Next goal wins" : ""); break;
         case "shootout": B("SHOOTOUT", "Best of 3, then sudden death", "", 2.6); break;
         case "attempt": B(shortName(this.playerOf(e.id)), `${T[e.side].abbr} shoots`, "", 1.8); break;
-        case "soResult": if (e.good) { A.goalHorn(); B("GOAL!", "", mine(e) ? "good" : "bad", 1.4); if (mine(e)) A.cheer(1); else A.groan(); } else { A.ooh(); B("NO GOAL", "", mine(e) ? "bad" : "good", 1.4); } break;
+        case "soResult": if (e.good) { B("GOAL!", "", mine(e) ? "good" : "bad", 1.4); if (home(e)) { A.goalHorn(); A.cheer(1); } else A.groan(); } else { A.ooh(); B("NO GOAL", "", mine(e) ? "bad" : "good", 1.4); } break;
         case "pull": if (mine(e)) B(e.out ? "GOALIE PULLED" : "GOALIE IS BACK", e.out ? "Six skaters. The net is empty!" : "", "", 1.6); break;
         case "change": if (mine(e)) A.skate(0.6); break;
         case "final": {
           A.buzzer();
           const won = e.winner === u;
           B(won ? "YOU WIN!" : "FINAL", `${T[1].abbr} ${M.score[1]} – ${T[0].abbr} ${M.score[0]}${e.so ? " · Shootout" : e.ot ? " · Overtime" : ""}`, won ? "good" : "bad", 5);
-          if (won) { A.cheer(1); this.renderer.confetti(T[u]); } else A.groan();
+          if (won) this.renderer.confetti(T[u]);
+          if (e.winner === 0) A.cheer(1); else if (crowd) A.groan();
           break;
         }
         default: break;
@@ -400,8 +404,7 @@ class App {
   playerOf(id) { for (const T of this.match.teams) { const p = T.roster.find((x) => x.id === id); if (p) return p; } return { first: "", last: "" }; }
   onGoal(e) {
     const M = this.match, A = this.audio, mine = e.side === this.side, T = M.teams[e.side], s = this.playerOf(e.id);
-    A.goalHorn();
-    if (mine) A.cheer(1); else if (this.gameCfg.mode !== "tutorial") A.groan();
+    if (e.side === 0) { A.goalHorn(); A.cheer(1); } else if (!this.tutorial) A.groan();   // the horn and the crowd are the home team's
     if (mine) this.renderer.confetti(T);
     const as = (e.as || []).map((id) => shortName(this.playerOf(id))), kind = e.en ? "Empty net" : e.sh ? "Shorthanded" : e.pp ? "Power play" : e.oneTimer ? "One-timer" : "";
     this.hud.banner(`${T.abbr} GOAL!`, `${shortName(s)}${e.n ? ` (${e.n})` : ""}${as.length ? " from " + as.join(" and ") : ", unassisted"}${kind ? " · " + kind : ""}${e.mph ? ` · ${Math.round(e.mph)} mph` : ""}`, mine ? "td" : "bad", 4);

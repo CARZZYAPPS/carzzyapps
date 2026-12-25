@@ -1,7 +1,8 @@
 // Arena sound: recordings of real hockey crowds and goal horns, plus synthesized sticks, skates, boards and organ.
 import { Audio as Base } from "../../football/js/audio.js";
 
-// All public domain (CC0) from freesound.org, trimmed and leveled, from hockey arenas: murmur and ooh 706497, cheering
+// All public domain (CC0) from freesound.org, trimmed and leveled, from hockey arenas: murmur (layered over itself so no one
+// voice stands out: audio/make-murmur.py) and ooh 706497, cheering
 // and the cheers 706732, horn 702099 (all SEF7, an NHL arena in Vancouver), groan and boo 577098 (TRP, a Toronto game),
 // horn-3 580524 (the_toilet_guy, a New York Islanders goal). horn-ship 420716 is a real ship (tierrafilm).
 const CLIPS = ["murmur", "cheering", "cheer-1", "cheer-2", "cheer-3", "groan", "ooh", "boo", "horn", "horn-3", "horn-ship"];
@@ -22,7 +23,7 @@ export class Audio extends Base {
     super();
     this.music = 0.4; this.hornStyle = "arena"; this.tune = 0;
     this.clipNames = CLIPS;
-    this.clipUrl = (name) => `/games/hockey/audio/${name}.mp3?v=1`;
+    this.clipUrl = (name) => `/games/hockey/audio/${name}.mp3?v=2`;
     this.loops = { murmur: 24, cheering: 10 };
   }
   ensure() {
@@ -33,6 +34,14 @@ export class Audio extends Base {
       this.master.disconnect(); this.master.connect(c); c.connect(this.ctx.destination);
     }
     return ok;
+  }
+  // The crowd is a faint hum until something happens, then swells and settles again.
+  update(dt) {
+    super.update(dt);
+    if (!this.ctx) return;
+    const up = Math.max(0, this.crowdLevel - 0.24);
+    this.murmurGain.gain.value = 0.05 + Math.min(0.3, up * 0.45);
+    this.cheeringGain.gain.value = Math.min(0.6, up * 0.6);
   }
   organ(notes, beat = 0.17, vol = 1) {
     let t = 0;

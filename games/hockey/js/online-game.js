@@ -17,7 +17,7 @@ export function packState(M, guest, events, ack) {
     box: M.box.map((q) => ({ ...q, left: Math.ceil(q.left) })), dl: M.delayed, win: M.winner ?? null, vso: !!M.viaSO, over: M.over, sb: M.scorerBody ?? -1, ctl: M.ctrl[guest], ack,
     sh: M.tstats.map((s) => s.shots),
     so: so && { goals: so.goals, turn: so.turn, done: so.done, list: [], wait: 0, t: 0 },
-    fo: M.phase === "faceoff" ? { x: r2(M.fo.x), z: r2(M.fo.z), drop: r2(M.fo.drop) } : null,
+    fo: M.phase === "faceoff" ? { x: r2(M.fo.x), z: r2(M.fo.z), drop: r2(M.fo.drop), dropped: M.fo.dropped, press: M.fo.press.map((t) => (t === null ? null : r2(t))), early: M.fo.early || [0, 0] } : null,
     b: M.bodies.map((b) => [b.on && b.p ? M.teams[b.side].roster.indexOf(b.p) : -1, r2(b.x), r2(b.z), r2(b.vx), r2(b.vz), r2(b.face),
       ACTS.indexOf(b.act?.k || ""), b.act ? r2(b.act.t) : 0, b.act?.off ? r2(b.act.off) : 0, b.act?.hi ? 1 : 0, r2(b.wind), r2(b.down), r2(b.dekeT), b.dekeDir, r2(b.blockT), b.holdHigh ? 1 : 0, r2(b.fell || 0),
       b.sprint ? 1 : 0, b.p ? Math.round((M.energy[b.p.id] ?? 1) * 50) / 50 : 0, b.ot ? 1 : 0]),

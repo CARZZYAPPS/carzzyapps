@@ -3,11 +3,11 @@
 import * as THREE from "three";
 import { DEKE_TIME } from "../engine/data.js";
 import { SKIN_TONES, lookOf, bodyScale } from "../../../football/js/engine/looks.js";
-import { BONES, joints } from "../../../football/js/render/body.js";
+import { joints } from "../../../football/js/render/body.js";
 import { buildFace } from "../../../football/js/render/face.js";
 import { recolor, shareAttributes } from "../../../football/js/render/mesh.js";
 import { contrastText } from "../../../football/js/render/textures.js";
-import { jerseyGeometry, gearGeometry, helmetGeometry, visorGeometry, stickGeometry, PARTS, STICK } from "./body.js";
+import { jerseyGeometry, gearGeometry, helmetGeometry, visorGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE } from "./body.js";
 import { jerseyTexture, refereeStripes } from "./textures.js";
 
 const lum = (a) => new THREE.Color(a).getHSL({}).l;
@@ -77,8 +77,24 @@ export class TeamLook {
 const buildOf = (p, look) => (p.pos === "G" ? 1.2 : Math.round(Math.min(1.25, Math.max(0.95, bodyScale(look).girth + 0.05)) / 0.05) * 0.05).toFixed(2) * 1;
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion();
+const t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
 const UPPER = 0.33, FORE = 0.36;
+const THIGH = 0.45, SHIN = 0.49 - ANKLE;
+
+// Hip and knee angles that put the left ankle at (x, -h, z) from the hip, with the leg turned out by `turn`.
+function legTo(x, h, z, turn) {
+  const d = Math.min(THIGH + SHIN - 0.004, Math.hypot(x, h, z)), c = (d * d - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN), kn = Math.acos(THREE.MathUtils.clamp(c, -1, 1));
+  const p = THIGH + SHIN * Math.cos(kn), q = SHIN * Math.sin(kn), out = Math.asin(THREE.MathUtils.clamp((x + q * Math.sin(turn)) / (p * Math.cos(turn)), -0.95, 0.95));
+  const y = -p * Math.cos(out), w = -p * Math.sin(out) * Math.sin(turn) - q * Math.cos(turn);
+  const lift = Math.atan2(z, -h) - Math.atan2(w, y);
+  return { x: Math.atan2(Math.sin(lift), Math.cos(lift)), y: turn, z: out, kn, bow: 0 };
+}
+// How far below the hip an ankle is.
+function depth(x, y, z, kn, bow) {
+  const px = SHIN * Math.sin(bow), py = -THIGH - SHIN * Math.cos(bow) * Math.cos(kn), pz = -SHIN * Math.cos(bow) * Math.sin(kn);
+  const ax = px * Math.cos(z) - py * Math.sin(z), ay = px * Math.sin(z) + py * Math.cos(z), az = -ax * Math.sin(y) + pz * Math.cos(y);
+  return -(ay * Math.cos(x) - az * Math.sin(x));
+}
 
 export class PlayerModel {
   constructor(look, shadows) {
@@ -87,11 +103,11 @@ export class PlayerModel {
     const bone = (parent) => { const b = new THREE.Bone(); parent.add(b); return b; };
     this.body = bone(root); this.chest = bone(this.body); this.head = bone(this.chest);
     this.arms = [0, 1].map(() => { const sh = bone(this.chest); return { sh, el: bone(sh) }; });
-    this.legs = [0, 1].map(() => { const hp = bone(this.body); return { hp, kn: bone(hp) }; });
+    this.legs = [0, 1].map(() => { const hp = bone(this.body); const kn = bone(hp); return { hp, kn, ft: bone(kn) }; });
     const [l, r] = this.arms, [ll, rl] = this.legs, b = this.bones = [];
     b[BONES.body] = this.body; b[BONES.chest] = this.chest; b[BONES.head] = this.head;
     b[BONES.shL] = l.sh; b[BONES.elL] = l.el; b[BONES.shR] = r.sh; b[BONES.elR] = r.el;
-    b[BONES.hpL] = ll.hp; b[BONES.knL] = ll.kn; b[BONES.hpR] = rl.hp; b[BONES.knR] = rl.kn;
+    b[BONES.hpL] = ll.hp; b[BONES.knL] = ll.kn; b[BONES.hpR] = rl.hp; b[BONES.knR] = rl.kn; b[BONES.ftL] = ll.ft; b[BONES.ftR] = rl.ft;
     const skinned = (mat) => { const m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), mat); m.castShadow = shadows; m.boundingSphere = new THREE.Sphere(V(0, 1.1, 0), 2.4); root.add(m); return m; };
     this.gear = skinned(look.mGear); this.jersey = skinned(look.mGear);
     this.helmet = new THREE.Mesh(look.helmets[0], look.mHelmet); this.helmet.castShadow = shadows;
@@ -116,7 +132,7 @@ export class PlayerModel {
       for (const b of this.bones) b.rotation.set(0, 0, 0);
       this.body.position.set(0, J.bodyY, 0); this.chest.position.set(...J.chest); this.head.position.set(...J.head);
       this.arms.forEach((a, i) => { a.sh.position.set(i ? -J.sh[0] : J.sh[0], J.sh[1], J.sh[2]); a.el.position.set(...J.el); });
-      this.legs.forEach((k, i) => { k.hp.position.set(i ? -J.hp[0] : J.hp[0], J.hp[1], J.hp[2]); k.kn.position.set(...J.kn); });
+      this.legs.forEach((k, i) => { k.hp.position.set(i ? -J.hp[0] : J.hp[0], J.hp[1], J.hp[2]); k.kn.position.set(...J.kn); k.ft.position.set(0, -SHIN, 0); });
       const at = (b) => (b === this.root ? V() : at(b.parent).add(b.position));
       this.skeleton?.dispose();
       this.skeleton = new THREE.Skeleton(this.bones, this.bones.map((b) => { const v = at(b); return new THREE.Matrix4().makeTranslation(-v.x, -v.y, -v.z); }));
@@ -143,21 +159,37 @@ export class PlayerModel {
     // turning hard: lean into it
     const turn = dt > 0 ? THREE.MathUtils.clamp(((b.face - (this.lastFace ?? b.face) + Math.PI * 3) % (Math.PI * 2) - Math.PI) / dt, -5, 5) : 0;
     this.lastFace = b.face;
-    this.lean += ((turn * Math.min(1, sp / 7) * 0.09) - this.lean) * Math.min(1, dt * 7);
+    this.lean += ((turn * Math.min(1, sp / 7) * 0.11) - this.lean) * Math.min(1, dt * 7);
     this.speed += (sp - this.speed) * Math.min(1, dt * 8);
-    const accel = dt > 0 ? (sp - (this.lastSp ?? sp)) / dt : 0; this.lastSp = sp;
-    this.push = (this.push ?? 0) + (((b.sprint && sp > 1 || accel > 2 ? 1 : sp > 3 ? 0.45 : 0.15) * (b.wind >= 0 ? 0.2 : 1)) - (this.push ?? 0)) * Math.min(1, dt * 5);
-    const w = this.push * Math.min(1, sp / 1.5);
-    this.phase += (4.2 + sp * 0.42) * dt * (sp > 0.4 ? 1 : 0);
-    const s = Math.sin(this.phase), hand = b.p?.hand === "R" || this.p?.hand === "R" ? -1 : 1;
-    // a stride: one leg pushes out and back while the other glides under him
-    const crouch = b.k === 5 && this.goalie ? 0.62 : 0.42 + Math.min(1, sp / 8) * 0.22;
-    const leg = (k) => { const p = Math.max(0, k) * w; return { x: -crouch * 1.15 + p * 1.0, z: 0.09 + p * 0.42, kn: crouch * 1.3 - p * 0.7 }; };
-    let L = leg(s), R = leg(-s);
-    P.pitch += Math.min(1, sp / 8) * 0.22 - (fwd < -1 ? 0.18 : 0);
-    P.twist = s * w * 0.13; P.roll = -s * w * 0.06;
+    const accel = dt > 0 ? THREE.MathUtils.clamp((sp - (this.lastSp ?? sp)) / dt, -20, 20) : 0; this.lastSp = sp;
+    this.accel = (this.accel ?? 0) + (accel - (this.accel ?? 0)) * Math.min(1, dt * 9);
+    // he strides whenever he's keeping his speed up or gaining it, and glides on both feet when he lets it go
+    const drive = sp < 0.5 || this.accel < -2 ? 0 : b.sprint || this.accel > 2.5 ? 1 : 0.8;
+    this.push = (this.push ?? 0) + (drive * (b.wind >= 0 ? 0.2 : 1) - (this.push ?? 0)) * Math.min(1, dt * 6);
+    const w = this.push * Math.min(1, sp / 1.8), was = this.phase;
+    this.phase += (4.6 + sp * 0.3 + w * 1.2) * dt * (sp > 0.4 ? 1 : 0);
+    const s = Math.cos(this.phase), hand = b.p?.hand === "R" || this.p?.hand === "R" ? -1 : 1;
+    // the end of a push, for the snow it kicks up: 1 left foot, -1 right
+    this.kick = !this.goalie && w > 0.5 && Math.floor(was / Math.PI) !== Math.floor(this.phase / Math.PI) ? (Math.floor(this.phase / Math.PI) % 2 ? 1 : -1) : 0;
+    // A stride: the foot drives out and back with the blade on the ice until the leg is nearly straight, then swings
+    // back in, just off the ice, to glide under him while the other one drives.
+    const hip = 0.665 - Math.min(1, sp / 8) * 0.05 - w * 0.075, way = sp > 0.5 ? fwd / sp : 1, sway = s * w * 0.1;
+    const leg = (side) => {
+      const t = ((this.phase / (Math.PI * 2) + (side > 0 ? 0 : 0.5)) % 1 + 1) % 1;
+      let out, up = 0;
+      if (t < 0.5) { const u = t / 0.5; out = u * u * (1.6 - 0.6 * u); }
+      else if (t < 0.84) { const u = (t - 0.5) / 0.34; out = 1 - THREE.MathUtils.smoothstep(u, 0, 1); up = Math.sin(u * Math.PI) * 0.1; }
+      else out = 0;
+      out *= w;
+      return legTo(0.07 + out * 0.38 - w * 0.05 - side * sway, hip - up * w, 0.06 - out * 0.4 * way, 0.1 + out * 0.5);
+    };
+    let L = leg(1), R = leg(-1);
+    P.legs = 30; P.sway = sway;
+    P.pitch += Math.min(1, sp / 8) * 0.24 + w * 0.06 - (fwd < -1 ? 0.22 : 0);
+    P.twist = s * w * 0.2; P.roll = -s * w * 0.1;
     // where the stick is: blade on the ice in front, butt by the far hip
     const blade = t1.set(hand * 0.24, 0.0, 0.92), butt = t2.set(-hand * 0.24, 1.02, 0.3);
+    if (!has) { blade.x += s * w * 0.16; butt.x += s * w * 0.05; }      // the stick swings with his strides
     if (has && sp > 1) blade.x += Math.sin(time * 9 + (b.i || 0)) * 0.05;
     if (b.dekeT > 0) { const k = Math.sin((1 - b.dekeT / DEKE_TIME) * Math.PI) * b.dekeDir; blade.x += k * 0.95; P.roll -= k * 0.42; butt.x += k * 0.25; }
     const a = b.act, k = a ? a.t : 0;
@@ -203,7 +235,7 @@ export class PlayerModel {
       P.rx = this.fallDir[0] * 1.45 * u; P.rz = -this.fallDir[1] * 1.45 * u; P.lift = 0.2 * u;
       P.pitch = 0.1; blade.set(hand * 0.8, 0.9, 0.7); butt.set(-hand * 0.2, 1.3, 0.45); L = { x: -0.5, z: 0.3, kn: 0.9 }; R = { x: 0.1, z: 0.2, kn: 0.5 };
     } else this.wasDown = false;
-    if (this.look.ref) { P.pitch = 0.18; P.headX = -0.1; P.noStick = true; }
+    if (this.look.ref) { P.pitch = this.hold ? 0.62 : 0.18; P.headX = this.hold ? 0.1 : -0.1; P.noStick = true; }
     this.apply(P, L, R, blade, butt, hand, dt, quick);
   }
 
@@ -211,16 +243,24 @@ export class PlayerModel {
     const k = 1 - Math.exp(-dt * 13), kq = 1 - Math.exp(-dt * quick), S = this.pose;
     const go = (n, v, r = k) => (S[n] = S[n] === undefined ? v : S[n] + (v - S[n]) * r);
     const fly = go("fly", P.fly || 0, kq);
-    const lx = go("lx", L.x), lz = go("lz", L.z), lk = go("lk", L.kn), rx = go("rx", R.x), rz = go("rz", R.z), rk = go("rk", R.kn);
+    const kl = 1 - Math.exp(-dt * (P.legs && L.y !== undefined && R.y !== undefined ? P.legs : 13));
+    const pose = (n, q) => [go(n + "x", q.x, kl), go(n + "y", q.y || 0, kl), go(n + "z", q.z, kl), go(n + "k", q.kn, kl), go(n + "b", q.bow ?? -q.z * 0.45, kl)];
+    const lp = pose("l", L), rp = pose("r", R);
     const [ll, rl] = this.legs, tilt = go("pitch", P.pitch);
     this.body.rotation.set(tilt * 0.35, 0, 0);
     // butterfly: knees together on the ice, lower legs out flat to the sides
     const mix = THREE.MathUtils.lerp;
-    ll.hp.rotation.set(mix(lx, -0.35, fly) - tilt * 0.35, 0, mix(lz, 0.1, fly)); rl.hp.rotation.set(mix(rx, -0.35, fly) - tilt * 0.35, 0, -mix(rz, 0.1, fly));
-    ll.kn.rotation.set(mix(lk, 0.25, fly), mix(0, 0.2, fly), mix(-lz * 0.45, 1.35, fly)); rl.kn.rotation.set(mix(rk, 0.25, fly), -mix(0, 0.2, fly), -mix(-rz * 0.45, 1.35, fly));
+    for (const [leg, [x, y, z, kn, bow], m] of [[ll, lp, 1], [rl, rp, -1]]) {
+      leg.hp.rotation.set(mix(x, -0.35, fly) - tilt * 0.35, m * mix(y, 0, fly), m * mix(z, 0.1, fly));
+      leg.kn.rotation.set(mix(kn, 0.25, fly), m * mix(0, 0.2, fly), m * mix(bow, 1.35, fly));
+      // the skate stays level, on its inside edge when the leg is out to the side
+      const flat = go(m > 0 ? "lf" : "rf", P.rx || P.rz ? 0 : 1, kl) * (1 - fly);
+      q1.setFromEuler(this.body.rotation).multiply(q2.setFromEuler(leg.hp.rotation)).multiply(q2.setFromEuler(leg.kn.rotation)).invert();
+      leg.ft.quaternion.identity().slerp(q1.multiply(q2.setFromEuler(edge.set(0, m * y, m * z * 0.55, "YXZ"))), flat);
+    }
     // stand on whichever foot reaches lower
-    const drop = (x, z, kn) => 0.45 * Math.cos(x) * Math.cos(z) + 0.485 * Math.cos(x + kn);
-    this.body.position.y = 0.04 + mix(Math.max(drop(lx, lz, lk), drop(rx, rz, rk)), 0.53, fly);
+    this.body.position.y = mix(Math.max(depth(...lp), depth(...rp)) + ANKLE + 0.04, 0.57, fly);
+    this.body.position.x = go("sway", P.sway || 0, kl);
     this.chest.rotation.set(tilt * 0.65, go("twist", P.twist, kq), go("roll", P.roll) + 0);
     this.head.rotation.set(go("hx", P.headX) - tilt * 0.25, go("hy", P.headY) - this.chest.rotation.y * 0.7, 0);
     // whole-body tilt: leaning into turns, or falling
@@ -228,6 +268,12 @@ export class PlayerModel {
     r.rotation.order = "YXZ";
     r.rotation.x = go("frx", P.rx, kq); r.rotation.z = go("frz", P.rz || 0, kq) - this.lean;
     r.position.y = go("lift", P.lift || 0, kq) + (P.hop || 0);
+    // leaning tips the outside of him down: lift him until his lower skate is back on the ice
+    if (!P.rx && !P.rz && fly < 0.05) {
+      let low = 9;
+      for (const l of this.legs) low = Math.min(low, t1.set(0, -SHIN, 0).applyQuaternion(l.kn.quaternion).add(l.kn.position).applyQuaternion(l.hp.quaternion).add(l.hp.position).applyQuaternion(this.body.quaternion).add(this.body.position).applyEuler(e4.set(r.rotation.x, 0, r.rotation.z, "YXZ")).y);
+      r.position.y += (ANKLE - low) * this.tall;
+    }
     this.inner = go("slide", P.slide || 0, kq);
     this.blade.lerp(blade, kq); this.butt.lerp(butt, kq);
     if (this.blade.y < 0) this.blade.y = 0;
@@ -247,7 +293,7 @@ export class PlayerModel {
     const top = t1.copy(this.stick.position).addScaledVector(dir, 0.1), low = t2.copy(this.stick.position).addScaledVector(dir, 0.55);
     // top hand on the side away from the blade
     const [la, ra] = this.arms;
-    if (P.noStick) { la.sh.rotation.set(-0.2 + P.twist, 0, 0.12); ra.sh.rotation.set(-0.2 - P.twist, 0, -0.12); la.el.rotation.set(-0.5, 0, 0); ra.el.rotation.set(-0.5, 0, 0); if (this.drop) { ra.sh.rotation.set(-1.1, 0, 0.2); ra.el.rotation.x = -0.25; } return; }
+    if (P.noStick) { la.sh.rotation.set(-0.2 + P.twist, 0, 0.12); ra.sh.rotation.set(-0.2 - P.twist, 0, -0.12); la.el.rotation.set(-0.5, 0, 0); ra.el.rotation.set(-0.5, 0, 0); if (this.hold) this.reach(ra, t3.set(go("gx", this.hold[0], kq), go("gy", this.hold[1], kq), go("gz", this.hold[2], kq)), -1); return; }
     const one = P.single, h = P.hand ?? hand;
     if (one) {
       const near = this.goalie ? t2.copy(this.stick.position).addScaledVector(dir, 0.6) : top;

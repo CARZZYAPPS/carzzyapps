@@ -107,9 +107,9 @@ export class Arena {
     if (!outdoor) {
       const lm = new THREE.MeshBasicMaterial({ color: neon ? "#8f7bff" : "#ffffff" }), beam = new THREE.MeshStandardMaterial({ color: "#1b2029" });
       const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, 0.15, 0.7), lm, 40), m = new THREE.Matrix4(); let c = 0;
-      for (const x of [-15, -8, 8, 15]) for (let i = 0; i < 10; i++) im.setMatrixAt(c++, m.makeTranslation(x, 24, -43 + i * 9.5));
+      for (const x of [-15, -8, 8, 15]) for (let i = 0; i < 10; i++) im.setMatrixAt(c++, m.makeTranslation(x, 24, (i / 4.5 - 1) * (L + 3)));
       root.add(im);
-      for (const x of [-15, -8, 8, 15]) boxAt(0.3, 0.3, 96, x, 24.4, 0, beam);
+      for (const x of [-15, -8, 8, 15]) boxAt(0.3, 0.3, L * 2 + 16, x, 24.4, 0, beam);
     } else {
       const n = hi ? 900 : 350, pos = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 60; pos[i * 3 + 1] = Math.random() * 18; pos[i * 3 + 2] = (Math.random() - 0.5) * 90; }
@@ -117,7 +117,7 @@ export class Arena {
       this.snow = new THREE.Points(g, new THREE.PointsMaterial({ color: "#ffffff", size: 0.12, transparent: true, opacity: 0.85 })); this.snow.frustumCulled = false; root.add(this.snow);
       const cone = new THREE.ConeGeometry(2.4, 8, 8), trunk = new THREE.MeshStandardMaterial({ color: "#2b5140", roughness: 1 });
       const im = new THREE.InstancedMesh(cone, trunk, 90), m = new THREE.Matrix4();
-      for (let i = 0; i < 90; i++) { const a = i / 90 * 6.283, d = 1 + (i * 37 % 17) / 22, k = 0.8 + (i * 53 % 11) / 9; im.setMatrixAt(i, m.makeScale(k, k, k).setPosition(Math.cos(a) * 38 * d, 4 * k, Math.sin(a) * 58 * d)); }
+      for (let i = 0; i < 90; i++) { const a = i / 90 * 6.283, d = 1 + (i * 37 % 17) / 22, k = 0.8 + (i * 53 % 11) / 9; im.setMatrixAt(i, m.makeScale(k, k, k).setPosition(Math.cos(a) * (W + 23) * d, 4 * k, Math.sin(a) * (L + 21) * d)); }
       root.add(im);
     }
   }

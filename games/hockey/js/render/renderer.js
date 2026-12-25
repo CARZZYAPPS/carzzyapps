@@ -70,7 +70,7 @@ export class Renderer {
     root.add(new THREE.HemisphereLight(neon ? "#8f8cff" : "#eaf2ff", neon ? "#1b1d4a" : "#b9c6d2", neon ? 1.7 : 0.95));
     const sun = this.sun = new THREE.DirectionalLight(neon ? "#c9b8ff" : outdoor ? "#ffe3bd" : "#ffffff", neon ? 2.6 : 2.6);
     sun.castShadow = shadows; sun.shadow.mapSize.setScalar(hi ? 2048 : 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
-    Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 26, bottom: -26, near: 1, far: 60 }); sun.shadow.radius = 3;
+    Object.assign(sun.shadow.camera, { left: -W - 4, right: W + 4, top: 28, bottom: -28, near: 1, far: 66 }); sun.shadow.radius = 3;
     root.add(sun, sun.target);
     this.teams = [home, away];
     this.arena = new Arena(root, { home, away, style, quality: q, env });
@@ -87,7 +87,7 @@ export class Renderer {
       m.setPlayer(p, false); m.stick.visible = false; root.add(m.root);
       m.root.position.set(-W - 1.65, -0.2, (s ? -6 : 6) + (i - 2) * 1.25);
       m.animate({ face: Math.PI / 2, vx: 0, vz: 0, k: 1, wind: -1, blockT: 0, dekeT: 0, down: 0, act: null }, 1);
-      for (const l of m.legs) { l.hp.rotation.set(-1.45, 0, 0); l.kn.rotation.set(1.5, 0, 0); }
+      for (const l of m.legs) { l.hp.rotation.set(-1.45, 0, 0); l.kn.rotation.set(1.5, 0, 0); l.ft.rotation.set(0, 0, 0); }
       m.body.position.y = 1.0; m.body.rotation.x = 0.12; m.root.rotation.y = Math.PI / 2;
       m.bench = m.root.position.y; this.extras.push(m);
     }
@@ -184,10 +184,16 @@ export class Renderer {
       if (mode === "broadcast") { const z = clamp(fz + lead, -19 * SCALE, 19 * SCALE); tx = -A * (W + 15); ty = 14.5; tz = z * 0.88; lx = fx * 0.35 - A * 1.2; lz = z; fov = portrait ? 60 : 37; }
       else if (mode === "high") { const v = clamp(u + lead * A, -21 * SCALE, 20 * SCALE); tx = fx * 0.3; ty = 23; tz = A * (v - 10); lx = fx * 0.45; lz = A * (v + 1.5); fov = portrait ? 62 : 44; }
       else if (mode === "close" && c) { const v = clamp(c.z * A, -27 * SCALE, 26 * SCALE); tx = c.x * 0.86; ty = 4.3; tz = A * (v - 7.2); lx = c.x * 0.7 + p.x * 0.3; lz = A * (v + 5.5); fov = portrait ? 66 : 54; }
-      else { const v = clamp(u + lead * A, -23.5 * SCALE, 21 * SCALE); tx = fx * 0.58; ty = 8.6; tz = A * (v - 11.6); lx = fx * 0.68; lz = A * (v + 3.4); fov = portrait ? 66 : 47; }
+      else { const v = clamp(u + lead * A, -23.5 * SCALE, 21 * SCALE); tx = fx * 0.58; ty = 9.2; tz = A * (v - 12.4); lx = fx * 0.68; lz = A * (v + 4); fov = portrait ? 67 : 49; }
     }
+    // A face-off: close in and off to the side, so the referee's hand and the dot aren't hidden behind your center.
+    const face = !this.mode && side >= 0 && M.phase === "faceoff" && M.fo;
+    if (face) { const r = this.refSide(face); tx = face.x - r * 5.2; ty = 3.5; tz = face.z - A * 2.9; lx = face.x + r * 0.3; ly = 0.7; lz = face.z; fov = portrait ? 62 : 44; }
     const key = `${mode === "orbit" ? "o" : M.phase === "shootout" ? "s" + M.so.turn : mode}${A}`;
     if (key !== this.camKey) { snap = this.camKey === undefined || mode === "replay" || this.wasReplay || M.phase === "shootout" || this.camKey.slice(-1) !== key.slice(-1); this.camKey = key; this.wasReplay = mode === "replay"; }
+    if (face) snap = this.faceKey !== `${face.x},${face.z},${face.drop}`;
+    this.faceKey = face ? `${face.x},${face.z},${face.drop}` : "";
+    this.faceDir = face ? (o.camera === "broadcast" ? { fx: A, fz: 0, rx: 0, rz: A } : { fx: 0, fz: A, rx: -A, rz: 0 }) : null;
     const k = snap ? 1 : 1 - Math.exp(-dt * rate);
     this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k; this.cam.z += (tz - this.cam.z) * k;
     this.look.x += (lx - this.look.x) * k; this.look.y += (ly - this.look.y) * k; this.look.z += (lz - this.look.z) * k;
@@ -198,8 +204,8 @@ export class Renderer {
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * k; this.camera.updateProjectionMatrix(); }
     this.camera.updateMatrixWorld();
   }
-  // Which way "up" and "right" on the screen are, on the ice.
-  basis() { const fx = this.look.x - this.cam.x, fz = this.look.z - this.cam.z, d = Math.hypot(fx, fz) || 1; return { fx: fx / d, fz: fz / d, rx: -fz / d, rz: fx / d }; }
+  // Which way "up" and "right" on the screen are, on the ice. During a face-off, the same as in the play that follows.
+  basis() { if (this.faceDir) return this.faceDir; const fx = this.look.x - this.cam.x, fz = this.look.z - this.cam.z, d = Math.hypot(fx, fz) || 1; return { fx: fx / d, fz: fz / d, rx: -fz / d, rz: fx / d }; }
   // A point of the page, seen on the ice: { x, z }. Above the far boards it's a long way off in that direction.
   ray(px, py) {
     const r = this.gl.domElement.getBoundingClientRect(), o = this.camera.position;
@@ -232,15 +238,20 @@ export class Renderer {
       // snow off the blades: hard stops and sharp turns
       const sp = Math.hypot(b.vx, b.vz), was = this.seen[i] || { vx: 0, vz: 0 }, dv = Math.hypot(b.vx - was.vx, b.vz - was.vz) / (dt || 1);
       if (!still && dt > 0 && sp > 3 && dv > 11 && dv < 80 && Math.random() < 0.55) this.spray(b.x, b.z, was.vx * 0.5, was.vz * 0.5, 3, 1.4);
+      // and a little puff at the end of each stride
+      if (!still && m.kick && sp > 3) { const c = Math.cos(b.face), s = Math.sin(b.face), x = m.kick * 0.5; this.spray(b.x + c * x - s * 0.3, b.z - s * x - c * 0.3, c * m.kick * 1.6 - b.vx * 0.1, -s * m.kick * 1.6 - b.vz * 0.1, 3, 1); }
       this.seen[i] = { vx: b.vx, vz: b.vz };
     });
     this.moveRef(dt, M, still);
     if (!still) for (const m of this.extras) if (m.bench !== undefined) m.root.position.y = m.bench + (M.phase === "goal" ? Math.max(0, Math.sin(this.time * 9 + m.root.position.z)) * 0.12 : 0);
     // puck
     const p = M.puck, sp = Math.hypot(p.vx, p.vz);
-    this.puck.visible = M.phase !== "faceoff" || M.pt > (M.fo?.drop ?? 0);
+    const fo = pre && M.fo;
+    this.puck.visible = true; this.puck.scale.setScalar(fo ? 1.5 : 1);   // easier to see in the referee's hand
     this.puck.position.set(p.x, p.y + 0.035, p.z); this.puck.rotation.y += dt * sp * 0.4; this.puck.rotation.z = p.y > 0.15 ? Math.sin(this.time * 18) * 0.3 : 0;
-    this.halo.visible = this.puck.visible && !p.hide; this.halo.position.set(p.x, 0.015, p.z);
+    this.halo.visible = !p.hide;
+    if (fo) { this.halo.position.copy(this.puck.position); this.halo.quaternion.copy(this.camera.quaternion); }   // around the puck itself, so it shows against a dark logo
+    else { this.halo.position.set(p.x, 0.015, p.z); this.halo.rotation.set(-Math.PI / 2, 0, 0); }
     this.halo.material.opacity = p.owner >= 0 ? 0.3 : 0.65; this.halo.scale.setScalar(1 + (p.owner < 0 ? 0.35 : 0) + Math.sin(this.time * 6) * 0.06);
     this.drawTrail(p, sp, still);
     // markers
@@ -248,6 +259,7 @@ export class Renderer {
     this.ring.visible = this.arrow.visible = !!c?.on;
     if (c) {
       const col = new THREE.Color(T.primary), l = col.getHSL({}).l; if (l < 0.3) col.offsetHSL(0, 0, 0.3); this.ring.material.color.copy(col); this.arrow.material.color.copy(col);
+      if (pre) this.arrow.visible = false;
       this.ring.position.set(c.x, 0.02, c.z);
       this.arrow.position.set(c.x, 2.35 + Math.sin(this.time * 5) * 0.06, c.z); this.arrow.quaternion.copy(this.camera.quaternion); this.arrow.rotateZ(Math.PI);
     }
@@ -260,18 +272,20 @@ export class Renderer {
     if (mk) { this.mark.position.set(mk.x, 0, mk.z); const k = (mk.r || 1) * (1 + Math.sin(this.time * 6) * 0.08); this.mark.scale.set(k, 1, k); for (const m of [this.markRing, this.markBeam]) m.material.color.set(mk.color || "#ffd23f"); }
     this.stepPool(this.bits, dt, 7, 0.8); this.stepPool(this.paper, dt, 2.2, 1.4);
     this.setCamera(dt, M, side, ctrl);
-    this.excite += ((M.phase === "goal" || M.phase === "final" ? 0.95 : 0.16 + (Math.abs(p.z) > 17 ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
+    this.excite += ((M.phase === "goal" || M.phase === "final" ? 0.95 : 0.16 + (Math.abs(p.z) > 14 * SCALE ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
     this.arena.update(dt, this.time, this.excite, this.camera, { teams: this.teams, score: M.score, clock: M.so ? "SO" : fmtClock(M.clock), period: M.periodName, msg: o.msg || (M.phase === "goal" ? "GOAL!" : M.onPP?.(0) || M.onPP?.(1) ? "POWER PLAY" : "") });
-    const cz = clamp(this.look.z, -29, 29);
+    const cz = clamp(this.look.z, -L + 11, L - 11);
     this.sun.position.set(6, 30, cz + 5); this.sun.target.position.set(0, 0, cz);
     this.gl.render(this.scene, this.camera);
   }
+  // Which side of the dot the referee stands on: toward the middle of the ice.
+  refSide(fo) { return fo.x > 0 ? -1 : 1; }
   moveRef(dt, M, still) {
     const b = this.refB, p = M.puck, fo = M.phase === "faceoff" && M.fo;
     this.ref.root.visible = M.phase !== "shootout" && !this.mode?.startsWith("r");
     if (still || !dt) return;
     let tx, tz;
-    if (fo) { tx = M.fo.x + (M.fo.x > 0 ? -1.5 : 1.5); tz = M.fo.z; if (M.pt < 0.1) { b.x = tx; b.z = tz; b.vx = b.vz = 0; } }
+    if (fo) { tx = M.fo.x + this.refSide(M.fo) * 1.05; tz = M.fo.z; if (M.pt < 0.1) { b.x = tx; b.z = tz; b.vx = b.vz = 0; } }
     else { tx = clamp((p.x > 0 ? -1 : 1) * (W - 2.2), -W + 1.5, W - 1.5); tz = clamp(p.z * 0.85, -26 * SCALE, 26 * SCALE); }
     const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz), v = Math.min(7.5, d * 1.4), k = Math.min(1, dt * 3);
     b.vx += ((d > 0.3 ? dx / d * v : 0) - b.vx) * k; b.vz += ((d > 0.3 ? dz / d * v : 0) - b.vz) * k;
@@ -279,7 +293,10 @@ export class Renderer {
     for (const o of M.bodies) if (o.on) { const q = Math.hypot(b.x - o.x, b.z - o.z); if (q < 0.9 && q > 0) { b.x += (b.x - o.x) / q * (0.9 - q); b.z += (b.z - o.z) / q * (0.9 - q); } }
     b.x += b.vx * dt; b.z += b.vz * dt;
     const want = Math.atan2(p.x - b.x, p.z - b.z); let a = want - b.face; a = Math.atan2(Math.sin(a), Math.cos(a)); b.face += a * Math.min(1, dt * 6);
-    this.ref.drop = !!fo; this.ref.animate(b, dt, { time: this.time });
+    // he holds the puck out over the dot, and pulls his hand away as it drops
+    const s = this.ref.tall || 1;
+    this.ref.hold = !fo ? null : M.pt < fo.drop ? [0.02, 1.2 / s, 0.94 / s] : [-0.42, 1.45 / s, 0.5 / s];
+    this.ref.animate(b, dt, { time: this.time });
     this.ref.root.position.x = b.x; this.ref.root.position.z = b.z; this.ref.root.rotation.y = b.face;
   }
   drawTrail(p, sp, still) {

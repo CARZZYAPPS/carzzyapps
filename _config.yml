@@ -18,6 +18,7 @@ exclude:
   - database.rules.json
   - functions
   - games/football/voice-src
+  - games/hockey/audio/make-murmur.py
   - worker
   - wrangler.jsonc
   - package.json

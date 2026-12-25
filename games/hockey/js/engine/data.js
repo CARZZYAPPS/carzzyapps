@@ -4,7 +4,9 @@ import { mulberry32, gauss, pick, clamp, hashString } from "../../../football/js
 // ---------------------------------------------------------------- the rink, in yards
 // An NHL sheet (200 x 85 feet) with everything but the nets and creases SCALE times bigger: at true size the ice
 // felt cramped, because the players are drawn and move a little larger than life.
-export const SCALE = 1.2;
+export const SCALE = 1.4;
+// face-offs, in seconds: how long the puck falls, and how long after the drop a draw still counts
+export const DROP_FALL = 0.36, DRAW_WINDOW = 0.8;
 export const DEKE_TIME = 0.6;   // seconds a deke takes
 export const NHL = { L: 33.33, W: 14.17, GOAL: 29.67, BLUE: 8.33 };
 export const RINK = {

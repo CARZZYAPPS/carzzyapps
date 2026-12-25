@@ -378,7 +378,7 @@ export class Screens {
         [K("W", "A", "S", "D"), "Skate (arrow keys work too)"], [K("SHIFT"), "Sprint. It uses up energy"], [K("SPACE"), "Shoot. Tap for a wrist shot, hold and let go for a slap shot. While holding, left and right pick a corner, up is high, down is low"],
         [K("RIGHT CLICK"), "Pass to the teammate in the ring (R works too)"], [K("Q", "E"), "Deke left or right: a wide cut that can fool the defender in front of you"], [K("F"), "Dump the puck deep into their end"]]),
       table("While a pass is on its way", [[K("SPACE"), "One-timer: the closer to the puck's arrival, the better the shot"]]),
-      table("Face-offs", [[K("SPACE"), "Right when the puck drops. Hold a direction to choose where it goes"]])),
+      table("Face-offs", [[K("SPACE"), "As soon as the referee drops the puck. The faster you are, the better your chances; pressing early hurts them. Hold a direction to choose where it goes"]])),
       h("div", null, table("Without the puck", [
         [K("SPACE"), "Poke check"], [K("F"), "Body check. Only the puck carrier: hitting anyone else can cost you a penalty"], [K("Q", "E"), "Drop to block a shot"], [K("RIGHT CLICK"), "Switch to another player, or R (in Be a Pro: call for a pass)"], [K("C"), "Change lines"], [K("G"), "Pull the goalie, or send him back"]]),
       table("Other keys", [[K("V"), "Change the camera"], [K("Y"), "Watch the last play again"], [K("M"), "Minimap"], [K("U"), "Full screen"], [K("P"), "Pause (or ESC)"]]),

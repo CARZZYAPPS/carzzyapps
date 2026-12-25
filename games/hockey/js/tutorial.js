@@ -164,8 +164,9 @@ export class Tutorial {
       const f = M.fo;
       if (game && M.phase !== "faceoff") return { say: [M.phase === "goal" ? "Goal!" : "Get ready for the face-off"] };
       if (M.phase !== "faceoff" || !f) return { say: [this.lost > 0 ? "They won that one. Try again!" : "Nice draw! Here comes another one"] };
-      if (f.press[u] !== null) return { say: [f.press[u] < 0 ? "Too early! Wait until the puck drops" : "Good timing!"], bad: f.press[u] < 0 };
-      return f.dropped ? { say: ["NOW! ", b("draw")], hot: true, slow: true, mark: { x: f.x, z: f.z, r: 1.2 } } : { say: ["Wait for the puck to drop, then ", b("draw"), "..."], mark: { x: f.x, z: f.z, r: 1.2 } };
+      if (f.press[u] !== null) return { say: ["Good timing!"] };
+      if (!f.dropped && f.early?.[u]) return { say: ["Too early! Wait until the referee lets go, then ", b("draw")], bad: true };
+      return f.dropped ? { say: ["NOW! ", b("draw")], hot: true, slow: true, mark: { x: f.x, z: f.z, r: 1.2 } } : { say: ["Watch the puck in the referee's hand. When it drops, ", b("draw"), "..."] };
     }
     // ---- defense
     if (game && !o) return loose;

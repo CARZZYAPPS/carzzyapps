@@ -2,7 +2,7 @@
 // No rendering and no DOM, so it runs the same in the browser, on an online host and in Node tests.
 // Units are yards and seconds. x is across the rink, z is along it, y is up.
 import { clamp, dist, turnToward, angleDiff, mulberry32, gauss } from "../../../football/js/engine/util.js";
-import { RINK, DEKE_TIME, DIFFICULTIES, lineupOf, starOf, shooters, shortName } from "./data.js";
+import { RINK, DEKE_TIME, DROP_FALL, DRAW_WINDOW, DIFFICULTIES, lineupOf, starOf, shooters, shortName } from "./data.js";
 import { thinkSkater, thinkGoalie, thinkShooter, chooseChanges, receive } from "./ai.js";
 
 const { L, W, R, GOAL, BLUE, NET_W, NET_H, NET_D } = RINK;
@@ -151,7 +151,7 @@ export class Match {
     Object.assign(p, { x, y: 1.1, z, vx: 0, vy: 0, vz: 0, owner: -1, by: null, side: -1, shot: null, pass: null, still: 0 });
     p.n++;
     this.touches = []; this.possession = -1;
-    this.fo = { x, z, drop: 1.5 + this.rng() * 1.1, press: [null, null], dir: [null, null], done: false };
+    this.fo = { x, z, drop: 1.5 + this.rng() * 1.1, press: [null, null], early: [0, 0], dir: [null, null], dropped: false };
     for (const b of this.bodies) {
       const A = this.att(b.side);
       // u: toward the goal he attacks, w: his left
@@ -180,24 +180,33 @@ export class Match {
   // The pro is on the bench or in the box: the game can be sped up until his next shift.
   get proOff() { const pro = this.cfg.pro; return !!pro && this.phase !== "shootout" && !this.team(pro.side).some((b) => b.on && b.p?.id === pro.id); }
 
-  stepFaceoff(inputs) {
-    const f = this.fo;
+  // The referee holds the puck over the dot, then drops it. The first press after the drop is the draw: the sooner the
+  // better. A press before the drop costs a little each time, but he can still press again.
+  stepFaceoff(inputs, dt) {
+    const f = this.fo, early = f.early ||= [0, 0];
+    let waiting = false;
     for (let s = 0; s < 2; s++) {
+      const c = this.bodies[s * 6];
+      if (c.act && (c.act.t += dt) > 0.45) c.act = null;
       if (!this.human[s]) continue;
       const inp = inputs[s];
-      const c = this.ctrl[s];
       if (Math.hypot(inp.mx, inp.mz) > 0.4) f.dir[s] = [inp.mx, inp.mz];
-      if (c === s * 6 && f.press[s] === null && ["shoot", "pass", "check", "deke", "dekeL", "dekeR"].some((k) => inp.pressed.has(k))) f.press[s] = this.pt - f.drop;
+      if (this.ctrl[s] !== s * 6 || f.press[s] !== null) continue;
+      if (["shoot", "pass", "check", "deke", "dekeL", "dekeR"].some((k) => inp.pressed.has(k))) {
+        if (this.pt < f.drop) early[s]++;
+        else { f.press[s] = this.pt - f.drop; c.act = { k: "poke", t: 0 }; }
+      }
+      waiting ||= f.press[s] === null;
     }
     if (this.pt < f.drop) { this.puck.y = 1.1; return; }
     if (!f.dropped) { f.dropped = true; this.emit("drop", {}); }
-    this.puck.y = Math.max(0, 1.1 - 9 * (this.pt - f.drop) ** 2);
-    if (this.pt < f.drop + 0.38) return;
+    const t = this.pt - f.drop;
+    this.puck.y = Math.max(0, 1.1 * (1 - (t / DROP_FALL) ** 2));
+    if (t < DROP_FALL || (waiting && t < DRAW_WINDOW)) return;
     const v = [0, 1].map((s) => {
       const c = this.bodies[s * 6], base = (c.p.r.fo - 65) * 0.012 + gauss(this.rng) * 0.32;
-      if (!this.human[s] || this.ctrl[s] !== s * 6) return base + (this.human[s] ? 0 : (this.cfg.difficulty - 1) * 0.1);
-      const t = f.press[s];
-      return base + (t === null ? -0.25 : t < 0 ? -0.6 : 0.75 - t * 2);
+      if (!this.human[s] || this.ctrl[s] !== s * 6) return base + (this.human[s] ? 0 : (this.cfg.difficulty - 1) * 0.12);
+      return base + (f.press[s] === null ? -0.3 : 1.05 - f.press[s] * 1.3) - Math.min(0.75, early[s] * 0.25);
     });
     const win = v[0] >= v[1] ? 0 : 1, A = this.att(win);
     const w = this.bodies[win * 6], l = this.bodies[(1 - win) * 6];
@@ -209,9 +218,9 @@ export class Match {
     const d = Math.hypot(dx, dz) || 1;
     Object.assign(this.puck, { y: 0, vx: dx / d * 11, vz: dz / d * 11, side: win, by: w.p.id, from: f.z });
     l.noTake = 0.7; w.noTake = 0.25;
-    w.act = { k: "poke", t: 0 }; l.act = { k: "poke", t: 0 };
+    for (const b of [w, l]) b.act ||= { k: "poke", t: 0 };
     this.phase = "live"; this.pt = 0;
-    this.emit("foWin", { side: win, id: w.p.id });
+    this.emit("foWin", { side: win, id: w.p.id, drawn: [0, 1].map((s) => this.human[s] && this.ctrl[s] === s * 6) });
   }
 
   // ---------------------------------------------------------------- whistles, goals, periods
@@ -393,7 +402,7 @@ export class Match {
     const inp = [inputs[0] || NO_INPUT, inputs[1] || NO_INPUT];
     this.time += dt; this.pt += dt;
     if (this.phase === "final" || this.phase === "intermission") { this.glide(dt); return; }
-    if (this.phase === "faceoff") return this.stepFaceoff(inp);
+    if (this.phase === "faceoff") return this.stepFaceoff(inp, dt);
     if (this.phase === "shootout") return this.stepShootout(dt, inp);
     if (this.phase === "whistle" || this.phase === "goal") {
       this.moveAll(dt, inp, true);

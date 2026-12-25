@@ -2,8 +2,13 @@
 // gloves, on the same skeleton as the football players. Units are yards, +z is the front, +x is his left.
 import * as THREE from "three";
 import { MeshBuilder } from "../../../football/js/render/mesh.js";
-import { BONES as B, joints } from "../../../football/js/render/body.js";
+import { BONES as FB, joints } from "../../../football/js/render/body.js";
 import { JERSEY } from "./textures.js";
+
+// the football skeleton plus ankles, so a skate can stay flat on the ice
+export const BONES = { ...FB, ftL: 11, ftR: 12 };
+export const ANKLE = 0.17;      // how high they are
+const B = BONES;
 
 const ss = THREE.MathUtils.smoothstep, TAU = Math.PI * 2;
 const gray = (k) => new THREE.Color(k, k, k);
@@ -58,7 +63,7 @@ export function gearGeometry(g, goalie, detail) {
       M.bar([[side * -0.03, -0.05, 0.05], [side * -0.055, -0.085, 0.075], [side * -0.045, -0.12, 0.07]], 0.024, o("glove", { rows: 5, cols: 7, bones: fore, m }));
     }
     // breezers: wide padded legs down to the knee
-    const hx = side * J.hp[0], hy = 0.94, hp = L ? B.hpL : B.hpR, kn = L ? B.knL : B.knR, ky = 0.49, t = (r) => r * (0.4 + g * 0.6);
+    const hx = side * J.hp[0], hy = 0.94, hp = L ? B.hpL : B.hpR, kn = L ? B.knL : B.knR, ft = L ? B.ftL : B.ftR, ky = 0.49, t = (r) => r * (0.4 + g * 0.6);
     const thigh = [[hy + 0.04, hx, -0.01, t(0.1), t(0.11), t(0.13)], [hy - 0.04, hx, -0.006, t(0.13), t(0.142), t(0.155)], [hy - 0.16, hx, 0, t(0.135), t(0.152), t(0.148)], [hy - 0.29, hx, 0.002, t(0.132), t(0.15), t(0.138)], [hy - 0.35, hx, 0.002, t(0.128), t(0.145), t(0.134)], [hy - 0.352, hx, 0.002, t(0.1), t(0.115), t(0.105)], [hy - 0.3, hx, 0.002, t(0.08)]];
     const lb = (i, j, p) => [B.body, hp, 0.35 + 0.65 * (1 - ss(p.y, hy - 0.1, hy + 0.05))];
     const out = side > 0 ? Math.PI / 2 : Math.PI * 1.5, w = 0.32;
@@ -70,9 +75,9 @@ export function gearGeometry(g, goalie, detail) {
       o((i, j, p) => (Math.abs(p[1] - (ky - 0.13)) < 0.035 ? P.band : Math.abs(p[1] - (ky - 0.13)) < 0.062 ? P.trim : P.sock), { seg: 16, sub: 5, bones: (i, j, p) => [hp, kn, 1 - ss(p.y, ky - 0.04, ky + 0.05)] }));
     // skate: boot, white holder, steel. Stands 4 inches off the ice.
     const lay = new THREE.Matrix4().makeTranslation(hx, 0, 0).multiply(new THREE.Matrix4().makeRotationY(side * 0.1));
-    M.loft([[0.235, 0, -0.012, 0.05, 0.05, 0.058], [0.21, 0, -0.01, 0.053, 0.055, 0.062], [0.165, 0, 0.0, 0.05, 0.075, 0.066], [0.125, 0, 0.02, 0.046, 0.125, 0.088, 2.3], [0.095, 0, 0.024, 0.047, 0.142, 0.096, 2.4], [0.075, 0, 0.024, 0.045, 0.138, 0.094, 2.4], [0.072, 0, 0.024, 0.01, 0.01]], o((i, j, p) => (p[1] < 0.082 ? P.trim : P.boot), { seg: 18, sub: 2, bones: [kn, kn, 0], m: lay }));
-    M.loft([[0.078, 0, 0.02, 0.018, 0.12, 0.085, 3], [0.034, 0, 0.02, 0.009, 0.135, 0.1, 3], [0.032, 0, 0.02, 0.005, 0.14, 0.105, 3]], o("trim", { seg: 12, sub: 1, bones: [kn, kn, 0], m: lay }));
-    M.loft([[0.036, 0, 0.02, 0.004, 0.15, 0.11, 4], [0.006, 0, 0.02, 0.003, 0.14, 0.1, 4], [0.004, 0, 0.02, 0.001, 0.12, 0.09]], o("steel", { seg: 10, sub: 1, bones: [kn, kn, 0], m: lay }));
+    M.loft([[0.235, 0, -0.012, 0.05, 0.05, 0.058], [0.21, 0, -0.01, 0.053, 0.055, 0.062], [0.165, 0, 0.0, 0.05, 0.075, 0.066], [0.125, 0, 0.02, 0.046, 0.125, 0.088, 2.3], [0.095, 0, 0.024, 0.047, 0.142, 0.096, 2.4], [0.075, 0, 0.024, 0.045, 0.138, 0.094, 2.4], [0.072, 0, 0.024, 0.01, 0.01]], o((i, j, p) => (p[1] < 0.082 ? P.trim : P.boot), { seg: 18, sub: 2, bones: (i, j, p) => [ft, kn, ss(p.y, 0.16, 0.235)], m: lay }));
+    M.loft([[0.078, 0, 0.02, 0.018, 0.12, 0.085, 3], [0.034, 0, 0.02, 0.009, 0.135, 0.1, 3], [0.032, 0, 0.02, 0.005, 0.14, 0.105, 3]], o("trim", { seg: 12, sub: 1, bones: [ft, ft, 0], m: lay }));
+    M.loft([[0.036, 0, 0.02, 0.004, 0.15, 0.11, 4], [0.006, 0, 0.02, 0.003, 0.14, 0.1, 4], [0.004, 0, 0.02, 0.001, 0.12, 0.09]], o("steel", { seg: 10, sub: 1, bones: [ft, ft, 0], m: lay }));
     if (goalie) {
       // leg pads: a wide face, a knee roll and side bolsters
       box(hx + side * 0.012, 0.37, 0.115, 0.3, 0.66, 0.1, "pad", kn);
