@@ -3,6 +3,7 @@
 // Players earn XP for:
 //   - each active minute on a game page ............ 50 XP
 //   - each finished round, by how well it went ...... 100 to 2,500 XP
+//     (Mastermind tops out at 1,500)
 //   - beating their personal best in a game ......... 500 XP
 // and everything earned is multiplied by the daily streak: 1x on the first
 // day, rising evenly to 1.5x on the 7th day in a row and staying there.
@@ -46,13 +47,17 @@ export const TIERS = [
   { name: "Legend", min: 1000000 },
 ];
 
-// Games that report rounds (their pages don't earn active-minute XP). par: the score that earns the full 2,500 XP
-// (less scores earn proportionally less, never under 100). max: the highest
-// score the game can really produce; anything above it is refused.
-// minSeconds: the shortest a real round can be.
+// Games that report rounds (their pages don't earn active-minute XP).
+// par: the score that earns the game's most XP per round (maxXp, 2,500 unless
+// set; less scores earn less, never under 100). curve: 1 scales evenly up to
+// par; above 1 keeps middling rounds low so only strong ones pay well.
+// max: the highest score the game can really produce; anything above it is
+// refused. minSeconds: the shortest a real round can be.
 export const GAMES = {
   rhythmRunner: { par: 50000, max: 100000000, minSeconds: 10 },
-  mastermind: { par: 8, max: 10, minSeconds: 15 },
+  // Score is 11 minus the guesses used (0 for a loss). Full 1,500 XP for
+  // cracking it in 3 guesses or fewer; 5 guesses ~890, 7 guesses ~450.
+  mastermind: { par: 8, max: 10, minSeconds: 15, maxXp: 1500, curve: 2 },
 };
 
 // Pages where time counts as play (path prefixes, matched case-insensitively).
@@ -82,8 +87,8 @@ export function streakMultiplier(streak) {
 
 export function roundXp(game, score) {
   const g = GAMES[game];
-  const ratio = Math.max(0, Math.min(1, score / g.par));
-  return Math.round(ROUND_MIN_XP + (ROUND_MAX_XP - ROUND_MIN_XP) * ratio);
+  const ratio = Math.max(0, Math.min(1, score / g.par)) ** (g.curve || 1);
+  return Math.round(ROUND_MIN_XP + ((g.maxXp || ROUND_MAX_XP) - ROUND_MIN_XP) * ratio);
 }
 
 // ---------- Was this input made by a person? ----------
