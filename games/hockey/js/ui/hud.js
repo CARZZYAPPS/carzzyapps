@@ -10,6 +10,12 @@ import { FOULS } from "../engine/match.js";
 const put = (el, v) => { v = String(v); if (el.textContent !== v) el.textContent = v; };
 const show = (el, on) => el.classList.toggle("hidden", !on);
 const MOUSE_KEYS = { SPACE: "LEFT CLICK" };
+// a pointer at the edge of the screen, toward something that's out of the picture
+const pointer = (kind, label) => {
+  const el = h("div", { class: `edgeptr ${kind} hidden`, "aria-hidden": "true" }, h("i"), h("span", null, label));
+  el.firstChild.innerHTML = '<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="currentColor"><path d="M3 2l11 6-11 6 3-6z"/></svg>';
+  return el;
+};
 const kbd = (k) => h("kbd", null, k);
 
 export class Hud {
@@ -37,13 +43,14 @@ export class Hud {
     E.energy = h("i"); E.star = h("div", { class: "pc-star" });
     E.card = h("div", { class: "pcard2" }, E.num, h("div", { class: "grow" }, E.name, E.role, h("div", { class: "pc-en", title: "Energy" }, E.energy), E.star));
     E.fill = h("i"); E.meter = h("div", { class: "shotbar hidden" }, E.fill);
+    E.toYou = pointer("you", "YOU"); E.toPuck = pointer("puck", "PUCK");
     E.map = h("canvas", { class: "hmap", width: 236, height: 112, "aria-hidden": "true" });
     E.hint = h("div", { class: "hint" });
     E.draw = h("div", { class: "drawcue hidden", role: "status" }); this.drawKey = "";
     E.pro = h("div", { class: "propanel hidden" });
     E.tag = h("div", { class: "replaytag hidden" });
     E.so = h("div", { class: "sobox hidden" });
-    mount(this.root, E.bug, E.banner, E.card, E.meter, E.map, E.hint, E.draw, E.pro, E.tag, E.so);
+    mount(this.root, E.bug, E.banner, E.card, E.meter, E.toYou, E.toPuck, E.map, E.hint, E.draw, E.pro, E.tag, E.so);
     this.root.classList.toggle("pro", !!M.cfg.pro);
     this.root.classList.remove("hidden");
   }
@@ -75,10 +82,26 @@ export class Hud {
     if (o.tag) { const k = o.tag.join(); if (E.tag.dataset.k !== k) { E.tag.dataset.k = k; mount(E.tag, icon(o.tag[0]), h("span", null, o.tag[1]), o.tag[2] ? h("small", null, o.tag[2]) : null); } }
     show(E.map, o.minimap && !o.touch && !M.so);
     if (o.minimap && !o.touch && !M.so) this.drawMap();
+    this.pointers(o);
     this.hints(o);
     this.drawCue(o);
     this.shootout();
     this.proPanel(o);
+  }
+
+  pointers(o) {
+    const { M, side, els: E } = this, c = M.ctrl[side] >= 0 ? M.bodies[M.ctrl[side]] : null, on = !o.tag && !!c?.on && ["live", "shootout"].includes(M.phase), W = this.root.clientWidth, H = this.root.clientHeight;
+    for (const [el, x, y, z] of [[E.toYou, c?.x, 1, c?.z], [E.toPuck, M.puck.x, M.puck.y, M.puck.z]]) {
+      let q = on && o.project(x, y, z);
+      if (q?.behind) q = { x: W - q.x, y: H + 200 };        // behind the camera: down and to that side
+      const out = q && (q.x < 0 || q.x > W || q.y < 0 || q.y > H);
+      show(el, out);
+      if (!out) continue;
+      const cx = W / 2, cy = H / 2, dx = q.x - cx, dy = q.y - cy, k = Math.min((cx - 46) / (Math.abs(dx) || 1), (cy - 46) / (Math.abs(dy) || 1)), y1 = cy + dy * k, x1 = Math.max(cx + dx * k, y1 > H - 250 ? Math.min(cx, 262) : 0);     // clear of the boxes at the bottom left
+      el.style.transform = `translate(${x1}px, ${y1}px) translate(-50%, -50%)`;
+      el.firstChild.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    }
+    E.toYou.style.setProperty("--c", M.teams[side < 0 ? 0 : side].primary);
   }
 
   player(o) {

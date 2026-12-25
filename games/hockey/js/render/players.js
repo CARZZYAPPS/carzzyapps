@@ -159,7 +159,7 @@ export class PlayerModel {
     // turning hard: lean into it
     const turn = dt > 0 ? THREE.MathUtils.clamp(((b.face - (this.lastFace ?? b.face) + Math.PI * 3) % (Math.PI * 2) - Math.PI) / dt, -5, 5) : 0;
     this.lastFace = b.face;
-    this.lean += ((turn * Math.min(1, sp / 7) * 0.11) - this.lean) * Math.min(1, dt * 7);
+    this.lean += ((turn * Math.min(1, sp / 7) * 0.095) - this.lean) * Math.min(1, dt * 7);
     this.speed += (sp - this.speed) * Math.min(1, dt * 8);
     const accel = dt > 0 ? THREE.MathUtils.clamp((sp - (this.lastSp ?? sp)) / dt, -20, 20) : 0; this.lastSp = sp;
     this.accel = (this.accel ?? 0) + (accel - (this.accel ?? 0)) * Math.min(1, dt * 9);
@@ -167,32 +167,43 @@ export class PlayerModel {
     const drive = sp < 0.5 || this.accel < -2 ? 0 : b.sprint || this.accel > 2.5 ? 1 : 0.8;
     this.push = (this.push ?? 0) + (drive * (b.wind >= 0 ? 0.2 : 1) - (this.push ?? 0)) * Math.min(1, dt * 6);
     const w = this.push * Math.min(1, sp / 1.8), was = this.phase;
-    this.phase += (4.6 + sp * 0.3 + w * 1.2) * dt * (sp > 0.4 ? 1 : 0);
+    this.phase += (3.4 + sp * 0.28 + w * (0.8 + 2.6 * Math.max(0, 1 - sp / 5))) * dt * (sp > 0.4 ? 1 : 0);
     const s = Math.cos(this.phase), hand = b.p?.hand === "R" || this.p?.hand === "R" ? -1 : 1;
     // the end of a push, for the snow it kicks up: 1 left foot, -1 right
     this.kick = !this.goalie && w > 0.5 && Math.floor(was / Math.PI) !== Math.floor(this.phase / Math.PI) ? (Math.floor(this.phase / Math.PI) % 2 ? 1 : -1) : 0;
     // A stride: the foot drives out and back with the blade on the ice until the leg is nearly straight, then swings
     // back in, just off the ice, to glide under him while the other one drives.
-    const hip = 0.665 - Math.min(1, sp / 8) * 0.05 - w * 0.075, way = sp > 0.5 ? fwd / sp : 1, sway = s * w * 0.1;
+    // Turning hard, the outside foot crosses over in front of the other one.
+    const hip = 0.655 - Math.min(1, sp / 8) * 0.05 - w * 0.1, way = sp > 0.5 ? fwd / sp : 1, sway = s * w * 0.13, cross = THREE.MathUtils.clamp(this.lean * 3.6, -1, 1) * w;
     const leg = (side) => {
-      const t = ((this.phase / (Math.PI * 2) + (side > 0 ? 0 : 0.5)) % 1 + 1) % 1;
-      let out, up = 0;
-      if (t < 0.5) { const u = t / 0.5; out = u * u * (1.6 - 0.6 * u); }
-      else if (t < 0.84) { const u = (t - 0.5) / 0.34; out = 1 - THREE.MathUtils.smoothstep(u, 0, 1); up = Math.sin(u * Math.PI) * 0.1; }
-      else out = 0;
-      out *= w;
-      return legTo(0.07 + out * 0.38 - w * 0.05 - side * sway, hip - up * w, 0.06 - out * 0.4 * way, 0.1 + out * 0.5);
+      const t = ((this.phase / (Math.PI * 2) + (side > 0 ? 0 : 0.5)) % 1 + 1) % 1, over = Math.max(0, -side * cross);
+      let out, up = 0, step = 0;
+      if (t < 0.5) { const u = t / 0.5; out = u * u * (1.5 - 0.5 * u); step = 1 - THREE.MathUtils.smoothstep(u, 0, 0.55); }
+      else if (t < 0.88) { const u = (t - 0.5) / 0.38; out = 1 - THREE.MathUtils.smoothstep(u, 0, 1); up = Math.sin(u * Math.PI) * 0.15; step = THREE.MathUtils.smoothstep(u, 0.4, 1); }
+      else { out = 0; step = 1; }
+      out *= w; step *= over;
+      return legTo(0.08 + out * 0.45 - w * 0.06 - side * sway - step * 0.32, hip - up * w, 0.08 - out * 0.46 * way + step * 0.24, 0.06 + out * 0.6);
     };
     let L = leg(1), R = leg(-1);
     P.legs = 30; P.sway = sway;
     P.pitch += Math.min(1, sp / 8) * 0.24 + w * 0.06 - (fwd < -1 ? 0.22 : 0);
-    P.twist = s * w * 0.2; P.roll = -s * w * 0.1;
+    P.twist = s * w * 0.3; P.roll = -s * w * 0.17; P.headX -= w * 0.12;      // his shoulders swing over the foot he glides on
     // where the stick is: blade on the ice in front, butt by the far hip
     const blade = t1.set(hand * 0.24, 0.0, 0.92), butt = t2.set(-hand * 0.24, 1.02, 0.3);
-    if (!has) { blade.x += s * w * 0.16; butt.x += s * w * 0.05; }      // the stick swings with his strides
-    if (has && sp > 1) blade.x += Math.sin(time * 9 + (b.i || 0)) * 0.05;
+    if (!has) { blade.x += s * w * 0.3; blade.z += 0.12 * w; butt.x += s * w * 0.1; }      // the stick swings with his strides
+    if (has && sp > 1) blade.x += Math.sin(this.phase * 2) * 0.07;
     const cut = dekeCut(b);
-    this.turn = cut * DEKE_TURN;
+    // a hard stop: he throws himself sideways and digs both blades in
+    this.brake = (this.brake ?? 0) + ((!has && !cut && !this.goalie && !this.look.ref && this.accel < -7 && sp > 1.2 && fwd > 0 ? 1 : 0) - (this.brake ?? 0)) * Math.min(1, dt * 11);
+    this.turn = cut * DEKE_TURN + hand * this.brake * 1.15;
+    if (this.brake > 0.04) {
+      const c = this.brake, mixIn = (to, from) => { for (const q of ["x", "y", "z", "kn", "bow"]) from[q] += (to[q] - from[q]) * c; };
+      const front = legTo(0.4, 0.57, 0.08, 0.05), back = legTo(-0.02, 0.57, 0.02, 0.05);
+      mixIn(hand > 0 ? back : front, L); mixIn(hand > 0 ? front : back, R);
+      P.twist -= hand * 0.7 * c; P.roll -= hand * 0.34 * c; P.sway += hand * 0.12 * c; P.pitch -= 0.12 * c;
+    }
+    // flat out without the puck, he lets go with his lower hand and pumps that arm
+    P.free = !has && !b.act && b.wind < 0 && !b.ot && !cut && w > 0.55 && sp > 4.5 && this.brake < 0.2 ? 1 : 0; P.pump = -0.3 + hand * s * w * 0.95;
     if (cut) {      // a deke: he drops low, pushes off his outside leg and throws his whole body across, the puck with him
       const c = Math.abs(cut), push = legTo(0.12 + 0.46 * c, hip - 0.13 * c, -0.14 * c, 0.1 + 0.4 * c), lead = legTo(0.12 + 0.05 * c, hip - 0.17 * c, 0.05 + 0.2 * c, 0.1);
       if (cut > 0) { R = push; L = lead; } else { L = push; R = lead; }
@@ -324,8 +335,10 @@ export class PlayerModel {
       else { free.sh.rotation.set(P.wave ?? -0.4, 0, -h * -0.25 * -1); free.el.rotation.set(-0.5, 0, 0); }
       void g;
     } else {
-      this.reach(hand > 0 ? la : ra, low, hand);
+      const lower = hand > 0 ? la : ra, free = go("free", P.free || 0, 1 - Math.exp(-dt * 9)), pump = go("pump", P.pump || 0, kq);
+      this.reach(lower, low, hand);
       this.reach(hand > 0 ? ra : la, top, -hand);
+      if (free > 0.01) { lower.sh.quaternion.slerp(q2.setFromEuler(e4.set(pump, 0, hand * 0.28)), free); lower.el.rotation.x += (-1.25 + Math.max(0, pump + 0.3) * 0.5 - lower.el.rotation.x) * free; }
     }
   }
 

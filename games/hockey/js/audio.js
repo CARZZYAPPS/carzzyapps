@@ -74,23 +74,44 @@ export class Audio extends Base {
   glass(n = 7) { for (let i = 0; i < n; i++) this.tone({ freq: 85 + Math.random() * 45, type: "triangle", peak: 0.1 + Math.random() * 0.12, a: 0.004, dec: 0.12, slide: 0.7, delay: 0.1 + i * 0.12 + Math.random() * 0.07 }); }
   boo() { this.crowd(0.4); this.react("boo", 0.6, { wide: true }); }
   // The puck on a stick: one of the three recordings of that kind, a little different each time. False if they haven't loaded.
-  stick(kind, vol) {
+  // echo: how much of it comes back from around the arena.
+  stick(kind, vol, echo = 0) {
     const n = this.stickN = ((this.stickN || 0) + 1 + Math.floor(Math.random() * 2)) % 3, buf = this.clips[`${kind}-${n + 1}`];
     if (!buf || !this.ready()) return !this.ctx;
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
     src.buffer = buf; src.playbackRate.value = 0.97 + Math.random() * 0.06; g.gain.value = vol;
-    src.connect(g); g.connect(this.master); src.start();
+    src.connect(g); g.connect(this.master);
+    if (echo) { const e = this.ctx.createGain(); e.gain.value = echo; g.connect(e); e.connect(this.arena()); }
+    src.start();
     return true;
+  }
+  // The echo of a big, hard, mostly empty space: the shot comes back off the glass and the far end, then rings on under the roof.
+  arena() {
+    if (this.echo) return this.echo;
+    const ctx = this.ctx, sr = ctx.sampleRate, n = Math.round(sr * 2.2), buf = ctx.createBuffer(2, n, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let low = 0, sum = 0;
+      for (let i = Math.round(sr * 0.03); i < n; i++) {
+        const t = i / sr, soft = 0.55 * Math.exp(-t * 2.2) + 0.08;      // the ring gets duller as it fades
+        low += ((Math.random() * 2 - 1) - low) * soft;
+        d[i] = low * Math.exp(-t / 0.42); sum += d[i] * d[i];
+      }
+      for (let i = 0; i < n; i++) d[i] *= 0.75 / Math.sqrt(sum);
+      for (const [at, v] of [[0.047, 0.42], [0.083, 0.3], [0.142, 0.34], [0.235, 0.2]]) { const i = Math.round((at + ch * 0.006) * sr); for (let k = 0; k < 24; k++) d[i + k] += v * (Math.random() * 0.5 + 0.1) * (1 - k / 24) * (k % 3 ? 1 : -1); }
+    }
+    const c = ctx.createConvolver(); c.normalize = false; c.buffer = buf; c.connect(this.master);
+    return (this.echo = c);
   }
   // harder the faster it goes
   shot(v, slap = false) {
     const k = Math.min(1, v / 40);
-    if (!this.stick(slap ? "slap" : "shot", slap ? 0.85 + k * 0.3 : 0.45 + k * 0.35)) this.knock(0.85, 0.4 + k * 0.25);
+    if (!this.stick(slap ? "slap" : "shot", slap ? 0.85 + k * 0.3 : 0.45 + k * 0.35, slap ? 0.85 : 0.95)) this.knock(0.85, 0.4 + k * 0.25);
     this.noiseBurst({ freq: 1500, q: 0.8, peak: 0.03 + k * 0.03, a: 0.05, dec: 0.22, rate: 1.2 });       // the puck leaving over the ice
   }
-  pass(v = 18) { const k = Math.min(1, v / 30); if (!this.stick("pass", 0.4 + k * 0.25)) this.knock(1.05, 0.35); }
+  pass(v = 18) { const k = Math.min(1, v / 30); if (!this.stick("pass", 0.4 + k * 0.25, 0.25)) this.knock(1.05, 0.35); }
   // a pass arriving on the tape
-  receive() { if (!this.stick("catch", 0.5)) this.knock(0.72, 0.34); }
+  receive() { if (!this.stick("catch", 0.5, 0.18)) this.knock(0.72, 0.34); }
   // a loose puck picked up
   tap() { this.stick("catch", 0.22); }
   // Stands in until the recordings have loaded.

@@ -34,6 +34,9 @@
 #hud .hint:empty { display: none; }
 .shotbar { position: absolute; left: 0; top: 0; width: 74px; height: 9px; border-radius: 5px; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.7); overflow: hidden; }
 .shotbar i { display: block; height: 100%; }
+.edgeptr { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; font: 13px var(--head); color: #fff; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+.edgeptr i { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; font-size: 22px; background: var(--c); border: 2px solid #fff; box-sizing: border-box; }
+.edgeptr.puck i { background: #e8641e; }
 .hmap { position: absolute; right: 66px; bottom: 14px; width: 236px; height: 112px; opacity: .92; }
 .banner.good .bt { color: #6ee7a0; }
 .banner.bad .bt { color: #ff8a70; }

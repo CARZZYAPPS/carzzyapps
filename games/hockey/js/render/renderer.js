@@ -8,7 +8,7 @@ import { canvas, texture } from "./textures.js";
 
 const { L, W, GOAL, NET_W, NET_H } = RINK;
 export const CAMERAS = [
-  { id: "behind", name: "Behind", desc: "Up the ice behind your team" }, { id: "close", name: "Close", desc: "Low and right behind your player" },
+  { id: "behind", name: "Behind", desc: "Up the ice, following the puck" }, { id: "close", name: "Close", desc: "Low and right behind the puck" },
   { id: "broadcast", name: "Broadcast", desc: "From the side, like on TV" }, { id: "high", name: "Overhead", desc: "High up, the whole zone in view" },
 ];
 const REF = { id: "ref", num: 0, last: "Ref", first: "The", pos: "REF", hand: "L" };
@@ -144,6 +144,7 @@ export class Renderer {
     this.ring = flat(0.62, 0.74, "#ffffff", 0.95); this.ring2 = flat(0.62, 0.7, "#ffffff", 0.45);
     const arrow = new THREE.Shape([new THREE.Vector2(0, 0.42), new THREE.Vector2(0.24, 0.08), new THREE.Vector2(-0.24, 0.08)]);
     this.arrow = new THREE.Mesh(new THREE.ShapeGeometry(arrow), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false })); this.arrow.renderOrder = 9; root.add(this.arrow);
+    this.puckArrow = new THREE.Mesh(this.arrow.geometry, new THREE.MeshBasicMaterial({ color: "#ff7a1f", transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false })); this.puckArrow.renderOrder = 9; root.add(this.puckArrow);
     this.passRing = flat(0.5, 0.6, "#ffd34d", 0.8);
     const rc = canvas(128, 128), g = rc.getContext("2d"); g.strokeStyle = "#ffdf5a"; g.lineWidth = 9; g.beginPath(); g.arc(64, 64, 42, 0, 7); g.moveTo(64, 4); g.lineTo(64, 40); g.moveTo(64, 88); g.lineTo(64, 124); g.moveTo(4, 64); g.lineTo(40, 64); g.moveTo(88, 64); g.lineTo(124, 64); g.stroke();
     this.aim = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), new THREE.MeshBasicMaterial({ map: texture(rc, 1), transparent: true, depthTest: false })); this.aim.renderOrder = 10; root.add(this.aim);
@@ -226,12 +227,12 @@ export class Renderer {
       if (mine) { const g = M.bodies[ctrl]; tx = g.x * 0.6; ty = 3.4; tz = g.z + T * 4.2; lx = s.x * 0.5; lz = g.z - T * 7; ly = 0.2; }   // from behind your goalie
       else { const u = clamp(s.z * T, -4, GOAL - 9); tx = s.x * 0.6; ty = 4.6; tz = T * (u - 7); lx = s.x * 0.4; lz = T * (u + 9); }
     } else {
-      // follow the puck, leaning toward your own player
-      const fx = c ? p.x * 0.65 + c.x * 0.35 : p.x, fz = c ? p.z * 0.72 + c.z * 0.28 : p.z, lead = clamp((p.owner >= 0 ? M.bodies[p.owner].vz : p.vz) * 0.28, -3, 3);
+      // follow the puck (the pointers show where your own player is)
+      const fx = p.x, fz = p.z, lead = clamp((p.owner >= 0 ? M.bodies[p.owner].vz : p.vz) * 0.28, -3, 3);
       const u = fz * A;
       if (mode === "broadcast") { const z = clamp(fz + lead, -19 * SCALE, 19 * SCALE); tx = -A * (W + 15); ty = 14.5; tz = z * 0.88; lx = fx * 0.35 - A * 1.2; lz = z; fov = portrait ? 60 : 37; }
       else if (mode === "high") { const v = clamp(u + lead * A, -21 * SCALE, 20 * SCALE); tx = fx * 0.3; ty = 23; tz = A * (v - 10); lx = fx * 0.45; lz = A * (v + 1.5); fov = portrait ? 62 : 44; }
-      else if (mode === "close" && c) { const v = clamp(c.z * A, -27 * SCALE, 26 * SCALE); tx = c.x * 0.86; ty = 4.3; tz = A * (v - 7.2); lx = c.x * 0.7 + p.x * 0.3; lz = A * (v + 5.5); fov = portrait ? 66 : 54; }
+      else if (mode === "close") { const v = clamp(u + lead * A * 0.5, -27 * SCALE, 26 * SCALE); tx = fx * 0.86; ty = 4.3; tz = A * (v - 8.2); lx = fx * 0.94; lz = A * (v + 5.5); fov = portrait ? 66 : 54; }
       else { const v = clamp(u + lead * A, -23.5 * SCALE, 21 * SCALE); tx = fx * 0.58; ty = 9.2; tz = A * (v - 12.4); lx = fx * 0.68; lz = A * (v + 4); fov = portrait ? 67 : 49; }
     }
     // A face-off: close in and off to the side, so the referee's hand and the dot aren't hidden behind your center.
@@ -243,7 +244,7 @@ export class Renderer {
     this.faceKey = face ? `${face.x},${face.z},${face.drop}` : "";
     this.faceDir = face ? (o.camera === "broadcast" ? { fx: A, fz: 0, rx: 0, rz: A } : { fx: 0, fz: A, rx: -A, rz: 0 }) : null;
     // it lets a deke go by instead of following it, so you see him move
-    const k = snap ? 1 : 1 - Math.exp(-dt * rate), kx = c?.dekeT > 0 && !snap ? 1 - Math.exp(-dt * 0.8) : k;
+    const k = snap ? 1 : 1 - Math.exp(-dt * rate), kx = M.bodies[p.owner]?.dekeT > 0 && !snap ? 1 - Math.exp(-dt * 0.8) : k;
     this.cam.x += (tx - this.cam.x) * (mode === "broadcast" ? k : kx); this.cam.y += (ty - this.cam.y) * k; this.cam.z += (tz - this.cam.z) * k;
     this.look.x += (lx - this.look.x) * (mode === "broadcast" ? k : kx); this.look.y += (ly - this.look.y) * k; this.look.z += (lz - this.look.z) * k;
     this.shake = Math.max(0, this.shake - dt * 1.2);
@@ -317,6 +318,8 @@ export class Renderer {
       this.arrow.position.set(c.x, 2.35 + Math.sin(this.time * 5) * 0.06, c.z); this.arrow.quaternion.copy(this.camera.quaternion); this.arrow.rotateZ(Math.PI);
     }
     this.ring2.visible = false;
+    this.puckArrow.visible = !!c?.on && !pre && !p.hide;      // the puck's own pointer, in the orange of its ring
+    if (this.puckArrow.visible) { this.puckArrow.position.set(p.x, p.y + 0.42 + Math.sin(this.time * 5 + 1) * 0.04, p.z); this.puckArrow.quaternion.copy(this.camera.quaternion); this.puckArrow.rotateZ(Math.PI); this.puckArrow.scale.setScalar(0.85); }
     const pt = o.passTo >= 0 && !this.mode ? M.bodies[o.passTo] : null;
     this.passRing.visible = !!pt; if (pt) this.passRing.position.set(pt.x, 0.02, pt.z);
     this.aim.visible = !!o.aim && !this.mode; if (o.aim) { this.aim.position.set(o.aim.x, o.aim.y, o.aim.z); this.aim.quaternion.copy(this.camera.quaternion); this.aim.scale.setScalar(1.35 - (o.aim.power || 0) * 0.45); }
