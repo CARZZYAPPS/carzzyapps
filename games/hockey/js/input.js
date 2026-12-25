@@ -1,0 +1,81 @@
+// Keyboard, mouse, gamepad and touch input (touch.js fills in this.touch). Each frame it becomes what the engine takes:
+// { mx, mz, sprint, pressed: Set, held: Set }, with the actions shoot, pass, check, deke, change and pull.
+const KEYS = {
+  Space: "shoot", KeyE: "pass", KeyF: "check", KeyQ: "deke", KeyC: "change", KeyG: "pull",
+  KeyJ: "shoot", KeyK: "pass", KeyL: "check", KeyI: "deke",
+};
+const MOVE = {
+  KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
+  KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
+};
+const MOUSE = { 0: "shoot", 2: "pass", 1: "check" };
+// gamepad buttons (standard layout)
+const PAD = { 0: "pass", 1: "check", 2: "shoot", 3: "deke", 4: "deke", 5: "pass", 7: "shoot", 8: "change", 12: "pull" };
+const PAD_MENU = { 0: "Enter", 1: "Escape", 9: "Escape", 12: "ArrowUp", 13: "ArrowDown", 14: "ArrowLeft", 15: "ArrowRight" };
+
+export class Input {
+  constructor(canvas) {
+    this.down = new Set(); this.queue = new Set(); this.listeners = [];
+    this.padPrev = []; this.usingPad = false;
+    this.touch = { x: 0, y: 0, sprint: false, held: new Set() };
+    this.mouse = new Set();
+    this.setTouchMode(matchMedia("(pointer: coarse)").matches);
+    // show the touch controls to whoever is using a touch screen right now
+    addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch") { this.usingPad = false; this.setTouchMode(true); } else if (e.pointerType === "mouse") this.setTouchMode(false);
+    }, true);
+    addEventListener("keydown", (e) => {
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (KEYS[e.code] || MOVE[e.code]) this.setTouchMode(false);
+      if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+      if (!this.down.has(e.code)) {
+        if (KEYS[e.code]) this.queue.add(KEYS[e.code]);
+        for (const fn of this.listeners) fn(e.code);
+      }
+      this.down.add(e.code);
+      this.usingPad = false;
+    });
+    addEventListener("keyup", (e) => this.down.delete(e.code));
+    addEventListener("blur", () => this.clear());
+    // mouse on the ice: left shoots, right passes, the wheel button checks
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch" || !MOUSE[e.button]) return;
+      e.preventDefault();
+      this.queue.add(MOUSE[e.button]); this.mouse.add(MOUSE[e.button]);
+      this.usingPad = false;
+    });
+    addEventListener("pointerup", (e) => { if (e.pointerType !== "touch") this.mouse.delete(MOUSE[e.button]); });
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+  setTouchMode(on) { this.touchMode = on; document.documentElement.classList.toggle("gp-touch", on); }
+  onKey(fn) { this.listeners.push(fn); }
+  clear() { this.down.clear(); this.queue.clear(); this.mouse.clear(); }
+
+  // basis: the camera's directions on the ice ({ fx, fz, rx, rz }), so up on the stick is away from the camera.
+  // menu: a gamepad's buttons work the menus instead.
+  poll(basis, menu) {
+    let ix = 0, iy = 0, sprint = this.down.has("ShiftLeft") || this.down.has("ShiftRight");
+    const pressed = new Set(this.queue), held = new Set([...this.mouse, ...this.touch.held]);
+    this.queue.clear();
+    for (const k of this.down) { const v = MOVE[k]; if (v) { ix += v[0]; iy += v[1]; } if (KEYS[k]) held.add(KEYS[k]); }
+    ix += this.touch.x; iy += this.touch.y; sprint ||= this.touch.sprint;
+    const pad = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected);
+    if (pad) {
+      const on = (i) => !!pad.buttons[i]?.pressed, [ax = 0, ay = 0] = pad.axes;
+      if (Math.hypot(ax, ay) > 0.22) { ix += ax; iy -= ay; this.usingPad = true; }
+      if (pad.buttons.some((b) => b.pressed)) { this.usingPad = true; this.setTouchMode(false); }
+      const edge = pad.buttons.map((b, i) => b.pressed && !this.padPrev[i]);
+      if (menu) { for (const i in PAD_MENU) if (edge[i]) for (const fn of this.listeners) fn(PAD_MENU[i]); }
+      else {
+        for (const i in PAD) { if (edge[i]) pressed.add(PAD[i]); if (on(+i)) held.add(PAD[i]); }
+        if (edge[9]) for (const fn of this.listeners) fn("Escape");
+        if (edge[10]) for (const fn of this.listeners) fn("KeyV");
+        if (on(6)) sprint = true;
+      }
+      this.padPrev = pad.buttons.map((b) => b.pressed);
+    }
+    const l = Math.hypot(ix, iy);
+    if (l > 1) { ix /= l; iy /= l; }
+    return { mx: basis.rx * ix + basis.fx * iy, mz: basis.rz * ix + basis.fz * iy, sprint, pressed, held };
+  }
+}
