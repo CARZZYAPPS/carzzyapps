@@ -235,6 +235,13 @@ export class Match {
   proBody() { return this.pro ? this.teamBodies(this.userTeam).find((b) => b.rp && b.rp.id === this.pro.id) || null : null; }
   // Does the user call this team's plays? (A pro only calls them as the quarterback.)
   userCalls(team) { return this.isUser(team) && (!this.pro || (team === this.poss && this.proPos() === "QB")); }
+  // Does the user call the coin toss? (A pro only does as a captain; otherwise his team's captain
+  // calls it. Same captains as captainOf in season.js.)
+  userTosses(team) {
+    if (!this.isUser(team) || !this.pro) return this.isUser(team);
+    const T = this.teams[team].def, p = this.proPlayer();
+    return !!p && (T.captains ? Object.values(T.captains).includes(p.id) : !!p.captain);
+  }
   // Does the user snap the ball for this team?
   userSnaps(team) { return this.isUser(team) && (!this.pro || (this.play?.kind === "scrimmage" && this.proPos() === "QB" && !!this.proBody())); }
   // Does the user kick for this team? (kind: kickoff, punt or fg)
@@ -382,10 +389,10 @@ export class Match {
     this.phaseT += dt;
     switch (this.phase) {
       case "cointoss":
-        if (this.userTeam < 0 && this.phaseT > 0.2) this.coinToss(this.rng() < 0.5 ? "heads" : "tails");
+        if ((this.userTeam < 0 && this.phaseT > 0.2) || (this.pro && this.phaseT > 2 && !this.userTosses(this.userTeam))) this.coinToss(this.rng() < 0.5 ? "heads" : "tails");
         break;
       case "coinchoice":
-        if (this.phaseT > 1.2 && !this.isUser(this.coinWinner)) this.coinChoice("kick");
+        if (this.phaseT > 1.2 && !this.userTosses(this.coinWinner)) this.coinChoice("kick");
         break;
       case "playcall":
         this.stepPlaycall(dt);
