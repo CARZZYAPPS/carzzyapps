@@ -17,6 +17,7 @@ exclude:
   - firestore.rules
   - database.rules.json
   - functions
+  - games/football/voice-src
   - worker
   - wrangler.jsonc
   - package.json

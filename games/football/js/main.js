@@ -62,7 +62,7 @@ class App {
     this.online = null;    // online game in progress: { host|guest, team, opp, ... }
     this.applySettings();
     this.input.onKeyDown((code, e) => this.onKey(code, e));
-    const wake = () => { this.audio.ensure(); this.booth.unlock(); };
+    const wake = () => this.audio.ensure();
     window.addEventListener("pointerdown", wake);
     window.addEventListener("keydown", wake);
     // phones only allow sound from the end of a touch
@@ -102,7 +102,7 @@ class App {
   applySettings() {
     const st = this.settings;
     this.audio.setVolume(st.volume);
-    this.booth.configure({ mode: st.commentary, volume: st.volume, own: st.commentaryVol });
+    this.booth.configure({ mode: st.commentary, vol: st.commentaryVol });
     this.renderer.setQuality({ shadows: st.shadows, quality: st.quality });
     if (this.mode === "game") this.renderer.setCameraMode(st.camera);
     this.renderer.setDefenseView(st.defenseView);
