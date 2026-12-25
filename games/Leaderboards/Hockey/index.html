@@ -1,0 +1,64 @@
+---
+layout: null
+---
+<!DOCTYPE html>
+<html>
+<head>
+
+    <meta charset="utf-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hockey Leaderboard | Carzzy Apps</title>
+
+    <meta name="description" content="See the top 100 Carzzy Hockey players by their best single game and compare yours with theirs.">
+    <meta name="keywords" content="Hockey leaderboard, global scores, hockey game">
+    <meta name="author" content="Avis, DeBus">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="theme-color" content="#0a0a0a">
+    <meta name="color-scheme" content="dark">
+    <meta name="application-name" content="Carzzy Apps">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Carzzy Apps">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="Hockey Leaderboard | Carzzy Apps">
+    <meta property="og:description" content="See the top 100 Carzzy Hockey players by their best single game and compare yours with theirs.">
+    <meta property="og:url" content="https://www.carzzyapps.com/games/Leaderboards/Hockey/">
+    <meta property="og:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta property="og:image:alt" content="Carzzy Apps logo">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Hockey Leaderboard | Carzzy Apps">
+    <meta name="twitter:description" content="See the top 100 Carzzy Hockey players by their best single game and compare yours with theirs.">
+    <meta name="twitter:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta name="twitter:image:alt" content="Carzzy Apps logo">
+    <link rel="canonical" href="https://www.carzzyapps.com/games/Leaderboards/Hockey/">
+
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+
+  <!-- Google tag (gtag.js) -->
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-VD38580YSL"></script>	
+	<script>
+  		window.dataLayer = window.dataLayer || [];
+  		function gtag(){dataLayer.push(arguments);}
+  		gtag('js', new Date());
+  		gtag('config', 'G-VD38580YSL');
+	</script>
+
+{% include leaderboard-style.html %}
+<script src="/shabbos-gate.js"></script>
+</head>
+<body>
+{% include navbar.html %}
+  
+  <script src="/nav-bar.js"></script>
+  <script src="/under-construction.js?v=2" data-feature="The Hockey leaderboard" data-countdown="https://www.carzzyapps.com/launch-countdowns/?id=3S3TI8UEF7bbgp8zBLTu" data-roles="owner"></script>
+
+
+{% include leaderboard-board.html
+  game="Hockey"
+  lead="Your best single game counts, from quick games, CHL seasons and Be a Pro. Score more, win by more and play on a harder difficulty to beat it."
+  play="/games/hockey/"
+  board="hockeyBest" scores="hockeyScores" field="best" label="Best" %}
+
+{% include site-footer.html %}
+</body>
+</html>

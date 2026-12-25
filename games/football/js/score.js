@@ -17,8 +17,7 @@ export function pointsGameStarted(cfg) {
 }
 
 // The finished game's points for the postgame screen, or null if it doesn't earn any.
-// saved: a promise of { status: "saved", best } (best: the most points the player has earned in one game),
-// { status: "signed-out" } or { status: "failed" }.
+// saved: see sendGame.
 export function pointsGameFinished(cfg, match) {
   const mode = pointsMode(cfg);
   if (!mode) return null;
@@ -26,10 +25,12 @@ export function pointsGameFinished(cfg, match) {
   const difficulty = match.diff.id;
   const points = gamePoints(us, them, difficulty);
   window.dispatchEvent(new CustomEvent("cz-xp-round-end", { detail: { game: XP_GAME, score: points.total } }));
-  return { ...points, difficulty: match.diff.name, saved: send({ mode, difficulty, us, them }) };
+  return { ...points, difficulty: match.diff.name, saved: sendGame("/api/football/score", { mode, difficulty, us, them }) };
 }
 
-async function send(game) {
+// Sends a finished game to the server (hockey uses this too). Resolves to { status: "saved", best }
+// (best: the most points the player has earned in one game), { status: "signed-out" } or { status: "failed" }.
+export async function sendGame(url, game) {
   const user = signedInUser();
   if (!user) return { status: "signed-out" };
   const gameId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -39,7 +40,7 @@ async function send(game) {
     wait = 2000 * (i + 1);
     try {
       const idToken = await user.getIdToken();
-      const res = await fetch("/api/football/score", {
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idToken, gameId, ...game }),

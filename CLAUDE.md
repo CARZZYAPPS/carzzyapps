@@ -19,8 +19,9 @@
 ## Leaderboards
 - Each game's top 100 is one Firestore document (`leaderboards/rhythmRunner`, `leaderboards/footballBest`), so a leaderboard page loads with one read. Only the Worker writes it (`worker/leaderboard.js`, `POST /api/leaderboard/sync`). Pages call `syncLeaderboards(user)` from `/auth/leaderboards.js` after a new best score, a username or picture change, or deleting player data; don't read player docs one by one on leaderboard pages.
 
-- The leaderboard pages share `_includes/leaderboard-style.html` and `_includes/leaderboard-board.html`; add a board to `BOARDS` in `worker/leaderboard.js`. Admins edit Rhythm Runner and Football scores on `admin.carzzyapps.com` through `POST /api/admin/rhythm-runner` and `/api/admin/football`.
+- The leaderboard pages share `_includes/leaderboard-style.html` and `_includes/leaderboard-board.html`; add a board to `BOARDS` in `worker/leaderboard.js`. Admins edit Rhythm Runner, Football and Hockey scores on `admin.carzzyapps.com` through `POST /api/admin/rhythm-runner`, `/api/admin/football` and `/api/admin/hockey`.
 - Football points (score, point differential, difficulty) are defined only in `games/football/js/engine/points.js`, used by both the page and `worker/football.js`, which saves each quick, season and Be a Pro game in `footballScores/{uid}`. The board ranks by `best` (most points in one game), not total points. Online, simulated and tutorial games don't count.
+- Hockey points work the same way: `games/hockey/js/engine/points.js`, `POST /api/hockey/score` (also in `worker/football.js`), `hockeyScores/{uid}` and `leaderboards/hockeyBest`. `games/football/js/score.js` (`sendGame`, `pointsMode`) sends both games' scores. The Hockey leaderboard page has the same under-construction gate as the game: when hockey opens, take the gate off both, and the "Coming soon" badge off its card on `/games/Leaderboards/`.
 
 ## Writing
 - Use American English spelling in everything on the site and in code comments (color, center, favorite, canceled), not British (colour, centre, favourite, cancelled).

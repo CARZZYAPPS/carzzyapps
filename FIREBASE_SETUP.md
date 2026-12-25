@@ -128,6 +128,9 @@ leaderboard ranks players by `best`, the most points earned in one game
 (`leaderboards/footballBest`), and admins can edit it in the Football workspace on
 `admin.carzzyapps.com` (`POST /api/admin/football`). The public leaderboard is at `/games/Leaderboards/Football/`.
 
+Hockey works the same way: `POST /api/hockey/score`, `hockeyScores/{UID}`,
+`leaderboards/hockeyBest`, `POST /api/admin/hockey` and `/games/Leaderboards/Hockey/`.
+
 ## Verify
 
 After publishing the files to GitHub Pages and deploying the rules, submit the

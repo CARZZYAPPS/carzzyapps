@@ -12,6 +12,7 @@ import { Audio } from "./audio.js";
 import { Hud } from "./ui/hud.js";
 import { Screens } from "./ui/screens.js";
 import "./ui/season-screens.js";
+import { pointsGameFinished } from "./score.js";
 import { Tutorial, LESSONS } from "./tutorial.js";
 import { DELAY, Mirror, Predictor, packState, packStats, diffState, mergeState, packInput, unpackInput } from "./online-game.js";
 import { clubTeam, teamFromPick, cleanOnlineTeam, teamsClash, lookOfPick } from "./custom-teams.js";
@@ -261,6 +262,7 @@ class App {
     const M = this.match, c = this.gameCfg, u = this.side, won = M.winner === u, L = this.league, season = c.mode === "season";
     const goals = season && L.pro ? S.checkProGoals(L, M.stats[L.pro.id]) : null;
     const rewards = recordGame(this.profile, M, u, { mode: season && L.pro ? "pro" : c.mode, playoff: season && c.playoff, goals: goals?.filter((g) => g.done).map((g) => ({ label: g.text, xp: g.xp })) });
+    const points = pointsGameFinished(c, M, u);
     let sub = "";
     if (season) {
       clearLiveGame(!!L.pro);
@@ -277,7 +279,7 @@ class App {
     this.mode = "post"; this.paused = false; this.replay = null;
     this.renderer.mode = "orbit";
     if (rewards.levelUps.length) this.audio.ui("level");
-    this.screens.show("post", { M, side: u, won, rewards, mode: c.mode, sub, goals });
+    this.screens.show("post", { M, side: u, won, rewards, mode: c.mode, sub, goals, points });
     if (this.online) { this.online = null; if (this.room?.isHost) this.room.setStatus("room"); }
   }
   quitGame() {

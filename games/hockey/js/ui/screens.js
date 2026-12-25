@@ -16,6 +16,7 @@ import { CAMERAS } from "../render/renderer.js";
 import { LESSONS } from "../tutorial.js";
 import { customChoices, buildCustomTeam, clubTeam, teamsClash, newSavedKey, MAX_SAVED_TEAMS, CUSTOM_PREFIX, onlineIdentity, onlineStar, lookOfPick, checkIdentity } from "../custom-teams.js";
 
+const LEADERBOARD_URL = "/games/Leaderboards/Hockey/";
 export const PERIODS = [2, 3, 4, 5, 8].map((v) => ({ id: v, name: `${v} min` }));
 export const SHOWN_ON = "Shown on jerseys, at center ice, on the scoreboard and around the league.";
 export const NEW_LOOK = { id: "CUS", city: "", name: "", abbr: "", primary: "#1d3557", secondary: "#f1faee", accent: "#e63946", logo: { shape: "shield", emblem: "letters" } };
@@ -79,6 +80,7 @@ export class Screens {
       this.item("star", p ? "Continue Be a Pro" : "Be a Pro", p ? `${fullName(p)} · ${p.pos} #${p.num} · ${line(pro)}` : "Create a player and live his whole career", () => (p ? this.app.openSeason(pro) : this.show("proNew"))),
       this.item("target", "Tutorial", "Learn it on the ice, step by step", () => this.show("tutorial")),
       this.item("user", "Coach Profile", "Level, achievements, records and unlocks", () => this.show("profile")),
+      this.item("medal", "Leaderboard", "The top 100 single-game scores", () => { location.href = LEADERBOARD_URL; }),
       this.item("gear", "Settings", "Camera, rules, sound and graphics", () => this.show("settings")),
       this.item("help", "How to Play", "Controls and tips", () => this.show("help")),
     ];
@@ -284,7 +286,7 @@ export class Screens {
   }
 
   // ---------------------------------------------------------------- after a game
-  scr_post({ M, side, won, rewards: R, mode, sub, goals }) {
+  scr_post({ M, side, won, rewards: R, mode, sub, goals, points }) {
     const T = M.teams, team = (s) => h("div", { class: "center" }, logo(T[s], 90), h("div", { style: { fontWeight: 800 } }, `${T[s].city} ${T[s].name}`), h("div", { class: "s", style: { color: M.winner === s ? "#ffd23f" : "" } }, M.score[s]));
     const star = (x, i) => { const s = x.line; return h("div", { class: "star3" }, h("span", { class: "gold" }, Array.from({ length: i + 1 }, () => icon("star"))), h("div", null, h("b", null, x.name), ` (${T[x.side].abbr})`, h("div", { class: "small muted" }, s.sa ? `${s.sv} saves on ${s.sa} shots` : `${s.g} G, ${s.a} A, ${s.sog} shots, ${s.hit} hits`))); };
     const me = M.cfg.pro && T[side].roster.find((p) => p.id === M.cfg.pro.id), ms = me && (M.stats[me.id] || null);
@@ -300,14 +302,28 @@ export class Screens {
         h("div", { class: "col" },
           me ? h("div", { class: "panel" }, h("h3", null, `Your pro: #${me.num} ${fullName(me)}`), h("div", null, ms ? `${ms.g} G · ${ms.a} A · ${ms.sog} shots · ${ms.hit} hits · ${ms.pm > 0 ? "+" : ""}${ms.pm} · ${fmtClock(ms.toi)} on the ice` : "He didn't play."), goals?.map((g) => h("div", { class: "pp-goal" + (g.done ? " done" : "") }, h("i", null, g.done ? icon("check") : null), g.text))) : null,
           h("div", { class: "panel" }, h("h3", null, "Three stars"), M.threeStars().map(star)), h("div", { class: "panel" }, this.boxScore(M))),
-        h("div", { class: "panel" }, h("h3", null, "Coach XP"),
+        h("div", { class: "col" }, points ? this.pointsPanel(points) : null, h("div", { class: "panel" }, h("h3", null, "Coach XP"),
           R.items.map((i) => h("div", { class: "xpline" }, h("span", null, i.label), h("b", { class: "gold" }, `${i.xp >= 0 ? "+" : ""}${i.xp}`))),
           h("div", { class: "xpline total" }, h("b", null, "TOTAL"), h("b", { class: "gold" }, `+${R.xp} XP`)),
           h("div", { class: "small muted", style: { marginTop: "10px" } }, `Coach level ${lp.level}`), this.xpBar(lp),
           R.levelUps.length ? h("div", { class: "levelup" }, `LEVEL UP! Now coach level ${R.levelUps.at(-1)}`) : null,
           R.unlocked.map((u) => h("div", { class: "small gold" }, icon("unlock"), ` Unlocked: ${u.name}`)),
-          R.achievements.map((a) => this.achievement(a, true))))));
+          R.achievements.map((a) => this.achievement(a, true)))))));
     this.keyHandler = (code) => { if (code !== "Enter") return false; buttons.find(Boolean).click(); return true; };
+  }
+  // Hockey points: what this game earned; the best one counts on the leaderboard (see engine/points.js).
+  pointsPanel(p) {
+    const signed = (n) => `${n < 0 ? "-" : "+"}${Math.abs(n).toLocaleString("en-US")}`;
+    const line = (label, value, cls = "gold") => h("div", { class: "xpline" }, h("span", null, label), h("b", { class: cls }, value));
+    const status = h("div", { class: "small muted", role: "status", style: { marginTop: "10px" } }, "Sending to the leaderboard...");
+    p.saved.then((r) => {
+      status.textContent = r.status === "saved" ? (p.total > 0 && p.total >= r.best ? "This is your best game, and your score on the leaderboard." : `Your best game: ${r.best.toLocaleString("en-US")} points.`)
+        : r.status === "signed-out" ? "Sign in to get on the leaderboard."
+        : "Couldn't send this game to the leaderboard.";
+    });
+    return h("div", { class: "panel" }, h("h3", null, "Hockey points"),
+      line("Your goals", signed(p.score)), line("Goal differential", signed(p.diff), p.diff < 0 ? "red" : "gold"), line(`${p.difficulty} difficulty`, `x${p.mult}`),
+      h("div", { class: "xpline total" }, h("b", null, "TOTAL"), h("b", { class: "gold" }, signed(p.total))), status);
   }
   achievement(a, got) { return h("div", { class: "ach" + (got ? "" : " locked"), style: { marginTop: "6px" } }, h("span", { class: "i" }, icon(got ? a.icon : "lock")), h("div", null, h("b", null, a.name), h("div", { class: "small muted" }, `${a.desc} · ${a.xp} XP`))); }
 
@@ -389,7 +405,7 @@ export class Screens {
   scr_help() {
     this.root.appendChild(h("div", { class: "screen full" }, h("div", { class: "topbar" }, this.back(), h("h1", null, "How to Play"), this.btn(["Try the tutorial ", icon("right")], () => this.show("tutorial"), "btn primary", { style: { marginLeft: "auto" } })),
       h("div", { class: "panel" }, this.helpContent()),
-      h("div", { class: "panel", style: { marginTop: "14px" } }, h("h3", null, "Tips"), h("ul", { class: "small", style: { margin: 0, paddingLeft: "18px", lineHeight: 1.8 } }, ["Move the goalie before you shoot: a pass across the ice into a one-timer beats almost anyone.", "Aim for the side he isn't covering, and shoot low when he's already down.", "Tired players are slow and miss passes. Change lines when the puck is deep in their end.", "Stay between the puck and your net, and poke instead of chasing big hits.", "Down a goal late? Pull your goalie for an extra attacker.", "Win games to earn coach XP: level up for new rinks, pucks and Legend difficulty."].map((t) => h("li", null, t))))));
+      h("div", { class: "panel", style: { marginTop: "14px" } }, h("h3", null, "Tips"), h("ul", { class: "small", style: { margin: 0, paddingLeft: "18px", lineHeight: 1.8 } }, ["Move the goalie before you shoot: a pass across the ice into a one-timer beats almost anyone.", "Aim for the side he isn't covering, and shoot low when he's already down.", "Tired players are slow and miss passes. Change lines when the puck is deep in their end.", "Stay between the puck and your net, and poke instead of chasing big hits.", "Down a goal late? Pull your goalie for an extra attacker.", "Win games to earn coach XP: level up for new rinks, pucks and Legend difficulty.", "Quick, season and Be a Pro games earn Hockey points: 250 for each goal you score, plus or minus 250 for each goal you win or lose by, times the difficulty (Rookie x0.5, Pro x1, All-Star x1.5, Legend x2). Your best single game is your score on the leaderboard."].map((t) => h("li", null, t))))));
     this.escTo("main");
   }
 }

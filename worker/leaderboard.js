@@ -3,6 +3,7 @@
 //
 //   leaderboards/rhythmRunner  { entries: [{ uid, name, photo, role, score }], updatedAt }
 //   leaderboards/footballBest  the same, by best single game; its scores are kept by worker/football.js
+//   leaderboards/hockeyBest    the same as footballBest, for hockey
 //   leaderboards/carzzyXp      the same, by total XP; kept by worker/xp.js
 //
 // role is the player's staff role (staffRoles/{uid}, from .github/staff.json),
@@ -30,6 +31,7 @@ const BOARDS = [
   // namesFrom: the board of total points this one replaced, for the names of
   // accounts without a usernames/{uid} record when this one is first built.
   { doc: "leaderboards/footballBest", scores: "footballScores", field: "best", namesFrom: "leaderboards/football" },
+  { doc: "leaderboards/hockeyBest", scores: "hockeyScores", field: "best" },
   // Carzzy XP: updated by worker/xp.js as players earn it.
   { doc: "leaderboards/carzzyXp", scores: "xpPlayers", field: "xp" },
 ];
@@ -285,9 +287,11 @@ function reply(data, status = 200) {
 //
 //   POST /api/admin/rhythm-runner   body: { idToken, uid, score }
 //   POST /api/admin/football        the same
+//   POST /api/admin/hockey          the same
 // score: a whole number to set the player's best score to (lower too), or null
 // to delete it. Rhythm Runner's is carzzyPlayers/{uid}.RRBest and deleting
-// removes the document; Football's is footballScores/{uid}.best and deleting
+// removes the document; Football's and Hockey's are footballScores/{uid}.best and
+// hockeyScores/{uid}.best and deleting
 // sets it to 0, keeping the player's other totals. Only accounts allowlisted in
 // adminUsers/{uid} ({ enabled: true }) may call it. The board document is
 // updated straight after, like a player's own sync.
@@ -317,6 +321,7 @@ function adminReply(data, status = 200) {
 export const adminLeaderboardRoutes = {
   "POST /api/admin/rhythm-runner": (request, env) => adminSetScore(request, env, "carzzyPlayers", "RRBest", true),
   "POST /api/admin/football": (request, env) => adminSetScore(request, env, "footballScores", "best", false),
+  "POST /api/admin/hockey": (request, env) => adminSetScore(request, env, "hockeyScores", "best", false),
 };
 
 async function adminSetScore(request, env, collection, field, deleteDoc) {

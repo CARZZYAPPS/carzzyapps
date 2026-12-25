@@ -358,6 +358,16 @@ service cloud.firestore {
       allow create, update: if false;
     }
 
+    // Hockey leaderboard points per player. Only the Worker adds them
+    // (worker/football.js); players can read their own and delete it along
+    // with the rest of their data. Allowlisted admins can list them for the
+    // admin.carzzyapps.com Hockey page, which edits through the Worker.
+    match /hockeyScores/{uid} {
+      allow read: if isCremaRushAdmin();
+      allow get, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if false;
+    }
+
     // Carzzy XP (worker/xp.js). Only the Worker awards it, so players can't
     // give themselves XP; they can read their own and delete it along with
     // the rest of their data. Allowlisted admins (adminUsers, the
