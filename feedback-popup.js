@@ -9,7 +9,7 @@
   const submissionStorageKey = "carzzyFeedbackSubmitted";
   const dismissalStorageKey = "carzzyFeedbackDismissedAt";
   const activeTimeStorageKey = "carzzyFeedbackActiveMs";
-  // Set when someone closes the "Send Feedback" button with its ×.
+  // Set when someone closes the "Send Feedback" button with its close icon.
   // The button then stays hidden on every page until the browser tab is closed
   // (sessionStorage); the footer's "Send feedback" link still opens the form.
   const launcherHiddenStorageKey = "carzzyFeedbackLauncherHidden";
@@ -24,6 +24,7 @@
   const AUTO_OPEN_AFTER_MS = 3 * 60 * 1000;
   const dismissalDurationMs = 7 * 24 * 60 * 60 * 1000;
   const TICK_MS = 5000;
+  const CLOSE_ICON = '<svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
 
   const launcherStyles = document.createElement("style");
   launcherStyles.textContent = `
@@ -85,14 +86,14 @@
       min-width: 0 !important;
       min-height: 0 !important;
       margin: 0 !important;
-      padding: 0 0 2px !important;
+      padding: 0 !important;
       border: 1px solid #00d1b2 !important;
       border-radius: 50% !important;
       appearance: none !important;
       background: #080a09 !important;
       box-shadow: 0 2px 8px rgb(0 0 0 / 45%) !important;
       color: #00d1b2 !important;
-      font: 700 15px/1 'Segoe UI', sans-serif !important;
+      font: 700 13px/1 'Segoe UI', sans-serif !important;
       letter-spacing: normal !important;
       text-transform: none !important;
       transform: none !important;
@@ -214,93 +215,138 @@
           position: fixed;
           inset: 0;
           z-index: 10000;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 10px;
-          padding: 12px;
-          background: rgb(0 0 0 / 78%);
+          display: grid;
+          place-items: center;
+          padding: 16px;
+          background: rgb(0 0 0 / 72%);
+          animation: feedback-popup-in 160ms ease-out;
         }
 
+        @keyframes feedback-popup-in {
+          from { opacity: 0; }
+        }
+
+        /* Same card as the poll popup. */
         #feedback-popup .feedback-popup__dialog {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          width: min(464px, 100%);
-          max-height: calc(100dvh - 68px);
+          position: relative;
+          box-sizing: border-box;
+          width: min(480px, 100%);
+          overflow: hidden;
+          border: 1px solid #00d1b2;
+          border-radius: 16px;
+          background: #0d1110;
+          box-shadow: 0 20px 70px rgb(0 0 0 / 55%);
         }
 
+        /* The form reports its height once it loads (see handleMessage). */
         #feedback-popup iframe {
           display: block;
           width: 100%;
-          height: min(640px, calc(100dvh - 68px));
+          height: 560px;
+          max-height: calc(100dvh - 34px);
           border: 0;
-          border-radius: 16px;
-          background: transparent;
+          background: #0d1110;
+          color-scheme: dark;
+          opacity: 0;
+          transition: opacity 160ms ease;
+        }
+
+        #feedback-popup iframe.is-ready {
+          opacity: 1;
+        }
+
+        #feedback-popup .feedback-popup__dialog:focus {
+          outline: none;
         }
 
         #feedback-popup .feedback-popup__close {
+          position: absolute;
+          top: 14px;
+          right: 14px;
           display: grid;
-          width: 34px;
-          height: 34px;
-          flex: 0 0 34px;
           place-items: center;
-          padding: 0 0 2px;
-          border: 1px solid #00d1b2;
+          width: 36px;
+          height: 36px;
+          min-width: 0;
+          min-height: 0;
+          margin: 0;
+          padding: 0;
+          border: 0;
           border-radius: 50%;
-          background: #080a09;
-          color: #00d1b2;
-          font: 700 23px/1 'Segoe UI', sans-serif;
+          background: #0d1110;
+          box-shadow: none;
+          color: #a9b4af;
+          font-size: 18px;
           cursor: pointer;
         }
 
-        #feedback-popup .feedback-popup__close:hover,
-        #feedback-popup .feedback-popup__close:focus-visible {
-          background: #00d1b2;
-          color: #080a09;
+        #feedback-popup .feedback-popup__close:hover {
+          background: #1b2421;
+          color: #fff;
         }
 
         #feedback-popup .feedback-popup__close:focus-visible {
           outline: 2px solid #fff;
-          outline-offset: 3px;
+          outline-offset: 2px;
         }
 
+        @media (prefers-reduced-motion: reduce) {
+          #feedback-popup { animation: none; }
+          #feedback-popup iframe { transition: none; }
+        }
       </style>
-      <div class="feedback-popup__dialog" role="dialog" aria-modal="true" aria-label="Carzzy Apps feedback">
-        <iframe src="/feedback/?embed=1" title="Carzzy Apps feedback form"></iframe>
-        <button class="feedback-popup__close" type="button" aria-label="Close feedback form">×</button>
+      <div class="feedback-popup__dialog" role="dialog" aria-modal="true" aria-label="Send feedback" tabindex="-1">
+        <button class="feedback-popup__close" type="button" aria-label="Close feedback form">${CLOSE_ICON}</button>
+        <iframe src="/feedback/?embed=1" title="Feedback form"></iframe>
       </div>
     `;
 
+    const dialog = overlay.querySelector(".feedback-popup__dialog");
     const closeButton = overlay.querySelector(".feedback-popup__close");
     const frame = overlay.querySelector("iframe");
 
-    function closePopup(submitted = false) {
-      if (submitted) saveSubmissionStatus(true);
+    const previousFocus = document.activeElement;
+    let submitted = false;
+
+    function closePopup() {
       // Closing a popup that opened by itself without sending counts as
       // "not now", so it waits before asking again.
-      else if (openedAutomatically) saveDismissalStatus();
+      if (openedAutomatically && !submitted) saveDismissalStatus();
       overlay.remove();
       document.documentElement.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeydown);
       window.removeEventListener("message", handleMessage);
+      document.removeEventListener("focusin", keepFocus);
+      previousFocus?.focus?.({ preventScroll: true });
     }
 
     function handleKeydown(event) {
       if (event.key === "Escape") closePopup();
     }
 
+    // Tabbing out of the popup goes back to its first button.
+    function keepFocus(event) {
+      if (!overlay.contains(event.target)) closeButton.focus({ preventScroll: true });
+    }
+
+    // Messages from /feedback/. After sending, the form shows a thank-you with
+    // a Done button, so the popup stays open until that's pressed.
     function handleMessage(event) {
-      if (
-        event.origin === window.location.origin
-        && event.source === frame.contentWindow
-        && event.data?.type === "carzzy-feedback-submitted"
-      ) {
-        closePopup(true);
+      if (event.origin !== window.location.origin || event.source !== frame.contentWindow) return;
+      const { type, height } = event.data || {};
+      if (type === "carzzy-feedback-height" && height > 0) {
+        frame.style.height = `${height}px`;
+        frame.classList.add("is-ready");
+      } else if (type === "carzzy-feedback-submitted") {
+        submitted = true;
+        saveSubmissionStatus(true);
+      } else if (type === "carzzy-feedback-close") {
+        closePopup();
       }
     }
 
+    // Show the page even if it never reports a height.
+    frame.addEventListener("load", () => frame.classList.add("is-ready"));
     closeButton.addEventListener("click", () => closePopup());
     overlay.addEventListener("click", (event) => {
       if (event.target === overlay) closePopup();
@@ -309,7 +355,8 @@
     window.addEventListener("message", handleMessage);
     document.documentElement.style.overflow = "hidden";
     document.body.append(overlay);
-    closeButton.focus({ preventScroll: true });
+    document.addEventListener("focusin", keepFocus);
+    dialog.focus({ preventScroll: true });
   }
 
   function isLauncherHidden() {
@@ -337,7 +384,7 @@
     const close = document.createElement("button");
     close.id = "feedback-launcher-close";
     close.type = "button";
-    close.textContent = "×";
+    close.innerHTML = CLOSE_ICON;
     close.setAttribute("aria-label", "Hide the Send Feedback button");
     close.title = "Hide";
     close.addEventListener("click", () => {
