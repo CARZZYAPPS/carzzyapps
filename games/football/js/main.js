@@ -1226,8 +1226,7 @@ try {
   } else if (shouldShowTutorial()) {
     // first time playing: open the tutorial (once; signed in, the saved profile remembers it)
     window.carzzyFootball.screens.show("tutorial", { first: true });
-    markTutorialShown();
-    if (isSignedIn()) saveProfile(window.carzzyFootball.profile);
+    markTutorialShown(() => saveProfile(window.carzzyFootball.profile));
   }
   if (!isSignedIn()) toast("Sign in to save your progress and seasons.", "info");
 } catch (err) {

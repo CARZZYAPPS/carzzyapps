@@ -92,9 +92,12 @@ export function shouldShowTutorial() {
   if (authUser) return hasSave === false;
   try { return !localStorage.getItem(tutorialKey()); } catch { return false; /* storage blocked: it would open on every visit */ }
 }
-// Signed in, saving the profile is what stops it from opening again, so the caller does that.
-export function markTutorialShown() {
-  if (authUser) return;
+// Signed in, saving the profile (`save`) is what stops it from opening again. While the under-construction
+// screen covers the page nobody has seen it, so this waits until that's gone.
+export function markTutorialShown(save) {
+  const gate = document.getElementById("uc-gate");
+  if (gate && !gate.hidden) { setTimeout(() => markTutorialShown(save), 1000); return; }
+  if (authUser) { save(); return; }
   try { localStorage.setItem(tutorialKey(), "1"); } catch { /* storage blocked */ }
 }
 

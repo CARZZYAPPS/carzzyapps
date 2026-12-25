@@ -706,8 +706,7 @@ try {
   } else if (shouldShowTutorial()) {
     // first time playing: open the tutorial (once; signed in, the saved profile remembers it)
     app.screens.show("tutorial", { first: true });
-    markTutorialShown();
-    if (isSignedIn()) saveProfile(app.profile);
+    markTutorialShown(() => saveProfile(app.profile));
   }
   if (!isSignedIn()) toast("Sign in to save your progress and seasons.", "info");
 } catch (err) {
