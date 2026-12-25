@@ -160,6 +160,22 @@ layout: null
                 </a>
         </section>
 
+        <!-- GAMES -->
+        <section class="sec reveal">
+            <div class="sh">
+                <div>
+                    <span class="eyebrow"><span data-cz="count" data-cat="games"></span> to play</span>
+                    <h2>Games</h2>
+                </div>
+                <div class="sh-actions">
+                    <button class="arrow-btn" type="button" data-shelf-btn="prev" aria-controls="shelf-games" aria-label="Scroll games left"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg></button>
+                    <button class="arrow-btn" type="button" data-shelf-btn="next" aria-controls="shelf-games" aria-label="Scroll games right"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
+                    <a class="see-all" href="/games/">See all <svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+                </div>
+            </div>
+            <div class="cz-shelf" id="shelf-games" data-cz="shelf" data-cat="games"></div>
+        </section>
+
         <!-- LEADERBOARDS: the top 5 is live (see /home-leaderboard.js) -->
         <section class="sec reveal" id="leaderboards" style="scroll-margin-top: 90px;">
             <div class="sh">
@@ -190,22 +206,6 @@ layout: null
             </div>
             <script src="/firebase-config.js" defer></script>
             <script src="/home-leaderboard.js?v=1" defer></script>
-        </section>
-
-        <!-- GAMES -->
-        <section class="sec reveal">
-            <div class="sh">
-                <div>
-                    <span class="eyebrow"><span data-cz="count" data-cat="games"></span> to play</span>
-                    <h2>Games</h2>
-                </div>
-                <div class="sh-actions">
-                    <button class="arrow-btn" type="button" data-shelf-btn="prev" aria-controls="shelf-games" aria-label="Scroll games left"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4L3 8l4 4"/></svg></button>
-                    <button class="arrow-btn" type="button" data-shelf-btn="next" aria-controls="shelf-games" aria-label="Scroll games right"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
-                    <a class="see-all" href="/games/">See all <svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" style="vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
-                </div>
-            </div>
-            <div class="cz-shelf" id="shelf-games" data-cz="shelf" data-cat="games"></div>
         </section>
 
         <!-- AD BREAK-->
