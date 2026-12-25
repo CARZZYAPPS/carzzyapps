@@ -1,7 +1,8 @@
 // Keyboard, mouse, gamepad and touch input (touch.js fills in this.touch). The mouse steers toward the pointer until a
 // movement key is pressed, and moving the mouse takes over again. Each frame it becomes what the engine takes:
 // { mx, mz, sprint, pressed: Set, held: Set, mouse, aim }, with the actions shoot, pass, check, dekeL, dekeR (left and
-// right), deke (whichever way he's steering, for one button), change and pull.
+// right), deke (whichever way he's steering, for one button), change and pull. A second shoot press right after the first
+// also adds slap.
 const KEYS = {
   Space: "shoot", KeyR: "pass", KeyF: "check", KeyQ: "dekeL", KeyE: "dekeR", KeyC: "change", KeyG: "pull",
   KeyJ: "shoot", KeyK: "pass", KeyL: "check", KeyI: "deke",
@@ -13,12 +14,13 @@ const MOVE = {
 const MOUSE = { 0: "shoot", 2: "pass", 1: "check" };
 // gamepad buttons (standard layout)
 const PAD = { 0: "pass", 1: "check", 2: "shoot", 3: "deke", 4: "dekeL", 5: "dekeR", 7: "shoot", 8: "change", 12: "pull" };
+const DOUBLE = 280;   // ms between the two presses of a slap shot
 const PAD_MENU = { 0: "Enter", 1: "Escape", 9: "Escape", 12: "ArrowUp", 13: "ArrowDown", 14: "ArrowLeft", 15: "ArrowRight" };
 
 export class Input {
   constructor(canvas) {
     this.down = new Set(); this.queue = new Set(); this.listeners = [];
-    this.padPrev = []; this.usingPad = false;
+    this.padPrev = []; this.usingPad = false; this.shotAt = -1e9;
     this.touch = { x: 0, y: 0, sprint: false, held: new Set() };
     this.mouse = new Set();
     this.mouseSteer = true;       // the setting
@@ -46,7 +48,7 @@ export class Input {
       if (MOVE[e.code]) this.steer = "keys";
       if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
       if (!this.down.has(e.code)) {
-        if (KEYS[e.code]) this.queue.add(KEYS[e.code]);
+        if (KEYS[e.code]) this.press(KEYS[e.code]);
         for (const fn of this.listeners) fn(e.code);
       }
       this.down.add(e.code);
@@ -58,7 +60,7 @@ export class Input {
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "touch" || !MOUSE[e.button]) return;
       e.preventDefault();
-      this.queue.add(MOUSE[e.button]); this.mouse.add(MOUSE[e.button]);
+      this.press(MOUSE[e.button]); this.mouse.add(MOUSE[e.button]);
       this.usingPad = false;
     });
     addEventListener("pointerup", (e) => { if (e.pointerType !== "touch") this.mouse.delete(MOUSE[e.button]); });
@@ -67,6 +69,13 @@ export class Input {
   // what the player is using: "touch", "pad", "mouse" or "keys"
   get device() { return this.touchMode ? "touch" : this.usingPad ? "pad" : this.mouseSteer && this.steer === "mouse" ? "mouse" : "keys"; }
   setTouchMode(on) { this.touchMode = on; document.documentElement.classList.toggle("gp-touch", on); }
+  press(act, to = this.queue) {
+    to.add(act);
+    if (act !== "shoot") return;
+    const now = performance.now(), twice = now - this.shotAt < DOUBLE;
+    if (twice) to.add("slap");
+    this.shotAt = twice ? -1e9 : now;
+  }
   onKey(fn) { this.listeners.push(fn); }
   clear() { this.down.clear(); this.queue.clear(); this.mouse.clear(); }
 
@@ -86,7 +95,7 @@ export class Input {
       const edge = pad.buttons.map((b, i) => b.pressed && !this.padPrev[i]);
       if (menu) { for (const i in PAD_MENU) if (edge[i]) for (const fn of this.listeners) fn(PAD_MENU[i]); }
       else {
-        for (const i in PAD) { if (edge[i]) pressed.add(PAD[i]); if (on(+i)) held.add(PAD[i]); }
+        for (const i in PAD) { if (edge[i]) this.press(PAD[i], pressed); if (on(+i)) held.add(PAD[i]); }
         if (edge[9]) for (const fn of this.listeners) fn("Escape");
         if (edge[10]) for (const fn of this.listeners) fn("KeyV");
         if (on(6)) sprint = true;

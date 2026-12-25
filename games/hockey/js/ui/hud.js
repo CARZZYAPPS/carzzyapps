@@ -123,10 +123,10 @@ export class Hud {
     if (key === this.hintKey) return;
     this.hintKey = key;
     const pro = !!M.cfg.pro, L = {
-      puck: [["SPACE", "shoot (hold for power)"], ["RIGHT CLICK", "pass"], ["Q", "deke left"], ["E", "deke right"], ["F", "dump it in"], mouse ? ["POINT", "far away to sprint"] : ["SHIFT", "sprint"]],
+      puck: [["SPACE", "shoot (twice fast: slap shot)"], ["RIGHT CLICK", "pass"], ["Q", "deke left"], ["E", "deke right"], ["F", "dump it in"], mouse ? ["POINT", "far away to sprint"] : ["SHIFT", "sprint"]],
       mate: pro ? [["SPACE", "one-timer as the pass arrives"], ["RIGHT CLICK", "call for the pass"], ["C", "change lines"]] : [["SPACE", "one-timer as the pass arrives"], ["C", "change lines"]],
       defend: [["SPACE", "poke check"], ["F", "body check"], ["Q", "block a shot"], pro ? null : ["RIGHT CLICK", "switch player"], ["C", "change lines"]],
-      face: [["SPACE", "win the draw, as soon as the puck drops"]], goalie: [["SPACE", "poke check"]], solo: [["SPACE", "shoot"], ["Q", "deke left"], ["E", "deke right"]],
+      face: [["SPACE", "win the draw, as soon as the puck drops"]], goalie: [["SPACE", "poke check"]], solo: [["SPACE", "shoot (twice fast: slap shot)"], ["Q", "deke left"], ["E", "deke right"]],
     }[ctx];
     show(E.hint, L);
     if (L) mount(E.hint, L.filter(Boolean).map(([k, t]) => h("div", null, kbd((mouse && MOUSE_KEYS[k]) || k), " ", t)));

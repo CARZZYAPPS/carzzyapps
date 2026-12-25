@@ -12,6 +12,8 @@ const PERIOD = 1200;            // game seconds in a period
 const OT_LEN = 300;
 export const RULES = { penalties: true, offside: true, icing: true };
 export const FOULS = { trip: "Tripping", hook: "Hooking", board: "Boarding", interfere: "Interference", charge: "Charging" };
+// how far a person winds up before the shot goes: a wrist shot (0.3 seconds, time for a second press) and a slap shot
+const WRIST_AT = 0.375, WRIST_MAX = 0.44, SLAP_AT = 0.75;
 const NO_INPUT = { mx: 0, mz: 0, sprint: false, pressed: new Set(), held: new Set() };
 
 const newLine = () => ({ g: 0, a: 0, sog: 0, hit: 0, blk: 0, pim: 0, toi: 0, fow: 0, fol: 0, pm: 0, tk: 0, ppg: 0, sv: 0, sa: 0, ga: 0 });
@@ -809,11 +811,14 @@ export class Match {
     const { mx, mz } = inp, has = this.puck.owner === b.i, A = this.att(b.side);
     if (this.isG(b)) return this.controlGoalie(b, inp, dt);
     if (has) {
-      if (inp.pressed.has("shoot") || (inp.held.has("shoot") && b.wind < 0 && b.armed)) b.wind = 0;
+      // One press is a wrist shot (it waits a moment for a second press, and holding it gives time to aim). Two are a slap shot.
+      const slap = inp.pressed.has("slap");
+      if (b.wind < 0 && (slap || inp.pressed.has("shoot") || (inp.held.has("shoot") && b.armed))) { b.wind = 0; b.slap = false; }
+      if (slap) b.slap = true;
       b.armed = false;
       if (b.wind >= 0) {
-        b.wind = Math.min(1, b.wind + dt / 0.8);
-        if (!inp.held.has("shoot")) {
+        b.wind = Math.min(b.slap ? 1 : WRIST_MAX, b.wind + dt / 0.8);
+        if (!inp.held.has("shoot") && b.wind >= (b.slap ? SLAP_AT : WRIST_AT)) {
           const [ax, ay] = this.userAim(b, inp, A);
           this.skate(b, mx, mz, false, dt);
           return this.shoot(b, { power: b.wind, ax, ay });

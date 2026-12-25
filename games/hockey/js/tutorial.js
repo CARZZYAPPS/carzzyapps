@@ -154,8 +154,8 @@ export class Tutorial {
       if (up > G - 1.5) return { say: ["You went past the net. Skate back out in front of it"], mark: at(0, G - 9, 2) };
       if (toNet > range && c.wind < 0) return { say: [pointer ? "Point at" : "Skate to", " the yellow light, in front of their net"], mark: at(0, G - range + 3, 2) };
       const net = at(0, G, 1.5);
-      if (id === "slap") return c.wind < 0 ? { say: ["Press and HOLD ", b("shoot")], hot: true, mark: net } : c.wind < 0.55 ? { say: ["Keep holding ", b("shoot"), "..."], mark: net } : { say: ["LET GO NOW!"], hot: true, mark: net };
-      if (id === "wrist") return { say: ["Tap ", b("shoot"), " to shoot"], hot: true, mark: net };
+      if (id === "slap") return c.wind >= 0 && c.slap ? { say: ["Here comes the slap shot!"], mark: net } : { say: [dev === "touch" ? "Tap " : "Press ", b("shoot"), " TWICE, fast"], hot: true, mark: net };
+      if (id === "wrist") return { say: ["Tap ", b("shoot"), " once to shoot"], hot: true, mark: net };
       // the corner the goalie leaves open
       const g = M.goalie(1 - u), corner = { x: (g.x - c.x * 0.1 > 0 ? -1 : 1) * RINK.NET_W * 0.82, z: G * A, r: 0.45 };
       return { say: pointer ? ["Point at the yellow light in the open corner, then ", b("shoot")] : ["Hold ", b("shoot"), ", steer left or right to pick a corner, then let go"], hot: true, mark: corner };
