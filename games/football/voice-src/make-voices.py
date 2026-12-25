@@ -12,8 +12,11 @@ Every take is checked with speech recognition and said again if words went wrong
 already in the cache folder aren't recorded again. All of it takes about an hour, on every
 processor core at once. Then change VERSION in js/voice.js.
 
-To fix how one player's name is said, add it to SAY below and put the name after the cache
-folder. Only that name is recorded, and every other recording stays as it is.
+With "changed" after the cache folder, only lines and names that have no recording yet are
+recorded, and every other recording stays as it is. Names after that are recorded again too
+(after adding one to SAY below, say).
+
+A take in takes/, like takes/kamienny-lo.wav, is used as it is instead of recording that name.
 """
 import difflib, hashlib, json, os, re, shutil, subprocess, sys
 
@@ -25,16 +28,36 @@ OUT = os.path.join(HERE, "..", "voice")
 RATE = 24000
 TRIES = 4
 # names the model gets wrong: how to spell them so it says them right
-SAY = {"Kamienny": "Kommi-Enny"}  # KAH-mee-EH-nee
+SAY = {}
 
 cache = sys.argv[1]
 os.makedirs(cache, exist_ok=True)
 jobs = json.loads(subprocess.check_output(["node", "--no-warnings", os.path.join(HERE, "jobs.mjs")]))
-only = sys.argv[2] if len(sys.argv) > 2 else None
-if only:
-    jobs = [{**j, "items": [i]} for j in jobs for i in j["items"] if i["key"].startswith(f"name:{only}:")]
-    if not jobs:
-        sys.exit(f"No player is called {only}.")
+old = {}       # recordings to keep: key -> MP3
+if "changed" in sys.argv[2:3]:
+    for key, (f, start, length) in json.load(open(os.path.join(OUT, "index.json"))).items():
+        with open(os.path.join(OUT, f), "rb") as h:
+            h.seek(start)
+            old[key] = h.read(length)
+    for name in sys.argv[3:]:
+        for tone in ("lo", "hi"):
+            del old[f"name:{name}:{tone}"]
+
+
+def slug(key):
+    return re.sub(r"[^a-z0-9]+", "-", key.split(":")[1].lower())
+
+
+def picked(key):
+    """The hand-picked take of a name, if there is one."""
+    f = os.path.join(HERE, "takes", f"{slug(key)}-{key.split(':')[-1]}.wav") if key.startswith("name:") else ""
+    return f if os.path.exists(f) else None
+
+
+# one job for each piece that's kept or picked, so the rest are still recorded together
+order = [i["key"] for j in jobs for i in j["items"]]
+ready = [{**j, "items": [i]} for j in jobs for i in j["items"] if i["key"] in old or picked(i["key"])]
+jobs = [{**j, "items": left} for j in jobs if (left := [i for i in j["items"] if i["key"] not in old and not picked(i["key"])])]
 
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 TENS = "x x twenty thirty forty fifty sixty seventy eighty ninety".split()
@@ -201,15 +224,23 @@ def mp3(pcm):
     return r.stdout
 
 
-packs, index = {}, {}
-if only:
-    index = json.load(open(os.path.join(OUT, "index.json")))
-else:
-    shutil.rmtree(OUT, ignore_errors=True)
-    os.makedirs(os.path.join(OUT, "names"))
-for job in jobs:
-    a, _ = sf.read(path(job) + ".wav", dtype="float32")
-    for item, (start, end) in zip(job["items"], json.load(open(path(job) + ".json"))["parts"]):
+done = {}      # key -> (file, MP3)
+for job in ready + jobs:
+    first = job["items"][0]["key"]
+    if first in old:
+        a, parts = None, [(0, 0)]
+    elif picked(first):
+        a, _ = sf.read(picked(first), dtype="float32")
+        parts = [(0, len(a))]
+    else:
+        a, _ = sf.read(path(job) + ".wav", dtype="float32")
+        parts = json.load(open(path(job) + ".json"))["parts"]
+    for item, (start, end) in zip(job["items"], parts):
+        key = item["key"]
+        f = f"names/{slug(key)}.bin" if key.startswith("name:") else job["who"] + ".bin"
+        if key in old:
+            done[key] = (f, old[key])
+            continue
         pcm = a[start:end].copy()
         # the same loudness for everything; shouting is louder
         loud = pcm[np.abs(pcm) > 0.02]
@@ -217,12 +248,16 @@ for job in jobs:
         fade = int(0.008 * RATE)
         pcm[:fade] *= np.linspace(0, 1, fade)
         pcm[-fade:] *= np.linspace(1, 0, fade)
-        key = item["key"]
-        f = f"names/{re.sub(r'[^a-z0-9]+', '-', key.split(':')[1].lower())}.bin" if key.startswith("name:") else job["who"] + ".bin"
-        data = mp3(pcm)
-        pack = packs.setdefault(f, bytearray())
-        index[key] = [f, len(pack), len(data)]
-        pack += data
+        done[key] = (f, mp3(pcm))
+
+shutil.rmtree(OUT, ignore_errors=True)
+os.makedirs(os.path.join(OUT, "names"))
+packs, index = {}, {}
+for key in order:
+    f, data = done[key]
+    pack = packs.setdefault(f, bytearray())
+    index[key] = [f, len(pack), len(data)]
+    pack += data
 for f, data in packs.items():
     with open(os.path.join(OUT, f), "wb") as h:
         h.write(data)

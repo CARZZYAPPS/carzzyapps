@@ -1,4 +1,5 @@
-// The commentators: Cal Whitlock calls the plays and Duke Marlow adds the analysis.
+// The commentators: Chip Gallagher calls the plays and Tank Kowalski adds the analysis.
+// In the code and the recordings they go by the names of their voices, cal and duke.
 // They only watch: lines are picked from the engine's events ("call" after every play,
 // "carry", "throw", ... during it) and nothing here changes the game or uses its random
 // numbers. What they can say is in commentary-lines.js; the recordings are played by
@@ -10,7 +11,7 @@ import { h, mount } from "./ui/dom.js";
 import { CAL, DUKE, TALK, PLAYERS, CLUBS, HOME, AWAY, fillLine } from "./commentary-lines.js";
 import { Voice } from "./voice.js";
 
-export const BOOTH = { cal: "Cal Whitlock", duke: "Duke Marlow" };
+export const BOOTH = { cal: "Chip Gallagher", duke: "Tank Kowalski" };
 
 // How much a line matters. A line cuts off one that matters less; BIG cuts off anything but another BIG.
 const CHAT = 0, LIVE = 1, RESULT = 2, BIG = 3;
