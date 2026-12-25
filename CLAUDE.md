@@ -17,10 +17,10 @@
 - Usernames and Football team/player names use the same word filter, `isInappropriate` in `/auth/name-filter.js`. Uploaded profile pictures (`POST /api/profile/photo`) and Football logos (`POST /api/football/logo`) are checked by the same Workers AI picture check in `worker/picture-check.js` before they're uploaded to Cloudinary; add any new picture upload there too.
 
 ## Leaderboards
-- Each game's top 100 is one Firestore document (`leaderboards/rhythmRunner`, `leaderboards/football`), so a leaderboard page loads with one read. Only the Worker writes it (`worker/leaderboard.js`, `POST /api/leaderboard/sync`). Pages call `syncLeaderboards(user)` from `/auth/leaderboards.js` after a new best score, a username or picture change, or deleting player data; don't read player docs one by one on leaderboard pages.
+- Each game's top 100 is one Firestore document (`leaderboards/rhythmRunner`, `leaderboards/footballBest`), so a leaderboard page loads with one read. Only the Worker writes it (`worker/leaderboard.js`, `POST /api/leaderboard/sync`). Pages call `syncLeaderboards(user)` from `/auth/leaderboards.js` after a new best score, a username or picture change, or deleting player data; don't read player docs one by one on leaderboard pages.
 
-- The leaderboard pages share `_includes/leaderboard-style.html` and `_includes/leaderboard-board.html`; add a board to `BOARDS` in `worker/leaderboard.js`.
-- Football points (score, point differential, difficulty) are defined only in `games/football/js/engine/points.js`, used by both the page and `worker/football.js`, which adds each quick, season and Be a Pro game to `footballScores/{uid}`. Online, simulated and tutorial games don't count.
+- The leaderboard pages share `_includes/leaderboard-style.html` and `_includes/leaderboard-board.html`; add a board to `BOARDS` in `worker/leaderboard.js`. Admins edit Rhythm Runner and Football scores on `admin.carzzyapps.com` through `POST /api/admin/rhythm-runner` and `/api/admin/football`.
+- Football points (score, point differential, difficulty) are defined only in `games/football/js/engine/points.js`, used by both the page and `worker/football.js`, which saves each quick, season and Be a Pro game in `footballScores/{uid}`. The board ranks by `best` (most points in one game), not total points. Online, simulated and tutorial games don't count.
 
 ## Writing
 - Use American English spelling in everything on the site and in code comments (color, center, favorite, canceled), not British (colour, centre, favourite, cancelled).

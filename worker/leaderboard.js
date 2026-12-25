@@ -2,7 +2,7 @@
 // leaderboard page loads it with a single read instead of one per player.
 //
 //   leaderboards/rhythmRunner  { entries: [{ uid, name, photo, role, score }], updatedAt }
-//   leaderboards/football      the same; its scores are kept by worker/football.js
+//   leaderboards/footballBest  the same, by best single game; its scores are kept by worker/football.js
 //   leaderboards/carzzyXp      the same, by total XP; kept by worker/xp.js
 //
 // role is the player's staff role (staffRoles/{uid}, from .github/staff.json),
@@ -16,7 +16,9 @@
 // a new best score, a new username or picture, or deleting their data. It
 // rereads that one player's scores (see BOARDS), username and
 // picture (usernames/{uid}) and puts them in, moves them or takes them out.
-// If a document doesn't exist yet it's built from everyone's scores.
+// If a document doesn't exist yet it's built from everyone's scores; a page that
+// finds its board missing asks for that with POST /api/leaderboard/build, which
+// needs no sign-in and does nothing to boards that exist.
 
 import { verifyIdToken, serviceAccount, b64urlEncode } from "./shared-session.js";
 
@@ -25,7 +27,9 @@ const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databas
 const SIZE = 100;
 const BOARDS = [
   { doc: "leaderboards/rhythmRunner", scores: "carzzyPlayers", field: "RRBest" },
-  { doc: "leaderboards/football", scores: "footballScores", field: "points" },
+  // namesFrom: the board of total points this one replaced, for the names of
+  // accounts without a usernames/{uid} record when this one is first built.
+  { doc: "leaderboards/footballBest", scores: "footballScores", field: "best", namesFrom: "leaderboards/football" },
   // Carzzy XP: updated by worker/xp.js as players earn it.
   { doc: "leaderboards/carzzyXp", scores: "xpPlayers", field: "xp" },
 ];
@@ -45,6 +49,13 @@ export const leaderboardRoutes = {
     }
     const token = await accessToken(env);
     for (const board of BOARDS) await syncPlayer(token, board, claims);
+    return reply({ ok: true });
+  },
+
+  "POST /api/leaderboard/build": async (request, env) => {
+    const token = await accessToken(env);
+    const docs = await getDocs(token, BOARDS.map((b) => b.doc));
+    for (const [i, board] of BOARDS.entries()) if (!docs[i]) await rebuild(token, board);
     return reply({ ok: true });
   },
 };
@@ -95,6 +106,10 @@ async function syncPlayer(token, board, claims) {
 // `known` (the old entries) keeps names of older accounts without a
 // usernames/{uid} record, which only their own sign-in token can supply.
 async function rebuild(token, board, precondition = { exists: false }, known = []) {
+  if (!known.length && board.namesFrom) {
+    const old = await getDoc(token, board.namesFrom);
+    known = (old && decode(old.fields && old.fields.entries)) || [];
+  }
   const rows = await firestore(token, `${DOCS}:runQuery`, {
     structuredQuery: {
       from: [{ collectionId: board.scores }],
@@ -265,8 +280,11 @@ function reply(data, status = 200) {
 // ---------- Admin edits (admin.carzzyapps.com) ----------
 //
 //   POST /api/admin/rhythm-runner   body: { idToken, uid, score }
-// score: a whole number to set carzzyPlayers/{uid}.RRBest to (lower too),
-// or null to delete the player's score. Only accounts allowlisted in
+//   POST /api/admin/football        the same
+// score: a whole number to set the player's best score to (lower too), or null
+// to delete it. Rhythm Runner's is carzzyPlayers/{uid}.RRBest and deleting
+// removes the document; Football's is footballScores/{uid}.best and deleting
+// sets it to 0, keeping the player's other totals. Only accounts allowlisted in
 // adminUsers/{uid} ({ enabled: true }) may call it. The board document is
 // updated straight after, like a player's own sync.
 
@@ -293,44 +311,47 @@ function adminReply(data, status = 200) {
 }
 
 export const adminLeaderboardRoutes = {
-  "POST /api/admin/rhythm-runner": async (request, env) => {
-    const body = await request.json().catch(() => ({}));
-    if (typeof body.idToken !== "string") return adminReply({ error: "Missing idToken" }, 400);
-    let claims;
-    try {
-      claims = await verifyIdToken(body.idToken);
-    } catch (err) {
-      return adminReply({ error: "Invalid idToken" }, 401);
-    }
-    const token = await accessToken(env);
-    const admin = await getDoc(token, `adminUsers/${claims.sub}`);
-    const enabled = admin && admin.fields && admin.fields.enabled && admin.fields.enabled.booleanValue === true;
-    if (!enabled) return adminReply({ error: "Not an admin" }, 403);
-
-    const uid = body.uid;
-    if (typeof uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) return adminReply({ error: "Bad uid" }, 400);
-    const score = body.score;
-    if (score !== null && !(Number.isInteger(score) && score >= 0 && score <= 2147483647)) {
-      return adminReply({ error: "Bad score" }, 400);
-    }
-
-    const url = `${DOCS}/carzzyPlayers/${uid}`;
-    const res = score === null
-      ? await fetch(url, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })
-      : await fetch(`${url}?updateMask.fieldPaths=RRBest`, {
-          method: "PATCH",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ fields: { RRBest: { integerValue: String(score) } } }),
-        });
-    if (!res.ok && res.status !== 404) throw new Error(`Firestore write failed (${res.status}): ${await res.text()}`);
-
-    // Keep the name already on the board for accounts with no usernames record.
-    for (const board of BOARDS) {
-      const current = await getDoc(token, board.doc);
-      const entries = (current && decode(current.fields && current.fields.entries)) || [];
-      const known = entries.find((e) => e && e.uid === uid);
-      await syncPlayer(token, board, { sub: uid, name: known && known.name });
-    }
-    return adminReply({ ok: true });
-  },
+  "POST /api/admin/rhythm-runner": (request, env) => adminSetScore(request, env, "carzzyPlayers", "RRBest", true),
+  "POST /api/admin/football": (request, env) => adminSetScore(request, env, "footballScores", "best", false),
 };
+
+async function adminSetScore(request, env, collection, field, deleteDoc) {
+  const body = await request.json().catch(() => ({}));
+  if (typeof body.idToken !== "string") return adminReply({ error: "Missing idToken" }, 400);
+  let claims;
+  try {
+    claims = await verifyIdToken(body.idToken);
+  } catch (err) {
+    return adminReply({ error: "Invalid idToken" }, 401);
+  }
+  const token = await accessToken(env);
+  const admin = await getDoc(token, `adminUsers/${claims.sub}`);
+  const enabled = admin && admin.fields && admin.fields.enabled && admin.fields.enabled.booleanValue === true;
+  if (!enabled) return adminReply({ error: "Not an admin" }, 403);
+
+  const uid = body.uid;
+  if (typeof uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) return adminReply({ error: "Bad uid" }, 400);
+  const score = body.score;
+  if (score !== null && !(Number.isInteger(score) && score >= 0 && score <= 2147483647)) {
+    return adminReply({ error: "Bad score" }, 400);
+  }
+
+  const url = `${DOCS}/${collection}/${uid}`;
+  const res = score === null && deleteDoc
+    ? await fetch(url, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })
+    : await fetch(`${url}?updateMask.fieldPaths=${field}`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: { [field]: { integerValue: String(score || 0) } } }),
+      });
+  if (!res.ok && res.status !== 404) throw new Error(`Firestore write failed (${res.status}): ${await res.text()}`);
+
+  // Keep the name already on the board for accounts with no usernames record.
+  for (const board of BOARDS) {
+    const current = await getDoc(token, board.doc);
+    const entries = (current && decode(current.fields && current.fields.entries)) || [];
+    const known = entries.find((e) => e && e.uid === uid);
+    await syncPlayer(token, board, { sub: uid, name: known && known.name });
+  }
+  return adminReply({ ok: true });
+}

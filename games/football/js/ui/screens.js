@@ -102,7 +102,7 @@ export class Screens {
       saved ? mb("plus", "New Season", "Start a new franchise (replaces your save)", () => this.show("seasonNew")) : null,
       saved ? mb("trash", "Delete Season", "Erase your saved franchise for good", () => this.confirmDeleteSeason(saved)) : null,
       mb("user", "Coach Profile", "Level, achievements, records and unlocks", () => this.show("profile")),
-      mb("medal", "Leaderboard", "The top 100 by Football points", () => { location.href = LEADERBOARD_URL; }),
+      mb("medal", "Leaderboard", "The top 100 single-game scores", () => { location.href = LEADERBOARD_URL; }),
       mb("gear", "Settings", "Audio, camera, graphics, gameplay", () => this.show("settings")),
       mb("target", "Tutorial", "Learn to play step by step, on the field", () => this.show("tutorial")),
       mb("help", "How to Play", "Controls and tips", () => this.show("help")),
@@ -1476,15 +1476,15 @@ export class Screens {
     this.keyHandler = (code) => { if (code === "Enter") { buttons[0].click(); return true; } return false; };
   }
 
-  // Football points: what this game added to the leaderboard (see engine/points.js).
+  // Football points: what this game earned; the best one counts on the leaderboard (see engine/points.js).
   pointsPanel(p) {
     const signed = (n) => `${n < 0 ? "-" : "+"}${Math.abs(n).toLocaleString("en-US")}`;
     const line = (label, value, cls) => h("div", { class: "xpline" }, h("span", null, label), h("b", { class: cls }, value));
-    const status = h("div", { class: "small muted", role: "status" }, "Adding to the leaderboard...");
+    const status = h("div", { class: "small muted", role: "status" }, "Sending to the leaderboard...");
     p.saved.then((r) => {
-      status.textContent = r.status === "saved" ? `Leaderboard total: ${r.points.toLocaleString("en-US")} points.`
-        : r.status === "signed-out" ? "Sign in to earn points on the leaderboard."
-        : "Couldn't add this game to the leaderboard.";
+      status.textContent = r.status === "saved" ? (p.total > 0 && p.total >= r.best ? "This is your best game, and your score on the leaderboard." : `Your best game: ${r.best.toLocaleString("en-US")} points.`)
+        : r.status === "signed-out" ? "Sign in to get on the leaderboard."
+        : "Couldn't send this game to the leaderboard.";
     });
     return h("div", { class: "panel", style: { maxWidth: "420px", margin: "12px auto 0" } },
       h("h3", null, "Football points"),
@@ -1719,7 +1719,7 @@ export class Screens {
           h("li", null, "Linebackers read run plays: play-action and counters make them pay for guessing."),
           h("li", null, "On defense, control a linebacker or safety. Diving tackles are sure but you'll stay down if you miss."),
           h("li", null, "Wind and weather affect kicks and ball security. Check the wind indicator before long field goals."),
-          h("li", null, "Quick, season and Be a Pro games earn Football points for the leaderboard: 25 for each point you score, plus or minus 25 for each point you win or lose by, times the difficulty (Rookie x0.5, Pro x1, All-Pro x1.5, Legend x2)."),
+          h("li", null, "Quick, season and Be a Pro games earn Football points for the leaderboard: 25 for each point you score, plus or minus 25 for each point you win or lose by, times the difficulty (Rookie x0.5, Pro x1, All-Pro x1.5, Legend x2). Your best single game is your score on the leaderboard."),
           h("li", null, "Win games to earn coach XP: level up to unlock trick plays, Legend difficulty and new fields."))));
     this.root.appendChild(el);
     this.keyHandler = (code) => { if (code === "Escape") { this.show("main"); return true; } return false; };

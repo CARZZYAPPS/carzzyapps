@@ -1,5 +1,5 @@
 // Football points after a game: tells Carzzy XP how it went and sends the game to the
-// server, which adds its points to the leaderboard (worker/football.js).
+// server, which puts the player's best game on the leaderboard (worker/football.js).
 import { gamePoints, POINTS_MODES } from "./engine/points.js";
 import { signedInUser } from "./cloud.js";
 
@@ -17,7 +17,7 @@ export function pointsGameStarted(cfg) {
 }
 
 // The finished game's points for the postgame screen, or null if it doesn't earn any.
-// saved: a promise of { status: "saved", points } (points: the player's new total),
+// saved: a promise of { status: "saved", best } (best: the most points the player has earned in one game),
 // { status: "signed-out" } or { status: "failed" }.
 export function pointsGameFinished(cfg, match) {
   const mode = pointsMode(cfg);
@@ -45,7 +45,7 @@ async function send(game) {
         body: JSON.stringify({ idToken, gameId, ...game }),
         keepalive: true, // still arrives if the player leaves the page
       });
-      if (res.ok) return { status: "saved", points: (await res.json()).points };
+      if (res.ok) return { status: "saved", best: (await res.json()).best };
       if (res.status === 429) wait = 31000; // too soon after the last game (MIN_GAP in worker/football.js)
       else if (res.status < 500 && res.status !== 409) break; // asking again won't help
     } catch { /* connection trouble: try again */ }

@@ -334,8 +334,8 @@ score column's heading, default SCORE; also the word under each score), tiers="y
         let board = await readBoard();
         // Not built yet: the server builds it the first time anyone asks.
         if (!board) {
-          await auth.authStateReady();
-          if (await syncLeaderboards(auth.currentUser)) board = await readBoard();
+          const res = await fetch("/api/leaderboard/build", { method: "POST" });
+          if (res.ok) board = await readBoard();
         }
         players = board || [];
         $("skeleton").remove();

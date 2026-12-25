@@ -123,8 +123,10 @@ leaderboard; its data and admin-edit rule are kept.
 
 After each quick, CFL season or Be a Pro game the page sends the final score to
 `POST /api/football/score` (`worker/football.js`), which works out the points and
-adds them to `footballScores/{UID}`. Only the Worker writes that document. The
-public leaderboard is at `/games/Leaderboards/Football/`.
+saves them in `footballScores/{UID}`. Only the Worker writes that document. The
+leaderboard ranks players by `best`, the most points earned in one game
+(`leaderboards/footballBest`), and admins can edit it in the Football workspace on
+`admin.carzzyapps.com` (`POST /api/admin/football`). The public leaderboard is at `/games/Leaderboards/Football/`.
 
 ## Verify
 

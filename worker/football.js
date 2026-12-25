@@ -5,10 +5,10 @@
 //
 // The page sends each finished game's score (games/football/js/score.js). The
 // points are worked out here, with the same formula the page shows
-// (games/football/js/engine/points.js), and added to the player's total in
+// (games/football/js/engine/points.js), and saved in
 //   footballScores/{uid} { points, games, wins, best, quick, season, pro, lastGame, lastAt }
 // which only this Worker writes. Then the player's place on the board
-// (leaderboards/football) is updated.
+// (leaderboards/footballBest, by best: the most points in one game) is updated.
 //
 // gameId is made by the page for each game, so a request sent again after a
 // dropped connection isn't counted twice.
@@ -48,11 +48,11 @@ export const footballRoutes = {
       if (!added.repeat && !(await commit(token, path, state, doc ? { updateTime: doc.updateTime } : { exists: false }))) continue;
       // The points are saved by now; the board catches up on the next game if this fails.
       try {
-        await syncBoard(token, "leaderboards/football", claims);
+        await syncBoard(token, "leaderboards/footballBest", claims);
       } catch (err) {
         console.error("Could not update the Football leaderboard.", err);
       }
-      return reply({ gained: added.gained, points: state.points, games: state.games });
+      return reply({ gained: added.gained, best: state.best, points: state.points, games: state.games });
     }
     return reply({ error: "Busy, try again" }, 409);
   },
