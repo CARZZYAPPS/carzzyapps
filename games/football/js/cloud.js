@@ -1,5 +1,5 @@
-// Saves the coach profile and the CFL season in Firestore under the signed-in
-// player's uid (footballSaves/{uid}), not in the browser, along with the
+// Saves the coach profile and the season in Firestore under the signed-in
+// player's uid (footballSaves/{uid}; Hockey uses this file too, see configureCloud), not in the browser, along with the
 // season game in progress (saved as it's played, mid-play included, so it can be continued but not replayed). Signed-out players
 // can still play, but nothing is kept once they leave the page.
 //
@@ -11,15 +11,18 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, doc, getDoc, setDoc, deleteField, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import LZ from "https://cdn.jsdelivr.net/npm/lz-string@1.5.0/+esm";
 
-const COLLECTION = "footballSaves";
-const FIELDS = { "carzzyFootball.profile.v1": "profile", "carzzyFootball.season.v1": "season", "carzzyFootball.live.v1": "live",
+let GAME = "Football";
+let COLLECTION = "footballSaves";
+let FIELDS = { "carzzyFootball.profile.v1": "profile", "carzzyFootball.season.v1": "season", "carzzyFootball.live.v1": "live",
   "carzzyFootball.proSeason.v1": "proSeason", "carzzyFootball.proLive.v1": "proLive" }; // Be a Pro
 const MAX_SIZE = 900000; // matches firestore.rules
 const WRITE_DELAY = 1500;
 // The season game in progress changes after every play; it's sent at most this often
 // (and at once when the page is hidden or closed), to keep Firestore writes down.
-const LIVE_KEYS = ["carzzyFootball.live.v1", "carzzyFootball.proLive.v1"];
+let LIVE_KEYS = ["carzzyFootball.live.v1", "carzzyFootball.proLive.v1"];
 const LIVE_WRITE_DELAY = 20000;
+// Another game's saves (Hockey): call this before loadCloudSave.
+export function configureCloud({ game, collection, fields, liveKeys }) { GAME = game; COLLECTION = collection; FIELDS = fields; LIVE_KEYS = liveKeys; }
 // Saves are stored compressed (about a third of the size). Compression is synchronous,
 // so it still finishes while the page is closing. Older saves are plain JSON.
 const PACKED = "lz1:";
@@ -55,7 +58,7 @@ function flush() {
   }
   pending = new Set();
   setDoc(doc(db, COLLECTION, uid), data, { merge: true }).catch((err) => {
-    console.error("Could not save Football progress.", err);
+    console.error(`Could not save ${GAME} progress.`, err);
     onError("failed");
   });
 }
@@ -109,7 +112,7 @@ export function loadCloudSave() {
             uid = id;
           } catch (err) {
             // Don't save over a save we couldn't read.
-            console.error("Could not load Football progress.", err);
+            console.error(`Could not load ${GAME} progress.`, err);
             onError("load-failed");
           }
         }

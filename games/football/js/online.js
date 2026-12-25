@@ -20,7 +20,9 @@ import {
   runTransaction, onDisconnect, onValue, onChildAdded, serverTimestamp, goOnline, goOffline,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
-const ROOMS = "footballRooms";
+let ROOMS = "footballRooms";
+// Another game's rooms (Hockey uses hockeyRooms, with the same rules): call this before anything else here.
+export function setRooms(path) { ROOMS = path; }
 // the room fields players see in the lobby (not the message queues qh/qg or the connection setup sig)
 const ROOM_FIELDS = ["host", "status", "created", "players", "names", "photos", "picks", "looks", "ready", "qtr"];
 const DB_URL = "https://carzzy-apps-default-rtdb.firebaseio.com";

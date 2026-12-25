@@ -56,6 +56,11 @@
 ## Football saves
 - Be a Pro is a career over many seasons: a second league saved next to the franchise, marked by `L.pro` (`games/football/js/engine/season.js`). A trade request can change `L.userTeam` mid-season, so never assume it is the club he started with. Signed-in saves are fields of `footballSaves/{uid}` (`profile`, `season`, `live`, `proSeason`, `proLive`); a new field must be added to `games/football/js/cloud.js` and `firestore.rules`.
 
+## Hockey
+- `/games/hockey/` is its own game (`js/engine/` rules, AI and seasons, `js/render/`, `js/ui/`, `js/main.js`), but it imports these from `games/football/js/`, so check both games after changing one: `cloud.js` (`configureCloud`), `online.js` (`setRooms`), `net-buffer.js`, `team-identity.js`, `logo-upload.js`, `audio.js`, `engine/names.js`, `engine/looks.js`, `engine/util.js`, `render/body.js`, `render/crowd.js`, `render/face.js`, `render/logos.js`, `render/mesh.js`, `render/textures.js`, `ui/dom.js`, `ui/fullscreen.js`, `ui/icons.js`, `ui/team-editor.js`, `ui/look-editor.js`, and the stylesheet (hockey's own is `css/style.css`; when you bump the version of football's, bump it in hockey's `index.html` too).
+- Saves are fields of `hockeySaves/{uid}` (the same names as football's); online rooms are `hockeyRooms`, with the same rules as `footballRooms`. Be a Pro is a second league marked `L.pro`, skaters only, and a trade can change `L.userTeam`.
+- Online, the host runs the game (`js/online-game.js`): anything new that the guest has to see must be added to `packState` and `Mirror`. The match must stay repeatable from its seed and snapshot (use its own random numbers, never `Math.random`), since saved games depend on it.
+
 ## Rhythm Runner track
 - Every 16 beats the track changes its bend, walls and scenery at random (`BENDS`, `sectionAt`, `updateTrack` in `games/Rhythm-Runner/game.js`). Bends are only drawn, in the vertex shaders: any new material in the tunnel must go through `bendable`/`bendAll`, or it won't follow the track.
 

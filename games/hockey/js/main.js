@@ -1,0 +1,711 @@
+// Carzzy Hockey: the app. Runs the loop, games, seasons, replays and online play; the menus are in ui/, the game itself in engine/.
+import { Match, FOULS } from "./engine/match.js";
+import { TEAMS, makeTeam, shortName, setPlayerSerial } from "./engine/data.js";
+import * as S from "./engine/season.js";
+import {
+  CLOUD, setStorage, loadProfile, saveProfile, loadSeason, saveSeason, deleteSeason, loadLiveGame, saveLiveGame, clearLiveGame, recordGame, recordSeasonEvent, isUnlocked, ICE_STYLES, PUCK_FX, HORNS,
+} from "./engine/progress.js";
+import { Renderer, CAMERAS } from "./render/renderer.js";
+import { Input } from "./input.js";
+import { TouchControls } from "./touch.js";
+import { Audio } from "./audio.js";
+import { Hud } from "./ui/hud.js";
+import { Screens } from "./ui/screens.js";
+import "./ui/season-screens.js";
+import { Tutorial, LESSONS } from "./tutorial.js";
+import { DELAY, Mirror, Predictor, packState, packStats, diffState, mergeState, packInput, unpackInput } from "./online-game.js";
+import { clubTeam, teamFromPick, cleanOnlineTeam, teamsClash, lookOfPick } from "./custom-teams.js";
+import { h, toast } from "../../football/js/ui/dom.js";
+import { fmtClock } from "../../football/js/engine/util.js";
+import { setupFullscreen } from "../../football/js/ui/fullscreen.js";
+import { cloudStore, configureCloud, setCloudErrorHandler, isSignedIn, loadCloudSave, setBeforeHide } from "../../football/js/cloud.js";
+import { cleanCode, quickMatch, createPrivate, joinCode, setRooms } from "../../football/js/online.js";
+import { loadLogoImage } from "../../football/js/render/logos.js";
+import { deleteLogos, uploadedLogoOf } from "../../football/js/logo-upload.js";
+
+const STEP = 1 / 60, NONE = { mx: 0, mz: 0, sprint: false, pressed: new Set(), held: new Set() };
+const LIVE_SAVE_EVERY = 5000;                            // ms between saves of a season game in progress
+const SEND_LIVE = { direct: 1000 / 60, relay: 1000 / 15 }, SEND_IDLE = { direct: 100, relay: 250 }, KEYFRAME_EVERY = 3000;
+const REPLAY_FPS = 30, REPLAY_KEEP = 8 * REPLAY_FPS;
+const FAST = 4;                                          // how much faster time goes while your pro is on the bench
+
+class App {
+  constructor() {
+    this.profile = loadProfile();
+    this.canvas = document.getElementById("gl");
+    this.box = document.getElementById("gp-app");
+    this.renderer = new Renderer(this.canvas, this.profile.settings);
+    this.input = new Input(this.canvas);
+    this.audio = new Audio();
+    this.hud = new Hud(this);
+    this.screens = new Screens(this);
+    this.touch = new TouchControls(this);
+    this.league = null; this.match = null; this.side = -1;
+    this.mode = "menu";                                  // menu, game or post
+    this.acc = 0; this.last = performance.now(); this.paused = false;
+    this.presses = new Set(); this.replay = null; this.tape = [];
+    this.room = null;                                    // the online room (lobby and game)
+    this.online = null;                                  // the online game in progress
+    this.results = null;                                 // the season's last day
+    this.applySettings();
+    this.input.onKey((code) => this.onKey(code));
+    // phones only allow sound from the end of a touch
+    for (const t of ["pointerdown", "keydown", "pointerup"]) addEventListener(t, () => this.audio.ensure());
+    this.canvas.addEventListener("pointerdown", () => this.skipReplay());
+    addEventListener("resize", () => this.renderer.resize());
+    // the rink also changes size without the window doing so (the navbar hides during a game on short screens)
+    if (window.ResizeObserver) new ResizeObserver(() => this.renderer.resize()).observe(this.box);
+    document.addEventListener("visibilitychange", () => { if (document.hidden && this.mode === "game" && !this.online) this.pause(); });
+    addEventListener("pagehide", () => { if (!this.room) return; if (this.online) this.room.send({ t: "bye" }); this.leaveOnline(); });
+    setupFullscreen();
+    this.startAttract();
+    this.screens.show("main");
+    this.tick = this.tick.bind(this);
+    setInterval(() => this.hostBackground(), 500);
+    requestAnimationFrame(this.tick);
+    const boot = document.getElementById("boot");
+    boot?.classList.add("gone"); setTimeout(() => boot?.remove(), 700);
+  }
+
+  get settings() { return this.profile.settings; }
+  get playing() { return this.mode === "game" && !this.paused && !this.replay && !this.hud.modal; }
+
+  applySettings() {
+    const st = this.settings, open = (list, id) => (isUnlocked(this.profile, list.find((x) => x.id === id)?.unlock) ? id : list[0].id);
+    st.puckFx = open(PUCK_FX, st.puckFx); st.iceStyle = open(ICE_STYLES, st.iceStyle); st.horn = open(HORNS, st.horn);
+    this.audio.setVolume(st.volume); this.audio.music = st.music; this.audio.hornStyle = st.horn;
+    this.renderer.settings = st;
+    this.renderer.resize();
+    if (this.match) this.match.autoChange = this.autoChange();
+  }
+  autoChange() { const a = [true, true]; if (this.side >= 0 && !this.settings.autoChange && !this.gameCfg?.pro) a[this.side] = false; return a; }
+
+  // Two CPU teams play behind the menus.
+  startAttract() {
+    const a = Math.floor(Math.random() * TEAMS.length), b = (a + 1 + Math.floor(Math.random() * (TEAMS.length - 1))) % TEAMS.length;
+    const home = makeTeam(TEAMS[a]), away = makeTeam(TEAMS[b]);
+    this.mode = "menu"; this.side = -1; this.replay = null; this.tutorial?.destroy(); this.tutorial = null;
+    this.match = new Match({ home, away, human: [false, false], difficulty: 2, periodMin: 5 });
+    this.renderer.build({ home, away, style: this.settings.iceStyle });
+    this.renderer.mode = "orbit";
+    this.audio.setCrowdSide("neutral");
+    this.hud.hide();
+  }
+
+  // ---------------------------------------------------------------- starting games
+  // cfg: { mode: quick|season|online|tutorial, home, away, side, difficulty, periodMin, rules, playoff, pro, game, resume, seed, online, text }
+  startMatch(cfg) {
+    this.tutorial?.destroy(); this.tutorial = null;
+    const st = this.settings, side = cfg.side;
+    this.gameCfg = cfg; this.side = side; this.online = cfg.online || null;
+    const mc = {
+      home: cfg.home, away: cfg.away, seed: cfg.seed, periodMin: cfg.periodMin, difficulty: cfg.difficulty, playoff: !!cfg.playoff,
+      rules: cfg.rules || { penalties: st.penalties, offside: st.offside, icing: st.icing },
+      shootoutGoalie: !cfg.online && st.shootoutGoalie, pro: cfg.pro ? { side, id: cfg.pro } : null,
+      human: cfg.online ? [true, true] : [side === 0, side === 1],
+    };
+    let M = null;
+    if (cfg.resume) try { M = Match.restore(cfg.resume, cfg.home, cfg.away); } catch (err) { console.error("Couldn't resume the saved game.", err); }
+    const resumed = !!M;
+    M ||= new Match(mc);
+    this.match = M;
+    M.autoChange = this.autoChange();
+    if (this.online) {
+      Object.assign(this.online, { presses: new Set(), sentAt: 0, sentKey: "", sendAt: 0, ev: [], statsKey: "", statsAt: 0, remote: null, remoteAt: 0, remotePresses: new Set(), remoteN: 0, n: 0, relBase: null, keyAt: 0, rtt: null, pingAt: 0, lagQ: [] });
+      if (cfg.online.guest) { const m = this.online.mirror = new Mirror(M, DELAY[this.room?.linkKind || "relay"]); m.side = side; this.online.predictor = new Predictor(); }
+    }
+    this.renderer.build({ home: cfg.home, away: cfg.away, style: cfg.style || st.iceStyle });
+    this.screens.hide();
+    this.hud.build(M, side);
+    Object.assign(this, { mode: "game", paused: false, replay: null, tape: [], tapeN: 0, acc: 0, endAt: 0, betweenAt: 0, savedAt: 0, slow: 0, was: null, rivalUp: 0 });
+    this.input.clear(); this.presses.clear();
+    this.audio.ensure();
+    this.audio.setCrowdSide(cfg.neutral ? "neutral" : side === 0 ? "home" : "away");
+    this.audio.cheer(0.6);
+    this.intro = resumed || this.online || cfg.mode === "tutorial" ? 0 : 3.2;
+    this.renderer.mode = this.intro ? "intro" : null;
+    if (cfg.mode !== "tutorial") {
+      const T = M.teams;
+      this.hud.banner(`${T[1].name} at ${T[0].name}`, resumed ? `Back to the game · ${M.periodName} ${fmtClock(M.clock)}` : cfg.text || "", "", 3);
+    }
+    if (cfg.mode === "season") this.saveLive();
+    if (resumed && M.phase === "live") this.pause();
+  }
+
+  startTutorial(id) {
+    const T = (x) => makeTeam(TEAMS.find((t) => t.id === x));
+    this.startMatch({ mode: "tutorial", lesson: id, home: T("BOS"), away: T("MIA"), side: 0, difficulty: 0, periodMin: 5, rules: { penalties: false, offside: false, icing: false }, style: "classic" });
+    this.tutorial = new Tutorial(this, id);
+  }
+  lessonDone() {
+    const id = this.tutorial.lesson.id, i = LESSONS.findIndex((l) => l.id === id), next = LESSONS[i + 1];
+    this.profile.tutorial = { ...this.profile.tutorial, [id]: true };
+    saveProfile(this.profile);
+    this.paused = true;
+    this.hud.showModal("LESSON COMPLETE", next ? `You finished ${LESSONS[i].title}.` : "That's every lesson. You're ready for a real game!", [
+      next && { label: "Next lesson", sub: next.title, fn: () => this.startTutorial(next.id) }, { label: "Keep practicing", fn: () => this.resume() }, { label: "All lessons", fn: () => this.quitGame() },
+    ].filter(Boolean), { onEsc: () => this.resume() });
+  }
+
+  rematch() {
+    const c = this.gameCfg, fresh = (t) => (TEAMS.some((d) => d.id === t.id) ? clubTeam(t.id, this.franchise()) : t);
+    this.startMatch({ ...c, seed: undefined, home: fresh(c.home), away: fresh(c.away) });
+  }
+
+  // ---------------------------------------------------------------- seasons
+  // The franchise season (never the Be a Pro one), open or saved.
+  franchise() { return this.league && !this.league.pro ? this.league : loadSeason(); }
+  openSeason(L, isNew = false) {
+    if (isNew || !this.league || !!this.league.pro !== !!L.pro) { this.results = null; this.screens.tab = "home"; }
+    this.league = L;
+    for (const T of L.teams) {
+      const url = uploadedLogoOf(T);
+      if (url) loadLogoImage(url).then((ok) => { if (ok && this.league === L && this.screens.cur === "hub") this.screens.show("hub"); });
+    }
+    setPlayerSerial(100000 + L.year * 1000);
+    if (isNew) clearLiveGame(!!L.pro);
+    this.saveLeague();
+    this.screens.show("hub");
+  }
+  deleteLeague(L) {
+    deleteLogos(uploadedLogoOf(S.teamById(L, L.userTeam)));
+    deleteSeason(!!L.pro);
+    if (this.league && !!this.league.pro === !!L.pro) this.league = null;
+  }
+  saveLeague() { if (this.league && !saveSeason(this.league)) toast("Couldn't save your season.", "bad"); }
+
+  // Which game of the season it is, so a saved one is only continued in its place.
+  gameKey(g) { const L = this.league, s = L.phase === "playoffs" ? S.userSeries(L) : null; return [L.year, L.phase, L.week, L.playoffs?.round ?? "", s?.n ?? "", g.h, g.a].join("|"); }
+  saveLive(force = true) {
+    const c = this.gameCfg, now = performance.now();
+    if (this.mode !== "game" || c?.mode !== "season" || this.match.phase === "final" || (!force && now - this.savedAt < LIVE_SAVE_EVERY)) return;
+    this.savedAt = now;
+    saveLiveGame({ key: this.gameKey(c.game), snap: this.match.snapshot() }, !!this.league.pro);
+  }
+  savedGame() {
+    const L = this.league, live = L && loadLiveGame(!!L.pro), g = L && S.userGame(L);
+    return live?.snap && g && live.key === this.gameKey(g) ? live : null;
+  }
+  playSeasonGame() {
+    const L = this.league, g = S.userGame(L);
+    if (!g) return;
+    const po = L.phase === "playoffs", s = po ? S.userSeries(L) : null;
+    this.startMatch({
+      mode: "season", home: S.teamById(L, g.h), away: S.teamById(L, g.a), side: g.h === L.userTeam ? 0 : 1, difficulty: L.difficulty, periodMin: L.periodMin, rules: L.rules, playoff: po, game: g,
+      pro: L.pro?.id, resume: this.savedGame()?.snap, text: po ? `${S.ROUND_NAMES[L.playoffs.round]} · Game ${s.n + 1}` : S.weekLabel(L),
+    });
+  }
+  simSeasonGame(days = 1) {
+    const L = this.league, all = { items: [], levelUps: [], unlocked: [], achievements: [], xp: 0 };
+    clearLiveGame(!!L.pro);
+    let w = 0, n = 0;
+    const phase = L.phase, round = L.playoffs?.round;
+    // stops at the playoffs, and at the end of a round
+    while (n < days && L.phase === phase && L.playoffs?.round === round && (phase === "regular" || phase === "playoffs")) {
+      const g = S.userGame(L);
+      S.simDay(L, true);
+      if (g) { n++; const mine = g.h === L.userTeam ? g.hs - g.as : g.as - g.hs; if (mine > 0) w++; if (days === 1) toast(`Simulated: ${mine > 0 ? "win" : "loss"}, ${Math.max(g.hs, g.as)}-${Math.min(g.hs, g.as)}`, mine > 0 ? "good" : "bad"); } else n++;
+      const r = this.completeDay();
+      for (const k in all) if (k === "xp") all.xp += r.xp; else all[k].push(...r[k]);
+      if (phase === "playoffs" && days > 1 && !S.userSeries(L) && g) break;
+    }
+    if (days > 1 && phase === "regular") toast(`Simulated ${n} games: ${w} won, ${n - w} lost.`);
+    this.rewardToasts(all);
+    this.screens.show("hub");
+  }
+  // Sims the rest of the playoffs once you're out.
+  simToEnd() { const L = this.league; for (let i = 0; i < 60 && L.phase === "playoffs"; i++) { S.simDay(L, true); this.rewardToasts(this.completeDay()); } this.screens.show("hub"); }
+
+  // After your game: the rest of the league plays, and season milestones pay out.
+  completeDay() {
+    const L = this.league, out = { items: [], levelUps: [], unlocked: [], achievements: [], xp: 0 };
+    S.simDay(L);
+    this.results = S.weekGames(L).map((g) => ({ h: S.teamAbbr(L, g.h), a: S.teamAbbr(L, g.a), hs: g.hs, as: g.as, x: g.so ? "SO" : g.ot ? "OT" : "", me: S.isUserGame(L, g) }));
+    const offers = L.pro?.request?.offers.length || 0, ev = S.advance(L), p = L.pro && S.proPlayer(L);
+    if (p) { const c = S.careerLine(p); if (c.g + c.a >= 50) ev.push("pro_100"); }
+    for (const e of ev) if (["winning_season", "playoffs", "champion", "sweep", "pro_100"].includes(e)) { const r = recordSeasonEvent(this.profile, e); for (const k in out) if (k === "xp") out.xp += r.xp; else out[k].push(...r[k]); }
+    if ((L.pro?.request?.offers.length || 0) > offers) toast("A club made an offer for you! See My Player.", "good", 4500);
+    this.lastEvents = ev;
+    this.saveLeague();
+    return out;
+  }
+  rewardToasts(r) {
+    for (const a of r.achievements) toast(`Achievement unlocked: ${a.name}`, "ach", 4500);
+    for (const v of r.levelUps) toast(`Coach level up! Level ${v}`, "good", 4500);
+    for (const u of r.unlocked) toast(`Unlocked: ${u.name}`, "good", 4500);
+  }
+  beginOffseason() {
+    const L = this.league;
+    recordSeasonEvent(this.profile, "season_done");
+    S.startOffseason(L);
+    if (L.pro) { this.startNextSeason(); return; }       // the club runs its own summer
+    this.results = null; this.screens.tab = "home";
+    this.saveLeague();
+    this.screens.show("hub");
+  }
+  startNextSeason() {
+    S.startNewSeason(this.league);
+    this.results = null; this.screens.tab = "home";
+    this.saveLeague();
+    toast(`Season ${this.league.year} begins!`, "good");
+    this.screens.show("hub");
+  }
+
+  // ---------------------------------------------------------------- the end of a game
+  finishGame() {
+    const M = this.match, c = this.gameCfg, u = this.side, won = M.winner === u, L = this.league, season = c.mode === "season";
+    const goals = season && L.pro ? S.checkProGoals(L, M.stats[L.pro.id]) : null;
+    const rewards = recordGame(this.profile, M, u, { mode: season && L.pro ? "pro" : c.mode, playoff: season && c.playoff, goals: goals?.filter((g) => g.done).map((g) => ({ label: g.text, xp: g.xp })) });
+    let sub = "";
+    if (season) {
+      clearLiveGame(!!L.pro);
+      S.recordUserGame(L, c.game, M);
+      const x = this.completeDay(), ev = this.lastEvents;
+      for (const k in x) if (k === "xp") rewards.xp += x.xp; else rewards[k].push(...x[k]);
+      const s = S.userSeries(L), T = S.teamById(L, L.userTeam);
+      sub = ev.includes("champion") ? "CARZZY CUP CHAMPIONS!" : ev.includes("eliminated") ? "Your playoff run is over." : ev.includes("wonSeries") ? "You win the series!"
+        : c.playoff && s ? `Series: ${s.wa === s.wb ? `tied ${s.wa}-${s.wb}` : `${S.teamAbbr(L, s.wa > s.wb ? s.a : s.b)} lead ${Math.max(s.wa, s.wb)}-${Math.min(s.wa, s.wb)}`}`
+        : `${T.city} ${T.name} · ${S.recordText(T.rec)}`;
+      if (ev.includes("champion")) this.renderer.confetti(T);
+    } else sub = c.mode === "online" ? `Online game vs ${this.online?.oppName || "Guest"}` : "Quick Game";
+    this.hud.hide();
+    this.mode = "post"; this.paused = false; this.replay = null;
+    this.renderer.mode = "orbit";
+    if (rewards.levelUps.length) this.audio.ui("level");
+    this.screens.show("post", { M, side: u, won, rewards, mode: c.mode, sub, goals });
+    if (this.online) { this.online = null; if (this.room?.isHost) this.room.setStatus("room"); }
+  }
+  quitGame() {
+    if (this.online) { this.room?.send({ t: "bye" }); this.leaveOnline(); }
+    this.saveLive();
+    this.paused = false;
+    const c = this.gameCfg;
+    this.startAttract();
+    this.screens.show(c?.mode === "season" && this.league ? "hub" : c?.mode === "tutorial" ? "tutorial" : "main");
+  }
+
+  // ---------------------------------------------------------------- pausing
+  pause() {
+    if (this.mode !== "game" || this.paused) return;
+    this.skipReplay(); this.intro = 0;
+    this.paused = true;
+    this.audio.ui("back");
+    this.pauseMenu();
+  }
+  resume() { this.paused = false; this.hud.closeOverlay(); this.input.clear(); this.presses.clear(); }
+  pauseMenu() {
+    const M = this.match, c = this.gameCfg, season = c.mode === "season";
+    this.hud.showModal("PAUSED", h("div", { class: "center muted" }, `${M.teams[1].abbr} ${M.score[1]} – ${M.teams[0].abbr} ${M.score[0]} · ${M.periodName}${M.so ? "" : " " + fmtClock(M.clock)}`,
+      this.online ? h("div", { class: "small", style: { marginTop: "6px" } }, "Online game: the clock keeps running while this menu is open.") : null), [
+      { label: "Resume", fn: () => this.resume() },
+      { label: "Game stats", fn: () => this.subMenu("GAME STATS", this.screens.boxScore(M), 820) },
+      { label: "Controls", fn: () => this.subMenu("CONTROLS", this.screens.helpContent(), 980) },
+      { label: "Settings", fn: () => this.subMenu("SETTINGS", this.screens.settingsPanel(), 880) },
+      this.online ? { label: "Leave game", sub: "Ends the game for both of you", fn: () => this.quitGame() }
+        : { label: season ? "Save and quit" : c.mode === "tutorial" ? "Quit lesson" : "Quit to menu", sub: season ? "Continue this game another time" : "", fn: () => this.quitGame() },
+    ], { onEsc: () => this.resume() });
+  }
+  subMenu(title, body, wide) { this.hud.showModal(title, body, [{ label: "Back", fn: () => this.pauseMenu() }], { wide, onEsc: () => this.pauseMenu() }); }
+  showHelp() { if (!this.paused) { this.pause(); } this.subMenu("CONTROLS", this.screens.helpContent(), 980); }
+  cycleCamera() {
+    const st = this.settings, i = CAMERAS.findIndex((c) => c.id === st.camera), c = CAMERAS[(i + 1) % CAMERAS.length];
+    st.camera = c.id; saveProfile(this.profile);
+    toast(`Camera: ${c.name}`);
+  }
+
+  // ---------------------------------------------------------------- replays
+  record() {
+    if (this.online || ++this.tapeN % 2) return;
+    const M = this.match;
+    this.tape.push({ goal: M.phase === "goal", bodies: M.bodies.map((b) => ({ ...b, act: b.act && { ...b.act } })), puck: { ...M.puck }, phase: M.phase, pt: M.pt });
+    if (this.tape.length > REPLAY_KEEP) this.tape.shift();
+  }
+  startReplay(auto) {
+    let to = this.tape.length - 1;
+    if (this.online || to < 20) { if (!auto) toast(this.online ? "Replays aren't available in online games." : "No replay available right now."); return; }
+    const at = this.tape.findIndex((f) => f.goal);
+    if (at > 0) to = Math.min(to, at + 14);
+    this.replay = { f: Math.max(0, to - (auto ? 2.8 : 5) * REPLAY_FPS), to, auto };
+    this.renderer.mode = "replay"; this.renderer.replayAngle = Math.floor(Math.random() * 3);
+    this.replayM = Object.create(this.match);
+    this.presses.clear();
+  }
+  skipReplay() {
+    if (this.intro > 0) { this.intro = 0; this.renderer.mode = null; return true; }
+    if (!this.replay) return false;
+    this.replay = null; this.renderer.mode = null;
+    return true;
+  }
+  stepReplay(dt) {
+    const R = this.replay;
+    R.f += dt * REPLAY_FPS * 0.62;
+    if (R.f >= R.to) { this.skipReplay(); return this.match; }
+    const i = Math.floor(R.f), k = R.f - i, a = this.tape[i], b = this.tape[i + 1] || a, V = this.replayM, mix = (x, y) => x + (y - x) * k;
+    const jump = Math.hypot(b.puck.x - a.puck.x, b.puck.z - a.puck.z) > 4;
+    const own = (key, value) => Object.defineProperty(V, key, { value, configurable: true, writable: true });
+    own("phase", a.phase); own("pt", a.pt);
+    own("bodies", a.bodies.map((p, n) => { const q = b.bodies[n]; return q.p !== p.p || jump ? p : { ...p, x: mix(p.x, q.x), z: mix(p.z, q.z), face: p.face + Math.atan2(Math.sin(q.face - p.face), Math.cos(q.face - p.face)) * k }; }));
+    own("puck", jump ? a.puck : { ...a.puck, x: mix(a.puck.x, b.puck.x), y: mix(a.puck.y, b.puck.y), z: mix(a.puck.z, b.puck.z) });
+    return V;
+  }
+
+  // ---------------------------------------------------------------- what happened: sound, banners, camera
+  handleEvents(ev) {
+    const M = this.match, A = this.audio, game = this.mode === "game", u = this.side, T = M.teams, mine = (e) => e.side === u;
+    if (this.tutorial) this.tutorial.onEvents(ev);
+    for (const e of ev) {
+      this.renderer.event(e, M);
+      if (!game) continue;
+      const B = (...a) => { if (!this.tutorial) this.hud.banner(...a); };
+      switch (e.t) {
+        case "shot": A.shot(e.v); if (e.v > 34) A.crowd(0.5); break;
+        case "pass": A.pass(); break;
+        case "catch": case "pickup": A.tap(); break;
+        case "steal": case "intercept": A.tap(); if (mine(e) && M.ctrl[u] === e.i) A.crowd(0.35); break;
+        case "hit": A.hit(e.big ? 1 : 0.6); A.boards(e.big ? 16 : 8); if (e.big) { A.ooh(); this.slow = 0.25; if (mine(e)) B("BIG HIT!", shortName(this.playerOf(e.id)), "good", 1.4); } break;
+        case "bump": A.thud?.(); break;
+        case "block": A.thud?.(); if (mine(e)) B("SHOT BLOCKED", "", "", 1); break;
+        case "deke": A.skate(1); break;
+        case "save": A.save(e.v); if (e.great) { A.ooh(); B(e.glove ? "GLOVE SAVE!" : "WHAT A SAVE!", shortName(this.playerOf(e.id)), mine(e) ? "good" : "", 1.4); } break;
+        case "post": A.post(); A.ooh(); B("OFF THE POST!", "", "", 1.3); break;
+        case "boards": A.boards(e.v); break;
+        case "goal": this.onGoal(e); break;
+        case "whistle":
+          A.whistle();
+          if (e.why === "offside") B("OFFSIDE", `${T[e.side].abbr} crossed the blue line ahead of the puck`); else if (e.why === "icing") B("ICING", `Face-off in ${T[e.side].abbr}'s end`); else if (e.why === "freeze") B("COVERED", "", "", 1.2);
+          if (e.why !== "penalty" && Math.random() < 0.55) A.playOrgan();
+          break;
+        case "delayed": if (!mine(e)) B("DELAYED PENALTY", "Keep the puck: play goes on until they touch it"); break;
+        case "penalty": B(`${T[e.side].abbr} PENALTY`, `${shortName(this.playerOf(e.id))} · 2 minutes for ${FOULS[e.kind].toLowerCase()}`, mine(e) ? "bad" : "good", 2.8); if (!mine(e)) A.cheer(0.5); break;
+        case "boxOpen": B(mine(e) ? "BACK TO FULL STRENGTH" : "PENALTY OVER", "", "", 1.4); break;
+        case "period": A.buzzer(); break;
+        case "periodStart": B(M.isOT ? "OVERTIME" : `${M.periodName.toUpperCase()} PERIOD`, M.isOT ? "Next goal wins" : ""); break;
+        case "shootout": B("SHOOTOUT", "Best of 3, then sudden death", "", 2.6); break;
+        case "attempt": B(shortName(this.playerOf(e.id)), `${T[e.side].abbr} shoots`, "", 1.8); break;
+        case "soResult": if (e.good) { A.goalHorn(); B("GOAL!", "", mine(e) ? "good" : "bad", 1.4); if (mine(e)) A.cheer(1); else A.groan(); } else { A.ooh(); B("NO GOAL", "", mine(e) ? "bad" : "good", 1.4); } break;
+        case "pull": if (mine(e)) B(e.out ? "GOALIE PULLED" : "GOALIE IS BACK", e.out ? "Six skaters. The net is empty!" : "", "", 1.6); break;
+        case "change": if (mine(e)) A.skate(0.6); break;
+        case "final": {
+          A.buzzer();
+          const won = e.winner === u;
+          B(won ? "YOU WIN!" : "FINAL", `${T[1].abbr} ${M.score[1]} – ${T[0].abbr} ${M.score[0]}${e.so ? " · Shootout" : e.ot ? " · Overtime" : ""}`, won ? "good" : "bad", 5);
+          if (won) { A.cheer(1); this.renderer.confetti(T[u]); } else A.groan();
+          break;
+        }
+        default: break;
+      }
+    }
+  }
+  playerOf(id) { for (const T of this.match.teams) { const p = T.roster.find((x) => x.id === id); if (p) return p; } return { first: "", last: "" }; }
+  onGoal(e) {
+    const M = this.match, A = this.audio, mine = e.side === this.side, T = M.teams[e.side], s = this.playerOf(e.id);
+    A.goalHorn();
+    if (mine) A.cheer(1); else if (this.gameCfg.mode !== "tutorial") A.groan();
+    if (mine) this.renderer.confetti(T);
+    const as = (e.as || []).map((id) => shortName(this.playerOf(id))), kind = e.en ? "Empty net" : e.sh ? "Shorthanded" : e.pp ? "Power play" : e.oneTimer ? "One-timer" : "";
+    this.hud.banner(`${T.abbr} GOAL!`, `${shortName(s)}${e.n ? ` (${e.n})` : ""}${as.length ? " from " + as.join(" and ") : ", unassisted"}${kind ? " · " + kind : ""}${e.mph ? ` · ${Math.round(e.mph)} mph` : ""}`, mine ? "td" : "bad", 4);
+    this.goalReplay = !this.online && this.settings.replays && !this.tutorial;
+  }
+
+  // ---------------------------------------------------------------- keys
+  onKey(code) {
+    if (document.querySelector(".modal-bg[style*='fixed']")) return; // a dialog on top handles its own keys
+    if (this.hud.modal) { this.hud.modalKey(code); return; }
+    if (this.mode !== "game") { this.screens.onKey(code); return; }
+    if (this.skipReplay()) { this.input.clear(); return; }
+    if (code === "Escape" || code === "KeyP") this.pause();
+    else if (code === "KeyH") this.showHelp();
+    else if (code === "KeyV") this.cycleCamera();
+    else if (code === "KeyM") { this.settings.minimap = !this.settings.minimap; saveProfile(this.profile); }
+    else if (code === "KeyY") { if (this.match.phase === "live") toast("Wait for the whistle to watch a replay."); else this.startReplay(false); }
+  }
+
+  // ---------------------------------------------------------------- online
+  async goOnline(how, code) {
+    try {
+      const room = how === "find" ? await quickMatch() : how === "create" ? await createPrivate() : await joinCode(code);
+      if (!room) return "none";
+      this.leaveOnline();
+      this.room = room;
+      room.onMessage((m) => this.onNet(m));
+      room.on((e) => this.onRoom(e));
+      this.screens.show("onlineLobby");
+      return "ok";
+    } catch (err) { console.error("Online matchmaking failed.", err); return "error"; }
+  }
+  onRoom(e) {
+    const room = this.room, o = this.online;
+    if (!room) return;
+    if (this.mode === "game" && o) {
+      // a player missing from the room has usually just lost the connection for a moment: see watchConnection
+      if (e.type === "gone") this.opponentLeft(`${o.oppName} left the game.`);
+      else if (e.type === "room" && room.data) {
+        if (!room.opponentUid) o.missingSince ||= performance.now(); else if (o.missingSince) { o.missingSince = 0; o.warned = false; toast(`${o.oppName} is back.`, "good"); }
+      }
+      return;
+    }
+    if (e.type === "gone" || (e.type === "room" && room.data && !room.opponentUid)) {
+      if (e.type === "gone" || !room.isHost) {
+        this.room = null; room.leave();
+        if (this.screens.cur === "onlineLobby") { this.screens.show("online"); toast("The other player left.", "info"); }
+        return;
+      }
+      // the status can arrive just before the list of players, so look again before opening the room to someone else
+      if (room.data.status === "room") { clearTimeout(this.reopenTimer); this.reopenTimer = setTimeout(() => { if (this.room === room && this.mode !== "game" && !room.opponentUid && room.data.status === "room") room.reopen(); }, 1500); }
+    }
+    if (this.screens.cur === "onlineLobby") this.screens.renderLobby?.();
+    if (room.isHost && room.opponentUid && room.myReady && room.opponentReady && room.myPick && room.opponentPick && room.data.status === "room" && !this.starting
+      && !teamsClash(lookOfPick(room.myPick), lookOfPick(room.opponentPick))) this.hostStart();
+  }
+  hostStart() {
+    const room = this.room, home = teamFromPick(room.myPick, "CUS", room.myLooks), away = teamFromPick(room.opponentPick, "CU2", room.opponentLooks);
+    if (!home || !away) return;
+    this.starting = true;
+    const c = { home, away, seed: Math.floor(Math.random() * 1e9), periodMin: room.qtrMin };
+    room.setStatus("play"); room.clearReady();
+    room.send({ t: "start", ...c });
+    this.starting = false;
+    this.startOnline(c, true);
+  }
+  startOnline(c, host) {
+    const side = host ? 0 : 1;
+    this.startMatch({ mode: "online", home: c.home, away: c.away, side, seed: c.seed, periodMin: Number(c.periodMin) || 3, difficulty: 1, rules: { penalties: true, offside: true, icing: true }, text: "Online game", online: { host, guest: !host, opp: 1 - side, oppName: this.room.opponentName || "Your opponent" } });
+  }
+  onNet(m) {
+    const o = this.online;
+    if (m.t === "start") { if (!this.room?.isHost && this.mode !== "game") this.startOnline({ ...m, home: cleanOnlineTeam(m.home, "HOM"), away: cleanOnlineTeam(m.away, "AWY") }, false); }
+    else if (m.t === "bye") { if (o && this.mode === "game" && this.match.phase !== "final") this.opponentLeft(`${o.oppName} left the game.`); }
+    else if (o?.guest) {
+      if (m.t === "s") {
+        let full = m;
+        if (m.dlt) { // a delta on the reliable path: build the whole packet from the one it changes
+          if (!o.relBase || o.relBase.T !== m.bT) { if (m.ev?.length) o.mirror.lateEv.push(...m.ev); return; }
+          full = mergeState(o.relBase, m);
+        }
+        if (!m.f) o.relBase = { ...full, ev: [] };
+        o.mirror.push(full, performance.now());
+      } else if (m.t === "st") o.mirror.applyStats(m);
+      else if (m.t === "pg") this.room?.send({ t: "po", c: m.c, d: o.mirror.delay });
+    } else if (o?.host) {
+      if (m.t === "in") {
+        const inp = unpackInput(m), n = typeof m.n === "number" ? m.n : 0;
+        // presses always count; steering only from a newer message (fast ones can arrive out of order)
+        for (const a of inp.pressed) o.remotePresses.add(a);
+        if (n >= o.remoteN) { o.remote = inp; o.remoteN = n; o.remoteAt = performance.now(); this.match.autoChange[1] = !!m.ac; }
+      } else if (m.t === "po" && typeof m.c === "number") {
+        const rtt = Math.min(1500, Math.max(0, performance.now() - m.c));
+        o.rtt = o.rtt == null ? rtt : o.rtt * 0.8 + rtt * 0.2;
+        if (typeof m.d === "number") o.guestDelay = Math.min(0.4, Math.max(0, m.d));
+      }
+    }
+  }
+  // Host: the guest's controls for one step. Presses are used once.
+  remoteInput(first) {
+    const o = this.online;
+    if (!o.remote || performance.now() - o.remoteAt > 3000) return NONE;
+    if (!first) return { ...o.remote, pressed: new Set() };
+    const pressed = new Set(o.remotePresses); o.remotePresses.clear();
+    return { ...o.remote, pressed };
+  }
+  // Lag balancing: the guest sees the host's players late, so the host's own controls are held back by as much.
+  balanced(inp, now) {
+    const o = this.online, lag = o.rtt == null || !this.room ? 0 : Math.min(0.3, o.rtt / 2000 + (o.guestDelay ?? DELAY[this.room.linkKind])) * 1000, pressed = new Set();
+    o.lagQ.push({ at: now, inp });
+    let out = null;
+    while (o.lagQ.length && o.lagQ[0].at <= now - lag) { out = o.lagQ.shift().inp; for (const a of out.pressed) pressed.add(a); }
+    if (out) o.lagLast = out;
+    return { ...(o.lagLast || NONE), pressed };
+  }
+  hostSend(ev, now) {
+    const o = this.online, M = this.match, room = this.room;
+    if (!room) return;
+    o.ev.push(...ev);
+    const busy = ["live", "shootout", "goal", "final"].includes(M.phase), every = (busy ? SEND_LIVE : SEND_IDLE)[room.linkKind];
+    if (now - o.sendAt < every && !(o.ev.length && now - o.sendAt > SEND_LIVE.relay)) return;
+    o.sendAt = now;
+    if (now - o.pingAt > 2000) { o.pingAt = now; room.send({ t: "pg", c: now }); }
+    // stats first, so the final score arrives with its box score
+    if (now - o.statsAt > 4000 || M.phase === "final") { o.statsAt = now; const st = packStats(M), k = JSON.stringify(st); if (k !== o.statsKey) { o.statsKey = k; room.send(JSON.parse(k)); } }
+    const st = packState(M, o.opp, o.ev, o.remoteN);
+    // events must arrive: those packets go the reliable way, the rest the fast way
+    if (room.hasFast && !o.ev.length && M.phase !== "final") room.sendFast(st);
+    else {
+      const full = !o.relBase || now - o.keyAt > KEYFRAME_EVERY;
+      if (full) o.keyAt = now;
+      const copy = JSON.parse(JSON.stringify(st)); // the engine goes on changing what st points at
+      room.send(full ? copy : diffState(o.relBase, copy));
+      o.relBase = { ...copy, ev: [] };
+    }
+    o.ev = [];
+  }
+  // Guest: shows the host's game and sends this player's controls.
+  guestTick(now, dt, inp) {
+    const o = this.online, room = this.room, ev = o.mirror.step(now), fast = room?.hasFast;
+    for (const a of inp.pressed) o.presses.add(a);
+    let sent = false;
+    if (room && now - o.sentAt >= (fast ? 0 : SEND_LIVE[room.linkKind])) {
+      const m = packInput(inp, o.presses, this.settings.autoChange), key = JSON.stringify(m), must = o.presses.size;
+      if (must || fast || key !== o.sentKey || now - o.sentAt > 1000) {
+        m.n = ++o.n; sent = true;
+        if (must) room.send(m); else room.sendFast(m);
+        o.sentKey = key; o.sentAt = now; o.presses.clear();
+      }
+    }
+    o.predictor.record(sent ? o.n : o.n + 1, inp, dt);
+    o.predictor.apply(this.match, o.mirror, dt);
+    this.handleEvents(ev);
+  }
+  opponentLeft(text) {
+    if (!this.online || this.mode !== "game") return;
+    this.leaveOnline();
+    this.paused = true;
+    this.hud.showModal("GAME OVER", text, [{ label: "Main menu", fn: () => this.quitGame() }], { onEsc: () => this.quitGame() });
+  }
+  backToLobby() { this.startAttract(); this.screens.show(this.room ? "onlineLobby" : "online"); }
+  watchConnection(now) {
+    const o = this.online, quiet = now - this.room.lastHeard, gone = o.missingSince ? now - o.missingSince : 0;
+    if (quiet > 30000 || gone > 30000) this.opponentLeft(`Lost the connection to ${o.oppName}.`);
+    else if ((quiet > 4000 || gone > 2000) && !o.warned) { o.warned = true; toast(`Waiting for ${o.oppName} to reconnect...`, "info", 4000); }
+    else if (quiet < 1500 && !o.missingSince) o.warned = false;
+  }
+  // The host's tab is in the background: the loop stops there, so a timer keeps the game going for the guest.
+  hostBackground() {
+    if (!this.online?.host || this.mode !== "game" || !document.hidden) return;
+    const now = performance.now(), M = this.match;
+    this.acc += Math.min((now - this.last) / 1000, 1.5); this.last = now;
+    for (let i = 0; this.acc >= STEP && i < 90; i++, this.acc -= STEP) M.step(STEP, [NONE, this.remoteInput(i === 0)]);
+    this.acc = Math.min(this.acc, STEP);
+    this.flow(now);
+    this.hostSend(M.drain(), now);
+    if (this.room) this.watchConnection(now);
+  }
+  leaveOnline() { const room = this.room; this.room = null; this.online = null; this.starting = false; room?.leave(); }
+
+  // ---------------------------------------------------------------- the loop
+  tick(now) {
+    requestAnimationFrame(this.tick);
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)), M = this.match, game = this.mode === "game";
+    this.last = now;
+    this.touch.update();
+    const busy = !game || this.paused || this.hud.modal, raw = this.input.poll(this.renderer.basis(), busy), inp = busy || this.replay ? NONE : raw;
+    if (this.replay && raw.pressed.size && this.input.usingPad) this.skipReplay();
+    let view = M, still = false;
+    if (!game) this.idle(dt);
+    else if (this.intro > 0) { if ((this.intro -= dt) <= 0) this.renderer.mode = null; }
+    else if (this.replay) { if (this.paused) still = true; else view = this.stepReplay(dt); }
+    else if (this.online?.guest) { this.guestTick(now, dt, inp); this.flow(now); }
+    else if (!this.paused || this.online) this.play(dt, inp, now);
+    else still = true;
+    if (this.online && this.room && game) this.watchConnection(now);
+    this.draw(dt, view, inp, still);
+    this.audio.update(dt);
+  }
+
+  play(dt, inp, now) {
+    const M = this.match, bench = M.cfg.pro && M.proOff && ["live", "whistle"].includes(M.phase);
+    this.fast = bench;
+    this.slow = Math.max(0, this.slow - dt);
+    for (const a of inp.pressed) this.presses.add(a); // kept for the next step: fast screens draw frames without one
+    this.acc += dt * (bench ? FAST : this.slow > 0 && !this.online ? 0.4 : 1);
+    let n = 0;
+    for (; this.acc >= STEP && n < 8 * (bench ? FAST : 1); n++, this.acc -= STEP) {
+      let me = { ...inp, pressed: n ? new Set() : new Set(this.presses) };
+      if (!n) this.presses.clear();
+      if (this.online) me = this.balanced(me, now);
+      const both = [NONE, NONE];
+      both[this.side] = me;
+      if (this.online) both[1 - this.side] = this.remoteInput(n === 0);
+      M.step(STEP, both);
+      if (["live", "goal", "shootout", "whistle"].includes(M.phase)) this.record();
+    }
+    if (this.acc > STEP) this.acc = 0;
+    const ev = M.drain();
+    if (ev.some((e) => e.t === "faceoff" || e.t === "attempt")) this.tape = [];
+    if (this.online) this.hostSend(ev, now);
+    this.handleEvents(ev);
+    this.tutorial?.update(dt, inp);
+    this.saveLive(false);
+    this.flow(now);
+  }
+
+  // Goal replays, intermissions and the end of the game.
+  flow(now) {
+    const M = this.match;
+    if (this.mode !== "game") return;
+    if (M.phase === "goal") {
+      this.renderer.mode = M.pt > 0.7 && !this.replay ? "celebrate" : this.renderer.mode;
+      if (this.goalReplay && M.pt > 2.6) { this.goalReplay = false; this.startReplay(true); }
+    } else if (this.renderer.mode === "celebrate") this.renderer.mode = null;
+    if (M.phase === "intermission") {
+      if (!this.betweenAt) {
+        this.betweenAt = now;
+        if (this.online) this.hud.banner("INTERMISSION", "The next period starts soon", "", 5);
+        else {
+          this.saveLive();
+          const go = () => { this.hud.closeOverlay(); this.input.clear(); M.nextPeriod(); };
+          this.hud.showModal(`END OF ${M.periodName.toUpperCase()}${M.isOT ? "" : " PERIOD"}`, this.screens.boxScore(M), [{ label: M.period >= 3 ? "Start overtime" : `Start ${["2nd", "3rd"][M.period - 1]} period`, fn: go }], { wide: 820 });
+        }
+      } else if (this.online?.host && now - this.betweenAt > 5000) M.nextPeriod();
+      else if (!this.online && !this.hud.modal && !this.paused) this.betweenAt = 0; // back from the pause menu
+    } else this.betweenAt = 0;
+    if (M.phase === "final") { this.endAt ||= now + 3800; if (now > this.endAt && !this.paused) this.finishGame(); }
+  }
+
+  // Behind the menus.
+  idle(dt) {
+    const M = this.match;
+    this.acc += dt;
+    for (let i = 0; this.acc >= STEP && i < 6; i++, this.acc -= STEP) M.step(STEP, [NONE, NONE]);
+    if (this.acc > STEP) this.acc = 0;
+    this.handleEvents(M.drain());
+    if (this.mode === "menu") { if (M.phase === "intermission") M.nextPeriod(); if (M.phase === "final") { this.endAt ||= performance.now() + 5000; if (performance.now() > this.endAt) { this.endAt = 0; this.startAttract(); } } }
+  }
+
+  draw(dt, view, inp, still) {
+    const M = this.match, u = this.side, game = this.mode === "game", c = game && M.ctrl[u] >= 0 ? M.bodies[M.ctrl[u]] : null, live = game && ["live", "shootout"].includes(M.phase) && !this.replay;
+    let passTo = -1, aim = null;
+    if (live && c && M.puck.owner === c.i && !M.isG(c)) {
+      if (M.phase === "live") passTo = M.passTarget(c, inp.mx, inp.mz)?.b.i ?? -1;
+      if (c.wind >= 0) {
+        const A = M.att(u), [ax, ay] = M.userAim(c, inp, A);
+        const a = this.aimAt ||= { x: ax * 0.86, y: ay * 1.2 }, k = Math.min(1, dt * 14);
+        a.x += (ax * 0.86 - a.x) * k; a.y += (ay * 1.21 - a.y) * k;
+        aim = { x: a.x, y: Math.max(0.12, a.y), z: A * 29.67, power: c.wind };
+      }
+    }
+    if (!aim) this.aimAt = null;
+    this.renderer.frame(still ? 0 : dt, view, { side: u < 0 ? 0 : u, ctrl: game ? M.ctrl[u] : -1, passTo, aim, still });
+    if (!game) return;
+    const st = this.settings, skip = this.input.touchMode ? "tap to skip" : "any key to skip";
+    const tag = this.replay ? ["replay", "REPLAY", skip] : this.fast && !this.paused ? ["clock", M.boxed(u).some((q) => q.id === M.cfg.pro.id) ? "SERVING YOUR PENALTY" : "ON THE BENCH", `${FAST}x speed`] : null;
+    this.hud.update(dt, {
+      touch: this.input.touchMode, pad: this.input.usingPad, hints: st.hints, minimap: st.minimap, tag, project: (x, y, z) => this.renderer.project(x, y, z),
+      goals: M.cfg.pro && this.league?.pro ? S.checkProGoals(this.league, M.stats[M.cfg.pro.id]) : null,
+    });
+  }
+}
+
+const fatal = (msg) => { const b = document.getElementById("boot"); b?.classList.remove("gone"); const s = b?.querySelector(".boot-sub"); if (s) s.textContent = msg; };
+
+configureCloud(CLOUD);
+setRooms("hockeyRooms");
+setCloudErrorHandler((why) => toast(why === "load-failed" ? "Couldn't load your saved progress, so this session won't be saved. Reload to try again."
+  : why === "too-big" ? "Your season is too big to save." : "Couldn't save your progress. Check your connection.", "bad"));
+await loadCloudSave();
+setStorage(cloudStore);
+setBeforeHide(() => window.carzzyHockey?.saveLive());
+try {
+  const app = window.carzzyHockey = new App();
+  // invite link: /games/hockey/?join=CODE joins that private online game
+  const join = cleanCode(new URLSearchParams(location.search).get("join"));
+  if (join.length === 5) {
+    history.replaceState(null, "", location.pathname);
+    app.screens.show("online");
+    toast(`Joining game ${join}...`);
+    app.goOnline("join", join).then((r) => { if (r !== "ok") toast(r === "none" ? "That game is no longer open. Ask your friend for a new code." : "Couldn't join the game. Check your connection and try again.", "bad", 4500); });
+  }
+  if (!isSignedIn()) toast("Sign in to save your progress and seasons.", "info");
+} catch (err) {
+  console.error("Hockey could not start.", err);
+  fatal(/WebGL/i.test(String(err?.message)) ? "Hockey needs WebGL, which this browser or device doesn't support." : "Hockey couldn't start. Reload the page to try again.");
+}
