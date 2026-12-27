@@ -1,5 +1,6 @@
 // Coach profile: XP and levels, unlocks, achievements, career records, settings and saves.
 // Storage is injected: the game saves to Firestore (football's cloud.js, set up for hockey in main.js); tests use an in-memory store.
+import { refreshClubs } from "./data.js";
 
 const PROFILE_KEY = "carzzyHockey.profile.v1";
 const SEASON_KEY = "carzzyHockey.season.v1";
@@ -99,7 +100,7 @@ export function resetProfile() { for (const k of Object.keys(CLOUD.fields)) stor
 
 // pro: the Be a Pro career instead of the franchise
 const read = (k) => { try { const raw = store.getItem(k); return raw ? JSON.parse(raw) : null; } catch { return null; } };
-export const loadSeason = (pro = false) => read(seasonKey(pro));
+export const loadSeason = (pro = false) => refreshClubs(read(seasonKey(pro)));
 export function saveSeason(L) { try { store.setItem(seasonKey(!!L.pro), JSON.stringify(L)); return true; } catch { return false; } }
 // The season game being played right now, so leaving the page mid-game can't undo it.
 export const loadLiveGame = (pro = false) => read(liveKey(pro));

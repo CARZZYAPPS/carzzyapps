@@ -51,23 +51,33 @@ export const netDepth = (y) => { const top = RINK.NET_D * 0.45; return top + (RI
 
 // style: how the CPU plays (shoot, hit, forecheck: 0 to 1). quality: how strong the roster is.
 export const TEAMS = [
-  { id: "BOS", city: "Boston", name: "Ironclads", primary: "#14284b", secondary: "#e8b93c", accent: "#ffffff", div: "East", logo: { shape: "seal", emblem: "anchor" }, style: { shoot: 0.5, hit: 0.7, fore: 0.6 }, quality: 3 },
-  { id: "NYC", city: "New York", name: "Crowns", primary: "#5b2a86", secondary: "#f2c14e", accent: "#ffffff", div: "East", logo: { shape: "shield", emblem: "crown" }, style: { shoot: 0.6, hit: 0.4, fore: 0.5 }, quality: 2 },
-  { id: "MTL", city: "Montreal", name: "Pines", primary: "#1b5e3b", secondary: "#f1ece0", accent: "#b5313a", div: "East", logo: { shape: "circle", emblem: "pine" }, style: { shoot: 0.45, hit: 0.35, fore: 0.6 }, quality: 1 },
-  { id: "TOR", city: "Toronto", name: "Thunderbolts", primary: "#1746a2", secondary: "#ffd60a", accent: "#ffffff", div: "East", logo: { shape: "hex", emblem: "bolt" }, style: { shoot: 0.65, hit: 0.35, fore: 0.55 }, quality: 4 },
-  { id: "DET", city: "Detroit", name: "Engines", primary: "#a3141c", secondary: "#f3f3f3", accent: "#1a1a1a", div: "East", logo: { shape: "circle", emblem: "gear" }, style: { shoot: 0.5, hit: 0.5, fore: 0.5 }, quality: -1 },
-  { id: "MIA", city: "Miami", name: "Vipers", primary: "#0b7a75", secondary: "#ff7b5c", accent: "#ffffff", div: "East", logo: { shape: "none", emblem: "snake" }, style: { shoot: 0.6, hit: 0.65, fore: 0.75 }, quality: 2 },
-  { id: "BUF", city: "Buffalo", name: "Brawlers", primary: "#2b2f36", secondary: "#e5e8ec", accent: "#e8641e", div: "East", logo: { shape: "shield", emblem: "bull" }, style: { shoot: 0.45, hit: 0.85, fore: 0.6 }, quality: -3 },
-  { id: "WSH", city: "Washington", name: "Sentinels", primary: "#7a1f2b", secondary: "#d9c7a0", accent: "#1b2a4a", div: "East", logo: { shape: "seal", emblem: "badge" }, style: { shoot: 0.7, hit: 0.6, fore: 0.45 }, quality: 0 },
-  { id: "CHI", city: "Chicago", name: "Greyhounds", primary: "#1c1c1e", secondary: "#c9ccd2", accent: "#c8102e", div: "West", logo: { shape: "none", emblem: "hound" }, style: { shoot: 0.55, hit: 0.4, fore: 0.65 }, quality: 1 },
-  { id: "MIN", city: "Minnesota", name: "Nightwolves", primary: "#22335a", secondary: "#9fd3e8", accent: "#ffffff", div: "West", logo: { shape: "none", emblem: "wolf" }, style: { shoot: 0.45, hit: 0.55, fore: 0.45 }, quality: 0 },
-  { id: "COL", city: "Colorado", name: "Bighorns", primary: "#5d1f33", secondary: "#8cc4e0", accent: "#ffffff", div: "West", logo: { shape: "none", emblem: "ram" }, style: { shoot: 0.6, hit: 0.45, fore: 0.7 }, quality: 4 },
-  { id: "VAN", city: "Vancouver", name: "Tides", primary: "#04364a", secondary: "#64ccc5", accent: "#dafffb", div: "West", logo: { shape: "circle", emblem: "tail" }, style: { shoot: 0.5, hit: 0.35, fore: 0.5 }, quality: -2 },
-  { id: "SEA", city: "Seattle", name: "Steelheads", primary: "#3b4a57", secondary: "#a6e22e", accent: "#ffffff", div: "West", logo: { shape: "hex", emblem: "fish" }, style: { shoot: 0.5, hit: 0.5, fore: 0.6 }, quality: -1 },
-  { id: "EDM", city: "Edmonton", name: "Polar Bears", primary: "#0f3d8c", secondary: "#f4f7fb", accent: "#f28c28", div: "West", logo: { shape: "none", emblem: "bear" }, style: { shoot: 0.7, hit: 0.45, fore: 0.6 }, quality: 3 },
-  { id: "CGY", city: "Calgary", name: "Mustangs", primary: "#c8402a", secondary: "#fbd14b", accent: "#2b1a12", div: "West", logo: { shape: "none", emblem: "stallion" }, style: { shoot: 0.5, hit: 0.7, fore: 0.55 }, quality: 0 },
-  { id: "LA", city: "Los Angeles", name: "Flares", primary: "#111111", secondary: "#ff9f1c", accent: "#ffffff", div: "West", logo: { shape: "shield", emblem: "flame" }, style: { shoot: 0.55, hit: 0.5, fore: 0.4 }, quality: 2 },
+  { id: "BOS", city: "Boston", name: "Lamplighters", primary: "#14224a", secondary: "#f5b82e", accent: "#ffffff", div: "East", logo: { shape: "seal", emblem: "lantern" }, style: { shoot: 0.5, hit: 0.7, fore: 0.6 }, quality: 3 },
+  { id: "NYC", city: "New York", name: "Gargoyles", primary: "#4b2a7b", secondary: "#b9bccb", accent: "#ffcf4a", div: "East", logo: { shape: "none", emblem: "gargoyle" }, style: { shoot: 0.6, hit: 0.4, fore: 0.5 }, quality: 2 },
+  { id: "MTL", city: "Montreal", name: "Lynx", primary: "#6e1a33", secondary: "#f3e6cf", accent: "#e0a43c", div: "East", logo: { shape: "none", emblem: "lynx" }, style: { shoot: 0.45, hit: 0.35, fore: 0.6 }, quality: 1 },
+  { id: "TOR", city: "Toronto", name: "Night Owls", primary: "#1746a2", secondary: "#e6eefc", accent: "#ffc62e", div: "East", logo: { shape: "none", emblem: "owl" }, style: { shoot: 0.65, hit: 0.35, fore: 0.55 }, quality: 4 },
+  { id: "DET", city: "Detroit", name: "Gearheads", primary: "#a3141c", secondary: "#d9dde2", accent: "#1a1a1a", div: "East", logo: { shape: "circle", emblem: "gearhead" }, style: { shoot: 0.5, hit: 0.5, fore: 0.5 }, quality: -1 },
+  { id: "MIA", city: "Miami", name: "Flamingos", primary: "#e8488a", secondary: "#0b3b4f", accent: "#5fe0d0", div: "East", logo: { shape: "none", emblem: "flamingo" }, style: { shoot: 0.6, hit: 0.65, fore: 0.75 }, quality: 2 },
+  { id: "BUF", city: "Buffalo", name: "Stampede", primary: "#5a3420", secondary: "#f2b04a", accent: "#ffffff", div: "East", logo: { shape: "none", emblem: "bison" }, style: { shoot: 0.45, hit: 0.85, fore: 0.6 }, quality: -3 },
+  { id: "WSH", city: "Washington", name: "Skyhawks", primary: "#1b2f57", secondary: "#d7263d", accent: "#ffffff", div: "East", logo: { shape: "shield", emblem: "hawk" }, style: { shoot: 0.7, hit: 0.6, fore: 0.45 }, quality: 0 },
+  { id: "CHI", city: "Chicago", name: "Reapers", primary: "#1c1c1f", secondary: "#c9ccd2", accent: "#d0142c", div: "West", logo: { shape: "none", emblem: "reaper" }, style: { shoot: 0.55, hit: 0.4, fore: 0.65 }, quality: 1 },
+  { id: "MIN", city: "Minnesota", name: "Lumberjacks", primary: "#1f5132", secondary: "#f1ead8", accent: "#c8372d", div: "West", logo: { shape: "shield", emblem: "lumberjack" }, style: { shoot: 0.45, hit: 0.55, fore: 0.45 }, quality: 0 },
+  { id: "COL", city: "Colorado", name: "Yetis", primary: "#2c7fb8", secondary: "#f2f8fc", accent: "#12294a", div: "West", logo: { shape: "none", emblem: "yeti" }, style: { shoot: 0.6, hit: 0.45, fore: 0.7 }, quality: 4 },
+  { id: "VAN", city: "Vancouver", name: "Sea Serpents", primary: "#04364a", secondary: "#3fd0b8", accent: "#ffd166", div: "West", logo: { shape: "circle", emblem: "serpent" }, style: { shoot: 0.5, hit: 0.35, fore: 0.5 }, quality: -2 },
+  { id: "SEA", city: "Seattle", name: "Steelheads", primary: "#3b4a57", secondary: "#a6e22e", accent: "#ffffff", div: "West", logo: { shape: "hex", emblem: "steelhead" }, style: { shoot: 0.5, hit: 0.5, fore: 0.6 }, quality: -1 },
+  { id: "EDM", city: "Edmonton", name: "Polar Bears", primary: "#e2591b", secondary: "#f4f7fb", accent: "#11305f", div: "West", logo: { shape: "none", emblem: "polar" }, style: { shoot: 0.7, hit: 0.45, fore: 0.6 }, quality: 3 },
+  { id: "CGY", city: "Calgary", name: "Outlaws", primary: "#e0a526", secondary: "#2b1a12", accent: "#b3261e", div: "West", logo: { shape: "shield", emblem: "outlaw" }, style: { shoot: 0.5, hit: 0.7, fore: 0.55 }, quality: 0 },
+  { id: "LA", city: "Los Angeles", name: "Dire Wolves", primary: "#151517", secondary: "#ff8c1a", accent: "#ffffff", div: "West", logo: { shape: "none", emblem: "direwolf" }, style: { shoot: 0.55, hit: 0.5, fore: 0.4 }, quality: 2 },
 ];
+
+// A season keeps a copy of every club. This gives clubs in an older one the names, colors and logos above,
+// but leaves the ones the player changed.
+export function refreshClubs(L) {
+  for (const T of L?.teams || []) {
+    const d = !T.custom && TEAMS.find((t) => t.id === T.id);
+    if (d) Object.assign(T, { city: d.city, name: d.name, primary: d.primary, secondary: d.secondary, accent: d.accent, logo: { ...d.logo } });
+  }
+  return L;
+}
 
 const FIRST = [
   "Aaron", "Adam", "Alex", "Anders", "Andrei", "Anton", "Artem", "Austin", "Ben", "Blake", "Brady", "Brock", "Cale", "Caleb", "Carter", "Charlie", "Cody", "Cole", "Colton", "Connor",
