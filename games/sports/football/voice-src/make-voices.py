@@ -1,16 +1,17 @@
-"""Records the Football commentators with Chatterbox Turbo (an open voice model, MIT license).
+"""Records the commentators of Football and of Hockey with Chatterbox Turbo (an open voice model, MIT license).
 
-The model copies the voice and the mood of a sample: refs/ has a calm and a shouting one for
-each commentator (made with voice models too; they're nobody's real voice).
+The model copies the voice and the mood of a sample: each game's voice-src/refs/ has a calm and a
+shouting one for each commentator (made with voice models too; they're nobody's real voice).
 
 Run it after changing js/commentary-lines.js or the player and team names:
 
     pip install chatterbox-tts faster-whisper "setuptools<81"     (Python 3.11; also needs ffmpeg and node)
-    python games/sports/football/voice-src/make-voices.py CACHE_FOLDER
+    python games/sports/football/voice-src/make-voices.py football CACHE_FOLDER
+    python games/sports/football/voice-src/make-voices.py hockey CACHE_FOLDER
 
 Every take is checked with speech recognition and said again if words went wrong. Takes
 already in the cache folder aren't recorded again. All of it takes about an hour, on every
-processor core at once. Then change VERSION in js/voice.js.
+processor core at once. Then change VERSION in that game's js/commentary.js.
 
 With "changed" after the cache folder, only lines and names that have no recording yet are
 recorded, and every other recording stays as it is. Names after that are recorded again too
@@ -23,23 +24,27 @@ import difflib, hashlib, json, os, re, shutil, subprocess, sys
 import numpy as np
 import soundfile as sf
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+GAME = sys.argv[1]
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.join(SCRIPTS, "..", "..", GAME, "voice-src")
+if GAME not in ("football", "hockey"):
+    sys.exit("Say which game first: football or hockey.")
 OUT = os.path.join(HERE, "..", "voice")
 RATE = 24000
 TRIES = 4
 # names the model gets wrong: how to spell them so it says them right
-SAY = {}
+SAY = {"football": {}, "hockey": {}}[GAME]
 
-cache = sys.argv[1]
+cache = sys.argv[2]
 os.makedirs(cache, exist_ok=True)
-jobs = json.loads(subprocess.check_output(["node", "--no-warnings", os.path.join(HERE, "jobs.mjs")]))
+jobs = json.loads(subprocess.check_output(["node", "--no-warnings", os.path.join(SCRIPTS, "jobs.mjs"), GAME]))
 old = {}       # recordings to keep: key -> MP3
-if "changed" in sys.argv[2:3]:
+if "changed" in sys.argv[3:4]:
     for key, (f, start, length) in json.load(open(os.path.join(OUT, "index.json"))).items():
         with open(os.path.join(OUT, f), "rb") as h:
             h.seek(start)
             old[key] = h.read(length)
-    for name in sys.argv[3:]:
+    for name in sys.argv[4:]:
         for tone in ("lo", "hi"):
             del old[f"name:{name}:{tone}"]
 

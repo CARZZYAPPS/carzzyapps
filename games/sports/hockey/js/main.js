@@ -9,6 +9,7 @@ import { Renderer, CAMERAS } from "./render/renderer.js";
 import { Input } from "./input.js";
 import { TouchControls } from "./touch.js";
 import { Audio } from "./audio.js";
+import { Booth } from "./commentary.js";
 import { Hud } from "./ui/hud.js";
 import { Screens } from "./ui/screens.js";
 import "./ui/season-screens.js";
@@ -39,6 +40,7 @@ class App {
     this.renderer = new Renderer(this.canvas, this.profile.settings);
     this.input = new Input(this.canvas);
     this.audio = new Audio();
+    this.booth = new Booth(this.audio);
     this.hud = new Hud(this);
     this.screens = new Screens(this);
     this.touch = new TouchControls(this);
@@ -57,8 +59,8 @@ class App {
     addEventListener("resize", () => this.renderer.resize());
     // the rink also changes size without the window doing so (the navbar hides during a game on short screens)
     if (window.ResizeObserver) new ResizeObserver(() => this.renderer.resize()).observe(this.box);
-    document.addEventListener("visibilitychange", () => { if (document.hidden && this.mode === "game" && !this.online) this.pause(); });
-    addEventListener("pagehide", () => { if (!this.room) return; if (this.online) this.room.send({ t: "bye" }); this.leaveOnline(); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) this.booth.hush(); if (document.hidden && this.mode === "game" && !this.online) this.pause(); });
+    addEventListener("pagehide", () => { this.booth.hush(); if (!this.room) return; if (this.online) this.room.send({ t: "bye" }); this.leaveOnline(); });
     setupFullscreen();
     this.startAttract();
     this.screens.show("main");
@@ -81,6 +83,7 @@ class App {
     const st = this.settings, open = (list, id) => (isUnlocked(this.profile, list.find((x) => x.id === id)?.unlock) ? id : list[0].id);
     st.puckFx = open(PUCK_FX, st.puckFx); st.iceStyle = open(ICE_STYLES, st.iceStyle); st.horn = open(HORNS, st.horn);
     this.audio.setVolume(st.volume); this.audio.music = st.music; this.audio.hornStyle = st.horn; this.input.mouseSteer = st.mouseSteer;
+    this.booth.configure({ mode: st.commentary, vol: st.commentaryVol });
     this.renderer.settings = st;
     this.renderer.resize();
     if (this.match) this.match.autoChange = this.autoChange();
@@ -95,7 +98,7 @@ class App {
     this.match = new Match({ home, away, human: [false, false], difficulty: 2, periodMin: 5 });
     this.renderer.build({ home, away, style: this.settings.iceStyle });
     this.renderer.mode = "orbit";
-    this.audio.setCrowdSide("neutral"); this.audio.stopHorn();
+    this.audio.setCrowdSide("neutral"); this.audio.stopHorn(); this.booth.stop();
     this.hud.hide();
   }
 
@@ -136,6 +139,8 @@ class App {
       const T = M.teams;
       this.hud.banner(`${T[1].name} at ${T[0].name}`, resumed ? `Back to the game · ${M.periodName} ${fmtClock(M.clock)}` : cfg.text || "", "", 3);
     }
+    if (cfg.mode === "tutorial") this.booth.stop();
+    else this.booth.start(M, { resumed, playoff: !!cfg.playoff, final: !!cfg.playoff && this.league?.playoffs?.round === S.ROUND_NAMES.length - 1 });
     if (cfg.mode === "season") this.saveLive();
     if (resumed && M.phase === "live") this.pause();
   }
@@ -298,6 +303,7 @@ class App {
     if (this.mode !== "game" || this.paused) return;
     this.skipReplay(); this.intro = 0;
     this.paused = true;
+    if (!this.online) this.booth.hush();
     this.audio.ui("back");
     this.pauseMenu();
   }
@@ -345,6 +351,7 @@ class App {
       clips.push({ f, to: Math.min(to, at + 9), speed: Math.min(0.35, Math.max(0.16, (at + 9 - f) / REPLAY_FPS / 5)), from, end, by, slow: true });
     } else clips.push({ f: Math.max(0, to - 1.6 * REPLAY_FPS), to, speed: 0.35, from: "ice", end, slow: true });
     this.replay = { clips, auto };
+    if (auto) this.booth.replay();
     this.renderer.mode = "replay";
     this.replayM = Object.create(this.match);
     this.presses.clear();
@@ -390,6 +397,7 @@ class App {
     const M = this.match, A = this.audio, game = this.mode === "game", u = this.side, T = M.teams, home = (e) => e.side === 0, crowd = !this.tutorial,   // the fans are the home team's, whichever team you are
       mine = (e) => e.side === u;
     if (this.tutorial) this.tutorial.onEvents(ev);
+    if (game) this.booth.onEvents(ev);
     for (const e of ev) {
       this.renderer.event(e, M);
       if (!game) continue;
@@ -651,6 +659,7 @@ class App {
     back?.();
     const P = this.match?.puck, playing = this.mode === "game" && !this.tutorial && !this.replay && ["live", "shootout"].includes(this.match?.phase), near = playing ? P.z * this.match.att(0) : 0;
     this.audio.buzz = near > RINK.BLUE && (P.owner >= 0 ? P.owner < 6 : P.side === 0) ? 0.45 + 0.55 * Math.min(1, (near - RINK.BLUE) / (RINK.GOAL - RINK.BLUE)) : 0;
+    this.booth.update(dt, { inGame: this.mode === "game", watching: this.mode === "game" && !this.replay && (!this.paused || !!this.online), top: !!this.hud.modal });
     this.audio.update(dt);
   }
 

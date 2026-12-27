@@ -2,7 +2,7 @@
 // { who: "cal"|"duke", tone: "hi"|"lo", items: [{ key, text }] }
 // Long pieces are a take of their own. Short ones (names, numbers) are said a few in a row,
 // which sounds more natural than one lonely word, and cut apart afterward.
-import { CAL, DUKE, TALK, PLAYERS, CLUBS, fillLine, valuesOf } from "../js/commentary-lines.js";
+const { CAL, DUKE, TALK, PLAYERS, CLUBS, fillLine, valuesOf } = await import(`../../${process.argv[2]}/js/commentary-lines.js`);   // football or hockey
 
 const GROUP = 5, SHORT = 24;
 const jobs = [], done = new Set(), short = {};
@@ -12,7 +12,7 @@ function add(who, tone, key, text) {
   if (done.has(id)) return;
   done.add(id);
   if (text.length >= SHORT || text.includes("[")) jobs.push({ who, tone, items: [{ key: id, text }] });
-  else (short[`${who} ${tone} ${/^name:/.test(key) ? "name" : /\d/.test(text) ? text.replace(/\d+/, "#") : "word"}`] ||= []).push({ key: id, text: /[.!?,]$/.test(text) ? text : `${text}.` });
+  else (short[`${who} ${tone} ${/^name:/.test(key) ? "name" : /\d/.test(text) ? text.replace(/\d+/, "#") : "word"}`] ||= []).push({ key: id, text: /[.!?,]$/.test(text) ? text : `${text}...` });   // the rest of the sentence follows: his voice stays up
 }
 
 function combos(tpl) {

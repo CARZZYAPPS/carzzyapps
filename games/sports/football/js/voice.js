@@ -2,16 +2,14 @@
 // between them. voice/index.json says where each one is: { key: [file, start, length] },
 // in files that are many short MP3s one after the other. Each player's name is a file of
 // its own, so a game only loads the names on its two rosters.
-const DIR = "/games/sports/football/voice/";
-const VERSION = 4; // change it when the recordings change
 const QUIET = 0.0015;      // anything softer at a piece's edges is silence the MP3 added
 const JOIN = 0.09;        // seconds between two pieces of a sentence: a short breath
 const PAUSE = 0.2;        // and after a sentence
 
-const url = (f) => `${DIR}${f}?v=${VERSION}`;
-
 export class Voice {
-  constructor(audio) {
+  // dir: the folder of the recordings. version: a number that changes when they do.
+  constructor(audio, { dir, version }) {
+    this.url = (f) => `${dir}${f}?v=${version}`;
     this.audio = audio;
     this.index = null;
     this.files = new Map();   // file name -> its bytes, or a promise of them
@@ -43,7 +41,7 @@ export class Voice {
   async load(names) {
     try {
       if (!this.index) {
-        const res = await fetch(url("index.json"));
+        const res = await fetch(this.url("index.json"));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         this.index = await res.json();
       }
@@ -57,7 +55,7 @@ export class Voice {
 
   file(f) {
     if (!this.files.has(f)) {
-      this.files.set(f, fetch(url(f)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+      this.files.set(f, fetch(this.url(f)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
         .then((b) => { this.files.set(f, b); return b; })
         .catch((err) => { this.files.delete(f); throw err; }));
     }

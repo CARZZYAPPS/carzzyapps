@@ -10,8 +10,7 @@
 // Keys that start with "!" are the big moments: shouted. [laugh] and [chuckle] are heard but not shown.
 import { TEAMS, LAST_NAMES } from "./engine/data.js";
 import { FIXED_ROSTERS } from "./engine/rosters.js";
-
-const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+import { fill, slotValues, range } from "./booth-lines.js";
 
 export const PLAYERS = [...new Set([...LAST_NAMES, ...Object.values(FIXED_ROSTERS).flatMap((r) => r.players.map((p) => p.last))])].sort();
 // custom teams are "the home team" and "the visitors" out loud (their captions have the real name)
@@ -224,47 +223,5 @@ export const TALK = {
   ],
 };
 
-// The values a slot is recorded with.
-export function valuesOf(slot) {
-  if (slot.includes("/")) return slot.split(":")[1].split("/");
-  const m = /:(\d+)-(\d+)$/.exec(slot);
-  return m ? range(+m[1], +m[2]).map(String) : LISTS[slot].map(String);
-}
-
-// A line with its slots filled in, as pieces to play one after the other, or null when a
-// value is missing or was never recorded. Each piece: { key, cap, end } (end: it closes a
-// sentence, so a longer pause follows). vars: { p: { cap, say }, n: 7, ... }. loud: the line
-// is a big moment, so the names in it are shouted.
-export function fillLine(tpl, vars, loud = false) {
-  const out = [];
-  let buf = { say: "", cap: "" };
-  const add = (key, cap) => out.push({ key, cap, end: /[.!?]$/.test(cap) && !cap.endsWith("...") });
-  const flush = () => {
-    if (buf.say.trim()) add(buf.say.trim(), buf.cap.replace(/\[\w+\] ?/g, "").trim());
-    buf = { say: "", cap: "" };
-  };
-  const parts = tpl.split(/(\{[^}]+\}|\|)/);
-  for (let i = 0; i < parts.length; i++) {
-    const s = parts[i];
-    if (s === "|") { flush(); continue; }
-    if (s[0] !== "{") { buf.say += s; buf.cap += s; continue; }
-    const slot = s.slice(1, -1), v = vars[slot.split(":")[0]];
-    if (v == null || v === "" || v.say === "") return null;
-    const say = String(v.say ?? v), cap = String(v.cap ?? v);
-    if (/^[pqtu]$/.test(slot)) {
-      flush();
-      // punctuation after a name is only for the caption
-      const mark = /^[.!?,]+/.exec(parts[i + 1] || "")?.[0] || "";
-      parts[i + 1] = (parts[i + 1] || "").slice(mark.length);
-      const team = slot === "t" || slot === "u";
-      add(`${team ? "team" : "name"}:${say}:${loud || mark === "!" ? "hi" : "lo"}`, (team ? "the " : "") + cap + mark);
-      continue;
-    }
-    if (!valuesOf(slot).includes(say)) return null;
-    buf.say += say; buf.cap += cap;
-  }
-  flush();
-  // a team that opens a sentence gets its capital
-  out.forEach((p, i) => { if (!i || out[i - 1].end) p.cap = p.cap[0].toUpperCase() + p.cap.slice(1); });
-  return out;
-}
+export const valuesOf = (slot) => slotValues(slot, LISTS);
+export const fillLine = (tpl, vars, loud) => fill(tpl, vars, loud, LISTS);

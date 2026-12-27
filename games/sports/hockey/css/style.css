@@ -82,6 +82,15 @@ html:not(.gp-touch) .tut-prompt.net { top: 96px; bottom: auto; }   /* your goali
 .gp-touch .drawcue { bottom: 60px; font-size: 14px; padding: 8px 14px; }
 .gp-touch .drawcue.go { font-size: 24px; }
 
+/* the commentators' captions (their look is in Football's stylesheet), clear of your player, the minimap and the face-off cue */
+#booth { bottom: 84px; }
+.gp-booth #overlay .modal { margin-top: 52px; max-height: calc(100% - 64px); }   /* room for them over the box score between periods */
+.gp-booth #overlay .modal .choices:has(> :only-child) { position: sticky; bottom: 0; padding: 10px 0; background: #0d141c; box-shadow: 0 24px #0d141c; }   /* a box score taller than the screen still shows its button */
+@media (min-width: 561px) {
+  .gp-touch #booth { bottom: calc(48px + env(safe-area-inset-bottom, 0px)); }
+  .gp-touch #hud:has(.drawcue:not(.hidden)) ~ #booth { bottom: calc(108px + env(safe-area-inset-bottom, 0px)); }
+}
+
 /* ---- menus */
 .teamgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .clubcard { display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-align: left; color: var(--ink); background: var(--panel); border: 2px solid var(--line); border-radius: 6px; font: inherit; cursor: pointer; }

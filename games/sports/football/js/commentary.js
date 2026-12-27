@@ -2,186 +2,29 @@
 // In the code and the recordings they go by the names of their voices, cal and duke.
 // They only watch: lines are picked from the engine's events ("call" after every play,
 // "carry", "throw", ... during it) and nothing here changes the game or uses its random
-// numbers. What they can say is in commentary-lines.js; the recordings are played by
-// voice.js, and every line is also shown as a caption.
+// numbers. What they can say is in commentary-lines.js; booth.js does the talking.
 //
 // They must never give away what only one side knows (the play called, hot routes, an
 // onside kick before it's kicked): both players of an online game hear them.
-import { h, mount } from "./ui/dom.js";
+import { Booth as Base, CHAT, LIVE, RESULT, BIG } from "./booth.js";
 import { CAL, DUKE, TALK, PLAYERS, CLUBS, HOME, AWAY, fillLine } from "./commentary-lines.js";
-import { Voice } from "./voice.js";
 
+const VERSION = 4; // change it when the recordings change
 export const BOOTH = { cal: "Chip Gallagher", duke: "Tank Kowalski" };
 
-// How much a line matters. A line cuts off one that matters less; BIG cuts off anything but another BIG.
-const CHAT = 0, LIVE = 1, RESULT = 2, BIG = 3;
-
-const CAPTION_HOLD = 0.7;  // seconds a caption stays after its line ends
-const CROWD_DUCK = 0.6;    // crowd volume while they talk
-
-const recorded = new Set(PLAYERS);
-// seconds it takes to read a line
-const lengthOf = (text) => 0.9 + text.split(/\s+/).length * 0.33;
-
-export class Booth {
+export class Booth extends Base {
   constructor(audio) {
-    this.audio = audio;
-    this.el = document.getElementById("booth");
-    this.voice = new Voice(audio);
-    this.mode = "voice"; this.vol = 1;
-    this.m = null;       // the game they're watching, or null
-    this.queue = [];
-    this.cur = null;     // the line being said
-    this.now = 0;
-    this.used = {};      // the wordings already used for each kind of line
+    super(audio, { who: BOOTH, lines: { cal: CAL, duke: DUKE }, talk: TALK, players: PLAYERS, clubs: CLUBS, home: HOME, away: AWAY, fill: fillLine, voice: { dir: "/games/sports/football/voice/", version: VERSION } });
   }
 
-  // vol: the commentators' volume (the game's own volume comes on top of it)
-  configure({ mode, vol }) {
-    this.vol = vol;
-    this.voice.setGain(vol * 0.92);
-    if (mode === this.mode) return;
-    this.mode = mode;
-    this.mark();
-    this.hush();
-    this.load();
-  }
-
-  canSpeak() { return this.mode === "voice" && this.vol > 0 && this.voice.ready(); }
-
-  // The recordings for this game: the phrases, and the names on both rosters.
-  load() {
-    if (this.m && this.mode === "voice") this.voice.load(this.m.teams.flatMap((t) => t.def.roster.map((p) => this.spoken(p.last))));
-  }
-
-  // ---------------------------------------------------------------- talking
-  // lines are said one after the other. Everything after the first is extra, dropped as
-  // soon as something new happens.
-  say(pri, ...lines) {
-    if (!this.m || this.mode === "off") return;
-    lines = lines.filter(Boolean);
-    if (!lines.length) return;
-    // small things about the play wait their turn: nobody stops talking for a handoff
-    if (pri < RESULT && (this.queue.length || (this.cur && (pri <= this.cur.pri || this.cur.len - this.cur.t > 1)))) return;
-    if (this.cur) {
-      const c = this.cur.pri;
-      // a result lets the call of the play finish; a big moment doesn't wait for anything
-      if (c === CHAT ? pri === BIG || this.cur.len - this.cur.t > 1.2 : pri === BIG && c < BIG) this.cut();
-    }
-    this.queue = this.queue.filter((l) => l.pri >= pri && l.pri >= RESULT);
-    lines.forEach((l, i) => this.queue.push({ ...l, pri: i ? CHAT : pri, until: this.now + (l.talk ? 25 : i ? 14 : 5) }));
-  }
-
-  start(m, opts = {}) {
-    this.stop();
-    this.m = m;
-    this.now = 0;
-    this.mark();
-    this.load();
+  rosters() { return this.m.teams.map((t) => t.def.roster); }
+  clubName(t) { return this.m.teams[t].def.name; }
+  setUp() {
     this.injury = null; this.dropped = false; this.breakaway = null; this.fgSaid = false;
-    this.talkAt = 15;       // when they may start chatting
-    this.told = new Set();  // milestones they've mentioned
     this.touch = { p: "", n: 0 }; // who has had the ball, how many plays in a row
     this.misses = [0, 0];   // each team's incomplete passes in a row
     this.sacks = 0; this.turnovers = 0; this.down = 0;
-    this.intro(opts);
   }
-
-  // Stops watching: nothing more is said.
-  stop() { this.hush(); this.m = null; this.mark(); }
-
-  hush() { this.queue = []; this.cut(); this.hide(); }
-
-  cut() {
-    if (this.cur?.spoken) this.voice.stop();
-    this.cur = null;
-  }
-
-  begin(line) {
-    this.cur = line;
-    line.t = 0;
-    line.len = lengthOf(line.text);
-    const prefix = (k) => (/^(team|name):/.test(k) ? k : `${line.who}|${k}`);
-    line.spoken = this.canSpeak() && this.voice.has(line.pieces.map((p) => prefix(p.key)));
-    mount(this.el, h("b", null, BOOTH[line.who]), h("span", null, line.text));
-    this.el.classList.toggle("duke", line.who === "duke");
-    this.hold = 0;
-    if (line.spoken) this.voice.say(prefix, line.pieces).then((len) => { if (len) line.len = line.t + len; }, () => { line.spoken = false; });
-  }
-
-  hide() { this.hold = 0; this.el.classList.add("hidden"); }
-
-  // gp-booth on <html>: captions can come up, so the play calling leaves room for them
-  mark() { document.documentElement.classList.toggle("gp-booth", !!this.m && this.mode !== "off"); }
-
-  // watching: the game is on (not paused, not a replay). top: a box covers the bottom of the screen.
-  update(dt, { inGame, watching, top }) {
-    this.now += dt;
-    if (this.m && watching) this.watchRunner();
-    if (this.cur) {
-      this.cur.t += dt;
-      if (this.cur.t > this.cur.len) { this.cur = null; this.hold = CAPTION_HOLD; }
-    }
-    if (!this.cur) {
-      this.queue = this.queue.filter((l) => l.until > this.now);
-      if (this.queue.length) this.begin(this.queue.shift());
-      else if (this.hold > 0) this.hold -= dt;
-    }
-    this.el.classList.toggle("hidden", !inGame || !(this.cur || this.hold > 0));
-    this.el.classList.toggle("top", !!top);
-    this.audio.duckTo = this.cur?.spoken ? CROWD_DUCK : 1;
-  }
-
-  // ---------------------------------------------------------------- wording
-  odds(p) { return Math.random() < p; }
-
-  // How a player's name is said: a name that isn't recorded goes by his number.
-  spoken(last) {
-    if (!last || recorded.has(last)) return last || "";
-    for (const t of this.m.teams) for (const p of t.def.roster) if (p.last === last) return `number ${p.num}`;
-    return "";
-  }
-
-  club(t) {
-    const name = this.m.teams[t].def.name;
-    return { cap: name, say: CLUBS.includes(name) ? name : t === 0 ? HOME : AWAY };
-  }
-
-  // A line: one of the wordings for each key, one after the other. A wording comes back only
-  // once the others have been used. vars: p and q are last names, t and u are team numbers.
-  line(who, lines, vars, keys) {
-    const v = { ...vars };
-    for (const k of ["p", "q"]) if (k in v) v[k] = { cap: v[k] || "", say: this.spoken(v[k]) };
-    for (const k of ["t", "u"]) if (v[k] != null) v[k] = this.club(v[k]);
-    const pieces = [];
-    for (const key of keys) {
-      if (!key) continue;
-      const opts = lines[key].map((tpl, i) => ({ i, p: fillLine(tpl, v, key[0] === "!") })).filter((o) => o.p);
-      const o = this.fresh(who + key, opts);
-      if (o) pieces.push(...o.p);
-    }
-    return this.spokenLine(who, pieces);
-  }
-
-  spokenLine(who, pieces) { return pieces.length ? { who, pieces, text: pieces.map((p) => p.cap).filter(Boolean).join(" ") } : null; }
-
-  // One of these ({ i, ... }) that hasn't been used since the others were.
-  fresh(id, opts) {
-    if (!opts.length) return null;
-    const used = this.used[id] ||= [];
-    let left = opts.filter((o) => !used.includes(o.i));
-    if (!left.length) {
-      const last = used[used.length - 1];
-      used.length = 0;
-      left = opts.length > 1 ? opts.filter((o) => o.i !== last) : opts;
-    }
-    const o = left[Math.floor(Math.random() * left.length)];
-    used.push(o.i);
-    return o;
-  }
-
-  cal(vars, ...keys) { return this.line("cal", CAL, vars, keys); }
-  duke(key) { return this.line("duke", DUKE, {}, [key]); }
 
   // the yard line the ball is on, as people say it (1 to 50)
   yard(y) { y = Math.max(1, Math.min(99, Math.round(y))); return y > 50 ? 100 - y : y; }
@@ -198,11 +41,6 @@ export class Booth {
   }
 
   // ---------------------------------------------------------------- the events
-  onEvents(events) {
-    if (!this.m || this.mode === "off") return;
-    for (const e of events) this[`on_${e.t}`]?.(e);
-  }
-
   on_coin(e) { this.say(RESULT, this.cal({ t: e.winner }, "coin")); }
 
   // Lined up: the down and distance, or the kick coming up.
@@ -400,17 +238,11 @@ export class Booth {
     if (this.turnovers >= 3) about.push("turnovers");
     const left = about.filter((k) => !this.told.has(k + "all"));
     const topic = left.length && this.odds(0.7) ? left[Math.floor(Math.random() * left.length)] : "any";
-    // the same joke isn't funny twice: each one only comes up once a game
-    const opts = TALK[topic].map((talk, i) => ({ i, talk })).filter((o) => !this.told.has(topic + o.i));
-    const o = this.fresh(`talk${topic}`, opts);
-    if (!o) return [];
-    this.told.add(topic + o.i);
-    if (opts.length === 1) this.told.add(topic + "all");
-    return o.talk.map(([who, text]) => ({ ...this.spokenLine(who, fillLine(text, {})), talk: true }));
+    return this.exchange(topic);
   }
 
   // A runner in the open with nobody ahead of him: once per play.
-  watchRunner() {
+  watch() {
     const m = this.m, P = m.play, r = m.ball.holder;
     if (m.phase !== "live" || !P || !r || this.breakaway === P.losZ || r === P.passer && !P.crossedLOS) return;
     const y = m.yfog(r.team, r.z), dir = m.dir[r.team];

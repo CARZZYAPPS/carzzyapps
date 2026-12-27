@@ -76,7 +76,7 @@ const FIRST = [
   "Noah", "Nolan", "Oliver", "Oskar", "Owen", "Parker", "Patrik", "Pavel", "Pierre", "Quinn", "Reid", "Riley", "Roman", "Ryan", "Sam", "Sean", "Sebastian", "Sergei", "Shane", "Simon",
   "Theo", "Tomas", "Trevor", "Tristan", "Ty", "Tyler", "Viktor", "Wes", "Will", "Wyatt", "Xavier", "Yuri", "Zach",
 ];
-const LAST = [
+export const LAST_NAMES = [
   "Adair", "Ahlberg", "Allard", "Andersson", "Archer", "Bauer", "Beaulieu", "Belanger", "Berg", "Bishop", "Blackburn", "Bouchard", "Boyd", "Brandt", "Brennan", "Burke", "Callahan", "Cameron", "Carlsen", "Carver",
   "Chartier", "Clarke", "Cooper", "Cote", "Crawford", "Cross", "Dahl", "Dalton", "Davies", "Delisle", "Desjardins", "Donnelly", "Doyle", "Dubois", "Dvorak", "Ekman", "Ellis", "Eriksen", "Falk", "Fedorenko",
   "Fisher", "Fontaine", "Forsyth", "Fraser", "Gagne", "Gallagher", "Gibson", "Granger", "Grant", "Hagen", "Halvorsen", "Harper", "Hawkins", "Hayes", "Hedberg", "Holm", "Horvath", "Hughes", "Ivanenko", "Jansen",
@@ -158,7 +158,7 @@ export function makePlayer(rng, pos, level = 0, { age = null, id = null } = {}) 
   const g = level + gauss(rng) * 1.6;
   const r = {};
   for (const k of ATTRS) r[k] = Math.round(clamp(base[k] < 50 ? base[k] + gauss(rng) * 4 : base[k] + g + gauss(rng) * 4.6, 15, 99));
-  const p = { id: id || `p${serial++}`, first: pick(rng, FIRST), last: pick(rng, LAST), pos, num: 0, age: a, r, hand: rng() < 0.62 ? "L" : "R", xp: 0, lvl: 1, sp: 0, inj: 0 };
+  const p = { id: id || `p${serial++}`, first: pick(rng, FIRST), last: pick(rng, LAST_NAMES), pos, num: 0, age: a, r, hand: rng() < 0.62 ? "L" : "R", xp: 0, lvl: 1, sp: 0, inj: 0 };
   const o = overall(p);
   p.pot = Math.round(clamp(o + Math.max(0, (25 - a) * 1.6) + Math.abs(gauss(rng)) * 4, o, 99));
   return p;

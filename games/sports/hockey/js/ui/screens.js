@@ -347,11 +347,12 @@ export class Screens {
   // ---------------------------------------------------------------- settings
   settingsPanel() {
     const P = this.profile, st = P.settings, save = () => { saveProfile(P); this.app.applySettings(); };
-    const range = (k) => h("input", { type: "range", min: 0, max: 1, step: 0.05, value: st[k], "aria-label": k === "music" ? "Organ" : "Volume", on: { input: (e) => { st[k] = parseFloat(e.target.value); save(); } } });
+    const range = (k) => h("input", { type: "range", min: 0, max: 1, step: 0.05, value: st[k], "aria-label": { music: "Organ", commentaryVol: "Commentator volume" }[k] || "Volume", on: { input: (e) => { st[k] = parseFloat(e.target.value); save(); } } });
     const pick = (k, list) => this.seg(list, st[k], (v) => { st[k] = v; save(); }), yes = (k) => pick(k, onOff);
     const head = (t) => h("h3", { style: { marginTop: "12px" } }, t), note = (t) => h("div", { class: "small muted", style: { margin: "2px 0 6px" } }, t);
     return h("div", { class: "panel", style: { maxWidth: "820px" } },
       h("h3", null, "Sound"), this.opt("Volume", range("volume")), this.opt("Organ", range("music")), this.opt("Goal horn", pick("horn", this.lockable(HORNS))),
+      this.opt("Commentators", pick("commentary", [{ id: "voice", name: "Voices and captions" }, { id: "text", name: "Captions only" }, { id: "off", name: "Off" }])), this.opt("Commentator volume", range("commentaryVol")),
       head("Camera"), this.opt("View", pick("camera", CAMERAS)), this.opt("Goal replays with slow motion", yes("replays")), this.opt("Screen shake", yes("shake")),
       head("Controls"), this.opt("Steer with the mouse", yes("mouseSteer")), note("He skates to where you point; hold Shift to sprint. Pressing W, A, S, D or an arrow key switches to the keyboard, and moving the mouse switches back."),
       head("Game"), this.opt("Default difficulty", pick("difficulty", this.diffOpts())), this.opt("Default period", pick("periodMin", PERIODS)), this.opt("Automatic line changes", yes("autoChange")), this.opt("Start games as the goalie", yes("playGoalie")), this.opt("Play the goalie in shootouts", yes("shootoutGoalie")), this.opt("Control hints", yes("hints")), this.opt("Minimap", yes("minimap")),
