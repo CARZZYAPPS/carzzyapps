@@ -119,7 +119,7 @@ tr.cutoff td { border-top: 2px dashed rgba(255,255,255,.25); }
 .attrs2 .bar { flex: 1; height: 7px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
 .attrs2 .bar i { display: block; height: 100%; }
 .attrs2 b { width: 26px; text-align: right; }
-.btn.up { padding: 3px 8px; }
+.btn.up { padding: 3px 8px; min-width: 62px; white-space: nowrap; }
 .bigovr { font: 46px var(--head); margin-right: 14px; }
 .lineup { display: flex; align-items: stretch; gap: 8px; margin-top: 8px; }
 .lineup > b { width: 14px; align-self: center; }

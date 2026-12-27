@@ -245,6 +245,7 @@ function finishGame(L, g, lines, playoff, rng) {
   const pre = L.phase === "preseason";
   g.played = true;
   applyResult(L, g, playoff);
+  if (isUserGame(L, g) && !L.pro) L.points = coachPoints(L, false) + (pre ? 1 : (g.h === L.userTeam) === (g.hs > g.as) ? 2 : 1) * 30 / L.games;
   for (const id of [g.h, g.a]) {
     const T = teamById(L, id), mine = id === L.userTeam;
     for (const p of T.roster) {
@@ -277,14 +278,23 @@ function trainOne(p, attrs, rng) {
 }
 const autoUpgrade = (L, p, rng) => { trainOne(p, null, rng); if (rng() < 0.4) trainOne(p, null, rng); };
 export const upgradeCost = (p, k) => (p.r[k] >= 90 ? 3 : p.r[k] >= 80 ? 2 : 1);
-export const canUpgrade = (p, k) => (p.sp || 0) >= upgradeCost(p, k) && p.r[k] < 99;
+// Coach points come from the team's games and can go to anyone on it (a pro only has his own skill points). Short and
+// long seasons give about the same number, so they build up in fractions; whole: only those that can be spent.
+const START_POINTS = 5;      // also what seasons saved before there were any get
+export function coachPoints(L, whole = true) { const n = L.pro ? 0 : L.points ?? START_POINTS; return whole ? Math.floor(n + 1e-6) : n; }
+// What can be spent on a player: his own skill points, and then the coach's.
+export const pointsFor = (L, p) => (p.sp || 0) + coachPoints(L);
+export const canUpgrade = (p, k, pts = p.sp || 0) => pts >= upgradeCost(p, k) && p.r[k] < 99;
 export function upgradePlayer(L, pid, k) {
   const p = teamById(L, L.userTeam).roster.find((x) => x.id === pid);
-  if (!p || !canUpgrade(p, k)) return false;
-  p.sp -= upgradeCost(p, k); p.r[k] = Math.min(99, p.r[k] + 2); p.pot = Math.max(p.pot, overall(p));
+  if (!p || (L.pro && p.id !== L.pro.id) || !canUpgrade(p, k, pointsFor(L, p))) return false;
+  const cost = upgradeCost(p, k), own = Math.min(p.sp || 0, cost);
+  p.sp = (p.sp || 0) - own;
+  if (cost > own) L.points = coachPoints(L, false) - (cost - own);
+  p.r[k] = Math.min(99, p.r[k] + 2); p.pot = Math.max(p.pot, overall(p));
   return true;
 }
-// Spends a whole team's points on what matters most for each player.
+// Spends all the players' own points (not the coach's) on what matters most for each player.
 export function spendAll(L) {
   let n = 0;
   for (const p of teamById(L, L.userTeam).roster) for (;;) {
@@ -582,6 +592,7 @@ function playoffDay(L) {
       L.champ = w[0]; L.phase = "champion"; P.day = [];
       L.champions.push({ year: L.year, id: w[0], abbr: teamAbbr(L, w[0]), name: teamName(L, w[0]) });
       addNews(L, `${teamName(L, w[0])} win the Carzzy Cup!`, w[0] === L.userTeam ? "good" : "info");
+      if (w[0] === L.userTeam && !L.pro) L.points = coachPoints(L, false) + 5;
       ev.push(w[0] === L.userTeam ? "champion" : "over");
       return ev;
     }

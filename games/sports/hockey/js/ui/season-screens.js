@@ -132,7 +132,7 @@ Object.assign(Screens.prototype, {
       this.redraw = draw;
       mount(info, `Season ${L.year} · ${S.weekLabel(L)} · ${S.recordText(T.rec)} (${S.pointsOf(T.rec)} points)`, L.pro ? "" : ` · Cap space ${S.fmtMoney(S.capSpace(L))}`);
       mount(bar, tabs.map(([id, name]) => {
-        const sp = id === "me" ? S.proPlayer(L)?.sp || 0 : id === "roster" ? T.roster.reduce((a, p) => a + (p.sp || 0), 0) : 0;
+        const sp = id === "me" ? S.proPlayer(L)?.sp || 0 : id === "roster" ? T.roster.reduce((a, p) => a + (p.sp || 0), S.coachPoints(L)) : 0;
         return h("button", { role: "tab", "aria-selected": String(this.tab === id), class: this.tab === id ? "on" : "", on: { click: () => { this.tab = id; this.audio.ui("click"); draw(); } } }, name, sp ? h("span", { class: "tag gold", style: { marginLeft: "6px" } }, sp) : null);
       }));
       mount(body, this[`tab_${this.tab}`](L, T, draw));
@@ -178,7 +178,7 @@ Object.assign(Screens.prototype, {
     if (L.playoffs) left.append(this.bracket(L));
     if (L.awards.length && !["preseason", "regular"].includes(L.phase)) left.append(panel("Awards", L.awards.map((a) => h("div", { class: "xpline" }, h("span", null, a.name), h("b", { class: a.tid === L.userTeam ? "gold" : "" }, `${a.who} (${a.team})`)))));
     if (app.results?.length) left.append(panel("Latest results", h("div", { class: "results" }, app.results.map((r) => h("div", { class: r.me ? "me" : "" }, h("span", null, `${r.a} `, h("b", null, r.as)), h("span", null, `${r.h} `, h("b", null, r.hs)), h("small", { class: "muted" }, r.x))))));
-    if (L.pro && pro) right.append(this.playerPanel(L, pro, draw, false));
+    if (L.pro && pro) right.append(this.playerPanel(L, pro, draw, false), this.btn([icon("bolt"), pro.sp ? ` Upgrade (${pro.sp})` : " Upgrade ratings"], () => { this.tab = "me"; draw(); }, pro.sp ? "btn primary" : "btn"));
     right.append(panel(`${T.div} division`, this.table(L, S.standings(L, T.div))), panel("League news", h("div", { class: "news" }, L.news.slice(0, 12).map((n) => h("div", { class: n.kind === "good" ? "win" : n.kind === "bad" ? "loss" : "" }, n.text)))));
     return h("div", { class: "grid2" }, left, right);
   },
@@ -232,8 +232,15 @@ Object.assign(Screens.prototype, {
   },
   attrs(p, L = null, draw = null) {
     const keys = ATTRS.filter((k) => (p.pos === "G") === ["ref", "glv", "blk", "reb"].includes(k) || (p.pos === "G" && ["spd", "sta"].includes(k))).filter((k) => p.pos === "G" || !["ref", "glv", "blk", "reb"].includes(k)), K = KEY_ATTRS[p.pos];
+    const mine = L && (L.pro ? p.id === L.pro.id : S.teamById(L, L.userTeam).roster.includes(p)), pts = mine ? S.pointsFor(L, p) : 0, costOf = (k) => `${S.upgradeCost(p, k)} point${S.upgradeCost(p, k) > 1 ? "s" : ""}`;
     return h("div", { class: "attrs2" }, keys.map((k) => h("div", { class: K[k] ? "key" : "" }, h("span", null, ATTR_NAMES[k]), h("div", { class: "bar" }, h("i", { style: { width: `${p.r[k]}%`, background: ovrColor(p.r[k]) } })), h("b", null, p.r[k]),
-      L && p.sp ? h("button", { class: "btn small up", disabled: !S.canUpgrade(p, k), title: `${S.upgradeCost(p, k)} point${S.upgradeCost(p, k) > 1 ? "s" : ""}`, "aria-label": `Improve ${ATTR_NAMES[k]} for ${S.upgradeCost(p, k)} points`, on: { click: () => { S.upgradePlayer(L, p.id, k); this.audio.ui("confirm"); this.save(); draw(); } } }, icon("plus"), S.upgradeCost(p, k)) : null)));
+      mine ? h("button", { class: "btn small up", disabled: !S.canUpgrade(p, k, pts), title: p.r[k] >= 99 ? "Already maxed out" : `${pts < S.upgradeCost(p, k) ? "Not enough points: costs" : "Upgrade for"} ${costOf(k)}`, "aria-label": `Upgrade ${ATTR_NAMES[k]} for ${costOf(k)}`, on: { click: () => { S.upgradePlayer(L, p.id, k); this.audio.ui("confirm"); this.save(); draw(); } } }, icon("plus"), ` ${S.upgradeCost(p, k)} pt${S.upgradeCost(p, k) > 1 ? "s" : ""}`) : null)));
+  },
+  // How many points there are to spend on him, and where they come from.
+  upgradeNote(L, p) {
+    const c = S.coachPoints(L);
+    return h("div", { class: "small muted", style: { margin: "6px 0", lineHeight: 1.5 } }, L.pro ? null : [h("b", { class: c ? "gold" : "" }, `${c} coach point${c === 1 ? "" : "s"}`), " to spend on anyone. "],
+      `Each upgrade adds 2 and costs 1 point, 2 from 80 and 3 from 90. ${L.pro ? "Play well to earn skill points." : "Games earn coach points, wins twice as many. His own skill points are used first."}`);
   },
   statTable(p, rows) { const C = p.pos === "G" ? GCOLS : COLS; return h("table", { class: "tbl" }, head("", ...C.map((c) => [c[1]])), h("tbody", null, rows.filter(([, s]) => s).map(([n, s]) => h("tr", null, h("td", null, n), C.map(([k]) => h("td", { class: "num" }, statOf(s, k))))))); },
   playerPanel(L, p, draw, full = true) {
@@ -242,7 +249,7 @@ Object.assign(Screens.prototype, {
       st ? h("div", { class: "small", style: { margin: "6px 0" } }, h("span", { class: "gold" }, icon(st.icon), ` ${st.name}`), ` · ${st.desc}`) : null,
       h("div", { class: "xpbar", style: { margin: "8px 0" }, title: `${p.xp || 0} / ${need} XP` }, h("div", { style: { width: `${Math.min(100, (p.xp || 0) / need * 100)}%` } })),
       p.sp ? h("div", { class: "gold small" }, `${p.sp} skill point${p.sp > 1 ? "s" : ""} to spend${full ? "" : " in My Player"}`) : null,
-      full ? this.attrs(p, L, draw) : null, this.statTable(p, [["Season", p.s], ["Playoffs", p.ps], ["Career", p.c ? S.careerLine(p) : null]]));
+      full ? this.upgradeNote(L, p) : null, full ? this.attrs(p, L, draw) : null, this.statTable(p, [["Season", p.s], ["Playoffs", p.ps], ["Career", p.c ? S.careerLine(p) : null]]));
   },
   tab_roster(L, T, draw) {
     const order = [...T.roster].sort((a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos) || overall(b) - overall(a));
@@ -250,7 +257,7 @@ Object.assign(Screens.prototype, {
     const p = order.find((x) => x.id === this.sel), pts = T.roster.reduce((a, x) => a + (x.sp || 0), 0), why = S.releaseProblem(L, p);
     return h("div", { class: "grid2" },
       panel(`Roster · ${T.roster.length}/${S.MAX_ROSTER} · payroll ${S.fmtMoney(S.payroll(T))} of ${S.fmtMoney(S.SALARY_CAP)}`,
-        pts ? h("div", { class: "row", style: { alignItems: "center", marginBottom: "8px" } }, this.btn([icon("bolt"), ` Spend all ${pts} skill points`], () => { toast(`${S.spendAll(L)} upgrades made.`, "good"); this.save(); draw(); }, "btn small primary"), h("span", { class: "small muted" }, "Players earn them by playing.")) : null,
+        pts ? h("div", { class: "row", style: { alignItems: "center", marginBottom: "8px" } }, this.btn([icon("bolt"), ` Spend all ${pts} skill points`], () => { toast(`${S.spendAll(L)} upgrades made.`, "good"); this.save(); draw(); }, "btn small primary"), h("span", { class: "small muted" }, "Players earn them by playing. Coach points are yours to place.")) : null,
         h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap", marginBottom: "8px" } }, this.btn([icon("plus"), " Create player"], () => this.playerForm(L, null, draw), "btn small"), h("span", { class: "small muted" }, "Make your own player and sign him.")),
         h("div", { class: "scroll" }, h("table", { class: "tbl" }, head("OVR", "", "Player", ["Age"], ["Salary"], ["Years"]), h("tbody", null, order.map((x) => this.playerRow(x, () => { this.sel = x.id; draw(); }, x.id === this.sel, S.fmtMoney(x.sal), x.yrs)))))),
       h("div", { class: "col" }, this.playerPanel(L, p, draw), h("div", { class: "row", style: { flexWrap: "wrap" } },
