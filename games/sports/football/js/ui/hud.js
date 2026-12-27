@@ -64,22 +64,8 @@ export class Hud {
   hide() { this.root.classList.add("hidden"); this.closeOverlay(); }
 
   // ---------------------------------------------------------------- per frame
-  update(dt, ctx) {
-    const m = this.m;
-    if (!m) return;
-    const E = this.els;
-    E["sb-s0"].textContent = m.teams[0].score;
-    E["sb-s1"].textContent = m.teams[1].score;
-    E["sb-q"].textContent = m.quarter > 4 ? "OT" : ordinal(m.quarter).toUpperCase();
-    E["sb-clock"].textContent = fmtClock(m.clock);
-    // the ball was snapped (or the play blown dead) with the audible menu open
-    if (this.pc?.kind === "audible" && !m.canAudible()) this.closeOverlay();
-    if (this.pc) this.updatePlaycallScore();
-    for (const i of [0, 1]) {
-      const tos = E[`sb-to${i}`].children;
-      for (let k = 0; k < 3; k++) tos[k].className = k < m.teams[i].timeouts ? "" : "used";
-      E[`sb-p${i}`].style.visibility = m.poss === i && m.play?.kind === "scrimmage" ? "visible" : "hidden";
-    }
+  // What the scoreboard shows right now. main.js keeps it from the start of each play for its replay.
+  boardOf(m) {
     const P = m.play;
     let dd = "";
     // after a touchdown: "PAT" until going for two is chosen, then "2PT" until the kickoff
@@ -88,7 +74,28 @@ export class Hud {
     else if (m.patPending) dd = "PAT";
     else if (P?.kind === "kickoff") dd = "KICKOFF";
     else if (P && m.origin) dd = `${m.downText()} · ${m.yardLineText(m.poss, m.los)}`;
-    E["sb-dd"].textContent = dd;
+    return { scores: m.teams.map((t) => t.score), timeouts: m.teams.map((t) => t.timeouts), quarter: m.quarter, clock: m.clock, ball: P?.kind === "scrimmage" ? m.poss : -1, down: dd };
+  }
+
+  // ctx.board: during a replay, what the scoreboard showed during that play
+  update(dt, ctx) {
+    const m = this.m;
+    if (!m) return;
+    const E = this.els, now = ctx.board || this.boardOf(m);
+    E["sb-s0"].textContent = now.scores[0];
+    E["sb-s1"].textContent = now.scores[1];
+    E["sb-q"].textContent = now.quarter > 4 ? "OT" : ordinal(now.quarter).toUpperCase();
+    E["sb-clock"].textContent = fmtClock(now.clock);
+    // the ball was snapped (or the play blown dead) with the audible menu open
+    if (this.pc?.kind === "audible" && !m.canAudible()) this.closeOverlay();
+    if (this.pc) this.updatePlaycallScore();
+    for (const i of [0, 1]) {
+      const tos = E[`sb-to${i}`].children;
+      for (let k = 0; k < 3; k++) tos[k].className = k < now.timeouts[i] ? "" : "used";
+      E[`sb-p${i}`].style.visibility = now.ball === i ? "visible" : "hidden";
+    }
+    const P = m.play;
+    E["sb-dd"].textContent = now.down;
     const pc = Math.ceil(m.playClock ?? 25);
     E["sb-pc"].textContent = m.phase === "presnap" && P?.kind !== "kickoff" ? String(Math.max(0, pc)) : "";
     E["sb-pc"].classList.toggle("warn", m.phase === "presnap" && pc <= 5);
