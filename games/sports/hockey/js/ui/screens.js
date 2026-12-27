@@ -73,27 +73,31 @@ export class Screens {
     const lp = levelProgress(this.profile), C = this.profile.career, next = UNLOCKS.find((u) => u.level > lp.level);
     const L = loadSeason(), pro = loadSeason(true), p = pro && S.proPlayer(pro);
     const line = (x) => `Season ${x.year} · ${S.teamName(x, x.userTeam)} (${S.recordText(S.teamById(x, x.userTeam).rec)})`;
+    // laid out like Football's: the four ways to play, then the smaller choices two to a row
     const list = [
       this.item("puck", "Quick Game", "Pick two teams and drop the puck", () => this.show("quick")),
+      this.item("star", p ? "Continue Be a Pro" : "Be a Pro", p ? `${fullName(p)} · ${p.pos} #${p.num} · ${line(pro)}` : "Create a player and live his whole career", () => (p ? this.app.openSeason(pro) : this.show("proNew"))),
       this.item("globe", "Online Multiplayer", "Play a friend or a random opponent", () => this.show("online")),
       this.item("trophy", L ? "Continue Season" : "Season", L ? line(L) : "Run a club: playoffs, trades, the draft and the Carzzy Cup", () => (L ? this.app.openSeason(L) : this.show("seasonNew"))),
-      this.item("star", p ? "Continue Be a Pro" : "Be a Pro", p ? `${fullName(p)} · ${p.pos} #${p.num} · ${line(pro)}` : "Create a player and live his whole career", () => (p ? this.app.openSeason(pro) : this.show("proNew"))),
-      this.item("target", "Tutorial", "Learn it on the ice, step by step", () => this.show("tutorial")),
+      L ? this.item("plus", "New Season", "Start again with a new club (replaces your save)", () => this.show("seasonNew")) : null,
+      L ? this.item("trash", "Delete Season", "Erase your saved season for good", () => this.confirmDelete(L)) : null,
       this.item("user", "Coach Profile", "Level, achievements, records and unlocks", () => this.show("profile")),
       this.item("medal", "Leaderboard", "The top 100 single-game scores", () => { location.href = LEADERBOARD_URL; }),
       this.item("gear", "Settings", "Camera, rules, sound and graphics", () => this.show("settings")),
+      this.item("target", "Tutorial", "Learn it on the ice, step by step", () => this.show("tutorial")),
       this.item("help", "How to Play", "Controls and tips", () => this.show("help")),
-    ];
-    this.root.appendChild(h("div", { class: "screen dim" },
+    ].filter(Boolean);
+    this.root.appendChild(h("div", { class: "screen dim home" },
       h("div", { class: "logo" }, "CARZZY", h("br"), h("span", null, "HOCKEY")),
       h("div", { class: "tagline" }, "Carzzy Hockey League · Skate. Shoot. Celebrate."),
-      h("div", { class: "menu" }, list),
+      h("div", { class: "menu" }, list.slice(0, 4)),
+      h("div", { class: "menu more" }, list.slice(4)),
       h("div", { class: "spacer" }),
       h("div", { class: "small muted keyhint" }, "Keyboard, mouse or gamepad · ", h("span", { class: "gold" }, "H"), " for controls in a game"),
       h("div", { class: "touchnote touch-only" }, "Stick on the left, buttons on the right. Turn your phone sideways to see more of the ice."),
       h("div", { class: "panel coachbox" },
-        h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "muted small" }, "COACH LEVEL"), h("div", { class: "lvl" }, lp.level)),
-          h("div", { class: "center" }, h("div", { class: "muted small" }, "RECORD"), h("b", null, `${C.wins}-${C.losses}-${C.otl}`))),
+        h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "muted small" }, "Coach level"), h("div", { class: "lvl" }, lp.level)),
+          h("div", { class: "center" }, h("div", { class: "muted small" }, "Record"), h("b", null, `${C.wins}-${C.losses}-${C.otl}`))),
         this.xpBar(lp),
         next ? h("div", { class: "small", style: { marginTop: "8px" } }, "Next unlock: ", h("span", { class: "gold" }, `${next.name} (level ${next.level})`)) : null)));
     this.menuNav(list);
