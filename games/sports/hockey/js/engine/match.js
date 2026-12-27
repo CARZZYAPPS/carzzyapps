@@ -519,6 +519,10 @@ export class Match {
       if (!b.on) continue;
       if (b.act) { b.act.t += dt; if (b.act.t > (b.act.k === "cheer" ? CELLY + 0.5 : b.act.k === "bump" ? 9 : b.act.k === "save" || b.act.k === "dive" ? 0.75 : 0.45)) b.act = null; }
       for (const k of ["down", "cool", "dekeT", "dekeCd", "fooled", "noTake", "blockT", "hitT", "diveT"]) if (b[k] > 0) b[k] = Math.max(0, b[k] - dt);
+      if (this.isG(b)) {
+        const wide = b.diveT > 0 || b.act?.k === "dive" ? 0.3 : b.fly || b.smother || (b.act?.k === "save" && !b.act.hi) || this.puck.owner === b.i && !b.play ? 0.17 : 0;
+        b.wide = (b.wide || 0) + clamp(wide - (b.wide || 0), -dt * 1.5, dt * 2.5);
+      }
       if (b.down > 0) { this.skate(b, 0, 0, false, dt); continue; }
       if (dead) {
         if (b.act?.k === "cheer" && this.scorerBody >= 0 && !this.isG(b)) this.celebrate(b, dt);
@@ -588,13 +592,15 @@ export class Match {
     this.skate(b, ex / e * k, ez / e * k, sprint && d > 3, dt, look);
   }
   outOfNet(b) {
-    const az = Math.abs(b.z), s = b.z < 0 ? -1 : 1, r = 0.42;
-    if (az > GOAL - r && az < GOAL + NET_D + r && Math.abs(b.x) < NET_W + r) {
-      const front = az - (GOAL - r), back = GOAL + NET_D + r - az, sideD = NET_W + r - Math.abs(b.x);
+    const az = Math.abs(b.z), s = b.z < 0 ? -1 : 1;
+    // A goalie who's down or stretched out needs more room to his sides, for his pads. No more than that, or shots from the side get in behind him.
+    const w = (b.wide || 0) + (this.isG(b) && az > GOAL ? 0.12 : 0), r = 0.42 + w * Math.abs(Math.sin(b.face)), rx = 0.42 + w * Math.abs(Math.cos(b.face));
+    if (az > GOAL - r && az < GOAL + NET_D + r && Math.abs(b.x) < NET_W + rx) {
+      const front = az - (GOAL - r), back = GOAL + NET_D + r - az, sideD = NET_W + rx - Math.abs(b.x);
       const m = Math.min(front, back, sideD);
       if (m === front) { b.z = s * (GOAL - r); if (b.vz * s > 0) b.vz = 0; }
       else if (m === back) { b.z = s * (GOAL + NET_D + r); if (b.vz * s < 0) b.vz = 0; }
-      else { b.x = (b.x < 0 ? -1 : 1) * (NET_W + r); b.vx = 0; }
+      else { b.x = (b.x < 0 ? -1 : 1) * (NET_W + rx); b.vx = 0; }
     }
   }
   // Nobody goes through anybody: not a man who's down, nor one on his way to the bench.
