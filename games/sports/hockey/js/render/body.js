@@ -140,6 +140,17 @@ export function visorGeometry() {
   return M.build();
 }
 
+// A full cage in place of a visor: steel bars around the face, down under the chin.
+export function cageGeometry(color) {
+  const M = new MeshBuilder(), c = new THREE.Color(color), wide = 1.12;
+  const at = (a, y) => { const low = Math.max(0, -y) / 0.13; return [Math.sin(a) * (0.128 - low * 0.02), y, Math.cos(a) * (0.17 - low * 0.012) - 0.006]; };
+  const arc = (y, r) => M.bar(Array.from({ length: 9 }, (_, i) => at((i / 4 - 1) * wide * (y < -0.08 ? 0.85 : 1), y)), r, { rows: 20, cols: 6, color: c });
+  for (const y of [0.045, 0.012, -0.021, -0.054, -0.087]) arc(y, 0.0026);
+  arc(0.068, 0.0045); arc(-0.122, 0.0045);
+  for (const a of [-1.12, -0.75, -0.38, 0, 0.38, 0.75, 1.12]) M.bar([0.068, 0.02, -0.03, -0.08, -0.122].map((y) => at(a * (y < -0.08 ? 0.85 : 1), y)), Math.abs(a) > 1 ? 0.0045 : 0.0026, { rows: 12, cols: 6, color: c });
+  return M.build();
+}
+
 // A stick, butt at the origin, straight down -y, its blade pointing to +z. Length to the ice: STICK.
 export const STICK = 1.4;
 export function stickGeometry(goalie, colors) {

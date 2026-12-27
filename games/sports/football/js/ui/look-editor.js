@@ -24,6 +24,7 @@ function previewRenderer() {
 const NAMES = {
   face: "Face shape", eyes: "Eyes", brow: "Eyebrows", nose: "Nose", mouth: "Mouth", ears: "Ears", marks: "Marks", hair: "Hairstyle", beard: "Facial hair",
   mask: "Facemask", visor: "Visor", eyeblack: "Eye black", gloves: "Gloves", sleeves: "Sleeves", band: "Wristbands", shoes: "Cleats", socks: "Socks", towel: "Towel",
+  hVisor: "Visor", hHelmet: "Helmet", hGloves: "Gloves", hPads: "Pads", hSocks: "Socks", hSkates: "Skates", hStick: "Stick", hTape: "Stick tape",
 };
 const TABS = [["body", "Body"], ["face", "Face"], ["hair", "Hair"], ["gear", "Equipment"]];
 
@@ -119,13 +120,13 @@ export function openLookEditor({ player, team, audio, onSave, models = FOOTBALL,
     return row(label, box, out);
   };
   const swatches = (k, label, colors, names, cam, order) => picker(k, label, names, cam, { cls: "look-swatches", order, color: (i) => colors[i] });
-  const teamColor = { White: "#eceef0", Black: "#17181a", "Team color": team.primary, "Second color": team.secondary || "#ffffff" };
+  const teamColor = { White: "#eceef0", Black: "#17181a", "Team color": team.primary, "Second color": team.secondary || "#ffffff", Wood: "#c79a5b" };
   const chips = (k, cam) => picker(k, NAMES[k], LOOK_CHOICES[k], cam, { cls: "look-chips", color: cam === BODY ? (i) => teamColor[LOOK_CHOICES[k][i]] : null });
   const PANELS = {
     body: () => [slider("h", "Height", HEIGHT, 1, heightLabel), slider("w", "Weight", WEIGHT, 5, (v) => `${v} lb`), swatches("skin", "Skin color", SKIN_TONES, SKIN_NAMES, null, SKIN_ORDER)],
     face: () => [chips("face", FACE), chips("eyes", FACE), swatches("eyeC", "Eye color", EYE_COLORS, EYE_COLOR_NAMES, FACE), chips("brow", FACE), chips("nose", FACE), chips("mouth", FACE), chips("ears", FACE), chips("marks", FACE)],
     hair: () => [chips("hair", FACE), swatches("hairC", "Hair color", HAIR_COLORS, HAIR_COLOR_NAMES, FACE), chips("beard", FACE)],
-    gear: () => gear.map((k) => chips(k, ["mask", "visor", "eyeblack"].includes(k) ? HELMET : BODY)),
+    gear: () => gear.map((k) => chips(k, ["mask", "visor", "eyeblack", "hVisor", "hHelmet"].includes(k) ? HELMET : BODY)),
   };
   const controls = h("div", { class: "look-controls", role: "tabpanel", id: "look-panel" });
   const drawControls = () => { controls.replaceChildren(...PANELS[tab]()); };

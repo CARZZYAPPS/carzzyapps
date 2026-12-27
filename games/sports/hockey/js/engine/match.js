@@ -1389,7 +1389,7 @@ export class Match {
   static restore(snap, home, away) {
     const { cfg, rng, bodies, ...o } = JSON.parse(JSON.stringify(snap));
     const M = new Match({ ...cfg, home, away });
-    Object.assign(M, o);
+    Object.assign(M, o, { energy: { ...M.energy, ...o.energy } });      // someone who joined the team since is rested
     M.rng.set(rng);
     M.events = [];
     M.bodies = bodies.map((b) => ({ ...b, p: b.p ? M.teams[b.side].roster.find((p) => p.id === b.p) || M.lineups[b.side].C[0] : null }));

@@ -14,7 +14,7 @@ import {
 import * as S from "../engine/season.js";
 import { CAMERAS } from "../render/renderer.js";
 import { LESSONS } from "../tutorial.js";
-import { customChoices, buildCustomTeam, clubTeam, teamsClash, newSavedKey, MAX_SAVED_TEAMS, CUSTOM_PREFIX, onlineIdentity, onlineStar, lookOfPick, checkIdentity } from "../custom-teams.js";
+import { customChoices, buildCustomTeam, clubTeam, teamsClash, newSavedKey, MAX_SAVED_TEAMS, CUSTOM_PREFIX, onlineIdentity, onlineLooks, lookOfPick, checkIdentity } from "../custom-teams.js";
 
 const LEADERBOARD_URL = "/games/Leaderboards/Hockey/";
 export const PERIODS = [2, 3, 4, 5, 8].map((v) => ({ id: v, name: `${v} min` }));
@@ -137,7 +137,7 @@ export class Screens {
           deleteLogos(uploadedLogoOf(e.identity)); P.customTeams = saved().filter((x) => x !== e); saveProfile(P);
           q.user = "BOS"; this.show("quick");
         }, "btn danger") : null,
-        h("span", { class: "small muted" }, choices.length ? "Custom teams come after the league's clubs above. You can use them online too." : "Make your own team with its own name, colors and logo."));
+        h("span", { class: "small muted" }, c?.season ? "Your season team plays with its season roster. Edit it from your season." : choices.length ? "Custom teams come after the league's clubs above. You can use them online too." : "Make your own team with its own name, colors and logo."));
     };
     const me = picker("user", "YOUR TEAM"), them = picker("opp", "OPPONENT");
     drawCustom();
@@ -215,7 +215,7 @@ export class Screens {
       return made.get(k);
     };
     const clashes = (k) => teamsClash(lookOfPick(pickOf(k)), lookOfPick(room.opponentPick));
-    const choose = (k) => { room.myKey = k; if (this.quick) this.quick.user = k; room.setPick(pickOf(k), P.settings.onlinePro === false ? null : onlineStar(pro)); };
+    const choose = (k) => { room.myKey = k; if (this.quick) this.quick.user = k; room.setPick(pickOf(k), onlineLooks(k, app.franchise(), P.settings.onlinePro === false ? null : pro)); };
     if (!room.myPick || !ids.includes(room.myKey)) { let k = this.quick?.user || "BOS"; if (!ids.includes(k)) k = "BOS"; choose(clashes(k) ? ids.find((i) => !clashes(i)) : k); }
     const leave = () => { app.leaveOnline(); this.show("online"); };
     const cycle = (d) => { let i = ids.indexOf(room.myKey); do i = (i + d + ids.length) % ids.length; while (clashes(ids[i])); room.picked = true; this.audio.ui("move"); choose(ids[i]); unready(); render(); };
@@ -250,6 +250,7 @@ export class Screens {
         h("div", { class: "row", style: { marginTop: "18px", alignItems: "center" } },
           this.btn(room.myReady ? "NOT READY" : ["READY ", icon("play")], () => room.setReady(!room.myReady), "btn primary big", { disabled: dup }),
           h("span", { class: "muted small", role: "status" }, dup ? "You can't both play the same team. Pick another one." : room.myReady && room.opponentReady ? "Dropping the puck..." : room.myReady ? `Waiting for ${room.opponentName} to get ready...` : room.opponentReady ? `${room.opponentName} is ready.` : "Pick your team, then press Ready.")),
+        h("div", { class: "small muted", style: { marginTop: "10px" } }, choices.length ? "Your custom teams come after the league's clubs. " : "", "Online teams have standard rosters. Players you made or changed in your season come along with their names, numbers and looks, but not their ratings."),
         h("div", { class: "small muted", style: { marginTop: "10px" } }, room.linkKind === "direct" ? "Connected directly to your opponent." : "Connected through the Carzzy Apps server."));
     };
     this.renderLobby = render;

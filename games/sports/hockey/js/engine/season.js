@@ -1,7 +1,9 @@
 // The CHL season: schedule, standings, playoffs, contracts, trades, training, the draft, and Be a Pro careers.
 // A league is plain data (saved as JSON). Everything random uses the league's own generator, kept in L.rs.
 import { mulberry32, gauss, clamp, shuffle, weightedPick, randInt } from "../../../football/js/engine/util.js";
-import { TEAMS, POSITIONS, ROSTER_COUNTS, KEY_ATTRS, ATTRS, makeTeam, makePlayer, assignNumbers, overall, lineupOf, teamRatings, setPlayerSerial, fullName, shortName } from "./data.js";
+import { setLook } from "../../../football/js/engine/looks.js";
+import { tidyName, validatePlayerName } from "../../../football/js/engine/names.js";
+import { TEAMS, BASE, POSITIONS, ROSTER_COUNTS, KEY_ATTRS, ATTRS, makeTeam, makePlayer, assignNumbers, overall, lineupOf, teamRatings, setPlayerSerial, fullName, shortName } from "./data.js";
 
 export const SEASON_LENGTHS = [15, 30, 45];
 export const SERIES_LENGTHS = [1, 3, 5, 7];
@@ -28,9 +30,16 @@ export const blankLine = () => ({ gp: 0, g: 0, a: 0, sog: 0, hit: 0, blk: 0, pim
 const addLine = (to, s) => { for (const k in s) if (typeof s[k] === "number") to[k] = round1((to[k] || 0) + s[k]); };
 
 // ---------------------------------------------------------------- making a league
-export function createLeague({ userTeam, difficulty = 1, periodMin = 3, games = 30, series = 3, seed = (Math.random() * 2 ** 31) | 0, identity = null, rules = null } = {}) {
+// A team the player builds takes a club's place in its division, so there are still 16. It starts a little weak.
+export const CUSTOM_TEAM_ID = "CUS";
+export const REPLACED_BY_CUSTOM = { East: "BUF", West: "VAN" };
+export const customTeamDef = (ident, div) => ({ ...ident, id: CUSTOM_TEAM_ID, div, custom: true, style: { shoot: 0.55, hit: 0.5, fore: 0.55 }, quality: -1 });
+// custom: { identity, div } to play as one (userTeam is then ignored). identity: a new look for the club userTeam.
+export function createLeague({ userTeam, difficulty = 1, periodMin = 3, games = 30, series = 3, seed = (Math.random() * 2 ** 31) | 0, identity = null, custom = null, rules = null } = {}) {
+  if (custom) userTeam = CUSTOM_TEAM_ID;
   const L = { v: 1, year: 1, userTeam, difficulty, periodMin, games, series, rs: seed, serial: 1, phase: "preseason", week: 0, training: "balanced", news: [], fa: [], playoffs: null, champions: [], awards: [], rules, champ: null };
-  L.teams = TEAMS.map((d) => { const T = makeTeam(d); delete T.style; T.style = { ...d.style }; T.rec = blankRec(); return T; });
+  const defs = custom ? TEAMS.map((d) => (d.id === REPLACED_BY_CUSTOM[custom.div] ? customTeamDef(custom.identity, custom.div) : d)) : TEAMS;
+  L.teams = defs.map((d) => { const T = makeTeam(d, d.custom ? Math.abs(seed) % 9973 : 0); delete T.style; T.style = { ...d.style }; T.rec = blankRec(); return T; });
   if (identity) setTeamIdentity(L, userTeam, identity);
   for (const T of L.teams) fitCap(L, T);
   rand(L, (rng) => { for (let i = 0; i < 40; i++) L.fa.push(newFA(L, rng, POSITIONS[i % 5], -6 - rng() * 8)); });
@@ -118,6 +127,11 @@ export function setTeamIdentity(L, id, ident) {
   const T = teamById(L, id);
   for (const k of ["city", "name", "abbr", "primary", "secondary", "accent"]) T[k] = ident[k];
   T.logo = { ...ident.logo }; T.custom = true;
+}
+// Back to the club's own name, colors and logo.
+export function resetTeamIdentity(L, id) {
+  const d = TEAMS.find((t) => t.id === id);
+  if (d) { setTeamIdentity(L, id, { ...d, abbr: d.id }); delete teamById(L, id).custom; }
 }
 export function addNews(L, text, kind = "info") { L.news.unshift({ text, kind, week: L.week, phase: L.phase, year: L.year }); L.news.length = Math.min(40, L.news.length); }
 
@@ -337,6 +351,56 @@ export function resignPlayer(L, pid) {
   return true;
 }
 export const expiring = (L) => teamById(L, L.userTeam).roster.filter((p) => p.yrs <= (L.phase === "offseason" ? 0 : 1));
+
+// ---------------------------------------------------------------- custom players
+// Your club can sign players you make from scratch (how good they are is random), and you can change the name,
+// number, position, hand and look of anyone on it (he stays as good as he was).
+function checkPlayer(T, f, p = null) {
+  const first = tidyName(f.first), last = tidyName(f.last), num = f.num, error = (text) => ({ error: text }), bad = validatePlayerName(first, last);
+  if (bad) return error(bad);
+  if (!POSITIONS.includes(f.pos)) return error("Pick a position.");
+  if (!Number.isInteger(num) || num < 1 || num > 98) return error("Jersey numbers go from 1 to 98.");
+  const had = T.roster.find((q) => q !== p && q.num === num);
+  if (had) return error(`${fullName(had)} already wears number ${num}.`);
+  if (p && p.pos !== f.pos && countAt(T, p.pos) <= MIN_AT_POS[p.pos]) return error(`You need at least ${MIN_AT_POS[p.pos]} at ${p.pos}, so he has to stay there.`);
+  return { first, last, num, hand: f.hand === "R" ? "R" : "L" };
+}
+export function createPlayer(L, f) {
+  const T = teamById(L, L.userTeam), ok = checkPlayer(T, f), age = Math.round(Number(f.age));
+  if (ok.error) return ok;
+  if (!(age >= 18 && age <= 38)) return { error: "His age has to be from 18 to 38." };
+  const why = signProblem(L, { sal: MIN_SALARY });
+  if (why) return { error: why };
+  const p = rand(L, (rng) => makePlayer(rng, f.pos, -9 + rng() * 18, { age, id: newId(L) }));
+  Object.assign(p, ok, { custom: true, sal: MIN_SALARY, yrs: contractLength(p), s: blankLine() });
+  if (f.look) setLook(p, f.look);
+  T.roster.push(p);
+  addNews(L, `You sign ${p.pos} ${fullName(p)} (${overall(p)} overall).`, "good");
+  return { player: p };
+}
+export function editPlayer(L, pid, f) {
+  const T = teamById(L, L.userTeam), p = T.roster.find((x) => x.id === pid);
+  if (!p) return { error: "He isn't on your team anymore." };
+  const ok = checkPlayer(T, f, p);
+  if (ok.error) return ok;
+  if (f.pos !== p.pos) {
+    changePosition(p, f.pos);
+    for (const k in T.lineup || {}) T.lineup[k] = T.lineup[k].map((id) => (id === pid ? null : id));      // the best man left takes his old spot
+  }
+  Object.assign(p, ok, { custom: true });
+  if (f.look) setLook(p, f.look);
+  return { player: p };
+}
+// Ratings that fit the new position, with the same overall.
+function changePosition(p, pos) {
+  const want = overall(p), r = {}, q = { pos, r }, K = Object.keys(KEY_ATTRS[pos]);
+  for (const k of ATTRS) r[k] = BASE[pos][k];
+  const up = want - overall(q);
+  for (const k of ATTRS) r[k] = Math.round(clamp(BASE[pos][k] + up * (KEY_ATTRS[pos][k] ? 1 : 0.5) + (p.r[k] - BASE[p.pos][k]) * 0.3, 15, 99));
+  r.sta = p.r.sta;
+  for (let i = 0; i < 400 && overall(q) !== want; i++) { const k = K[i % K.length]; r[k] = clamp(r[k] + Math.sign(want - overall(q)), 15, 99); }
+  p.r = r; p.pos = pos;
+}
 
 // ---------------------------------------------------------------- trades
 export function tradeValue(p) {
