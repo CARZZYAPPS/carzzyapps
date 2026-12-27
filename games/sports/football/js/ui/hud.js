@@ -439,7 +439,7 @@ export class Hud {
       pc.list = list;
       pc.cardEls = list.map((p, i) => {
         const cv = h("canvas");
-        if (kind === "offense") drawOffensePlay(cv, p, state.flip, col);
+        if (kind === "offense") drawOffensePlay(cv, p, state.flip, col, m.los);
         else drawDefensePlay(cv, p, "#ffffff");
         const locked = kind === "offense" && !playUnlocked(profile, p);
         const typeText = kind === "offense" ? (p.type === "pass" ? `Pass · ${p.tags.filter((t) => ["quick", "short", "medium", "deep", "playaction", "screen"].includes(t)).join(" · ") || "pass"}` : p.type === "run" ? "Run" : p.type.toUpperCase()) : (p.tags.includes("blitz") ? "Blitz" : "Coverage") + ` · ${p.form.toUpperCase()}`;
@@ -498,7 +498,7 @@ export class Hud {
     pc.highlight = () => { pc.cardEls.forEach((e, i) => e.classList.toggle("sel", i === pc.sel)); pc.cardEls[pc.sel]?.scrollIntoView({ block: "nearest" }); };
     pc.cardEls = list.map((p, i) => {
       const cv = h("canvas");
-      drawOffensePlay(cv, p, P.flip, col);
+      drawOffensePlay(cv, p, P.flip, col, m.los);
       return h("div", { class: "pcard", on: { click: tap(() => this.app.callAudible(p.id)), mouseenter: () => { if (this.app.input.touchMode) return; pc.sel = i; pc.highlight(); } } },
         cv, h("div", { class: "pn" }, h("span", { class: "keyhint" }, `${i + 1}. `), p.name), h("div", { class: "pt" }, p.type === "pass" ? "Pass" : "Run"));
     });

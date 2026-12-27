@@ -5,6 +5,7 @@ import { shortName } from "./data.js";
 
 const HALF_W = 26.67;
 const END = 60;
+const FOOT = 0.2; // from the middle of a player to the outside of his foot
 const G = 10.7;
 const BLOCK_ROLES = new Set(["pblock", "rblock", "stalk", "lead", "pull", "escort", "kblock", "jam", "fbreturn"]);
 
@@ -707,7 +708,7 @@ export const SIM = {
     const nudge = lerp(0.45, 1, bullet);
     px += (opts.leadX || 0) * nudge; pz += (opts.leadZ || 0) * nudge;
     px = clamp(px, -HALF_W - 1, HALF_W + 1);
-    pz = clamp(pz, -END + 0.5, END - 0.5);
+    pz = clamp(pz, -END + 1.2, END - 1.2);
     let d = dist(rx, rz, px, pz);
     const maxD = 30 + thp * 0.42 + (qb.zone("bazooka") ? 12 : 0);
     if (d > maxD) { const s = maxD / d; px = rx + (px - rx) * s; pz = rz + (pz - rz) * s; d = maxD; }
@@ -1132,17 +1133,20 @@ export const SIM = {
     this.emit({ t: "tip" });
   },
 
+  // Caught with a foot on or past the sideline or the back of the end zone: it doesn't count, for either team.
+  caughtOut(b) {
+    const B = this.ball, P = this.play;
+    if (Math.abs(b.x) <= HALF_W - FOOT && Math.abs(b.z) <= END - FOOT) return false;
+    B.vx *= 0.3; B.vz *= 0.3;
+    P.pendingRes = { kind: "incomplete", z: P.losZ, x: this.ballX, text: `Incomplete — out ${Math.abs(b.z) > END - FOOT ? "the back of the end zone" : "of bounds"}.` };
+    P.endAt = P.t + 0.25;
+    B.pass.attempted = new Set(this.bodies);
+    return true;
+  },
+
   catchPass(b) {
-    const B = this.ball;
-    const P = this.play;
-    if (Math.abs(b.x) > HALF_W || Math.abs(b.z) > END) {
-      // out of bounds
-      B.vx *= 0.3; B.vz *= 0.3;
-      P.pendingRes = { kind: "incomplete", z: P.losZ, x: this.ballX, text: "Incomplete — out of bounds." };
-      P.endAt = P.t + 0.25;
-      B.pass.attempted = new Set(this.bodies);
-      return;
-    }
+    const P = this.play, B = this.ball;
+    if (this.caughtOut(b)) return;
     if (b.role?.type === "catchBall") b.role = b.role.prev || { type: "idle" };
     this.giveBall(b);
     b.secureT = P.t + 0.3; // secure the catch and turn upfield
@@ -1174,6 +1178,7 @@ export const SIM = {
 
   interceptPass(b) {
     const P = this.play;
+    if (this.caughtOut(b)) return;
     this.giveBall(b);
     P.interception = true;
     P.intercepter = b;
@@ -1641,7 +1646,7 @@ export const SIM = {
       c.role = c.ctrl ? { type: "carrier" } : { type: "carrier" };
     }
     // touchdown: ball breaks the plane
-    if (this.yfog(c.team, c.z + f * 0.35) >= 100 && Math.abs(c.x) <= HALF_W) {
+    if (this.yfog(c.team, c.z + f * 0.35) >= 100 && Math.abs(c.x) <= HALF_W && Math.abs(c.z) <= END) {
       this.endPlay({ kind: "td", team: c.team, z: c.z, x: c.x, text: this.describe("td", c) });
       // no celebrating a touchdown a flag took away
       if (this.play.tdScored) { c.state = "celebrate"; c.stT = 3; }

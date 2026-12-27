@@ -32,6 +32,9 @@ export const FORMATIONS = {
 
 // Routes: points are [outward, depth] relative to the receiver's start, where outward > 0 heads to his sideline.
 // brk = seconds until the route is "ready" for a read. end: what to do after the last point.
+// How far from midfield (yards) a route may go: 2 yards inside the back of the end zone, so a receiver has room to stop.
+export const ROUTE_END = 58;
+
 export const ROUTES = {
   go: { pts: [[0.6, 7], [0.6, 60]], end: "continue", brk: 2.2, deep: true },
   fade: { pts: [[2, 5], [5, 60]], end: "continue", brk: 1.8, deep: true },

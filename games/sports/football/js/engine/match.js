@@ -5,7 +5,7 @@ import { overall, depthChart, chosenSpots, DIFFICULTIES, shortName, ensureAttrs,
 import { XFACTORS, ABILITIES, starsOf, judgeXFactor } from "./xfactors.js";
 import {
   FORMATIONS, OFF_PLAY_BY_ID, audiblePlays, DEF_PLAY_BY_ID, OFF_PLAYS, DEF_PLAYS, ROUTES, ZONES, COVERAGES,
-  SLOT_PERSONNEL, DEF_FORMATIONS, defPersonnel, underneathZones, OL_SLOTS,
+  SLOT_PERSONNEL, DEF_FORMATIONS, defPersonnel, underneathZones, OL_SLOTS, ROUTE_END,
 } from "./playbook.js";
 import { SIM } from "./sim.js";
 import { AI } from "./ai.js";
@@ -1314,7 +1314,7 @@ export class Match {
     const pts = R.pts.map(([o, d]) => {
       const w = this.rel(lat + o * out, depth + d);
       w.x = clamp(w.x, -FIELD.halfW + 1.2, FIELD.halfW - 1.2);
-      w.z = clamp(w.z, -FIELD.end + 1, FIELD.end - 1);
+      w.z = clamp(w.z, -ROUTE_END, ROUTE_END);
       return w;
     });
     let delay = a.delay || 0;

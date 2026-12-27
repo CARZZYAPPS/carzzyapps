@@ -1,5 +1,5 @@
 // Play-card diagrams drawn on canvas.
-import { FORMATIONS, ROUTES, DEF_FORMATIONS, COVERAGES, ZONES, underneathZones } from "../engine/playbook.js";
+import { FORMATIONS, ROUTES, ROUTE_END, DEF_FORMATIONS, COVERAGES, ZONES, underneathZones } from "../engine/playbook.js";
 
 const KEY_COLORS = ["#2f80ed", "#eb5757", "#27ae60", "#f2c94c", "#9b51e0"];
 
@@ -33,11 +33,19 @@ function yardLines(g, w, h, M) {
   }
 }
 
-export function drawOffensePlay(cv, play, flip = 1, color = "#ffffff") {
+// los: yards from your own goal line. Near the other one the end zone is drawn, and routes stop inside it.
+export function drawOffensePlay(cv, play, flip = 1, color = "#ffffff", los = 0) {
   const w = 392, h = 240;
   const g = setup(cv, w, h);
   const M = mapper(w, h, 0.68, 22);
   yardLines(g, w, h, M);
+  const room = ROUTE_END + 50 - los;
+  if (los > 78) {
+    const goal = M(0, 100 - los)[1], back = M(0, 110 - los)[1];
+    g.fillStyle = "rgba(0,0,0,0.45)"; g.fillRect(0, back - h, w, h);
+    g.fillStyle = "rgba(255,210,63,0.16)"; g.fillRect(0, back, w, goal - back);
+    g.fillStyle = "#ffffff"; g.fillRect(0, goal - 1, w, 2); g.fillRect(0, back - 1, w, 2);
+  }
   const [, losY] = M(0, 0);
   g.strokeStyle = "rgba(90,160,255,0.9)"; g.lineWidth = 2;
   g.beginPath(); g.moveTo(0, losY); g.lineTo(w, losY); g.stroke();
@@ -77,7 +85,7 @@ export function drawOffensePlay(cv, play, flip = 1, color = "#ffffff") {
     g.moveTo(px, py);
     let lx = px, ly = py;
     for (const [o, d] of R.pts) {
-      const dd = Math.min(d, 21);
+      const dd = Math.min(d, 21, room - d0);
       const k = d > 21 ? 21 / d : 1;
       const [x, y] = M(Math.max(-24.5, Math.min(24.5, lat0 + o * out * k)), d0 + dd);
       g.lineTo(x, y);

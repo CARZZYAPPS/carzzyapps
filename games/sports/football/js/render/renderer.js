@@ -8,7 +8,7 @@ import { RefCrew } from "./refs.js";
 import { Coaches } from "./coaches.js";
 import { Sideline, ProMarker } from "./sideline.js";
 import { buildCrowd, makeStepsGeometry } from "./crowd.js";
-import { ROUTES, OFF_PLAY_BY_ID } from "../engine/playbook.js";
+import { ROUTES, ROUTE_END, OFF_PLAY_BY_ID } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
 
 const HALF_W = 26.667, END = 60;
@@ -753,6 +753,7 @@ export class GameRenderer {
         const dd = Math.min(d, 24);
         const w = m.rel(lat + o * out * (d > 24 ? 24 / d : 1), depth + dd);
         w.x = Math.max(-HALF_W + 0.5, Math.min(HALF_W - 0.5, w.x));
+        w.z = clampN(w.z, -ROUTE_END, ROUTE_END);
         pts.push(w);
         if (d > 24) break;
       }

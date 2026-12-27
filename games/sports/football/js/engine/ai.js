@@ -447,6 +447,7 @@ export const AI = {
     if (r.i < r.pts.length) {
       const p = r.pts[r.i];
       this.seek(b, p.x, p.z, 0.95, 0);
+      this.brakeAtBack(b);
       if (dist(b.x, b.z, p.x, p.z) < 0.9) r.i++;
       // scramble drill: QB on the move, break off deep routes and come back
       if (qb?.role?.scrambling && P.t > 2.5 && !r.scr) { r.scr = true; r.i = r.pts.length; }
@@ -465,6 +466,13 @@ export const AI = {
     if (al > 0.05) { const sp = Math.min(3.5, al * 6); b.desX = ax / al * sp; b.desZ = az / al * sp; }
     else { b.desX = 0; b.desZ = 0; }
     if (Math.abs(b.x + b.desX * 0.3) > HALF_W - 1.2) b.desX = 0;
+    this.brakeAtBack(b);
+  },
+
+  // Slows a receiver down as he nears the back of the end zone, and brings him back in from its last yard.
+  brakeAtBack(b) {
+    const side = Math.sign(b.z), left = 59 - Math.abs(b.z), out = b.desZ * side;
+    if (left < 6) b.desZ = side * (left < 0 ? Math.min(out, -2.5) : Math.min(out, left * 1.6));
   },
 
   brainCatch(b, r, dt) {
@@ -473,7 +481,7 @@ export const AI = {
       b.role = B.holder && B.holder.team === b.team ? { type: "escort" } : B.holder ? { type: "pursue", react: this.play.t } : (r.prev || { type: "idle" });
       return;
     }
-    this.seek(b, r.x, r.z, 1, 0.35);
+    this.seek(b, r.x, clamp(r.z, -59.3, 59.3), 1, 0.35); // his feet stay in; he reaches for one that's going out the back
     b.look = { x: B.x, z: B.z };
     if (!b.ctrl && b.state === "ok" && B.vy < 0 && B.y > 2.35 && Math.hypot(B.x - b.x, B.z - b.z) < 2.2) this.startMove(b, "jump");
   },
