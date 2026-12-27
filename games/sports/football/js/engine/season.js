@@ -140,6 +140,7 @@ export function refreshLeagueTeams(L) {
     if (twisters) updateTwisters(L, twisters, players);
     L.rosterRatingsVersion = ROSTER_RATINGS_VERSION;
   }
+  if (!L.twistersNumbers) { fixTwistersNumbers(L); L.twistersNumbers = 1; }
   for (const p of L.fa || []) ensureAttrs(p);
   for (const p of L.draft?.prospects || []) ensureAttrs(p);
   ensureContracts(L);
@@ -175,6 +176,19 @@ function updateTwisters(L, T, players) {
     ezra.pos = "RB";
   }
   T.starters = { ...fixedStarters(def.fixed, T.roster), ...T.starters };
+}
+
+// Once per saved season: David Wishnivetski wears 10 (Judah Frieden takes his 8) and Shlomo Bahar 6.
+// A number the player has changed himself, or that someone else on the team wears, is left alone.
+function fixTwistersNumbers(L) {
+  const R = teamById(L, "TWI")?.roster || [];
+  const real = (last) => R.find((p) => p.real && !p.custom && p.last === last);
+  const free = (n) => !R.some((p) => p.num === n);
+  const david = real("Wishnivetski"), judah = real("Frieden"), shlomo = real("Bahar");
+  if (david?.num === 8) {
+    if (judah?.num === 10) { judah.num = 8; david.num = 10; } else if (free(10)) david.num = 10;
+  }
+  if (shlomo && shlomo.num !== 6 && free(6)) shlomo.num = 6;
 }
 
 // Leagues started before the newest clubs were added get them at the start of
