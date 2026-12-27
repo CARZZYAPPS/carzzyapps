@@ -7,7 +7,7 @@ import { joints } from "../../../football/js/render/body.js";
 import { buildFace } from "../../../football/js/render/face.js";
 import { recolor, shareAttributes } from "../../../football/js/render/mesh.js";
 import { contrastText } from "../../../football/js/render/textures.js";
-import { jerseyGeometry, gearGeometry, helmetGeometry, maskGeometry, visorGeometry, danglerGeometry, collarGeometry, cageGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE } from "./body.js";
+import { jerseyGeometry, gearGeometry, helmetGeometry, maskGeometry, visorGeometry, collarGeometry, cageGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE } from "./body.js";
 import { cheerPose } from "./cellies.js";
 import { jerseyTexture, maskTexture, refereeStripes, clothTexture } from "./textures.js";
 
@@ -183,7 +183,7 @@ export class PlayerModel {
     this.jersey.material = this.look.shirt(p);
     this.face.geometry = this.look.faceGeo(look, this.bare);
     this.helmet.geometry = this.look.helmetGeo(goalie, look); this.helmet.material = this.look.hatMat(goalie, look);
-    const shield = goalie ? { geo: this.look.dangler ||= danglerGeometry(), mat: this.look.visorMats[0] } : this.look.shield(look);
+    const shield = goalie ? null : this.look.shield(look);
     this.visor.visible = !!shield && !this.bare; this.collar.visible = goalie && !this.bare;
     if (shield) { this.visor.geometry = shield.geo; this.visor.material = shield.mat; }
     this.stick.geometry = this.look.stickGeo(goalie, look);

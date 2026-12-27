@@ -111,8 +111,8 @@ export function gearGeometry(g, goalie, detail, bare = false) {
 // Head shapes, around the middle of the face (0, 0, 0). Colors: shell, trim, dark (vents).
 // The lower edge going around (degrees from the front, height): straight over the brow, down past the temples and over
 // the ears, up a little behind them, and down to the back of his head.
-const BRIM = [[0, 0.06], [26, 0.059], [42, 0.054], [52, 0.036], [61, 0.006], [70, -0.02], [82, -0.031], [98, -0.029], [112, -0.014], [128, -0.013], [146, -0.028], [164, -0.038], [180, -0.041]];
-const HAT = { cy: 0.044, up: 0.131, down: 0.185, w: 0.121, front: 0.15, back: 0.155 };
+const BRIM = [[0, 0.056], [30, 0.055], [48, 0.05], [58, 0.034], [68, 0.012], [78, 0], [100, -0.002], [114, -0.008], [130, -0.018], [148, -0.032], [164, -0.041], [180, -0.044]];
+const HAT = { cy: 0.044, up: 0.131, down: 0.15, w: 0.121, front: 0.15, back: 0.155 };
 const brim = (a) => {
   const d = Math.abs(((a * 180 / Math.PI + 540) % 360) - 180), k = Math.max(1, BRIM.findIndex(([x]) => x >= d)), [x0, y0] = BRIM[k - 1], [x1, y1] = BRIM[k];
   return y0 + (y1 - y0) * ss(d, x0, x1);
@@ -121,52 +121,56 @@ const brim = (a) => {
 function onHat(a, y, k = 1) {
   const { cy, up, down, w, front, back } = HAT, t = Math.max(-1, Math.min(1, (y - cy) / (y > cy ? up : down))), s = Math.sqrt(1 - t * t) ** (t > 0 ? 0.8 : 1.25), sn = Math.sin(a), c = Math.cos(a), e = 0.93;
   const x = Math.sign(sn) * Math.abs(sn) ** e * w * s, high = ss(y, 0.05, 0.1), turn = Math.abs(Math.atan2(sn, c));
-  const out = k + 0.036 * high * (1 - ss(Math.abs(x), 0.036, 0.05)) + 0.026 * (1 - ss(turn - (y - cy) * 2.2, 1.6, 1.68)) + 0.02 * (1 - ss(Math.abs(y - 0.03), 0.004, 0.02)) * ss(turn, 1.9, 2.1);
+  // a wide raised panel up the front, narrowing over the top; a rib along each side; a lip around the front edge
+  const panel = 0.034 + (c > 0 ? 0.36 * Math.max(0, 0.15 - y) : 0), edge = y - brim(a);
+  const out = k + 0.045 * (1 - ss(Math.abs(x), panel, panel + 0.009)) * ss(y, 0.02, 0.06) + 0.045 * (ss(y, 0.06, 0.068) - ss(y, 0.094, 0.102)) * ss(turn, 0.8, 0.95) * (1 - ss(turn, 2.5, 2.7)) + 0.026 * (1 - ss(turn - (y - cy) * 2.2, 1.6, 1.68)) + 0.04 * (1 - ss(edge, 0.005, 0.013)) * ss(c, 0, 0.65);
   return [x * out, cy + (y - cy) * (1 + (out - 1) * 0.7), (Math.sign(c) * Math.abs(c) ** e * (c > 0 ? front : back) * s) * out - 0.006];
 }
 export function helmetGeometry(colors) {
-  const M = new MeshBuilder(), C = colors.map((c) => new THREE.Color(c)), rows = 20, cols = 60, at = (j) => (j / cols) * TAU;
+  const M = new MeshBuilder(), C = colors.map((c) => new THREE.Color(c)), rows = 28, cols = 84, at = (j) => (j / cols) * TAU;
   const high = (i, e) => { const t = Math.acos(Math.max(-1, Math.min(1, e > HAT.cy ? (e - HAT.cy) / HAT.up : (e - HAT.cy) / HAT.down))) * i / rows, c = Math.cos(t); return HAT.cy + c * (c > 0 ? HAT.up : HAT.down); };
   // the shell, its rounded edge, and the foam inside
   M.grid(rows, cols, (i, j) => onHat(at(j), high(i, brim(at(j)))), { color: C[0] });
   M.grid(3, cols, (i, j) => onHat(at(j), brim(at(j)) - (i === 1 ? 0.003 : 0), [1, 0.985, 0.95, 0.9][i]), { color: (i) => (i < 2 ? C[0] : C[2]) });
   M.grid(6, cols, (i, j) => onHat(at(j), high(rows * (1 - i / 6), brim(at(j))), 0.9), { color: C[2] });
   // air holes: long ones over the crown, slanted ones on the sides and at the back
-  const hole = (a, y, da, dy, lean = 0) => M.grid(4, 6, (i, j) => { const v = 1 - i / 2, u = (j / 3 - 1) * Math.sqrt(Math.max(0, 1 - v * v)); return onHat(a + u * da + v * lean, y + v * dy, 1.006); }, { color: C[2] });
+  const hole = (a, y, da, dy, lean = 0) => M.grid(4, 6, (i, j) => { const v = 1 - i / 2, u = (j / 3 - 1) * Math.sqrt(Math.max(0, 1 - v * v)); return onHat(a + u * da + v * lean, y + v * dy, 1.012); }, { color: C[2] });
   for (const s of [1, -1]) {
-    hole(s * 0.52, 0.122, 0.05, 0.015, s * -0.1); hole(s * 0.84, 0.112, 0.045, 0.017, s * -0.12);
-    hole(s * 1.2, 0.098, 0.1, 0.0065, s * 0.06); hole(s * 1.98, 0.1, 0.1, 0.0065, s * -0.06); hole(s * 2.02, 0.074, 0.11, 0.0065, s * -0.06); hole(s * 2.62, 0.1, 0.05, 0.015, s * 0.1);
+    hole(s * 0.27, 0.112, 0.055, 0.02, s * -0.05); hole(s * 0.72, 0.118, 0.06, 0.016, s * -0.12); hole(s * 0.78, 0.08, 0.08, 0.0085, s * 0.05);
+    hole(s * 1.22, 0.115, 0.13, 0.0075, s * 0.06); hole(s * 1.25, 0.08, 0.13, 0.008, s * 0.04); hole(s * 2.05, 0.115, 0.13, 0.0075, s * -0.06); hole(s * 2.08, 0.08, 0.13, 0.008, s * -0.04); hole(s * 2.7, 0.1, 0.07, 0.018, s * 0.1);
     // the seam where the front half laps over the back
     M.bar([0.014, 0.05, 0.09, 0.125, 0.15].map((y) => onHat(s * (1.66 + (y - HAT.cy) * 2.2), y, 1.001)), 0.0022, { rows: 14, cols: 5, color: C[0].clone().multiplyScalar(0.35) });
-    // screws, the loop of plastic around his ear, and the strap under his chin
-    for (const [a, y] of [[1.02, 0.05], [1.36, 0.018], [2.2, 0.012]]) { const p = onHat(s * a, y, 1.004); M.ball(...p, 0.0045, 0.0045, 0.0045, { rows: 4, cols: 6, color: "#8b9097" }); }
-    M.bar([onHat(s * 1.16, -0.012, 0.985), [s * 0.115, -0.05, 0.03], [s * 0.112, -0.064, 0.008], [s * 0.113, -0.05, -0.014], onHat(s * 1.82, -0.014, 0.985)], 0.005, { rows: 12, cols: 6, color: C[0] });
-    M.bar([[s * 0.113, -0.055, 0.022], [s * 0.099, -0.09, 0.048], [s * 0.054, -0.131, 0.088], [0, -0.137, 0.1]], 0.0042, { rows: 10, cols: 5, color: C[2] });
+    // screws, and the light plastic guard over his ear
+    for (const [a, y] of [[0.98, 0.055], [1.3, 0.022], [2.2, 0.012]]) { const p = onHat(s * a, y, 1.004); M.ball(...p, 0.0045, 0.0045, 0.0045, { rows: 4, cols: 6, color: "#8b9097" }); }
+    for (const back of [0, 1]) M.grid(6, 10, (i, j) => { const u = (back ? -1 : 1) * (j / 5 - 1), v = i / 6; return [s * (0.121 - 0.006 * v), 0.014 - 0.074 * v * (1 - 0.35 * u * u), -s * u * (0.036 - 0.006 * v) + 0.004]; }, { color: "#c3cad1" });
   }
+  // the wide strap under his chin
+  const strap = new THREE.CatmullRomCurve3([[-0.119, -0.03, 0.022], [-0.106, -0.082, 0.045], [-0.058, -0.128, 0.088], [0, -0.136, 0.102], [0.058, -0.128, 0.088], [0.106, -0.082, 0.045], [0.119, -0.03, 0.022]].map((p) => new THREE.Vector3(...p)));
+  for (const back of [0, 1]) M.grid(2, 28, (i, j) => { const q = j / 28, p = strap.getPoint(back ? 1 - q : q), side = Math.abs(p.x) / 0.119; return [p.x * (back ? 0.98 : 1), p.y + (1 - i) * 0.0085 * (1 - 0.6 * side ** 2), p.z + (1 - i) * 0.008 * side ** 2 - (back ? 0.002 : 0)]; }, { color: C[2] });
   return M.build();
 }
 
 // ---- A goalie's mask: a shell around an open face, a steel cage over the opening and a plate at the back held on by straps.
 // Spots on it are said by how far around from straight ahead they are (out, 0 to PI) and which way (turn, 0 up, + his left).
 const MASK = { w: 0.125, up: 0.168, down: 0.166, front: 0.164, back: 0.152 };
-function onMask(out, turn, k = 1, plain = false) {      // plain: without the ridges
+function onMask(out, turn, k = 1, plain = false) {      // plain: without the ridges and the throat guard
   const s = Math.sin(out), dx = s * Math.sin(turn), dy = s * Math.cos(turn), dz = Math.cos(out), low = Math.max(0, -dy);
-  const high = Math.max(0, dy), front = Math.max(0, dz), side = Math.sign(dx) * Math.abs(dx) ** 0.88;      // flat sides, not a ball
-  // the jaw is narrower and the chin sticks out; the forehead leans back
-  const jaw = (1 - 0.4 * low ** 1.5) * (1 - 0.1 * high ** 2), chin = 0.064 * ss(low, 0.25, 0.85) * Math.max(0, dz + 0.35) - 0.02 * ss(high, 0.4, 0.9) * front;
-  // a brow over the opening, a raised band over the top, and a front that stands out from the sides
-  if (!plain) k += 0.045 * Math.exp(-(((dy - 0.45) / 0.09) ** 2)) * ss(dz, 0.45, 0.8) + 0.045 * (1 - ss(Math.abs(dx), 0.15, 0.19)) * ss(high, 0.5, 0.7) + 0.05 * (1 - ss(out + 0.22 * dy, 1.12, 1.19)) * (1 - ss(high, 0.5, 0.75));
-  return [side * MASK.w * jaw * k, 0.012 + dy * (dy > 0 ? MASK.up : MASK.down) * k, (dz * (dz > 0 ? MASK.front : MASK.back) + chin) * k - 0.004];
+  const high = Math.max(0, dy), front = Math.max(0, dz), side = Math.sign(dx) * Math.abs(dx) ** 0.88, way = Math.atan2(Math.abs(dx), dy);      // flat sides, not a ball
+  // the jaw is narrower and the chin sticks out, then runs on down as a guard for his throat; the forehead leans back
+  const jaw = (1 - 0.4 * low ** 1.5) * (1 - 0.1 * high ** 2), chin = 0.064 * ss(low, 0.25, 0.85) * Math.max(0, dz + 0.35) - 0.02 * ss(high, 0.4, 0.9) * front, guard = plain ? 0 : 0.092 * ss(low, 0.57, 0.88);
+  // a brow over the opening, a raised band over the top, and long panels pressed into the sides
+  if (!plain) k += 0.045 * Math.exp(-(((dy - 0.45) / 0.09) ** 2)) * ss(dz, 0.45, 0.8) + 0.05 * (1 - ss(Math.abs(dx), 0.17, 0.22)) * ss(high, 0.5, 0.7) - 0.05 * ss(way, 0.98, 1.1) * (1 - ss(way, 1.95, 2.07)) * ss(out, 1.02 + 0.2 * (way - 1), 1.14 + 0.2 * (way - 1));
+  return [side * MASK.w * jaw * k, 0.012 + dy * (dy > 0 ? MASK.up : MASK.down) * k - guard, (dz * (dz > 0 ? MASK.front : MASK.back) + chin) * k - 0.004 - guard * 0.12];
 }
 // where the opening for his face ends, and where the front of the mask ends
-const opening = (turn) => { const c = Math.cos(turn), s = Math.abs(Math.sin(turn)); return 1 / ((s / (0.78 - 0.12 * Math.max(0, -c))) ** 3 + (Math.abs(c) / (c > 0 ? 0.35 : 0.57)) ** 3) ** (1 / 3); };
-const rimOf = (turn) => 1.72 + 0.5 * ss(Math.cos(turn), -0.1, 0.8) - 0.12 * ss(-Math.cos(turn), 0.3, 1);
+const opening = (turn) => { const c = Math.cos(turn), s = Math.abs(Math.sin(turn)); return 1 / ((s / (0.84 - 0.1 * Math.max(0, -c))) ** 4 + (Math.abs(c) / (c > 0 ? 0.36 : 0.54)) ** 4) ** (1 / 4); };
+const rimOf = (turn) => 1.72 + 0.5 * ss(Math.cos(turn), -0.1, 0.8) - 0.6 * ss(-Math.cos(turn), 0.35, 0.92);
 // where a spot is on the painted picture (maskTexture); the corners of the picture are left white for everything that isn't painted
 export const MASK_R = 0.47;
 const PLAIN = [0.03, 0.03];
 
 export function maskGeometry(detail = 1) {
-  const M = new MeshBuilder(), fine = detail < 0.6 ? 0.6 : 1, n = Math.round(76 * fine), rows = Math.round(24 * fine), plain = () => PLAIN;
+  const M = new MeshBuilder(), fine = detail < 0.6 ? 0.6 : 1, n = Math.round(96 * fine), rows = Math.round(24 * fine), plain = () => PLAIN;
   const paint = (out, turn) => [0.5 + Math.sin(turn) * out / Math.PI * MASK_R, 0.5 + Math.cos(turn) * out / Math.PI * MASK_R];
   const turnOf = (j) => -(j / n) * TAU, white = "#ffffff", dark = "#0d0e11", steel = "#d3d9e0";
   // the shell; a rounded lip around the opening and at the back
@@ -177,71 +181,58 @@ export function maskGeometry(detail = 1) {
   // its dark inside
   M.grid(rows, n, (i, j) => onMask(...spot(rows - i, j), 0.965), { uv: plain, color: dark });
   // the padding inside, seen between the shell and the back plate
-  M.grid(8, n, (i, j) => { const t = turnOf(j), a = rimOf(t) - 0.25; return onMask(a + (Math.PI - a) * (i / 8), t, 0.945); }, { uv: plain, color: dark });
+  M.grid(8, n, (i, j) => { const t = turnOf(j), a = rimOf(t) - 0.25; return onMask(a + (Math.PI - a) * (i / 8), t, 0.92, true); }, { uv: plain, color: dark });
   // the back plate and its straps
   const plate = (i, j) => { const a = (j / 20) * -TAU, r = (i / 5) * (0.86 - 0.16 * Math.cos(a)); return [Math.PI - r, a]; };
   M.grid(5, 20, (i, j) => { const [o, t] = plate(5 - i, j), p = onMask(o, t, 1.0); p[1] += 0.008; return p; }, { uv: (i, j) => paint(...plate(5 - i, j)), color: white });
-  for (const s of [1, -1]) for (const [t0, t1, o] of [[0.75, 0.9, 2.52], [1.62, 1.62, 2.4], [2.25, 2.1, 2.36]]) {
-    const pts = [0, 0.33, 0.67, 1].map((k) => onMask((rimOf(t0) - 0.1) + (o - rimOf(t0) + 0.1) * k, s * (t0 + (t1 - t0) * k), 1.015));
-    M.bar(pts, 0.0058, { rows: 8, cols: 5, color: "#1b1d22", uv: plain });
+  for (const s of [1, -1]) {
+    // [where it starts on the shell, how far out, where it ends on the plate, how far out, half its width, color]
+    for (const [t0, o0, t1, o1, w, color] of [[0.72, 2.0, 0.85, 2.6, 0.075, "#1b1d22"], [1.5, 1.6, 1.55, 2.5, 0.06, "#1b1d22"], [1.98, 1.36, 1.95, 2.45, 0.1, "#cdc4ab"]]) {
+      M.grid(8, 3, (i, j) => { const q = 1 - i / 8; return onMask(o0 + (o1 - o0) * q, s * (t0 + (t1 - t0) * q) + (j / 1.5 - 1) * w, 1.012 + 0.02 * q); }, { color, uv: plain });
+    }
+    // the strap under his chin
+    M.bar([onMask(1.4, s * 2.05, 0.98), [s * 0.082, -0.125, 0.02], [s * 0.045, -0.158, 0.045], [0, -0.165, 0.052]], 0.006, { rows: 10, cols: 5, color: "#1b1d22", uv: plain });
   }
   // holes to breathe through: over his forehead and beside his chin; and the clips that hold the cage
   const dot = (o, t, r, color, k = 1.0) => { const p = onMask(o, t, k); M.ball(p[0], p[1], p[2], r, r, r, { rows: 4, cols: 8, color, uv: plain }); };
   const slot = (o, t, long, wide, lean = 0) => M.grid(4, 6, (i, j) => { const v = 1 - i / 2, u = (j / 3 - 1) * Math.sqrt(Math.max(0, 1 - v * v)); return onMask(o + v * long, t + u * wide + v * lean, 1.016); }, { color: dark, uv: plain });
   for (const s of [1, -1]) {
-    slot(1.06, s * 0.36, 0.1, 0.034, s * 0.03); slot(1.12, s * 0.56, 0.09, 0.034, s * 0.05);
-    slot(0.93, s * 2.62, 0.05, 0.026); slot(0.95, s * 2.8, 0.045, 0.024);
-    for (const t of [0.55, 1.35, 2.3]) dot(opening(t) + 0.055, s * t, 0.0066, "#9aa1aa", 1.004);
+    slot(1.12, s * 0.62, 0.1, 0.085, s * 0.1); slot(1.03, s * 1.24, 0.08, 0.085, s * -0.02);
+    for (const t of [0.62, 1.36, 1.86]) dot(opening(t) + 0.1, s * t, 0.0066, "#9aa1aa", 1.004);
   }
-  // the edge and cords of the clear guard that hangs from the chin (danglerGeometry)
-  M.bar([...Array(33)].map((_, i) => { const a = i / 32 * TAU, q = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) ** 0.72; return onDangler(Math.max(-1, Math.min(1, Math.sin(a) * q)), Math.max(0, Math.min(1, 0.5 - Math.cos(a) * q / 2))); }), 0.0026, { rows: 64, cols: 5, color: "#2a2e35", uv: plain });
-  for (const s of [1, -1]) M.bar([onMask(1.02, s * 2.62, 1.01), onDangler(s * 0.62, 0.06)], 0.0028, { rows: 3, cols: 5, color: "#f1f3f5", uv: plain });
-  // the cage stands off the opening. Two gaps for his eyes, closer bars below them.
+  // the cage stands off the opening: a square net of steel bars with a gap for each eye.
   const at = ([x, y]) => {      // the spot on the shell's curve straight behind (x, y), by getting closer to it step by step
     let u = x / MASK.w, v = (y - 0.012) / MASK.up, p;
     for (let i = 0; i < 14; i++) { const d = Math.min(0.98, Math.hypot(u, v)); p = onMask(Math.asin(d), Math.atan2(u, v), 1, true); u += (x - p[0]) / MASK.w * 0.8; v += (y - p[1]) / MASK.up * 0.8; }
-    return [x, y, p[2] + 0.015];
+    return [x, y, p[2] + 0.02];
   };
   const bar = (pts, r = 0.0027) => { const list = []; for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 4; k++) list.push(at([0, 1].map((c) => pts[i][c] + (pts[i + 1][c] - pts[i][c]) * k / 4))); list.push(at(pts.at(-1))); M.bar(list, r, { rows: list.length * 2, cols: 6, color: steel, uv: plain }); };
-  const edge = (t) => { const p = onMask(opening(t) + 0.035, t); return [p[0], p[1]]; };
-  bar([...Array(25)].map((_, i) => edge(i / 24 * TAU)), 0.0038);
+  const edge = (t) => { const p = onMask(opening(t) + 0.045, t, 1, true); return [p[0], p[1]]; };
+  bar([...Array(41)].map((_, i) => edge(i / 40 * TAU)), 0.0038);
   const wide = (y) => { let best = 0; for (let t = 0; t < Math.PI; t += 0.02) { const p = edge(t); if (Math.abs(p[1] - y) < 0.004) best = Math.max(best, p[0]); } return best; };
-  for (const y of [-0.012, -0.037, -0.061]) { const x = wide(y); if (x) bar([[-x, y], [0, y], [x, y]]); }
+  for (const y of [0.045, -0.012, -0.038, -0.064]) { const x = wide(y); if (x) bar([[-x, y], [0, y], [x, y]]); }
   const top = (x) => { let y = 0; for (let t = 0; t < 1.5; t += 0.02) { const p = edge(t); if (p[0] <= x) y = p[1]; } return y; }, bottom = (x) => { let y = 0; for (let t = Math.PI; t > 1.6; t -= 0.02) { const p = edge(t); if (p[0] <= x) y = p[1]; } return y; };
-  bar([[0, top(0)], [0, bottom(0)]]);
-  for (const s of [1, -1]) {
-    bar([[s * 0.026, -0.012], [s * 0.026, bottom(0.026)]]); bar([[s * 0.052, -0.012], [s * 0.051, bottom(0.05)]]);
-    bar([[s * 0.012, top(0.012) - 0.001], [s * 0.022, 0.044], [s * 0.05, 0.046], [s * 0.078, 0.036], [s * wide(0.02), 0.02]]);      // over his eye
-    bar([[s * 0.078, 0.036], [s * 0.08, -0.012]]);
-  }
+  for (const x of [0, 0.019, 0.054, 0.088]) for (const s of x ? [1, -1] : [1]) bar([[s * x, top(x)], [s * x, 0.045], [s * x, -0.012], [s * x, bottom(x)]]);
   return M.build();
 }
 
-// The clear guard in front of a goalie's throat. across: -1 to 1, down: 0 (under the chin) to 1.
-function onDangler(across, down) {
-  const a = across * (0.72 - 0.2 * down ** 2);
-  return [Math.sin(a) * 0.108, -0.142 - down * 0.088 + 0.018 * across ** 2 * (1 - down), Math.cos(a) * 0.108 + 0.044 + down * 0.012];
-}
 // The padded collar around his neck, sloping back into his jersey, stitched in rolls.
 export function collarGeometry() {
   const rings = [[-0.07, 0.07, -0.02], [-0.09, 0.081, -0.026], [-0.108, 0.078, -0.033], [-0.128, 0.086, -0.041], [-0.146, 0.083, -0.05], [-0.168, 0.091, -0.06], [-0.2, 0.094, -0.078]];
   return new MeshBuilder().loft(rings.map(([y, r, z]) => [y, 0, z, r, r, r]), { seg: 26, color: "#4a505b" }).build();
 }
-export function danglerGeometry() {
-  return new MeshBuilder().grid(6, 14, (i, j) => onDangler(j / 7 - 1, i / 6)).build();
-}
 
 export function visorGeometry() {
   const M = new MeshBuilder();
   // deepest over his eyes, sweeping up toward the temples
-  M.grid(6, 24, (i, j) => { const u = j / 12 - 1, a = u * 1.16, t = i / 6, y = 0.071 - t * 0.09 * (1 - 0.42 * ss(Math.abs(u), 0.45, 1)); return [Math.sin(a) * (0.128 + t * 0.001), y, Math.cos(a) * (0.159 + t * 0.004) - 0.006]; });
+  M.grid(6, 24, (i, j) => { const u = j / 12 - 1, a = u * 1.16, t = i / 6, y = 0.071 - t * 0.09 * (1 - 0.42 * ss(Math.abs(u), 0.45, 1)); return [Math.sin(a) * (0.128 + t * 0.001), y, Math.cos(a) * (0.168 + t * 0.003) - 0.006]; });
   return M.build();
 }
 
 // A full cage in place of a visor: steel bars around the face, down under the chin.
 export function cageGeometry(color) {
   const M = new MeshBuilder(), c = new THREE.Color(color), wide = 1.12;
-  const at = (a, y) => { const low = Math.max(0, -y) / 0.13; return [Math.sin(a) * (0.128 - low * 0.02), y, Math.cos(a) * (0.17 - low * 0.012) - 0.006]; };
+  const at = (a, y) => { const low = Math.max(0, -y) / 0.13; return [Math.sin(a) * (0.128 - low * 0.02), y, Math.cos(a) * (0.176 - low * 0.016) - 0.006]; };
   const arc = (y, r) => M.bar(Array.from({ length: 9 }, (_, i) => at((i / 4 - 1) * wide * (y < -0.08 ? 0.85 : 1), y)), r, { rows: 20, cols: 6, color: c });
   for (const y of [0.045, 0.012, -0.021, -0.054, -0.087]) arc(y, 0.0026);
   arc(0.068, 0.0045); arc(-0.122, 0.0045);
