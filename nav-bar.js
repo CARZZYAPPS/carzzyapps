@@ -286,11 +286,18 @@ if (CZ_ON_MAIN_SITE) {
 
     function markCurrentPage() {
         const here = normalisePath(location.pathname);
-        document.querySelectorAll('.cz-link, .cz-drawer-link').forEach(link => {
-            if (new URL(link.href).origin !== location.origin) return;
-            const target = normalisePath(new URL(link.href).pathname);
-            const isCurrent = target === '/' ? here === '/' : here.startsWith(target);
-            if (isCurrent) link.setAttribute('aria-current', 'page');
+        // Only the closest match in each menu: on /games/Leaderboards/ that's
+        // Leaderboards, not Games as well.
+        ['.cz-link', '.cz-drawer-link'].forEach(selector => {
+            let best = null;
+            let bestLength = 0;
+            document.querySelectorAll(selector).forEach(link => {
+                if (new URL(link.href).origin !== location.origin) return;
+                const target = normalisePath(new URL(link.href).pathname);
+                const isCurrent = target === '/' ? here === '/' : here.startsWith(target);
+                if (isCurrent && target.length > bestLength) { best = link; bestLength = target.length; }
+            });
+            if (best) best.setAttribute('aria-current', 'page');
         });
     }
 

@@ -75,7 +75,7 @@ layout: null
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,96,600;1,96,500&display=swap">
-    <link rel="stylesheet" href="/catalog/catalog.css?v=3">
+    <link rel="stylesheet" href="/catalog/catalog.css?v=4">
 <script src="/shabbos-gate.js"></script>
 </head>
 
@@ -111,9 +111,20 @@ layout: null
                 </div>
 
                 <!-- Featured project: the one marked featured: true in /catalog/catalog.js -->
-                <a class="feature" data-cz="feature" href="/games/" data-cover="games" style="--glow: 70%"></a>
+                <div class="cz-item"><a class="feature" data-cz="feature" href="/games/" data-cover="games" style="--glow: 70%"></a></div>
             </div>
         </header>
+
+        <!-- FAVORITES: shown once a game is favorited (see /catalog/catalog.js) -->
+        <section class="sec" data-cz-favorites hidden>
+            <div class="sh">
+                <div>
+                    <span class="eyebrow">Picked by you</span>
+                    <h2>Your favorites</h2>
+                </div>
+            </div>
+            <div class="cz-shelf" data-cz="favorites"></div>
+        </section>
 
         <!-- CATEGORIES -->
         <section class="sec reveal" id="categories" style="scroll-margin-top: 90px;">
@@ -289,7 +300,7 @@ layout: null
 
 {% include site-footer.html %}
 
-    <script src="/catalog/catalog.js?v=9"></script>
+    <script src="/catalog/catalog.js?v=10"></script>
 
 
 </body>

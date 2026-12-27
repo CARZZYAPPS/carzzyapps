@@ -9,6 +9,9 @@
 - There are three categories: Games, Tools and Other (`/other/`, the Radical projects). Every game and tool lives in its main category's folder (`/games/mastermind/`, `/tools/Metronome/`), which is also the first of its `cats` in `/catalog/catalog.js`. Sports games go in `/games/sports/` (`/games/sports/football/`); they get `group: 'sports'` in the catalog, which lists them on the Sports page (`/games/sports/`) instead of `/games/`, where one Sports card links to it. Leaderboards stay in `/games/Leaderboards/`; don't link them from the category pages. If a new one fits more than one category, ask which folder it goes in.
 - When a page moves, add its old address to `_redirects` (Cloudflare reads it; both the plain path and the `/*` line are needed) so old and shared links keep working.
 
+## Favorites
+- The heart on game cards and the "Your favorites" rows (home page and `/games/`) are in `/catalog/catalog.js` (`Favorites`): `favorites/{uid}` in Firestore when signed in, this browser when signed out, joined at sign-in. They go by a project's `id`, so never change one. After changing `catalog.js` or `catalog.css`, bump its `?v=` on every page that loads it.
+
 ## Shared auth scripts
 - Pages import `/auth/google.js`, `/auth/username.js`, `/auth/password-rules.js`, `/auth/leaderboards.js` and `/auth/name-filter.js` with a version tag (e.g. `/auth/google.js?v=2`) so browsers don't use a stale cached copy. When you change one of these files, bump the `?v=` number everywhere it's imported (including inside `google.js`).
 - To remove a name or photo from a Firebase profile, use `clearProfileFields` in `/auth/google.js`. `updateProfile(user, { displayName: null })` does not remove anything: the server treats null as "unchanged".
