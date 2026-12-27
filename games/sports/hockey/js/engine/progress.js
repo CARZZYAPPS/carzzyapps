@@ -69,7 +69,7 @@ export const HORNS = [{ id: "arena", name: "Arena", unlock: null }, { id: "tripl
 
 export const DEFAULT_SETTINGS = {
   volume: 0.7, music: 0.4, camera: "behind", periodMin: 3, difficulty: 1, iceStyle: "classic", puckFx: "none", horn: "arena",
-  mouseSteer: true, shadows: true, quality: "high", hints: true, minimap: true, replays: true, shootoutGoalie: true,
+  mouseSteer: true, shadows: true, quality: "high", hints: true, minimap: true, replays: true, shootoutGoalie: true, playGoalie: false,
   penalties: true, offside: true, icing: true, autoChange: true, shake: true,
 };
 

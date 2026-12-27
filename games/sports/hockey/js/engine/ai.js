@@ -58,7 +58,10 @@ function carry(M, b, dt) {
     const pr = M.pressure(b), held = M.time - (ai.got || 0);
     // a one-timer or a chance too good to pass up
     if (u > BLUE - 2 || M.pulled[1 - b.side] && u > -4) {
-      if (M.cfg.easy) return steer(M, b, A, u), M.skate(b, ai.mx, ai.mz, false, dt);   // the tutorial: he just carries it
+      if (M.cfg.easy) {      // the tutorial: he just carries it, unless you're in net to face his shot
+        if (M.tend[1 - b.side] && dist(b.x, b.z, 0, A * GOAL) < 13) return M.shoot(b, { power: 0.15, ...aimSpot(M, b) });
+        return steer(M, b, A, u), M.skate(b, ai.mx, ai.mz, false, dt);
+      }
       const q = shotQuality(M, b), d = dist(b.x, b.z, 0, A * GOAL);
       const want = 0.35 - T.style.shoot * 0.1 - Math.min(0.2, held * 0.035) + (M.onPP(b.side) ? 0.05 : 0);
       const quick = held < 0.3 && d < 16 / NEAR;
@@ -339,7 +342,7 @@ export function chooseChanges(M, side) {
 // ---------------------------------------------------------------- goalies
 export function thinkGoalie(M, g, dt) {
   const p = M.puck, A = M.att(g.side), gs = -A, D = M.diff(g.side), r = g.p.r;
-  g.wind = -1;
+  g.wind = -1; g.fly = false;
   if (p.owner === g.i) return hold(M, g, dt, A);
   // where the puck is about to be, in front of his goal line
   const o = M.owner(), lead = 0.06;

@@ -1,6 +1,6 @@
 // Carzzy Hockey: the app. Runs the loop, games, seasons, replays and online play; the menus are in ui/, the game itself in engine/.
 import { Match, FOULS } from "./engine/match.js";
-import { RINK, TEAMS, makeTeam, shortName, setPlayerSerial } from "./engine/data.js";
+import { RINK, TEAMS, CELLY, makeTeam, shortName, setPlayerSerial } from "./engine/data.js";
 import * as S from "./engine/season.js";
 import {
   CLOUD, setStorage, loadProfile, saveProfile, loadSeason, saveSeason, deleteSeason, loadLiveGame, saveLiveGame, clearLiveGame, recordGame, recordSeasonEvent, isUnlocked, ICE_STYLES, PUCK_FX, HORNS,
@@ -28,6 +28,7 @@ const STEP = 1 / 60, NONE = { mx: 0, mz: 0, sprint: false, pressed: new Set(), h
 const LIVE_SAVE_EVERY = 5000;                            // ms between saves of a season game in progress
 const SEND_LIVE = { direct: 1000 / 60, relay: 1000 / 15 }, SEND_IDLE = { direct: 100, relay: 250 }, KEYFRAME_EVERY = 3000;
 const REPLAY_FPS = 30, REPLAY_KEEP = 8 * REPLAY_FPS;
+const SLOWMO_FROM = ["net", "post", "above", "shooter", "ice"];   // where slow motion can be filmed from (setCamera in the renderer)
 const FAST = 4;                                          // how much faster time goes while your pro is on the bench
 
 class App {
@@ -52,7 +53,7 @@ class App {
     this.input.onKey((code) => this.onKey(code));
     // phones only allow sound from the end of a touch
     for (const t of ["pointerdown", "keydown", "pointerup"]) addEventListener(t, () => this.audio.ensure());
-    this.canvas.addEventListener("pointerdown", () => this.skipReplay());
+    this.canvas.addEventListener("pointerdown", () => { if (!this.skipReplay()) this.skipCelly(); });
     addEventListener("resize", () => this.renderer.resize());
     // the rink also changes size without the window doing so (the navbar hides during a game on short screens)
     if (window.ResizeObserver) new ResizeObserver(() => this.renderer.resize()).observe(this.box);
@@ -116,6 +117,7 @@ class App {
     M ||= new Match(mc);
     this.match = M;
     M.autoChange = this.autoChange();
+    if (!resumed && !this.online && cfg.mode !== "tutorial" && st.playGoalie) { M.playGoalie(side, true); M.drain(); }
     if (this.online) {
       Object.assign(this.online, { presses: new Set(), sentAt: 0, sentKey: "", sendAt: 0, ev: [], statsKey: "", statsAt: 0, remote: null, remoteAt: 0, remotePresses: new Set(), remoteN: 0, n: 0, relBase: null, keyAt: 0, rtt: null, pingAt: 0, lagQ: [] });
       if (cfg.online.guest) { const m = this.online.mirror = new Mirror(M, DELAY[this.room?.linkKind || "relay"]); m.side = side; this.online.predictor = new Predictor(); }
@@ -323,19 +325,46 @@ class App {
   // ---------------------------------------------------------------- replays
   record() {
     if (this.online || ++this.tapeN % 2) return;
-    const M = this.match;
-    this.tape.push({ goal: M.phase === "goal", bodies: M.bodies.map((b) => ({ ...b, act: b.act && { ...b.act } })), puck: { ...M.puck }, phase: M.phase, pt: M.pt });
+    const M = this.match, goal = M.phase === "goal" || M.so?.done === true;
+    if (goal && this.tape.length > 24 && this.tape[this.tape.length - 24].goal) return;     // the celebration isn't part of the replay
+    this.tape.push({ goal, bodies: M.bodies.map((b) => ({ ...b, act: b.act && { ...b.act } })), puck: { ...M.puck }, phase: M.phase, pt: M.pt });
     if (this.tape.length > REPLAY_KEEP) this.tape.shift();
   }
   startReplay(auto) {
     let to = this.tape.length - 1;
     if (this.online || to < 20) { if (!auto) toast(this.online ? "Replays aren't available in online games." : "No replay available right now."); return; }
-    const at = this.tape.findIndex((f) => f.goal);
-    if (at > 0) to = Math.min(to, at + 14);
-    this.replay = { f: Math.max(0, to - (auto ? 2.8 : 5) * REPLAY_FPS), to, auto };
-    this.renderer.mode = "replay"; this.renderer.replayAngle = Math.floor(Math.random() * 3);
+    const at = this.tape.findIndex((f) => f.goal), goal = at > 0, end = Math.sign(this.tape[goal ? at : to].puck.z || 1);
+    if (goal) to = Math.min(to, at + 14);
+    // the play at full speed, then the shot again in slow motion from somewhere closer
+    const clips = [{ f: Math.max(0, to - (goal ? 3.2 : 5) * REPLAY_FPS), to, speed: 1, from: "wide", end }];
+    if (goal) {
+      let shot = at - 1;
+      while (shot > 0 && at - shot < 45 && this.tape[shot].puck.shot) shot--;
+      const f = Math.max(0, shot - 10), by = this.tape[at - 1].puck.shot?.i ?? -1, froms = SLOWMO_FROM.filter((x) => x !== this.lastFrom && (x !== "shooter" || by >= 0));
+      const from = this.lastFrom = froms[Math.floor(Math.random() * froms.length)];
+      clips.push({ f, to: Math.min(to, at + 9), speed: Math.min(0.35, Math.max(0.16, (at + 9 - f) / REPLAY_FPS / 5)), from, end, by, slow: true });
+    } else clips.push({ f: Math.max(0, to - 1.6 * REPLAY_FPS), to, speed: 0.35, from: "ice", end, slow: true });
+    this.replay = { clips, auto };
+    this.renderer.mode = "replay";
     this.replayM = Object.create(this.match);
     this.presses.clear();
+    this.nextClip();
+  }
+  nextClip() {
+    const R = this.replay, c = R.clips.shift();
+    if (!c) return false;
+    Object.assign(R, c, { slow: !!c.slow, cut: true });
+    this.renderer.shot = { from: c.from, end: c.end, by: c.by ?? -1, n: this.clipN = (this.clipN || 0) + 1 };
+    return true;
+  }
+  // The celebration can be cut short: straight to the replay, or the next face-off.
+  get canSkipCelly() { const M = this.match; return this.mode === "game" && !this.paused && !this.replay && !this.online && !this.tutorial && M.phase === "goal" && M.pt > 1.5 && M.pt < M.goalTime - 0.3; }
+  skipCelly() {
+    if (!this.canSkipCelly) return false;
+    const M = this.match;
+    M.pt = M.goalTime - 0.05;
+    if (this.goalReplay) { this.goalReplay = false; this.startReplay(true); }
+    return true;
   }
   skipReplay() {
     if (this.intro > 0) { this.intro = 0; this.renderer.mode = null; return true; }
@@ -345,13 +374,13 @@ class App {
   }
   stepReplay(dt) {
     const R = this.replay;
-    R.f += dt * REPLAY_FPS * 0.62;
-    if (R.f >= R.to) { this.skipReplay(); return this.match; }
+    if (!R.cut) R.f += dt * REPLAY_FPS * R.speed;
+    if (R.f >= R.to && !this.nextClip()) { this.skipReplay(); return this.match; }
     const i = Math.floor(R.f), k = R.f - i, a = this.tape[i], b = this.tape[i + 1] || a, V = this.replayM, mix = (x, y) => x + (y - x) * k;
     const jump = Math.hypot(b.puck.x - a.puck.x, b.puck.z - a.puck.z) > 4;
     const own = (key, value) => Object.defineProperty(V, key, { value, configurable: true, writable: true });
     own("phase", a.phase); own("pt", a.pt);
-    own("bodies", a.bodies.map((p, n) => { const q = b.bodies[n]; return q.p !== p.p || jump ? p : { ...p, x: mix(p.x, q.x), z: mix(p.z, q.z), face: p.face + Math.atan2(Math.sin(q.face - p.face), Math.cos(q.face - p.face)) * k }; }));
+    own("bodies", a.bodies.map((p, n) => { const q = b.bodies[n]; return q.p !== p.p || jump ? p : { ...p, x: mix(p.x, q.x), z: mix(p.z, q.z), wind: p.wind >= 0 && q.wind >= 0 ? mix(p.wind, q.wind) : p.wind, swing: mix(p.swing || 0, q.swing || 0), dekeT: mix(p.dekeT, q.dekeT), act: p.act && q.act?.k === p.act.k && q.act.t > p.act.t ? { ...p.act, t: mix(p.act.t, q.act.t) } : p.act, face: p.face + Math.atan2(Math.sin(q.face - p.face), Math.cos(q.face - p.face)) * k }; }));
     own("puck", jump ? a.puck : { ...a.puck, x: mix(a.puck.x, b.puck.x), y: mix(a.puck.y, b.puck.y), z: mix(a.puck.z, b.puck.z) });
     return V;
   }
@@ -398,8 +427,9 @@ class App {
         case "periodStart": B(M.isOT ? "OVERTIME" : `${M.periodName.toUpperCase()} PERIOD`, M.isOT ? "Next goal wins" : ""); break;
         case "shootout": B("SHOOTOUT", "Best of 3, then sudden death", "", 2.6); break;
         case "attempt": B(shortName(this.playerOf(e.id)), `${T[e.side].abbr} shoots`, "", 1.8); break;
-        case "soResult": if (e.good) { B("GOAL!", "", mine(e) ? "good" : "bad", 1.4); if (home(e)) { A.goalHorn(); A.cheer(1); } else A.groan(); } else { A.ooh(); B("NO GOAL", "", mine(e) ? "bad" : "good", 1.4); } break;
+        case "soResult": if (e.good) { this.goalReplay = !this.online && this.settings.replays; B("GOAL!", "", mine(e) ? "good" : "bad", 1.4); if (home(e)) { A.goalHorn(); A.cheer(1); } else A.groan(); } else { A.ooh(); B("NO GOAL", "", mine(e) ? "bad" : "good", 1.4); } break;
         case "pull": if (mine(e)) B(e.out ? "GOALIE PULLED" : "GOALIE IS BACK", e.out ? "Six skaters. The net is empty!" : "", "", 1.6); break;
+        case "tend": if (mine(e)) B(e.on ? "YOU'RE IN NET" : "BACK ON THE SKATERS", "", "", 1.4); break;
         case "change": if (mine(e)) A.skate(0.6); break;
         case "final": {
           A.buzzer();
@@ -419,7 +449,7 @@ class App {
     if (e.side === 0) { A.goalHorn(); A.cheer(1); } else if (!this.tutorial) A.groan();   // the horn and the crowd are the home team's
     if (mine) this.renderer.confetti(T);
     const as = (e.as || []).map((id) => shortName(this.playerOf(id))), kind = e.en ? "Empty net" : e.sh ? "Shorthanded" : e.pp ? "Power play" : e.oneTimer ? "One-timer" : "";
-    this.hud.banner(`${T.abbr} GOAL!`, `${shortName(s)}${e.n ? ` (${e.n})` : ""}${as.length ? " from " + as.join(" and ") : ", unassisted"}${kind ? " · " + kind : ""}${e.mph ? ` · ${Math.round(e.mph)} mph` : ""}`, mine ? "td" : "bad", 4);
+    this.hud.banner(`${T.abbr} GOAL!`, `${shortName(s)}${e.n ? ` (${e.n})` : ""}${as.length ? " from " + as.join(" and ") : ", unassisted"}${kind ? " · " + kind : ""}${e.mph ? ` · ${Math.round(e.mph)} mph` : ""}`, mine ? "td" : "bad", 2.2);
     this.goalReplay = !this.online && this.settings.replays && !this.tutorial;
   }
 
@@ -429,6 +459,7 @@ class App {
     if (this.hud.modal) { this.hud.modalKey(code); return; }
     if (this.mode !== "game") { this.screens.onKey(code); return; }
     if (this.skipReplay()) { this.input.clear(); return; }
+    if (["Space", "Enter"].includes(code) && this.skipCelly()) { this.input.clear(); return; }
     if (code === "Escape" || code === "KeyP") this.pause();
     else if (code === "KeyH") this.showHelp();
     else if (code === "KeyV") this.cycleCamera();
@@ -606,7 +637,7 @@ class App {
     if (this.fps) this.showSpeed(rawMs);
     this.touch.update();
     const busy = !game || this.paused || this.hud.modal, raw = this.input.poll(this.renderer.basis(), busy, (x, y) => this.steerTo(x, y)), inp = busy || this.replay ? NONE : raw;
-    if (this.replay && raw.pressed.size && this.input.usingPad) this.skipReplay();
+    if (raw.pressed.size && this.input.usingPad && (this.replay ? this.skipReplay() : (raw.pressed.has("shoot") || raw.pressed.has("pass")) && this.skipCelly())) { raw.pressed.clear(); this.presses.clear(); }
     let view = M, still = false;
     if (!game) this.idle(dt);
     else if (this.intro > 0) { if ((this.intro -= dt) <= 0) this.renderer.mode = null; }
@@ -615,7 +646,7 @@ class App {
     else if (!this.paused || this.online) this.play(dt, inp, now);
     else still = true;
     if (this.online && this.room && game) this.watchConnection(now);
-    const back = view === M && this.between(M);
+    const back = view === M ? this.between(M) : null;
     this.draw(dt, view, inp, still);
     back?.();
     this.audio.update(dt);
@@ -635,13 +666,10 @@ class App {
   steerTo(px, py) {
     const M = this.match, c = M?.bodies[M.ctrl[this.side]];
     if (!c) return null;
-    const g = this.renderer.groundPoint(px, py), dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, dz) || 1, k = d < 0.7 ? 0 : Math.min(1, 0.3 + (d - 0.7) / 2.5); // he glides while he winds up
-    // sprints on its own toward a far point, and rests before he's worn out
-    const e = M.energy[c.p?.id] ?? 1;
-    this.puffed = e < (this.puffed ? 0.55 : 0.3);
-    const n = M.puck.owner === c.i || M.puck.pass?.to === c.i ? this.renderer.netPoint(px, py, M.att(this.side) * RINK.GOAL) : null;
+    const g = this.renderer.groundPoint(px, py), dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, dz) || 1, net = M.isG(c), k = net ? (d < 0.12 ? 0 : Math.min(1, d / 0.9)) : d < 0.7 ? 0 : Math.min(1, 0.3 + (d - 0.7) / 2.5); // he glides while he winds up
+    const n = net ? null : M.puck.owner === c.i || M.puck.pass?.to === c.i ? this.renderer.netPoint(px, py, M.att(this.side) * RINK.GOAL) : null;
     const aim = n && Math.abs(n.x) < 2.6 && n.y > -0.9 && n.y < 3 ? [Math.max(-0.92, Math.min(0.92, n.x / RINK.NET_W)), Math.max(0.05, Math.min(0.88, n.y / RINK.NET_H))] : null;
-    return { mx: dx / d * k, mz: dz / d * k, sprint: d > 9 && !this.puffed, aim };
+    return { mx: dx / d * k, mz: dz / d * k, sprint: false, aim };
   }
 
   // The game moves 60 times a second, but screens don't draw at exactly that pace. So everything is drawn
@@ -699,9 +727,12 @@ class App {
     const M = this.match;
     if (this.mode !== "game") return;
     if (M.phase === "goal") {
-      this.renderer.mode = M.pt > 0.7 && !this.replay ? "celebrate" : this.renderer.mode;
-      if (this.goalReplay && M.pt > 2.6) { this.goalReplay = false; this.startReplay(true); }
-    } else if (this.renderer.mode === "celebrate") this.renderer.mode = null;
+      if (M.pt > 0.7 && !this.replay) this.renderer.mode = M.pt > CELLY && M.bodies[M.scorerBody]?.act?.k === "bump" ? "bumps" : "celebrate";
+      if (this.goalReplay && M.pt > M.goalTime - 0.1) { this.goalReplay = false; this.startReplay(true); }
+    } else if (M.so?.done === true && M.phase === "shootout") {
+      if (!this.replay) this.renderer.mode = "celebrate";
+      if (this.goalReplay && M.so.wait < 0.1) { this.goalReplay = false; this.startReplay(true); }
+    } else if (["celebrate", "bumps"].includes(this.renderer.mode)) this.renderer.mode = null;
     if (M.phase === "intermission") {
       if (!this.betweenAt) {
         this.betweenAt = now;
@@ -730,7 +761,7 @@ class App {
   draw(dt, view, inp, still) {
     const M = this.match, u = this.side, game = this.mode === "game", c = game && M.ctrl[u] >= 0 ? M.bodies[M.ctrl[u]] : null, live = game && ["live", "shootout"].includes(M.phase) && !this.replay;
     let passTo = -1, aim = null;
-    if (live && c && M.puck.owner === c.i && !M.isG(c)) {
+    if (live && c && M.puck.owner === c.i) {
       if (M.phase === "live") passTo = M.passTarget(c, inp.mx, inp.mz)?.b.i ?? -1;
       if (c.wind >= 0) {
         const A = M.att(u), [ax, ay] = M.userAim(c, inp, A);
@@ -740,13 +771,16 @@ class App {
       }
     }
     if (!aim) this.aimAt = null;
-    this.renderer.frame(still ? 0 : dt, view, { side: u < 0 ? 0 : u, ctrl: game ? M.ctrl[u] : -1, passTo, aim, still, mark: this.tutorial?.mark });
+    const R = this.replay, cut = !!R?.cut;
+    if (R) R.cut = false;
+    this.renderer.frame(still ? 0 : dt, view, { speed: R ? R.speed : 1, cut: cut || (this.wasReplay && !R),  side: u < 0 ? 0 : u, ctrl: game ? M.ctrl[u] : -1, passTo, aim, still, mark: this.tutorial?.mark });
+    this.wasReplay = !!R;
     document.documentElement.classList.toggle("gp-mouse", game && this.input.device === "mouse");
     if (!game) return;
     const st = this.settings, skip = this.input.touchMode ? "tap to skip" : "any key to skip";
-    const tag = this.replay ? ["replay", "REPLAY", skip] : this.fast && !this.paused ? ["clock", M.boxed(u).some((q) => q.id === M.cfg.pro.id) ? "SERVING YOUR PENALTY" : "ON THE BENCH", `${FAST}x speed`] : null;
+    const tag = R ? ["replay", R.slow ? "SLOW MOTION" : "REPLAY", skip] : this.canSkipCelly && this.hud.bannerT <= 0 ? ["replay", "GOAL", this.input.touchMode ? "tap to skip" : "click or press Space to skip"] : this.fast && !this.paused ? ["clock", M.boxed(u).some((q) => q.id === M.cfg.pro.id) ? "SERVING YOUR PENALTY" : "ON THE BENCH", `${FAST}x speed`] : null;
     this.hud.update(dt, {
-      touch: this.input.touchMode, pad: this.input.usingPad, hints: st.hints && !this.tutorial, minimap: st.minimap && !this.tutorial, tag, project: (x, y, z) => this.renderer.project(x, y, z),
+      touch: this.input.touchMode, pad: this.input.usingPad, hints: st.hints && !this.tutorial, minimap: st.minimap && !this.tutorial && !this.renderer.mode, tag, project: (x, y, z) => this.renderer.project(x, y, z),
       goals: M.cfg.pro && this.league?.pro ? S.checkProGoals(this.league, M.stats[M.cfg.pro.id]) : null,
     });
   }

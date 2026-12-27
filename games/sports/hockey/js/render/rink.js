@@ -1,7 +1,7 @@
 // The arena: ice, boards, glass, nets, benches, stands, crowd and the scoreboard over center ice.
 import * as THREE from "three";
 import { buildCrowd, makeStepsGeometry } from "../../../football/js/render/crowd.js";
-import { RINK } from "../engine/data.js";
+import { RINK, BENCH_Z } from "../engine/data.js";
 import { iceTexture, boardsTexture, canvas, texture, drawScoreboard, ICE } from "./textures.js";
 
 const { L, W, R, GOAL, NET_W, NET_H, NET_D } = RINK;
@@ -17,10 +17,16 @@ export function outline(out = 0, seg = 12) {
   pts.forEach((p, i) => { if (i) d += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]); p.push(d); });
   return pts;
 }
-// A wall following the outline between two heights.
-function wall(out, y0, y1, per) {
+// There's no glass in front of the benches: this far to each side of a bench's middle.
+const OPEN = 4.7, inOpening = (x, z) => x < -W + 0.5 && Math.abs(Math.abs(z) - BENCH_Z) < OPEN;
+// A wall following the outline between two heights. open: with the gaps at the benches.
+function wall(out, y0, y1, per, open = false) {
   const pts = outline(out), pos = [], uv = [], nor = [], idx = [];
-  pts.forEach((p, i) => { for (const y of [y0, y1]) { pos.push(p[0], y, p[1]); uv.push(p[4] / per, y === y0 ? 0 : 1); nor.push(-p[2], 0, -p[3]); } if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
+  if (open) {
+    const i = pts.findIndex((p, n) => n && p[0] < -W && pts[n - 1][0] < -W && pts[n - 1][1] - p[1] > L), a = pts[i - 1];
+    pts.splice(i, 0, ...[BENCH_Z + OPEN, BENCH_Z - OPEN, OPEN - BENCH_Z, -OPEN - BENCH_Z].map((z) => [a[0], z, a[2], a[3], a[4] + a[1] - z]));
+  }
+  pts.forEach((p, i) => { for (const y of [y0, y1]) { pos.push(p[0], y, p[1]); uv.push(p[4] / per, y === y0 ? 0 : 1); nor.push(-p[2], 0, -p[3]); } if (i && !(open && inOpening(p[0], (p[1] + pts[i - 1][1]) / 2) && Math.abs(p[1] - pts[i - 1][1]) < OPEN * 2 + 0.1)) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
   return g;
@@ -53,12 +59,12 @@ export class Arena {
     add(ledge(0, 0.16, BOARD_H), new THREE.MeshStandardMaterial({ color: home.primary, roughness: 0.35, side: THREE.DoubleSide }), true);
     add(wall(0.16, 0, BOARD_H, 9), new THREE.MeshStandardMaterial({ color: "#2a2f38", side: THREE.DoubleSide }));
     if (!outdoor) {
-      const glass = add(wall(0.08, BOARD_H, GLASS_H, 9), new THREE.MeshStandardMaterial({ color: "#d8ecf7", transparent: true, opacity: 0.075, roughness: 0.05, metalness: 0.3, envMap: env, envMapIntensity: 1.2, side: THREE.DoubleSide, depthWrite: false }));
+      const glass = add(wall(0.08, BOARD_H, GLASS_H, 9, true), new THREE.MeshStandardMaterial({ color: "#d8ecf7", transparent: true, opacity: 0.075, roughness: 0.05, metalness: 0.3, envMap: env, envMapIntensity: 1.2, side: THREE.DoubleSide, depthWrite: false }));
       glass.renderOrder = 5;
       const posts = outline(0.08, 5).filter((p, i, a) => i < a.length - 1), n = posts.length + 34, im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.025, GLASS_H - BOARD_H, 0.025), new THREE.MeshStandardMaterial({ color: "#aebdc8", transparent: true, opacity: 0.5 }), n), m = new THREE.Matrix4();
       let c = 0;
       for (const p of posts) im.setMatrixAt(c++, m.makeTranslation(p[0], (GLASS_H + BOARD_H) / 2, p[1]));
-      for (let i = 1; i < 12; i++) for (const s of [-1, 1]) im.setMatrixAt(c++, m.makeTranslation(s * (W + 0.08), (GLASS_H + BOARD_H) / 2, -(L - R) + i * (L - R) / 6));
+      for (let i = 1; i < 12; i++) for (const s of [-1, 1]) { const z = -(L - R) + i * (L - R) / 6; if (!inOpening(s * W, z)) im.setMatrixAt(c++, m.makeTranslation(s * (W + 0.08), (GLASS_H + BOARD_H) / 2, z)); }
       for (let i = 1; i < 4; i++) for (const s of [-1, 1]) im.setMatrixAt(c++, m.makeTranslation(-(W - R) + i * (W - R) / 2, (GLASS_H + BOARD_H) / 2, s * (L + 0.08)));
       im.count = c; root.add(im);
     }
@@ -148,7 +154,7 @@ export class Arena {
   update(dt, time, excite, camera, v) {
     this.crowd?.update(time, excite, camera);
     for (const n of this.nets) { n.t = Math.max(0, n.t - dt); n.net.scale.z = 1 + Math.sin(n.t * 14) * n.t * 0.35; }
-    for (const l of this.lamps) { l.t = Math.max(0, l.t - dt); const on = l.t > 0 ? 0.6 + 0.4 * Math.sin(time * 16) : 0; l.m.material.emissiveIntensity = 0.05 + on * 4; l.glow.material.opacity = on * 0.75; l.glow.quaternion.copy(camera.quaternion); }
+    for (const l of this.lamps) { l.t = Math.max(0, l.t - dt); const on = l.t > 0 ? 0.6 + 0.4 * Math.sin(time * 16) : 0; l.m.material.emissiveIntensity = 0.05 + on * 4; l.glow.material.opacity = on * 0.75; l.glow.quaternion.copy(camera.quaternion); l.m.visible = camera.position.distanceTo(l.m.position) > 9; }
     if (this.jumbo.visible) this.jumbo.children.forEach((c) => { c.visible = camera.position.y < 11.5 || Math.hypot(camera.position.x, camera.position.z) > 14; });
     const key = v && [v.score.join(), v.clock, v.period, v.msg].join("|");
     // drawing it is slow, so only while it's in the picture, and the clock no more than twice a second

@@ -8,9 +8,11 @@ const B = (act, label, slot, sub) => ({ act, label, slot, sub });
 const SETS = {
   puck: [B("shoot", "Shoot", "main", "2x: slap"), B("pass", "Pass", "s1"), B("deke", "Deke", "s2"), B("check", "Dump", "s3")],
   mate: [B("shoot", "One-timer", "main"), B("pass", "Call", "s1"), B("change", "Change", "s3")],
-  defend: [B("shoot", "Poke", "main"), B("pass", "Switch", "s1"), B("check", "Check", "s2"), B("deke", "Block", "s3"), B("change", "Change", "s4")],
+  defend: [B("shoot", "Poke", "main"), B("pass", "Switch", "s1"), B("check", "Check", "s2"), B("deke", "Block", "s3"), B("change", "Change", "s4"), B("goalie", "Goalie", "s5")],
   face: [B("shoot", "Draw", "main")],
-  goalie: [B("shoot", "Poke", "main")],
+  goalie: [B("shoot", "Poke", "main"), B("deke", "Dive", "s2"), B("check", "Cover", "s3"), B("fly", "Down", "s5", "hold"), B("goalie", "Skaters", "s4")],
+  hold: [B("pass", "Pass", "main"), B("check", "Cover", "s3"), B("goalie", "Skaters", "s4")],
+  crease: [B("shoot", "Poke", "main"), B("deke", "Dive", "s2"), B("fly", "Down", "s5", "hold")],
   solo: [B("shoot", "Shoot", "main", "2x: slap"), B("deke", "Deke", "s2")],
 };
 
@@ -36,7 +38,7 @@ export class TouchControls {
     if (M.phase === "faceoff") return M.ctrl[side] === side * 6 ? "face" : "none";
     const c = M.ctrl[side] >= 0 ? M.bodies[M.ctrl[side]] : null;
     if (!c || !["live", "shootout"].includes(M.phase)) return "none";
-    if (M.isG(c)) return "goalie";
+    if (M.isG(c)) return M.phase === "shootout" ? "crease" : M.owner() === c ? "hold" : "goalie";
     if (M.phase === "shootout") return "solo";
     const o = M.owner();
     if (o === c) return "puck";
@@ -56,7 +58,7 @@ export class TouchControls {
     if (key === this.key) return;
     this.key = ctx ? key : "";
     // in Be a Pro there's nobody to switch to, and with the club you're always on the player with the puck
-    const list = (SETS[ctx] || []).filter((b) => !(b.label === "Switch" && pro) && !(b.label === "Call" && !pro));
+    const list = (SETS[ctx] || []).filter((b) => !(["Switch", "Goalie"].includes(b.label) && pro) && !(b.label === "Call" && !pro));
     mount(this.pad, list.map((b) => {
       const el = h("button", { type: "button", class: `tc-btn tc-${b.slot}`, "aria-label": b.label }, h("span", null, b.label), b.sub ? h("small", null, b.sub) : null);
       el.addEventListener("pointerdown", (e) => {

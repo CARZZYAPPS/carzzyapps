@@ -10,6 +10,19 @@ export const DROP_FALL = 0.36, DRAW_WINDOW = 0.8;
 export const DEKE_TIME = 0.6;   // seconds a deke takes
 // how far over the stick is: 0 to 1 and back to 0, positive to his left
 export const dekeCut = (b) => (b.dekeT > 0 ? Math.sin((1 - b.dekeT / DEKE_TIME) * Math.PI) * b.dekeDir : 0);
+// ---------------------------------------------------------------- goal celebrations
+// After a goal the scorer celebrates for CELLY seconds, then his line skates past the bench for fist bumps for BUMPS more.
+export const CELLY = 3.6, BUMPS = 3.7;
+// where the bench players sit (their middle, along the boards) and how far apart
+export const BENCH_Z = 6, BENCH_GAP = 1.25;
+// go: how he moves meanwhile (see celebrate in match.js). The poses are in render/cellies.js, by place in this list, so only add at the end.
+export const CELLIES = [
+  { id: "arms", go: "curve" }, { id: "pump", go: "slide" }, { id: "kneeslide", go: "slide" }, { id: "bow", go: "glide" }, { id: "ear", go: "curve" }, { id: "ride", go: "curve" },
+  { id: "guitar", go: "glide" }, { id: "sword", go: "glide" }, { id: "glass", go: "glass" }, { id: "plane", go: "curve" }, { id: "point", go: "glide" }, { id: "salute", go: "glide" },
+];
+export const FISTS = 12, HUG = 13;               // only teammates do these two
+export const MATE_CELLIES = [0, 10, FISTS];
+
 export const DEKE_REACH = 1.0;  // how far to the side the stick takes the puck
 export const NHL = { L: 33.33, W: 14.17, GOAL: 29.67, BLUE: 8.33 };
 export const RINK = {

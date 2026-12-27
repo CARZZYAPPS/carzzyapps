@@ -67,6 +67,7 @@
 .tut2-t small { float: right; font: 12px/20px var(--body); color: var(--dim); }
 .tut-prompt { bottom: 18px; font-size: 22px; pointer-events: none; }
 @media (min-width: 900px) { html:not(.gp-touch) .tut-prompt { max-width: min(600px, calc(100vw - 540px)); } }
+html:not(.gp-touch) .tut-prompt.net { top: 96px; bottom: auto; }   /* your goalie is at the bottom of the picture */
 .tut-prompt kbd { font-size: 20px; }
 .tut-key { white-space: nowrap; }
 .tut-mousepic svg { font-size: 30px; vertical-align: -0.4em; margin: 0 2px 0 6px; }

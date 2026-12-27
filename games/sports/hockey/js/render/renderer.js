@@ -1,7 +1,7 @@
 // Draws a hockey game (a Match, or an online Mirror of one): arena, players, puck, effects and cameras.
 import * as THREE from "three";
 import { clamp, fmtClock } from "../../../football/js/engine/util.js";
-import { RINK, SCALE, TEAMS, DROP_FALL, makeTeam } from "../engine/data.js";
+import { RINK, SCALE, TEAMS, DROP_FALL, CELLY, BENCH_Z, BENCH_GAP, makeTeam } from "../engine/data.js";
 import { Arena, glowTexture } from "./rink.js";
 import { PlayerModel, TeamLook } from "./players.js";
 import { canvas, texture } from "./textures.js";
@@ -117,15 +117,13 @@ export class Renderer {
     this.ref = new PlayerModel(this.looks[2], shadows); this.ref.setPlayer(REF, false); root.add(this.ref.root);
     this.refB = { x: 3, z: 3, vx: 0, vz: 0, face: 0, k: 9, act: null, wind: -1, blockT: 0, dekeT: 0, down: 0 };
     this.extras = [this.ref];
-    // a few teammates on the benches
-    if (hi) for (let s = 0; s < 2; s++) for (let i = 0; i < 5; i++) {
+    // a few teammates on the benches (only seen after goals when the graphics are turned down)
+    this.benches = [[], []]; this.benchUp = [false, false]; this.benchAlways = hi;
+    for (let s = 0; s < 2; s++) for (let i = 0; i < 5; i++) {
       const T = this.teams[s], list = T.roster.filter((p) => p.pos !== "G"), p = list[(i * 4 + 3) % list.length], m = new PlayerModel(this.looks[s], false);
       m.setPlayer(p, false); m.stick.visible = false; root.add(m.root);
-      m.root.position.set(-W - 1.65, -0.2, (s ? -6 : 6) + (i - 2) * 1.25);
-      m.animate({ face: Math.PI / 2, vx: 0, vz: 0, k: 1, wind: -1, blockT: 0, dekeT: 0, down: 0, act: null }, 1);
-      for (const l of m.legs) { l.hp.rotation.set(-1.45, 0, 0); l.kn.rotation.set(1.5, 0, 0); l.ft.rotation.set(0, 0, 0); }
-      m.body.position.y = 1.0; m.body.rotation.x = 0.12; m.root.rotation.y = Math.PI / 2;
-      m.bench = m.root.position.y; this.extras.push(m);
+      m.root.position.z = (s ? -BENCH_Z : BENCH_Z) + (i - 2) * BENCH_GAP;
+      this.sit(m); this.benches[s].push(m); this.extras.push(m);
     }
     // ---- the puck, a halo so it's easy to follow, and its trail
     const fx = this.settings.puckFx, gold = fx === "gold";
@@ -159,6 +157,38 @@ export class Renderer {
     this.seen = {}; this.lastPhase = null;
     for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) this.prep.push([s, p]);
     this.warm();
+  }
+  // A player on the bench, sitting down.
+  sit(m) {
+    m.cut();
+    m.animate({ face: Math.PI / 2, vx: 0, vz: 0, k: 1, wind: -1, blockT: 0, dekeT: 0, down: 0, act: null }, 1);
+    for (const l of m.legs) { l.hp.rotation.set(-1.45, 0, 0); l.kn.rotation.set(1.5, 0, 0); l.ft.rotation.set(0, 0, 0); }
+    m.body.position.y = 1.0; m.body.rotation.x = 0.12; m.root.rotation.y = Math.PI / 2;
+    m.root.position.x = -W - 1.65; m.root.position.y = m.bench = -0.2;
+  }
+  // The benches: everyone sits, until his team scores. Then they jump up and cheer, and hold their fists out over the
+  // boards as the line that scored comes past.
+  moveBenches(dt, M) {
+    const up = M.phase === "goal" && M.scorerBody >= 0 && this.mode !== "replay" ? Math.floor(M.scorerBody / 6) : -1, passing = up >= 0 && M.pt > CELLY ? M.bodies.filter((b) => b.on && b.act?.k === "bump") : [];
+    this.benches.forEach((list, s) => {
+      const on = s === up;
+      if (on && !this.benchUp[s]) {    // nobody who's out on the ice
+        const out = new Set(M.bodies.filter((b) => b.on).map((b) => b.p)), free = this.teams[s].roster.filter((p) => p.pos !== "G" && !out.has(p));
+        list.forEach((m, i) => { m.setPlayer(free[(i * 4 + 3) % free.length], false); m.stick.visible = false; m.cut(); });
+      }
+      if (!on && this.benchUp[s]) list.forEach((m) => this.sit(m));
+      this.benchUp[s] = on;
+      const seen = on || (this.benchAlways && !EASE[this.ease][1]);
+      list.forEach((m, i) => {
+        m.root.visible = seen;
+        if (!on) return;
+        const z = m.root.position.z, near = Math.min(9, ...passing.map((b) => Math.abs(b.z - z)));
+        const act = passing.length ? { k: "bump", t: M.pt, v: i % 2 ? 1 : -1, front: true } : { k: "cheer", t: M.pt - i * 0.13, v: i % 3 ? 12 : 0 };
+        m.animate({ i, face: Math.PI / 2, vx: 0, vz: 0, k: 1, wind: -1, blockT: 0, dekeT: 0, down: 0, act }, dt, { time: this.time, reach: near < 2.4 ? 0.45 + 0.55 * Math.exp(-near * near * 5) : 0.2 });
+        m.stick.visible = false;
+        m.root.rotation.y = Math.PI / 2; m.root.position.x = -W - 0.72; m.root.position.y += 0.2;
+      });
+    });
   }
   // Draws everything once, very small: the first time something is drawn is slow, and that shouldn't be in the middle of a play.
   warm() {
@@ -208,7 +238,7 @@ export class Renderer {
     else if (e.t === "final" && M.winner === 0) this.excite = 1;
   }
 
-  // mode: a camera id, or "orbit" (menus), "intro", "replay", "celebrate".
+  // mode: a camera id, or "orbit" (menus), "intro", "replay" (this.shot says from where), "celebrate", "bumps" (the scorers passing their bench).
   setCamera(dt, M, side, ctrl) {
     const p = M.puck, o = this.settings, A = side < 0 ? 1 : M.att(side), c = ctrl >= 0 ? M.bodies[ctrl] : null, portrait = this.h > this.w;
     let mode = this.mode || o.camera, tx, ty, tz, lx, ly = 0.4, lz, fov = 46, snap = false, rate = 4.5;
@@ -216,30 +246,45 @@ export class Renderer {
       const a = this.time * 0.05; tx = Math.sin(a) * 26; tz = Math.cos(a) * 37; ty = 10.5; lx = p.x * 0.2; lz = p.z * 0.35; fov = 42; rate = 2;
     } else if (mode === "intro") {
       const a = this.time * 0.2; tx = Math.sin(a) * 9; tz = Math.cos(a) * 9; ty = 3.2; lx = 0; lz = 0; ly = 1; rate = 3;
+    } else if (mode === "bumps") {      // from the ice, looking into the bench as they come by
+      const dir = M.bodies[M.scorerBody]?.vz < 0 ? -1 : 1, z = (M.scorerBody < 6 ? 1 : -1) * BENCH_Z;
+      tx = -W + 3.6; ty = 1.75; tz = z + dir * (3.1 + (M.pt - CELLY) * 0.2); lx = -W; ly = 1.2; lz = z + dir * 0.3; fov = portrait ? 66 : 50; rate = 6;
+    } else if (mode === "celebrate" && M.scorerBody >= 0) {
+      // around him toward his face, the short way, so it never sweeps over his head
+      const s = M.bodies[M.scorerBody], at = Math.atan2(this.cam.x - s.x, this.cam.z - s.z), d = s.face + (s.i % 2 ? 0.45 : -0.45) - at, a = at + clamp(Math.atan2(Math.sin(d), Math.cos(d)), -0.9, 0.9), lim = W - 0.6;
+      tx = clamp(s.x + Math.sin(a) * 5.4, -lim, lim); tz = clamp(s.z + Math.cos(a) * 5.4, -L + 1, L - 1); ty = 2; lx = s.x; lz = s.z; ly = 1.25; rate = 3.4;
     } else if (mode === "replay" || mode === "celebrate") {
-      const E = Math.sign(p.z || 1), s = mode === "celebrate" && M.scorerBody >= 0 ? M.bodies[M.scorerBody] : null;
-      if (s) { // circle him from the side the camera is already on, so it never sweeps over his head
-        const a = Math.atan2(this.cam.x - s.x, this.cam.z - s.z) + 0.35; tx = s.x + Math.sin(a) * 6.5; tz = s.z + Math.cos(a) * 6.5; ty = 3; lx = s.x; lz = s.z; ly = 1.3; const lim = W - 0.6; tx = clamp(tx, -lim, lim); tz = clamp(tz, -L + 1, L - 1); rate = 3; }
-      else if (this.replayAngle % 2) { tx = -p.x * 0.2 + 4.5; ty = 3.4; tz = E * (GOAL + 2.6); lx = p.x; lz = p.z; ly = 0.5; rate = 9; fov = 50; }
-      else { tx = (p.x > 0 ? -1 : 1) * (W - 3); ty = 2.6; tz = E * (GOAL - 5); lx = p.x; lz = p.z; ly = 0.5; rate = 9; fov = 40; }
+      const { from = "wide", end = Math.sign(p.z || 1), by = -1 } = this.shot || {}, s = by >= 0 ? M.bodies[by] : null;
+      lx = p.x; lz = p.z; ly = 0.5; rate = 9;
+      if (from === "net") { tx = p.x * 0.25; ty = 2.5; tz = end * (GOAL + 3.6); fov = 52; }
+      else if (from === "post") { tx = (p.x > 0 ? -1 : 1) * 4.5; ty = 1.5; tz = end * (GOAL + 1.6); fov = 50; }
+      else if (from === "above") { const q = Math.abs(end * GOAL - p.z); tx = lx = p.x * 0.5; ty = 7 + q * 0.95; lz = (end * GOAL + p.z) / 2; tz = lz - end * 2.5; fov = 46; }
+      else if (from === "shooter" && s) { tx = s.x * 1.06 + 0.7; ty = 1.9; tz = s.z - end * 3.6; lx = p.x * 0.4; ly = 0.8; lz = end * GOAL; fov = 46; }
+      else if (from === "ice") { tx = (p.x > 0 ? -1 : 1) * (W - 5); ty = 1.6; tz = end * (GOAL - 6); fov = 34; }
+      else { tx = -W - 6; ty = 8.5; tz = p.z * 0.85; lx = p.x * 0.8; fov = 34; rate = 6; }
     } else if (M.phase === "shootout") {
       const T = M.att(M.so.turn), mine = side >= 0 && M.so.turn !== side && ctrl >= 0, s = M.bodies[M.so.turn * 6];
       if (mine) { const g = M.bodies[ctrl]; tx = g.x * 0.6; ty = 3.4; tz = g.z + T * 4.2; lx = s.x * 0.5; lz = g.z - T * 7; ly = 0.2; }   // from behind your goalie
       else { const u = clamp(s.z * T, -4, GOAL - 9); tx = s.x * 0.6; ty = 4.6; tz = T * (u - 7); lx = s.x * 0.4; lz = T * (u + 9); }
     } else {
       // follow the puck (the pointers show where your own player is)
+      // low: in your own end the camera backs up until it's behind your net, so your goalie is always in the picture there
+      const low = (v, floor) => v + (floor - v) * clamp((-4 - v) / 22, 0, 1);
       const fx = p.x, fz = p.z, lead = clamp((p.owner >= 0 ? M.bodies[p.owner].vz : p.vz) * 0.28, -3, 3);
       const u = fz * A;
-      if (mode === "broadcast") { const z = clamp(fz + lead, -19 * SCALE, 19 * SCALE); tx = -A * (W + 15); ty = 14.5; tz = z * 0.88; lx = fx * 0.35 - A * 1.2; lz = z; fov = portrait ? 60 : 37; }
-      else if (mode === "high") { const v = clamp(u + lead * A, -21 * SCALE, 20 * SCALE); tx = fx * 0.3; ty = 23; tz = A * (v - 10); lx = fx * 0.45; lz = A * (v + 1.5); fov = portrait ? 62 : 44; }
-      else if (mode === "close") { const v = clamp(u + lead * A * 0.5, -27 * SCALE, 26 * SCALE); tx = fx * 0.86; ty = 4.3; tz = A * (v - 8.2); lx = fx * 0.94; lz = A * (v + 5.5); fov = portrait ? 66 : 54; }
-      else { const v = clamp(u + lead * A, -23.5 * SCALE, 21 * SCALE); tx = fx * 0.58; ty = 9.2; tz = A * (v - 12.4); lx = fx * 0.68; lz = A * (v + 4); fov = portrait ? 67 : 49; }
+      if (mode === "broadcast") { const z = clamp(fz + lead, -21.5 * SCALE, 21.5 * SCALE); tx = -A * (W + 15); ty = 14.5; tz = z * 0.88; lx = fx * 0.35 - A * 1.2; lz = z; fov = portrait ? 60 : 37; }
+      else if (mode === "high") { const v = low(Math.min(u + lead * A, 20 * SCALE), -GOAL + 5); tx = fx * 0.3; ty = 23; tz = A * (v - 10); lx = fx * 0.45; lz = A * (v + 1.5); fov = portrait ? 62 : 44; }
+      else if (mode === "close") { const v = low(Math.min(u + lead * A * 0.5, 26 * SCALE), -GOAL); tx = fx * 0.86; ty = 4.3 + clamp(-v - 30, 0, 12) * 0.1; tz = A * (v - 8.2); lx = fx * 0.94; lz = A * (v + 5.5); fov = portrait ? 66 : 54; }
+      else { const v = low(Math.min(u + lead * A, 21 * SCALE), -GOAL + 0.8); tx = fx * 0.58; ty = 9.2; tz = A * (v - 12.4); lx = fx * 0.68; lz = A * (v + 4); fov = portrait ? 67 : 49; }
     }
+    // Playing in net: from behind it, looking up the ice.
+    const net = !this.mode && c && M.isG(c) && M.phase !== "shootout" && M.phase !== "faceoff";
+    if (net) { const far = clamp((Math.abs(p.z - c.z) - 12) / 40, 0, 1); tx = c.x * 0.55; ty = 4.1; tz = c.z - A * 6; lx = c.x * 0.7 + clamp(p.x - c.x, -9, 9) * 0.3; ly = 0.2 + far * 1.1; lz = c.z + A * 5; fov = portrait ? 70 : 54; rate = 7; }
     // A face-off: close in and off to the side, so the referee's hand and the dot aren't hidden behind your center.
     const face = !this.mode && side >= 0 && M.phase === "faceoff" && M.fo;
     if (face) { const r = this.refSide(face); tx = face.x - r * 5.2; ty = 3.5; tz = face.z - A * 2.9; lx = face.x + r * 0.3; ly = 0.7; lz = face.z; fov = portrait ? 62 : 44; }
-    const key = `${mode === "orbit" ? "o" : M.phase === "shootout" ? "s" + M.so.turn : mode}${A}`;
-    if (key !== this.camKey) { snap = this.camKey === undefined || mode === "replay" || this.wasReplay || M.phase === "shootout" || this.camKey.slice(-1) !== key.slice(-1); this.camKey = key; this.wasReplay = mode === "replay"; }
+    const key = `${mode === "orbit" ? "o" : this.mode === "replay" ? `replay${this.shot?.n}` : M.phase === "shootout" ? "s" + M.so.turn : net ? "net" : mode}${A}`;
+    if (key !== this.camKey) { snap = this.camKey === undefined || mode === "replay" || mode === "bumps" || this.wasReplay || net !== !!this.wasNet || M.phase === "shootout" || this.camKey.slice(-1) !== key.slice(-1); this.camKey = key; this.wasReplay = mode === "replay" || mode === "bumps"; this.wasNet = !!net; }
     if (face) snap = this.faceKey !== `${face.x},${face.z},${face.drop}`;
     this.faceKey = face ? `${face.x},${face.z},${face.drop}` : "";
     this.faceDir = face ? (o.camera === "broadcast" ? { fx: A, fz: 0, rx: 0, rz: A } : { fx: 0, fz: A, rx: -A, rz: 0 }) : null;
@@ -268,10 +313,12 @@ export class Renderer {
   netPoint(px, py, z) { const { o, d } = this.ray(px, py), t = (z - o.z) / d.z; return t > 0 && Number.isFinite(t) ? { x: o.x + d.x * t, y: o.y + d.y * t } : null; }
   project(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.camera); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, behind: v.z > 1 }; }
 
-  // o: { side (whose view, -1 for nobody's), ctrl, passTo, aim, still (draw without moving anything on), msg }
+  // o: { side (whose view, -1 for nobody's), ctrl, passTo, aim, still (draw without moving anything on), msg,
+  //   speed (how fast the players move, for slow motion), cut (the picture just cut to another moment) }
   frame(dt, M, o = {}) {
     if (!this.root) return;
-    this.time += dt;
+    const real = dt;
+    this.time += dt; dt *= o.speed ?? 1;
     const side = o.side ?? -1, ctrl = o.ctrl ?? -1, still = o.still;
     // players still on the bench are made ready one at a time, mostly while the puck isn't in play
     if (this.prep.length && (this.mode || M.phase !== "live" || this.time - this.prepAt > 0.4)) {
@@ -279,12 +326,16 @@ export class Renderer {
       if (this.teams[s].roster.includes(p)) { this.looks[s].prepare(p); this.gl.initTexture(this.looks[s].shirt(p).map); }
     }
     const pre = M.phase === "faceoff";
+    const scored = M.phase === "goal" && M.scorerBody >= 0 ? Math.floor(M.scorerBody / 6) : -1, bz = (scored ? -1 : 1) * BENCH_Z;
     M.bodies.forEach((b, i) => {
       const m = this.players[i];
+      if (o.cut || (b.act?.k === "bump" && !m.bumping)) m.cut();
+      m.bumping = b.act?.k === "bump";
       m.root.visible = b.on && !!b.p;
       if (!m.root.visible) return;
       m.setPlayer(b.p, b.k === 5 && !M.pulled[b.side]);
-      if (!still) m.animate(b, dt, { has: M.puck.owner === i, time: this.time, pre: pre && b.k === 0, celebrate: M.phase === "final" && b.side === M.winner });
+      if (!still) m.animate(b, dt, { has: M.puck.owner === i, time: this.time, pre: pre && b.k === 0, celebrate: M.phase === "final" && b.side === M.winner ? M.pt - (i % 3) * 0.3 : -1, sad: scored === 1 - b.side,
+        reach: m.bumping ? Math.max(...[-2, -1, 0, 1, 2].map((n) => Math.exp(-((b.z - bz - n * BENCH_GAP) ** 2) * 9))) : 0 });
       const slide = m.goalie ? m.inner || 0 : 0;
       m.root.position.x = b.x + Math.cos(b.face) * slide; m.root.position.z = b.z - Math.sin(b.face) * slide;
       m.root.rotation.y = b.face + (still ? 0 : m.turn || 0);
@@ -296,7 +347,7 @@ export class Renderer {
       this.seen[i] = { vx: b.vx, vz: b.vz };
     });
     this.moveRef(dt, M, still);
-    if (!still) for (const m of this.extras) if (m.bench !== undefined) m.root.position.y = m.bench + (M.phase === "goal" ? Math.max(0, Math.sin(this.time * 9 + m.root.position.z)) * 0.12 : 0);
+    if (!still) this.moveBenches(dt, M);
     // puck
     const p = M.puck, sp = Math.hypot(p.vx, p.vz);
     const fo = pre && M.fo;
@@ -326,13 +377,13 @@ export class Renderer {
     this.mark.visible = !!mk;
     if (mk) { this.mark.position.set(mk.x, 0, mk.z); const k = (mk.r || 1) * (1 + Math.sin(this.time * 6) * 0.08); this.mark.scale.set(k, 1, k); for (const m of [this.markRing, this.markBeam]) m.material.color.set(mk.color || "#ffd23f"); }
     this.stepPool(this.bits, dt, 7, 0.8); this.stepPool(this.paper, dt, 2.2, 1.4);
+    dt = real;
     this.setCamera(dt, M, side, ctrl);
     this.excite += ((M.phase === "goal" || M.phase === "final" ? 0.95 : 0.16 + (Math.abs(p.z) > 14 * SCALE ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
     this.arena.update(dt, this.time, this.excite, this.camera, { teams: this.teams, score: M.score, clock: M.so ? "SO" : fmtClock(M.clock), period: M.periodName, msg: o.msg || (M.phase === "goal" ? "GOAL!" : M.onPP?.(0) || M.onPP?.(1) ? "POWER PLAY" : "") });
     const cz = clamp(this.look.z, -L + 11, L - 11);
     this.sun.position.set(6, 30, cz + 5); this.sun.target.position.set(0, 0, cz);
-    const [, simple, every] = EASE[this.ease], sm = this.gl.shadowMap;
-    for (const m of this.extras) if (m.bench !== undefined) m.root.visible = !simple;
+    const [, , every] = EASE[this.ease], sm = this.gl.shadowMap;
     sm.autoUpdate = every === 1; if (every > 1 && (this.tickN = (this.tickN || 0) + 1) % every === 0) sm.needsUpdate = true;
     this.gl.render(this.scene, this.camera);
   }

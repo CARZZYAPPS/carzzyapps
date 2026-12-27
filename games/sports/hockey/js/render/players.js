@@ -8,6 +8,7 @@ import { buildFace } from "../../../football/js/render/face.js";
 import { recolor, shareAttributes } from "../../../football/js/render/mesh.js";
 import { contrastText } from "../../../football/js/render/textures.js";
 import { jerseyGeometry, gearGeometry, helmetGeometry, visorGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE } from "./body.js";
+import { cheerPose } from "./cellies.js";
 import { jerseyTexture, refereeStripes } from "./textures.js";
 
 const lum = (a) => new THREE.Color(a).getHSL({}).l;
@@ -151,8 +152,12 @@ export class PlayerModel {
   setHelmet(on) { this.bare = !on; this.helmet.visible = on; this.p = null; }
   dispose() { this.skeleton?.dispose(); }
 
-  // b: a body from the match (or a snapshot of one); has: he has the puck.
-  animate(b, dt, { has = false, time = 0, pre = false, celebrate = false } = {}) {
+  // Forgets how he was standing, so the next pose starts right away: for when the picture cuts somewhere else.
+  cut() { this.pose = {}; this.jump = true; this.lastFace = undefined; this.lastSp = undefined; this.brake = this.lean = 0; }
+
+  // b: a body from the match (or a snapshot of one); has: he has the puck; celebrate: seconds he's been celebrating a win;
+  // reach: how far his fist is out (0 to 1) on the way past the bench; sad: the other team just scored.
+  animate(b, dt, { has = false, time = 0, pre = false, celebrate = -1, reach = 0, sad = false } = {}) {
     const cos = Math.cos(b.face), sin = Math.sin(b.face);
     const fwd = b.vx * sin + b.vz * cos, side = b.vx * cos - b.vz * sin, sp = Math.hypot(b.vx, b.vz);
     const P = { bodyY: 0, pitch: 0.42, roll: 0, twist: 0, headX: -0.32, headY: 0, rx: 0, ry: 0 };
@@ -205,22 +210,6 @@ export class PlayerModel {
     // flat out without the puck, he lets go with his lower hand and pumps that arm
     P.free = !has && !b.act && b.wind < 0 && !b.ot && !cut && w > 0.55 && sp > 4.5 && this.brake < 0.2 ? 1 : 0; P.pump = -0.3 + hand * s * w * 0.95;
     if (cut) { blade.x += cut * DEKE_REACH; butt.x += cut * 0.22; P.twist += cut * 0.15; }      // a deke is all stick: he keeps skating as he was
-    // a hard stop: he throws himself sideways and digs both blades in
-    this.brake = (this.brake ?? 0) + ((!has && !cut && !this.goalie && !this.look.ref && this.accel < -7 && sp > 1.2 && fwd > 0 ? 1 : 0) - (this.brake ?? 0)) * Math.min(1, dt * 11);
-    this.turn = hand * this.brake * 1.15;
-    if (this.brake > 0.04) {
-      const c = this.brake, mixIn = (to, from) => { for (const q of ["x", "y", "z", "kn", "bow"]) from[q] += (to[q] - from[q]) * c; };
-      const front = legTo(0.4, 0.57, 0.08, 0.05), back = legTo(-0.02, 0.57, 0.02, 0.05);
-      mixIn(hand > 0 ? back : front, L); mixIn(hand > 0 ? front : back, R);
-      P.twist -= hand * 0.7 * c; P.roll -= hand * 0.34 * c; P.sway += hand * 0.12 * c; P.pitch -= 0.12 * c;
-    }
-    // flat out without the puck, he lets go with his lower hand and pumps that arm
-    P.free = !has && !b.act && b.wind < 0 && !b.ot && !cut && w > 0.55 && sp > 4.5 && this.brake < 0.2 ? 1 : 0; P.pump = -0.3 + hand * s * w * 0.95;
-    if (cut) {      // a deke: he drops low, pushes off his outside leg and throws his whole body across, the puck with him
-      const c = Math.abs(cut), push = legTo(0.12 + 0.46 * c, hip - 0.13 * c, -0.14 * c, 0.1 + 0.4 * c), lead = legTo(0.12 + 0.05 * c, hip - 0.17 * c, 0.05 + 0.2 * c, 0.1);
-      if (cut > 0) { R = push; L = lead; } else { L = push; R = lead; }
-      blade.x += cut * 0.3; butt.x += cut * 0.12; P.roll -= cut * 0.5; P.pitch += 0.12 * c; P.sway = cut * 0.12; P.twist = 0;
-    }
     const a = b.act, k = a ? a.t : 0;
     let quick = 14;
     const foot = (blade, L1) => { if ((hand > 0) === blade) L = L1; else R = L1; };      // the leg on the blade's side, or the other
@@ -247,17 +236,23 @@ export class PlayerModel {
     } else if (a?.k === "pass") { const u = Math.sin(Math.min(1, k / 0.35) * Math.PI); blade.z += 0.3 * u; blade.x -= hand * 0.35 * u; blade.y += 0.18 * u; quick = 25; }
     else if (a?.k === "poke") { const u = Math.sin(Math.min(1, k / 0.4) * Math.PI); blade.z += 0.6 * u; blade.x *= 1 - u * 0.6; butt.z += 0.42 * u; butt.y -= 0.12 * u; P.pitch += 0.28 * u; quick = 25; }
     else if (a?.k === "check") { const u = Math.sin(Math.min(1, k / 0.4) * Math.PI); P.pitch += 0.3 * u; P.roll += 0.35 * u * hand; P.twist = hand * 0.5 * u; blade.set(hand * 0.7, 0.35, 0.65); butt.set(-hand * 0.3, 1.15, 0.45); }
-    else if (a?.k === "cheer" && k > 0 || celebrate) {
-      const u = time * 7 + (b.i || 0);
-      blade.set(hand * 0.55, 2.55 + Math.sin(u) * 0.12, 0.35); butt.set(hand * 0.3, 1.5 + Math.sin(u) * 0.12, 0.42); P.pitch = 0.02; P.headX = -0.25; P.single = true;
-      P.wave = -2.7 + Math.sin(u) * 0.25; L = { x: -0.3, z: 0.14, kn: 0.5 }; R = { x: -0.25, z: 0.14, kn: 0.5 };
-      P.hop = Math.abs(Math.sin(u * 0.5)) * 0.1;
-    }
+    else if (a?.k === "cheer" && k > 0 || celebrate > 0) {
+      const c = a?.k === "cheer" ? cheerPose(a.v || 0, k, hand) : cheerPose([0, 12, 10, 1, 11][(b.i || 0) % 5], celebrate, hand);
+      blade.set(...c.blade); butt.set(...c.butt); P.single = true; quick = 20;
+      ({ L, R } = c);
+      for (const q of ["glove", "grip", "pitch", "roll", "twist", "headX", "headY", "hop", "kneel"]) P[q] = c[q];
+    } else if (a?.k === "bump") {   // gliding past the bench, stick in the far hand, a fist out to each teammate
+      const v = a.v || 1;
+      blade.set(-v * 0.6, 0.12, 0.8); butt.set(-v * 0.42, 1.12, 0.05); P.single = true; P.hand = -v; P.glove = [v * (0.42 + 0.36 * reach), 1.38 + 0.1 * reach, 0.34 - 0.16 * reach];
+      P.pitch = 0.16; P.headX = -0.1; P.headY = v * 0.8; P.roll = -v * 0.1 * reach; if (a.front) { P.glove = [v * 0.16, 1.22 + 0.06 * reach, 0.3 + 0.36 * reach]; blade.set(-v * 0.3, 0.1, 0.5); butt.set(-v * 0.26, 1.05, 0.46); P.pitch = 0.3; P.headY = 0; } L = { x: -0.42, z: 0.12, kn: 0.7 }; R = { x: -0.3, z: 0.12, kn: 0.6 }; quick = 22;
+    } else if (sad && !a) { P.headX = 0.3; P.pitch += 0.12; }
     if (pre) { P.pitch += 0.16; blade.x *= 0.5; }
     if (b.blockT > 0) { P.pitch += 0.1; L = { x: -1.5, z: 0.35, kn: 2.0 }; R = { x: -0.4, z: 0.4, kn: 1.9 }; blade.set(hand * 0.9, 0, 0.55); butt.set(-hand * 0.1, 0.75, 0.35); }
     if (this.goalie) {
       // stick across the crease, glove out, pads square
       blade.set(-0.12, 0, 0.75); butt.set(-0.42, 1.0, 0.36); P.pitch = 0.5; P.headX = -0.42; P.single = true; P.hand = -1; P.glove = [0.52, 0.95, 0.38];
+      if ((a?.k === "cheer" && k > 0) || celebrate > 0) { blade.set(-0.6, 2.5, 0.3); butt.set(-0.4, 1.7, 0.3); P.glove = [0.45, 2.1 + Math.sin(time * 9) * 0.1, 0.15]; P.pitch = 0.1; P.headX = -0.2; P.hop = 0; P.kneel = null; }
+      P.grip = 0.6;
       const shuffle = Math.sin(time * 14) * Math.min(1, Math.abs(side) / 3) * 0.16;
       L = { x: -0.75, z: 0.2 + shuffle, kn: 0.86 }; R = { x: -0.75, z: 0.2 - shuffle, kn: 0.86 };
       if (a?.k === "save") {
@@ -267,6 +262,12 @@ export class PlayerModel {
         else if (a.hi) { blade.set(-0.75, 0.5, 0.5); butt.set(-0.5 + off * 0.35, 1.25, 0.42); P.roll = -off * 0.4 * u; }
         else P.fly = u;           // butterfly
         P.slide = off * 0.35 * u;
+      }
+      if (b.fly) { P.fly = 1; P.glove = [0.62, 0.72, 0.36]; butt.y = 0.8; quick = 24; }
+      if (a?.k === "dive" || b.diveT > 0) {        // stretched out along the ice, the near pad and hand leading
+        const d = a?.off > 0 ? 1 : -1;
+        P.fly = 1; P.roll = -d * 0.75; P.sway = d * 0.12; P.pitch = 0.25; quick = 26;
+        if (d > 0) { P.glove = [1.0, 0.62, 0.3]; blade.set(-0.1, 0, 0.8); butt.set(-0.2, 0.85, 0.4); } else { blade.set(-1.35, 0, 0.35); butt.set(-0.5, 0.7, 0.3); P.glove = [0.3, 0.95, 0.45]; }
       }
       if (a?.k === "poke") { blade.z = 1.5; blade.y = 0; butt.z = 0.75; P.pitch = 0.85; quick = 26; }
       if (has) { P.glove = [0.2, 1.05, 0.42]; P.fly = b.holdHigh ? 0 : 0.8; }
@@ -297,7 +298,7 @@ export class PlayerModel {
       leg.hp.rotation.set(mix(x, -0.35, fly) - tilt * 0.35, m * mix(y, 0, fly), m * mix(z, 0.1, fly));
       leg.kn.rotation.set(mix(kn, 0.25, fly), m * mix(0, 0.2, fly), m * mix(bow, 1.35, fly));
       // the skate stays level, on its inside edge when the leg is out to the side
-      const flat = go(m > 0 ? "lf" : "rf", P.rx || P.rz ? 0 : 1, kl) * (1 - fly);
+      const flat = go(m > 0 ? "lf" : "rf", P.rx || P.rz || P.kneel?.[m > 0 ? 0 : 1] ? 0 : 1, kl) * (1 - fly);
       q1.setFromEuler(this.body.rotation).multiply(q2.setFromEuler(leg.hp.rotation)).multiply(q2.setFromEuler(leg.kn.rotation)).invert();
       leg.ft.quaternion.identity().slerp(q1.multiply(q2.setFromEuler(edge.set(0, m * y, m * z * 0.55, "YXZ"))), flat);
     }
@@ -318,7 +319,7 @@ export class PlayerModel {
       r.position.y += (ANKLE - low) * this.tall;
     }
     this.inner = go("slide", P.slide || 0, kq);
-    this.blade.lerp(blade, kq); this.butt.lerp(butt, kq);
+    this.blade.lerp(blade, this.jump ? 1 : kq); this.butt.lerp(butt, this.jump ? 1 : kq); this.jump = false;
     if (this.blade.y < 0) this.blade.y = 0;
     // the stick
     const dir = e1.copy(this.blade).sub(this.butt), len = dir.length();
@@ -339,13 +340,11 @@ export class PlayerModel {
     if (P.noStick) { la.sh.rotation.set(-0.2 + P.twist, 0, 0.12); ra.sh.rotation.set(-0.2 - P.twist, 0, -0.12); la.el.rotation.set(-0.5, 0, 0); ra.el.rotation.set(-0.5, 0, 0); if (this.hold) this.reach(ra, t3.set(go("gx", this.hold[0], kq), go("gy", this.hold[1], kq), go("gz", this.hold[2], kq)), -1); return; }
     const one = P.single, h = P.hand ?? hand;
     if (one) {
-      const near = this.goalie ? t2.copy(this.stick.position).addScaledVector(dir, 0.6) : top;
+      const near = t2.copy(this.stick.position).addScaledVector(dir, go("grip", P.grip ?? 0.1, kq));
       const [holds, free] = h > 0 ? [la, ra] : [ra, la];
       this.reach(holds, near, h);
-      const g = P.glove || S.glove;
       if (P.glove) this.reach(free, t3.set(go("gx", P.glove[0], kq), go("gy", P.glove[1], kq), go("gz", P.glove[2], kq)), -h);
       else { free.sh.rotation.set(P.wave ?? -0.4, 0, -h * -0.25 * -1); free.el.rotation.set(-0.5, 0, 0); }
-      void g;
     } else {
       const lower = hand > 0 ? la : ra, free = go("free", P.free || 0, 1 - Math.exp(-dt * 9)), pump = go("pump", P.pump || 0, kq);
       this.reach(lower, low, hand);

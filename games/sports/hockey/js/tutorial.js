@@ -17,6 +17,8 @@ export const LESSONS = [
     { id: "wrist", text: "Take a quick wrist shot" }, { id: "slap", text: "Take a slap shot" }, { id: "goal", text: "Score on the goalie", goalie: true }] },
   { id: "defend", title: "Defense", sub: "Take the puck back", puck: "them", us: [0, 3, 5], them: [0], goals: [
     { id: "switch", text: "Switch to another player" }, { id: "poke", text: "Poke the puck away" }, { id: "check", text: "Land a body check" }, { id: "block", text: "Get down to block a shot" }] },
+  { id: "goalie", title: "Goaltending", sub: "Take over your goalie and stop the puck", puck: "them", us: [0, 5], them: [0], goals: [
+    { id: "tend", text: "Take over your goalie" }, { id: "fly", text: "Drop into the butterfly" }, { id: "dive", text: "Dive across the net" }, { id: "save", text: "Make 2 saves", n: 2 }, { id: "cover", text: "Cover a loose puck" }] },
   { id: "face", title: "Face-offs", sub: "Win the draw", puck: "face", us: [0, 3, 4], them: [0], goals: [{ id: "draw", text: "Win 2 face-offs", n: 2 }] },
   { id: "game", title: "Practice game", sub: "Put it all together against a full team", puck: "game", goals: [
     { id: "pass", text: "Complete 3 passes", n: 3 }, { id: "steal", text: "Take the puck away" }, { id: "shot", text: "Take 2 shots", n: 2 }, { id: "goal", text: "Score a goal" }] },
@@ -24,12 +26,12 @@ export const LESSONS = [
 
 // what each action is called on each kind of controls
 const KEYS = {
-  mouse: { shoot: "LEFT CLICK", pass: "RIGHT CLICK", check: "F", dekeL: "Q", dekeR: "E", sprint: "SHIFT" },
-  keys: { shoot: "SPACE", pass: "RIGHT CLICK", check: "F", dekeL: "Q", dekeR: "E", sprint: "SHIFT" },
-  pad: { shoot: "X", pass: "A", check: "B", dekeL: "LB", dekeR: "RB", sprint: "LT" },
+  mouse: { shoot: "LEFT CLICK", pass: "RIGHT CLICK", check: "F", dekeL: "Q", dekeR: "E", sprint: "SHIFT", goalie: "X" },
+  keys: { shoot: "SPACE", pass: "RIGHT CLICK", check: "F", dekeL: "Q", dekeR: "E", sprint: "SHIFT", goalie: "X" },
+  pad: { shoot: "X", pass: "A", check: "B", dekeL: "LB", dekeR: "RB", sprint: "LT", goalie: "RIGHT STICK (press it)" },
 };
-const TOUCH = { shoot: "Shoot", pass: "Pass", check: "Check", dekeL: "Deke", dekeR: "Deke", poke: "Poke", switch: "Switch", block: "Block", dump: "Dump", draw: "Draw", onetimer: "One-timer" };
-const LINKS = { poke: "shoot", draw: "shoot", onetimer: "shoot", switch: "pass", block: "dekeL", dump: "check" };  // the same button, named for what it does right now
+const TOUCH = { shoot: "Shoot", pass: "Pass", check: "Check", dekeL: "Deke", dekeR: "Deke", poke: "Poke", switch: "Switch", block: "Block", dump: "Dump", draw: "Draw", onetimer: "One-timer", goalie: "Goalie", fly: "Down", cover: "Cover", diveL: "Dive", diveR: "Dive" };
+const LINKS = { poke: "shoot", draw: "shoot", onetimer: "shoot", switch: "pass", block: "dekeL", dump: "check", fly: "sprint", cover: "check", diveL: "dekeL", diveR: "dekeR" };  // the same button, named for what it does right now
 
 // a mouse with the button to press lit up
 const mouse = (side) => h("span", { class: "tut-mousepic", html: `<svg width="1em" height="1.3em" viewBox="0 0 20 26" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${side === "left" ? "M10 2v9H3V9a7 7 0 017-7z" : "M10 2v9h7V9a7 7 0 00-7-7z"}" fill="#ffd23f" stroke="none"/><rect x="3" y="2" width="14" height="22" rx="7"/><path d="M10 2v9M3 11h14"/></svg>` });
@@ -71,12 +73,13 @@ export class Tutorial {
 
   setOut() {
     const L = this.lesson, them = this.goal?.goalie ? [...L.them, 5] : L.them;
-    this.app.match.only = this.app.side === 0 ? [L.us, them] : [them, L.us];
+    const us = L.id === "goalie" && this.done.has("tend") ? [5] : L.us;     // in net he's on his own
+    this.app.match.only = this.app.side === 0 ? [us, them] : [them, us];
   }
   // Only the players this lesson needs, where they should start, and the puck to whoever starts with it.
   restart() {
     const M = this.app.match, u = this.app.side, L = this.lesson, A = M.att(u), G = RINK.GOAL;
-    const spots = L.puck === "them" ? [[[0, -6], null, null, [-6, -16]], [[0, 7]]]
+    const spots = L.id === "goalie" ? [[[0, -G + 14]], [[(this.turn = -(this.turn || 1)) * 5, (["save", "cover"].includes(this.goal?.id) ? 17 : 34) - G]]] : L.puck === "them" ? [[[0, -6], null, null, [-6, -16]], [[0, 7]]]
       : L.id === "shoot" ? [[[0, G - 22]], []] : L.id === "pass" ? [[[0, 2], [8, 9], [-8, 9], [6, -5], [-6, -5]], []] : [[[0, this.goal?.id === "sprint" ? -28 : -12]], []];
     this.light = null;
     this.setOut();
@@ -88,7 +91,12 @@ export class Tutorial {
     }
     M.phase = "live"; M.pt = 0; M.fo = null;
     this.give(M.bodies[(L.puck === "them" ? 1 - u : u) * 6]);
-    M.ctrl[u] = u * 6;
+    M.ctrl[u] = M.tend[u] ? u * 6 + 5 : u * 6;
+    if (this.goal?.id === "cover") {      // a puck lying in front of him, and a man on his way to it
+      const P = M.puck, g = M.goalie(u);
+      Object.assign(g, { x: 0, z: -A * (G - 1.2), vx: 0, vz: 0, diveT: 0, cool: 0, noTake: 0.3 });
+      Object.assign(P, { owner: -1, x: this.turn * 0.9, z: -A * (G - 2.8), vx: 0, vz: 0, y: 0 }); P.n++;
+    }
   }
   give(b) { const p = this.app.match.puck; p.shot = p.pass = null; p.n++; p.y = 0; this.app.match.gain(b, true); this.held = 0; }
 
@@ -106,6 +114,9 @@ export class Tutorial {
       if (e.t === "steal" && mine) this.add("poke");
       if (e.t === "hit" && mine) this.add("check");
       if (e.t === "blockTry" && M.bodies[e.i]?.side === u) this.add("block");
+      if (e.t === "tend" && mine && e.on) this.add("tend");
+      if (e.t === "save" && mine) this.add("save");
+      if (e.t === "pickup" && mine && M.bodies[e.i]?.k === 5 && M.bodies[e.i].smother) this.add("cover");
       if (e.t === "foWin") { if (mine) this.add("draw"); else this.lost = 1.3; this.again = 1.6; }
     }
   }
@@ -132,8 +143,8 @@ export class Tutorial {
       const r = at(...this.light, far ? 2.4 : 1.7);
       if (Math.hypot(c.x - r.x, c.z - r.z) < r.r + 0.6) { this.light = null; if (!far) this.add("move"); else if (this.ran > 0.5) this.add("sprint"); }
       if (far && inp?.sprint && Math.hypot(inp.mx, inp.mz) > 0.5) this.ran = (this.ran || 0) + this.dt;
-      return { mark: r, say: !far ? [go, " the yellow light", pointer ? ". You skate to where you point" : ""]
-        : pointer ? ["Point far away to sprint. Race to the yellow light!"] : dev === "touch" ? ["Push the stick all the way out to sprint to the yellow light"] : ["Hold ", b("sprint"), " and race to the yellow light"] };
+      return { mark: r, say: !far ? [go, " the yellow light", pointer ? ". You skate to where you point the mouse" : ""]
+        : pointer ? ["Point at the far yellow light and hold ", b("sprint"), " with your other hand to sprint to it"] : dev === "touch" ? ["Push the stick all the way out to sprint to the yellow light"] : ["Hold ", b("sprint"), " and race to the yellow light"] };
     }
     if (id === "dump") return have ? { say: ["Press ", b("dump"), " to send the puck down the ice, then go take it from them"], hot: true } : loose;
     if (id === "dekeL" || id === "dekeR") {
@@ -168,13 +179,24 @@ export class Tutorial {
       if (!f.dropped && f.early?.[u]) return { say: ["Too early! Wait until the referee lets go, then ", b("draw")], bad: true };
       return f.dropped ? { say: ["NOW! ", b("draw")], hot: true, slow: true, mark: { x: f.x, z: f.z, r: 1.2 } } : { say: ["Watch the puck in the referee's hand. When it drops, ", b("draw"), "..."] };
     }
+    // ---- in net
+    if (id === "tend") return { say: ["Press ", b("goalie"), " to play in net yourself"], hot: true, mark: { x: M.goalie(u).x, z: M.goalie(u).z, r: 1.4 } };
+    if (this.lesson.id === "goalie") {
+      // the spot between the puck and the middle of the net
+      const dx = P.x, dz = P.z + A * G, d = Math.hypot(dx, dz) || 1, spot = { x: dx / d * 1.7, z: -A * G + dz / d * 1.7, r: 0.55 }, move = pointer ? "Point your mouse at" : dev === "touch" || dev === "pad" ? "Push the stick toward" : "Use W A S D to move to";
+      if (id === "fly") { if (c.fly) { this.low = (this.low || 0) + this.dt; if (this.low > 0.7) this.add("fly"); } return { say: ["Hold ", b("fly"), " to drop down. That stops low shots"], hot: true }; }
+      if (id === "dive") { if (c.diveT > 0) this.add("dive"); return { say: dev === "touch" ? ["Steer left or right and tap ", b("diveL"), " to reach a corner"] : ["Press ", b("diveL"), " to dive left or ", b("diveR"), " to dive right"], hot: true }; }
+      if (id === "cover" && o === c && c.smother) this.add("cover");      // he slid onto it first, and then covered it
+      if (id === "cover") return { say: P.owner < 0 ? ["A loose puck! ", b("cover"), " to cover it before he gets there"] : o === c ? ["You've got it! Now ", b("cover"), " to cover it"] : ["He got there first. Here comes another one"], hot: P.owner < 0 || o === c, mark: P.owner < 0 ? { x: P.x, z: P.z, r: 0.8 } : null };
+      return { say: P.shot ? ["Here it comes!"] : [move, " the yellow light to stay in front of the puck. Hold ", b("fly"), " for a low shot"], mark: spot };
+    }
     // ---- defense
     if (game && !o) return loose;
     if (!o || o.side === u) return { say: ["You've got it! They'll get the puck back in a moment"] };
     const m = { x: o.x, z: o.z, r: 1.4, color: "#ff5a3c" }, d = id === "poke" ? Math.hypot(P.x - c.x, P.z - c.z) : Math.hypot(o.x - c.x, o.z - c.z);
     if (id === "switch") return { say: ["Press ", b("switch"), " to switch to your player closest to the puck"], hot: true, mark: m };
     if (id === "block") return { say: ["Get between the puck and your net, then ", b("block"), " to slide and block"], hot: true, mark: m };
-    if (d > (id === "poke" ? 1.95 : 3.2)) return { say: [pointer ? "Point at" : "Skate at", " the player with the puck, in the red light"], mark: m };
+    if (d > (id === "poke" ? 1.95 : 3.2)) return { say: [pointer ? "Point your mouse at" : "Skate at", " the player with the puck, in the red light", ...(pointer || dev === "keys" ? [", and hold ", b("sprint"), " to catch him"] : [])], mark: m };
     return { say: id === "poke" ? ["NOW! ", b("poke"), " to knock the puck away"] : ["NOW! ", b("check"), " to hit him"], hot: true, slow: true, mark: m };
   }
 
@@ -183,7 +205,7 @@ export class Tutorial {
     const key = dev + JSON.stringify([x.say, x.hot, x.bad]);
     if (key === this.key) return;
     this.key = key;
-    this.prompt.className = `tut-prompt${x.hot ? " hot" : ""}${x.bad ? " bad" : ""}`;
+    this.prompt.className = `tut-prompt${x.hot ? " hot" : ""}${x.bad ? " bad" : ""}${this.lesson.id === "goalie" ? " net" : ""}`;
     mount(this.prompt, x.say.map((s) => { const n = s?.b && name(s.b); return n ? h("span", { class: "tut-key" }, n === "LEFT CLICK" ? mouse("left") : n === "RIGHT CLICK" ? mouse("right") : null, h("kbd", null, n)) : s; }));
   }
 
@@ -192,6 +214,7 @@ export class Tutorial {
     this.dt = dt;
     M.clock = Math.max(M.clock, 600);                              // practice never runs out,
     for (const id in M.energy) M.energy[id] = Math.max(M.energy[id], 0.7);  // and nobody gets tired
+    if (L.id === "goalie" && this.done.has("tend") && !M.tend[u]) { M.playGoalie(u, true); M.drain(); }
     this.lost = Math.max(0, (this.lost || 0) - dt);
     if (L.us && L.puck !== "face") { if (M.phase === "faceoff") this.restart(); }
     else if (L.puck === "face" && (M.phase === "live" && (this.again -= dt) <= 0)) M.setFaceoff(0, 0);
@@ -199,7 +222,7 @@ export class Tutorial {
       // the side that's practicing gets the puck back soon after losing it
       const o = M.owner(), side = L.puck === "you" ? u : 1 - u;
       this.held = !o || o.side !== side ? this.held + dt : 0;
-      if (this.held > (L.puck === "you" ? 2 : 2.4)) {
+      if (this.held > (L.puck === "you" ? 2 : this.goal?.id === "cover" ? 5 : 2.4)) {
         if (L.puck === "them" || L.id === "shoot") this.restart();
         else this.give(M.bodies[M.ctrl[u]] || M.bodies[u * 6]);
       }
@@ -207,7 +230,7 @@ export class Tutorial {
     if (this.finished && (this.finished -= dt) <= 0) { this.finished = 0; this.mark = null; this.app.lessonDone(); return; }
     const was = this.praise;
     this.praise = Math.max(0, was - dt);
-    if (was && !this.praise && this.goal && ["skate", "shoot", "defend"].includes(L.id)) this.restart();   // a clean start for the next step
+    if (was && !this.praise && this.goal && ["skate", "shoot", "defend", "goalie"].includes(L.id)) this.restart();   // a clean start for the next step
     const c = M.bodies[M.ctrl[u]], x = this.praise > 0 || !this.goal ? { say: ["Nice!"], hot: true } : c && this.now(c, M.owner(), inp);
     this.mark = x?.mark || null;
     if (x?.slow) this.app.slow = 0.05;                             // slow motion while there's something to press in time

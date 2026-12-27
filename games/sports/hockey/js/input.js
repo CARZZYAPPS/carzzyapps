@@ -1,10 +1,11 @@
 // Keyboard, mouse, gamepad and touch input (touch.js fills in this.touch). The mouse steers toward the pointer until a
 // movement key is pressed, and moving the mouse takes over again. Each frame it becomes what the engine takes:
 // { mx, mz, sprint, pressed: Set, held: Set, mouse, aim }, with the actions shoot, pass, check, dekeL, dekeR (left and
-// right), deke (whichever way he's steering, for one button), change and pull. A second shoot press right after the first
+// right), deke (whichever way he's steering, for one button), change, pull and goalie (in and out of the net). In net, holding sprint is
+// also held "fly" (the butterfly). A second shoot press right after the first
 // also adds slap.
 const KEYS = {
-  Space: "shoot", KeyR: "pass", KeyF: "check", KeyQ: "dekeL", KeyE: "dekeR", KeyC: "change", KeyG: "pull",
+  Space: "shoot", KeyR: "pass", KeyF: "check", KeyQ: "dekeL", KeyE: "dekeR", KeyC: "change", KeyG: "pull", KeyX: "goalie",
   KeyJ: "shoot", KeyK: "pass", KeyL: "check", KeyI: "deke",
 };
 const MOVE = {
@@ -13,7 +14,7 @@ const MOVE = {
 };
 const MOUSE = { 0: "shoot", 2: "pass", 1: "check" };
 // gamepad buttons (standard layout)
-const PAD = { 0: "pass", 1: "check", 2: "shoot", 3: "deke", 4: "dekeL", 5: "dekeR", 7: "shoot", 8: "change", 12: "pull" };
+const PAD = { 0: "pass", 1: "check", 2: "shoot", 3: "deke", 4: "dekeL", 5: "dekeR", 7: "shoot", 8: "change", 11: "goalie", 12: "pull" };
 const DOUBLE = 280;   // ms between the two presses of a slap shot
 const PAD_MENU = { 0: "Enter", 1: "Escape", 9: "Escape", 12: "ArrowUp", 13: "ArrowDown", 14: "ArrowLeft", 15: "ArrowRight" };
 
@@ -86,6 +87,7 @@ export class Input {
     const pressed = new Set(this.queue), held = new Set([...this.mouse, ...this.touch.held]);
     this.queue.clear();
     for (const k of this.down) { const v = MOVE[k]; if (v) { ix += v[0]; iy += v[1]; } if (KEYS[k]) held.add(KEYS[k]); }
+    if (sprint) held.add("fly");      // from the Shift key, not the edge of the touch stick
     ix += this.touch.x; iy += this.touch.y; sprint ||= this.touch.sprint;
     const pad = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected);
     if (pad) {
@@ -98,7 +100,7 @@ export class Input {
         for (const i in PAD) { if (edge[i]) this.press(PAD[i], pressed); if (on(+i)) held.add(PAD[i]); }
         if (edge[9]) for (const fn of this.listeners) fn("Escape");
         if (edge[10]) for (const fn of this.listeners) fn("KeyV");
-        if (on(6)) sprint = true;
+        if (on(6)) { sprint = true; held.add("fly"); }
       }
       this.padPrev = pad.buttons.map((b) => b.pressed);
     }
