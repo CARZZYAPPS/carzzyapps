@@ -84,9 +84,17 @@
 ## Preseason (football and hockey)
 - Every season starts with 3 preseason games (`L.phase === "preseason"`, `L.preseason`, `PRESEASON_GAMES` in each game's `engine/season.js`), then `week` starts over at 0 for the regular season. They never count in standings, stats or season records, and nobody gets hurt. Seasons saved before this have no `L.preseason` until their next year.
 
+## Trade deadline (football and hockey)
+- In a season and in Be a Pro, trades close for the rest of the season after football's Week 10 (`TRADE_DEADLINE`) and after 80% of hockey's games (`deadlineGame`), in each game's `engine/season.js`. Anything that trades must ask `canTradeNow` (football) or `canTrade` (hockey), and menus say where it stands with `deadlineText`. At the deadline a pro's offers are dropped, but his request stands and clubs answer once trades open again.
+
+## Football sideline
+- Your pro and his teammates (`render/sideline.js`) and the head coaches walk with `stroll` in `games/sports/football/js/render/stroll.js`: turn first, then walk, never slide sideways. A body marked `calm` stands and walks like someone who isn't playing (`REST` poses, shifting his weight) in `animate` in `render/players.js`.
+
 ## Hockey
 - `/games/sports/hockey/` is its own game (`js/engine/` rules, AI and seasons, `js/render/`, `js/ui/`, `js/main.js`), but it imports these from `games/sports/football/js/`, so check both games after changing one: `cloud.js` (`configureCloud`), `booth.js`, `booth-lines.js`, `voice.js`, `online.js` (`setRooms`), `net-buffer.js`, `online-replay.js`, `team-identity.js`, `logo-upload.js`, `audio.js`, `engine/names.js`, `engine/looks.js`, `engine/util.js`, `render/body.js`, `render/crowd.js`, `render/face.js`, `render/logos.js`, `render/mesh.js`, `render/textures.js`, `ui/dom.js`, `ui/fullscreen.js`, `ui/no-zoom.js`, `ui/icons.js`, `ui/team-editor.js`, `ui/look-editor.js`, and the stylesheet (hockey's own is `css/style.css`; when you bump the version of football's, bump it in hockey's `index.html` too).
 - Saves are fields of `hockeySaves/{uid}` (the same names as football's); online rooms are `hockeyRooms`, with the same rules as `footballRooms`. Be a Pro is a second league marked `L.pro`, skaters only, and a trade can change `L.userTeam`.
+- Custom teams and players work like Football's. A custom team in a season (`custom` in `createLeague`) is `CUS` and takes a club's place (`REPLACED_BY_CUSTOM`). `createPlayer` and `editPlayer` in `js/engine/season.js` mark a player `custom`; online, those and anyone with a chosen look go on a standard roster (`onlineLooks` and `wearLooks` in `js/custom-teams.js`), so ratings stay fair.
+- Hockey's equipment choices are the `h...` keys in football's `engine/looks.js` (also in `BODY_KEYS`), offered by `gearFor` in `js/ui/season-screens.js` and drawn by `TeamLook` in `js/render/players.js` (`paint`, `shield`).
 - The rink (`RINK` in `js/engine/data.js`) is an NHL sheet drawn `SCALE` times bigger, because at true size it felt cramped. Take distances from `RINK`, never typed-in numbers; the AI's positions (`js/engine/ai.js`) are worked out at true size and scaled, except close to the net, where `NEAR` keeps them in shooting range. After changing `SCALE`, play computer games against each other and check that scoring is still about 4 goals a game.
 - Ties aren't a setting: 5 minutes of 3-on-3 overtime and then a shootout everywhere but the playoffs and Carzzy Cup Final, which are played until someone scores (`playoff` in the match config).
 - The mouse only steers: sprinting is always the Shift key (or its button), and the tutorial teaches the mouse and keys together. The mouse steers toward the pointer (`steerTo` in `js/main.js`, `device` in `js/input.js`) until a movement key is pressed. Anything that names a button needs a label for mouse, keys, gamepad and touch (`KEYS` and `TOUCH` in `js/tutorial.js`, `MOUSE_KEYS` in `js/ui/hud.js`).
@@ -117,6 +125,7 @@
 
 ## Rhythm Runner track
 - Every 16 beats the track changes its bend, walls and scenery at random (`BENDS`, `sectionAt`, `updateTrack` in `games/Rhythm-Runner/game.js`). Bends are only drawn, in the vertex shaders: any new material in the tunnel must go through `bendable`/`bendAll`, or it won't follow the track.
+- Power-ups (`PICKUPS`, `placePickup`) appear at random, about one per 64-beat zone; more would make scores easier on the shared leaderboard. Each is drawn as a picture with its name under it (`iconTexture`), so a new one needs both.
 
 ## Realtime Database
 - Rules live in `database.rules.json` and are deployed by `.github/workflows/staff-roles.yml` (with `firestore.rules`). Deploying replaces every Realtime Database rule, so any new path must be added there. `lobbies` is Mastermind multiplayer; `footballRooms` is Football online multiplayer (`games/sports/football/js/online.js`).

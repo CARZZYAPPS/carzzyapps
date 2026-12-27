@@ -36,9 +36,19 @@ export const LOOK_CHOICES = {
   shoes: ["Automatic", "White", "Black", "Team color", "Second color"],
   socks: ["Automatic", "White", "Black", "Team color", "Second color"],
   towel: ["None", "White", "Black", "Team color"],
+  // Hockey's equipment
+  hVisor: ["Automatic", "None", "Smoke", "Gold", "Blue", "Full cage"],
+  hHelmet: ["Automatic", "White", "Black", "Team color", "Second color"],
+  hGloves: ["Automatic", "White", "Black", "Team color", "Second color"],
+  hPads: ["Automatic", "White", "Black", "Team color", "Second color"],
+  hSocks: ["Automatic", "White", "Black", "Team color", "Second color"],
+  hSkates: ["Automatic", "White", "Team color", "Second color"],
+  hStick: ["Automatic", "White", "Team color", "Second color", "Wood"],
+  hTape: ["Automatic", "White", "Black", "Team color", "Second color"],
 };
 // What isn't part of his head (see faceGeo in render/outfit.js).
-export const BODY_KEYS = new Set(["h", "w", "mask", "visor", "gloves", "sleeves", "band", "shoes", "socks", "towel"]);
+export const BODY_KEYS = new Set(["h", "w", "mask", "visor", "gloves", "sleeves", "band", "shoes", "socks", "towel",
+  "hVisor", "hHelmet", "hGloves", "hPads", "hSocks", "hSkates", "hStick", "hTape"]);
 const COUNTS = { ...Object.fromEntries(Object.entries(LOOK_CHOICES).map(([k, v]) => [k, v.length])), hairC: HAIR_COLORS.length, eyeC: EYE_COLORS.length };
 
 export const HEIGHT = [64, 84];  // inches

@@ -223,6 +223,7 @@ class App {
       const r = this.completeDay();
       for (const k in all) if (k === "xp") all.xp += r.xp; else all[k].push(...r[k]);
       if (phase === "playoffs" && days > 1 && !S.userSeries(L) && g) break;
+      if (S.deadlineDay(L)) break; // a last chance to trade
     }
     if (days > 1 && phase !== "playoffs") toast(`Simulated ${n} ${phase === "preseason" ? "preseason " : ""}game${n === 1 ? "" : "s"}: ${w} won, ${n - w} lost.`);
     this.rewardToasts(all);
@@ -240,6 +241,8 @@ class App {
     if (p) { const c = S.careerLine(p); if (c.g + c.a >= 50) ev.push("pro_100"); }
     for (const e of ev) if (["winning_season", "playoffs", "champion", "sweep", "pro_100"].includes(e)) { const r = recordSeasonEvent(this.profile, e); for (const k in out) if (k === "xp") out.xp += r.xp; else out[k].push(...r[k]); }
     if ((L.pro?.request?.offers.length || 0) > offers) toast("A club made an offer for you! See My Player.", "good", 4500);
+    if (ev.includes("deadline")) toast("Trade deadline day: trades close after today's games.", "", 4500);
+    if (ev.includes("deadlinePassed")) toast("The trade deadline has passed.", "", 4500);
     this.lastEvents = ev;
     this.saveLeague();
     return out;

@@ -46,21 +46,45 @@ export function lookOfPick(pick) {
   if (typeof pick === "string") { const d = clubDef(pick); return d ? { abbr: d.id, name: d.name } : null; }
   return checkIdentity(pick);
 }
-// An online pick as a team (null if it isn't usable). star: that player's onlineStar(), if any.
-export function teamFromPick(pick, id, star = null) {
+// An online pick as a team (null if it isn't usable). looks: that player's onlineLooks(), if any.
+export function teamFromPick(pick, id, looks = null) {
   let T = null;
   if (typeof pick === "string") { const d = clubDef(pick); T = d && makeTeam(d); } else { const ident = checkIdentity(pick); T = ident && buildCustomTeam({ identity: ident }, id); }
-  return T && wearStar(T, star);
+  return T && wearLooks(T, looks);
 }
 
-// ---- your Be a Pro player online: he takes the best spot at his position, with that spot's ratings, so games stay fair
-export const onlineStar = (p) => (p ? { pos: p.pos, first: p.first, last: p.last, num: p.num, hand: p.hand, look: lookOf(p) } : null);
-function wearStar(T, e) {
-  if (!e || typeof e !== "object" || !POSITIONS.includes(e.pos) || typeof e.first !== "string" || typeof e.last !== "string" || validatePlayerName(e.first, e.last)) return T;
-  const spot = T.roster.filter((p) => p.pos === e.pos).sort((a, b) => overall(b) - overall(a))[0];
-  Object.assign(spot, { first: e.first, last: e.last, hand: e.hand === "R" ? "R" : "L" });
-  if (Number.isInteger(e.num) && e.num >= 0 && e.num <= 99) { const had = T.roster.find((p) => p !== spot && p.num === e.num); if (had) had.num = spot.num; spot.num = e.num; }
-  if (e.look && typeof e.look === "object") setLook(spot, e.look);
+// ---- your own players online
+// Online teams have standard rosters, so games are fair. The players you made or changed in your season, and your Be a
+// Pro player, still come along: name, number and look, on a standard player's ratings.
+const MAX_LOOKS = 27;
+const packPlayer = (p, more) => ({ pos: p.pos, first: p.first, last: p.last, num: p.num, hand: p.hand, look: lookOf(p), ...more });
+// What to send with a pick: [{ pos, rank (at his position), first, last, num, hand, look }], or null. pro: he goes to whichever team you pick.
+export function onlineLooks(key, league, pro = null) {
+  const T = league?.teams.find((t) => t.id === (key === CUSTOM_PREFIX + "season" ? league.userTeam : key)), list = pro ? [packPlayer(pro, { pro: true })] : [];
+  for (const p of T?.roster || []) if ((p.look || p.custom) && list.length < MAX_LOOKS) list.push(packPlayer(p, { rank: T.roster.filter((x) => x.pos === p.pos && x !== p && overall(x) > overall(p)).length }));
+  return list.length ? list : null;
+}
+// Puts them on a standard roster. The list can come from the other player, so everything in it is checked.
+function wearLooks(T, looks) {
+  if (!Array.isArray(looks)) return T;
+  const list = looks.slice(0, MAX_LOOKS).filter((e) => e && typeof e === "object" && POSITIONS.includes(e.pos) && typeof e.first === "string" && typeof e.last === "string" && !validatePlayerName(e.first, e.last));
+  const used = new Set(), open = {};
+  for (const pos of POSITIONS) open[pos] = T.roster.filter((p) => p.pos === pos).sort((a, b) => overall(b) - overall(a));
+  // your pro gets the best spot; everyone else about where he is on his own team
+  const star = list.findIndex((e) => e.pro === true);
+  if (star > 0) list.unshift(...list.splice(star, 1));
+  list.forEach((e, i) => {
+    const rank = i === 0 && star >= 0 ? 0 : Math.max(0, Math.floor(Number(e.rank)) || 0), free = open[e.pos].filter((p) => !used.has(p));
+    const p = open[e.pos].slice(rank).find((x) => !used.has(x)) || free.at(-1);
+    if (!p) return;
+    used.add(p);
+    Object.assign(p, { first: e.first, last: e.last, hand: e.hand === "R" ? "R" : "L" });
+    if (Number.isInteger(e.num) && e.num >= 1 && e.num <= 98) {
+      const had = T.roster.find((x) => x !== p && x.num === e.num);
+      if (!had || !used.has(had)) { if (had) had.num = p.num; p.num = e.num; }
+    }
+    if (e.look && typeof e.look === "object") setLook(p, e.look);
+  });
   return T;
 }
 

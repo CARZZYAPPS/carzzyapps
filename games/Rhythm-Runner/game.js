@@ -52,9 +52,12 @@ const PHASES = PHASE_HEX.map((c, i) => new THREE.Color(c).multiplyScalar(PHASE_L
 const BLOCK_HEX = 0xff4a1c;
 const NOTE_HEX = 0xffe58a;
 const PICKUPS = {
-    prism: { color: 0xffffff, label: 'PRISM', sub: 'Nothing can hurt you' },
-    life: { color: 0xff5c8a, label: 'EXTRA LIFE', sub: null },
+    prism: { color: 0xffffff, glow: 0x9fd8ff, label: 'INVINCIBLE' },
+    life: { color: 0xff5c8a, glow: 0xff3d78, label: 'EXTRA LIFE' },
 };
+// Beats from one pickup to the next, picked at random: one per zone on average.
+const PICKUP_GAP = [32, 96];
+const FULL_LIVES_PTS = 250; // for a heart when no life is missing
 
 const THEMES = [
     { sky: 0x06011a, horizon: 0xff2e88, fog: 0x14052a, line: 0x7b61ff, line2: 0xff3df2, sunA: 0xffd319, sunB: 0xff2975, stripes: 1, ring: 0, bars: 0x7b61ff, stars: 0.35 },
@@ -397,42 +400,66 @@ function glowTexture() {
     return tex;
 }
 
+// A pickup's picture: a heart (extra life) or a shield (invincible), with its
+// name under it. The shapes are drawn in a 24 x 22 box.
+const ICON_PATHS = {
+    life: 'M12 21C5 16 1 12.5 1 7.5 1 4 3.7 1.5 7 1.5c2 0 3.8 1 5 2.6 1.2-1.6 3-2.6 5-2.6 3.3 0 6 2.5 6 6 0 5-4 8.5-11 13.5z',
+    prism: 'M12 1L21 4V10.5C21 16 17.3 19.6 12 21.5 6.7 19.6 3 16 3 10.5V4Z',
+};
 function iconTexture(kind) {
     const c = document.createElement('canvas');
-    c.width = c.height = 128;
+    c.width = c.height = 256;
     const g = c.getContext('2d');
-    g.fillStyle = 'rgba(8,10,20,0.85)';
-    g.beginPath();
-    g.arc(64, 64, 58, 0, Math.PI * 2);
-    g.fill();
-    g.lineWidth = 7;
-    if (kind === 'prism') {
-        const grd = g.createLinearGradient(20, 20, 108, 108);
-        grd.addColorStop(0, '#19e6ff');
-        grd.addColorStop(1, '#ff2bd6');
-        g.strokeStyle = grd;
-        g.stroke();
-        g.fillStyle = grd;
-        g.beginPath();
-        g.moveTo(64, 22); g.lineTo(98, 64); g.lineTo(64, 106); g.lineTo(30, 64);
-        g.closePath();
-        g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.85)';
-        g.beginPath();
-        g.moveTo(64, 34); g.lineTo(80, 60); g.lineTo(64, 64); g.closePath();
-        g.fill();
-    } else {
-        g.strokeStyle = '#ff5c8a';
-        g.stroke();
-        g.fillStyle = '#ff5c8a';
-        g.beginPath();
-        g.moveTo(64, 98);
-        g.bezierCurveTo(20, 70, 28, 30, 64, 46);
-        g.bezierCurveTo(100, 30, 108, 70, 64, 98);
-        g.fill();
-    }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    const draw = () => {
+        g.clearRect(0, 0, 256, 256);
+        const shape = new Path2D(ICON_PATHS[kind]);
+        const grd = g.createLinearGradient(0, 0, 24, 22);
+        const colors = kind === 'life' ? ['#ff6f97', '#ff1f5a'] : ['#19e6ff', '#7b61ff', '#ff2bd6'];
+        colors.forEach((col, i) => grd.addColorStop(i / (colors.length - 1), col));
+        g.save();
+        g.translate(32, 8);
+        g.scale(8, 8);
+        g.lineJoin = 'round';
+        g.strokeStyle = '#0a0a18';
+        g.lineWidth = 2;
+        g.stroke(shape);
+        g.fillStyle = grd;
+        g.fill(shape);
+        g.strokeStyle = '#fff';
+        g.lineWidth = 1;
+        g.stroke(shape);
+        if (kind === 'life') { // a shine
+            g.fillStyle = 'rgba(255,255,255,0.75)';
+            g.beginPath();
+            g.ellipse(6.6, 6, 2.3, 1.4, -0.7, 0, Math.PI * 2);
+            g.fill();
+        } else { // a star
+            g.fillStyle = '#fff';
+            g.beginPath();
+            for (let i = 0; i < 10; i++) {
+                const a = -Math.PI / 2 + i * Math.PI / 5;
+                const r = i % 2 ? 2.4 : 5.6;
+                g.lineTo(12 + Math.cos(a) * r, 11 + Math.sin(a) * r);
+            }
+            g.fill();
+        }
+        g.restore();
+        g.font = '800 32px Orbitron, Arial, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.lineJoin = 'round';
+        g.lineWidth = 9;
+        g.strokeStyle = '#0a0a18';
+        g.strokeText(PICKUPS[kind].label, 128, 222, 244);
+        g.fillStyle = '#fff';
+        g.fillText(PICKUPS[kind].label, 128, 222, 244);
+        tex.needsUpdate = true;
+    };
+    draw();
+    // Again in the game's own font once it has loaded.
+    if (document.fonts) document.fonts.load('800 32px Orbitron').then(draw).catch(() => {});
     return tex;
 }
 
@@ -893,15 +920,17 @@ export class RhythmRunner {
             g.userData.inner = inner;
             g.userData.gem = gem;
         } else {
+            // Sprites, so the picture and its name always face you, right way up.
             const inner = new THREE.Group();
-            inner.position.x = RIDE;
+            const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: PICKUPS[type].glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.35 }));
+            halo.scale.setScalar(4);
+            halo.renderOrder = 2;
             const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.icons[type], transparent: true, depthWrite: false }));
-            sprite.scale.setScalar(1.25);
-            const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.04, 6, 36), new THREE.MeshBasicMaterial({ color: new THREE.Color(PICKUPS[type].color).multiplyScalar(1.4) }));
-            inner.add(sprite, ringMesh);
+            sprite.scale.setScalar(2.5);
+            sprite.renderOrder = 3;
+            inner.add(halo, sprite);
             g.add(inner);
             g.userData.inner = inner;
-            g.userData.ring = ringMesh;
         }
         g.userData.type = type;
         bendAll(g);
@@ -946,6 +975,8 @@ export class RhythmRunner {
         this.sections = new Map();
         this.hues = new Map();
         this.rng = mulberry32((Math.random() * 1e9) >>> 0);
+        this.nextPickup = 16 + Math.floor(this.rng() * 48);
+        this.pickupTypes = []; // the last two, newest first
     }
 
     // The safe route's face (0-7) at a beat.
@@ -1067,8 +1098,7 @@ export class RhythmRunner {
         };
         fill(z === 0 ? 6 : 2, 16); // bars 0-3: warm-up
         fill(16, 48); // bars 4-11: the main section, with the melody
-        // Bars 12-13: the melody alone, with a pickup in the middle
-        this.pickups.push({ b: base + 52, face: this.guideAt(base + 52), type: z % 2 === 0 ? 'prism' : 'life', taken: false, mesh: null });
+        // Bars 12-13: the melody alone
         // Bars 14-15: the build. Rings swap color every beat (every two in zone 1).
         let c = AB(r);
         const every = z === 0 ? 2 : 1;
@@ -1087,6 +1117,34 @@ export class RhythmRunner {
         rows.sort((a, b) => a.b - b.b);
         this.rows.push(...rows);
         this.notes.sort((a, b) => a.b - b.b);
+
+        // 4. Pickups, at random moments
+        while (this.nextPickup < base + BEATS_PER_ZONE) {
+            this.placePickup(this.nextPickup, rows);
+            this.nextPickup += PICKUP_GAP[0] + Math.floor(r() * (PICKUP_GAP[1] - PICKUP_GAP[0] + 1));
+        }
+    }
+
+    // Puts a random pickup between two rows at about beat `at`, on the safe route
+    // or up to two faces from it, clear of blocks, holes and notes.
+    placePickup(at, rows) {
+        const r = this.rng;
+        let b = Math.floor(at) + 0.5;
+        let faces = [];
+        for (let tries = 0; tries < 8 && !faces.length; tries++) {
+            if (tries) b++; // nowhere clear: a beat later
+            const near = rows.filter((row) => Math.abs(row.b - b) <= 1);
+            faces = [-2, -1, 0, 1, 2].map((d) => mod8(this.guideAt(b) + d))
+                .filter((f) => !near.some((row) => row.cells[f] === 'X' || row.cells[f] === 'H')
+                    && !this.notes.some((n) => n.face === f && Math.abs(n.b - b) < 0.5));
+        }
+        const face = faces.length ? faces[Math.floor(r() * faces.length)] : this.guideAt(b);
+        // Either kind, but never the same one three times in a row.
+        const [last, before] = this.pickupTypes;
+        let type = r() < 0.5 ? 'prism' : 'life';
+        if (type === last && type === before) type = type === 'prism' ? 'life' : 'prism';
+        this.pickupTypes = [type, last];
+        this.pickups.push({ b, face, type, taken: false, mesh: null });
     }
 
     // ------------------------------------------------------------------
@@ -1212,7 +1270,7 @@ export class RhythmRunner {
         }
         if (this.shown.prism !== on) {
             this.shown.prism = on;
-            this.ui.powers.innerHTML = on ? '<div class="power power-prism"><span>PRISM</span><i><b></b></i></div>' : '';
+            this.ui.powers.innerHTML = on ? '<div class="power power-prism"><span>INVINCIBLE</span><i><b></b></i></div>' : '';
         }
         if (on) {
             const bar = this.ui.powers.querySelector('b');
@@ -1849,6 +1907,7 @@ export class RhythmRunner {
             if (p.taken || beat > p.b + grace) continue;
             if (p.face !== this.face) continue;
             p.taken = true;
+            let label = PICKUPS[p.type].label;
             if (p.type === 'prism') {
                 this.prismUntil = this.music.beatAt(this.music.timeAtBeat(beat) + PRISM_S);
                 this.prismSpan = this.prismUntil - beat;
@@ -1859,10 +1918,12 @@ export class RhythmRunner {
                     this.lives++;
                     this.renderLives();
                 } else {
-                    this.score += 250 * this.mult();
+                    const pts = FULL_LIVES_PTS * this.mult();
+                    this.score += pts;
+                    label = `LIVES FULL +${fmt(pts)}`;
                 }
             }
-            this.popup(PICKUPS[p.type].label, 'is-power');
+            this.popup(label, 'is-power');
             this.flash('is-power');
             this.burst(0, -RIDE, 0, PICKUPS[p.type].color, 30, 5, 0.8, false);
             if (p.mesh) { this.release(p.mesh); p.mesh = null; }
@@ -2260,8 +2321,10 @@ export class RhythmRunner {
             if (!p.mesh) p.mesh = this.acquire(p.type);
             p.mesh.position.set(0, 0, zPos);
             p.mesh.rotation.z = faceAngle(p.face);
-            p.mesh.userData.ring.rotation.set(Math.PI / 2 + Math.sin(t) * 0.3, t * 2, 0);
-            p.mesh.userData.inner.scale.setScalar(1 + pulse * 0.15);
+            // Bigger far away, so you can tell what it is in time to go for it.
+const size = (1 + pulse * 0.08) * (1 + clamp((p.b - beat - 1) / 4, 0, 1) * 0.7);
+            p.mesh.userData.inner.scale.setScalar(size);
+            p.mesh.userData.inner.position.x = R - 0.15 - 1.2 * size; // standing on the wall
         }
     }
 }

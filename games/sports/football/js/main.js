@@ -361,6 +361,8 @@ class App {
       if (S.userInPlayoffs(L)) merge(recordSeasonEvent(this.profile, "playoffs"));
     }
     if (rep?.phaseChange === "champion" && L.champion === L.userTeam) merge(recordSeasonEvent(this.profile, "champion"));
+    if (rep?.deadline === "near") toast("Trade deadline week: trades close after these games.", "", 4500);
+    if (rep?.deadline === "passed") toast("The trade deadline has passed.", "", 4500);
     if (L.pro) {
       const offers = S.tradeOffers(L);
       if (offers.length) toast(offers.length > 1 ? `${offers.length} clubs want to trade for you! See My Player.` : `The ${S.teamById(L, offers[0].team).name} want to trade for you! See My Player.`, "good", 4500);

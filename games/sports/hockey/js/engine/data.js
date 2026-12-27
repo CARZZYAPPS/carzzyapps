@@ -95,7 +95,7 @@ export const ATTR_NAMES = {
   str: "Strength", def: "Defense", fo: "Face-offs", sta: "Endurance", ref: "Reflexes", glv: "Glove", blk: "Blocker", reb: "Rebound Control",
 };
 // Average ratings by position (the generator adds noise and team quality).
-const BASE = {
+export const BASE = {
   C: { spd: 77, acl: 78, agi: 77, hnd: 77, pas: 78, shp: 73, sha: 75, chk: 62, str: 68, def: 66, fo: 76, sta: 80, ref: 20, glv: 20, blk: 20, reb: 20 },
   LW: { spd: 79, acl: 79, agi: 77, hnd: 77, pas: 73, shp: 77, sha: 77, chk: 67, str: 71, def: 62, fo: 46, sta: 79, ref: 20, glv: 20, blk: 20, reb: 20 },
   RW: { spd: 79, acl: 79, agi: 77, hnd: 77, pas: 73, shp: 77, sha: 77, chk: 67, str: 71, def: 62, fo: 46, sta: 79, ref: 20, glv: 20, blk: 20, reb: 20 },

@@ -105,6 +105,16 @@ function legTo([dist, up], way, bodyY, lean) {
   return [-(Math.atan2(x, h) + fwd) - lean, bend, Math.atan2(side, h)];
 }
 
+// Someone standing around on the sideline (`calm`): how he holds his arms, switching every so often.
+// [shoulder, out, elbow, inward twist] for his left arm, then his right one if it's different.
+const REST = [
+  [[0.06, 0.13, -0.3, 0.15]], // hanging loose
+  [[0.4, 0.62, -1.75, -0.95]], // hands on his hips
+  [[-0.52, 0.02, -2.12, -0.75]], // holding his collar
+  [[0.06, 0.12, -0.25, 0.1], [0.4, 0.62, -1.75, -0.95]], // one hand on his hip
+  [[-0.5, 0.2, -1.62, -1.2]], // arms folded
+];
+
 export class PlayerModel {
   // look: a TeamLook, or an Outfit for someone without a helmet (dress() him)
   constructor(look, shadows) {
@@ -406,14 +416,52 @@ export class PlayerModel {
     // the states that keep the legs walking or running; the others pose them
     const gait = !idle && !b.engaged && b.anim !== "block" && GAIT.has(st);
     if (!gait) lOut = rOut = 0;
+    let sway = 0, lTw = 0, rTw = 0;
+    const calm = b.calm && st === "ok";
+    if (calm) {
+      const T = (this.calmT = (this.calmT ?? this.celeOff * 9) + dt);
+      const spin = dt > 0 && this.lastFace != null ? Math.abs(wrap(b.face - this.lastFace)) / dt : 0;
+      this.spinR = (this.spinR || 0) + (Math.min(spin, 6) - (this.spinR || 0)) * Math.min(1, dt * 8);
+      const breath = Math.sin(T * 1.5);
+      if (idle) {
+        // his weight on one leg, then the other, with the free knee bent; he breathes
+        const q = Math.sin(T * 0.42 + this.celeOff * 5), on = Math.sign(q) * Math.min(1, Math.abs(q) * 3);
+        sway = on * 0.055;
+        bodyY = 0.965 + breath * 0.003; pitch = 0.04 + breath * 0.012; roll = -on * 0.035;
+        const free = (o) => 0.1 + Math.max(0, o) * 0.24;
+        lKnee = free(-on); rKnee = free(on); lLeg = -lKnee * 0.52; rLeg = -rKnee * 0.52;
+        lOut = 0.09 - sway / 0.93; rOut = -0.09 - sway / 0.93;
+        const pose = REST[Math.floor(T / (7 + this.celeKind) + this.celeKind) * 3 % REST.length], [L1, R1 = L1] = pose;
+        const move = Math.sin(T * 0.9) * 0.03;
+        [lSh, lShZ, lEl, lTw] = L1; [rSh, rShZ, rEl, rTw] = R1; rShZ = -rShZ; rTw = -rTw;
+        lSh += move; rSh -= move; lEl += breath * 0.015; rEl += breath * 0.015;
+        // turning on the spot, he picks up his feet
+        const steps = Math.min(1, Math.max(0, this.spinR - 0.25) / 1.2);
+        if (steps > 0) {
+          this.phase += Math.PI * 1.9 * dt;
+          const up = Math.sin(this.phase), lU = Math.max(0, up) * steps, rU = Math.max(0, -up) * steps;
+          lKnee += lU * 0.55; lLeg -= lU * 0.33; rKnee += rU * 0.55; rLeg -= rU * 0.33;
+          sway = (rU - lU) * 0.03; lOut = 0.07 - sway; rOut = -0.07 - sway;
+        }
+      } else {
+        // an easy walk: his weight rolls over the foot that's down, and his arms just hang and swing
+        const easy = 1 - run;
+        sway = c * 0.022 * easy; roll = c * 0.03 * easy;
+        lEl += easy * 0.08; rEl += easy * 0.08; lSh += 0.05 * easy; rSh += 0.05 * easy;
+        pitch -= walk * 0.02;
+        lSh *= 1.25; rSh *= 1.25;
+      }
+    }
+    this.lastFace = b.face;
     // apply
-    const k = Math.min(1, dt * 14);
+    const k = Math.min(1, dt * (calm && idle ? 5 : 14));
     // legs keep up closely once he's in stride, so a planted foot doesn't drift
     this.gaitT = gait ? (this.gaitT || 0) + dt : 0;
-    const kl = Math.min(1, dt * (14 + Math.min(1, this.gaitT / 0.25) * 30));
+    const kl = Math.min(1, dt * ((calm && idle ? 8 : 14) + Math.min(1, this.gaitT / 0.25) * 30));
     const G = (o, v) => o + (v - o) * kl;
     this.hipYaw = (this.hipYaw || 0) + ((gait ? turn : 0) - (this.hipYaw || 0)) * Math.min(1, dt * 8);
     const L = (o, v) => o + (v - o) * k;
+    if (b.calm) this.body.position.x = L(this.body.position.x, sway);
     this.body.position.y = L(this.body.position.y, bodyY);
     this.body.rotation.x = L(this.body.rotation.x, pitch * 0.55);
     this.chest.rotation.x = L(this.chest.rotation.x, pitch * 0.45);
@@ -427,8 +475,15 @@ export class PlayerModel {
     // kept apart from the bones: hands.js moves the arms on from here to reach for the ball
     const A = this.armPose || (this.armPose = [0, 0.1, -0.3, 0, -0.1, -0.3]), ka = st === "throw" ? Math.min(1, dt * 26) : k;
     [lSh, lShZ, lEl, rSh, rShZ, rEl].forEach((v, i) => { A[i] += (v - A[i]) * ka; });
-    la.sh.rotation.set(A[0], 0, A[1]); la.el.rotation.set(A[2], 0, 0);
-    ra.sh.rotation.set(A[3], 0, A[4]); ra.el.rotation.set(A[5], 0, 0);
+    if (b.calm) {
+      const W = this.armTwist || (this.armTwist = [0, 0]); // about the arm itself
+      W[0] = L(W[0], lTw); W[1] = L(W[1], rTw);
+      la.sh.rotation.set(A[0], W[0], A[1], "XZY"); ra.sh.rotation.set(A[3], W[1], A[4], "XZY");
+      la.el.rotation.set(A[2], 0, 0); ra.el.rotation.set(A[5], 0, 0);
+    } else {
+      la.sh.rotation.set(A[0], 0, A[1]); la.el.rotation.set(A[2], 0, 0);
+      ra.sh.rotation.set(A[3], 0, A[4]); ra.el.rotation.set(A[5], 0, 0);
+    }
     ll.hp.rotation.x = G(ll.hp.rotation.x, lLeg); rl.hp.rotation.x = G(rl.hp.rotation.x, rLeg);
     ll.hp.rotation.z = G(ll.hp.rotation.z, lOut); rl.hp.rotation.z = G(rl.hp.rotation.z, rOut);
     ll.kn.rotation.x = G(ll.kn.rotation.x, lKnee); rl.kn.rotation.x = G(rl.kn.rotation.x, rKnee);

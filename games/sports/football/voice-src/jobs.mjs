@@ -1,7 +1,8 @@
 // Lists what the commentators have to record, as JSON for make-voices.py: one take per job.
 // { who: "cal"|"duke", tone: "hi"|"lo", items: [{ key, text }] }
 // Long pieces are a take of their own. Short ones (names, numbers) are said a few in a row,
-// which sounds more natural than one lonely word, and cut apart afterward.
+// which sounds more natural than one lonely word, and cut apart afterward. A short one with a pause
+// of its own ("SCORES! HE SCORES!") is said alone, or it could be cut there.
 const { CAL, DUKE, TALK, PLAYERS, CLUBS, fillLine, valuesOf } = await import(`../../${process.argv[2]}/js/commentary-lines.js`);   // football or hockey
 
 const GROUP = 5, SHORT = 24;
@@ -11,7 +12,7 @@ function add(who, tone, key, text) {
   const id = /^(team|name):/.test(key) ? key : `${who}|${key}`;
   if (done.has(id)) return;
   done.add(id);
-  if (text.length >= SHORT || text.includes("[")) jobs.push({ who, tone, items: [{ key: id, text }] });
+  if (text.length >= SHORT || /\[|[.!?] /.test(text)) jobs.push({ who, tone, items: [{ key: id, text }] });
   else (short[`${who} ${tone} ${/^name:/.test(key) ? "name" : /\d/.test(text) ? text.replace(/\d+/, "#") : "word"}`] ||= []).push({ key: id, text: /[.!?,]$/.test(text) ? text : `${text}...` });   // the rest of the sentence follows: his voice stays up
 }
 
