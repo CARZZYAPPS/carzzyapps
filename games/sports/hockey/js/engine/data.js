@@ -51,13 +51,13 @@ export const netDepth = (y) => { const top = RINK.NET_D * 0.45; return top + (RI
 
 // style: how the CPU plays (shoot, hit, forecheck: 0 to 1). quality: how strong the roster is.
 export const TEAMS = [
-  { id: "BOS", city: "Boston", name: "Lamplighters", primary: "#14224a", secondary: "#f5b82e", accent: "#ffffff", div: "East", logo: { shape: "seal", emblem: "lantern" }, style: { shoot: 0.5, hit: 0.7, fore: 0.6 }, quality: 3 },
-  { id: "NYC", city: "New York", name: "Gargoyles", primary: "#4b2a7b", secondary: "#b9bccb", accent: "#ffcf4a", div: "East", logo: { shape: "none", emblem: "gargoyle" }, style: { shoot: 0.6, hit: 0.4, fore: 0.5 }, quality: 2 },
+  { id: "BOS", city: "Boston", name: "Minutemen", primary: "#14284b", secondary: "#e8b93c", accent: "#c62334", div: "East", logo: { shape: "none", emblem: "minuteman" }, style: { shoot: 0.5, hit: 0.7, fore: 0.6 }, quality: 3 },
+  { id: "NYC", city: "New York", name: "Gorillas", primary: "#45277a", secondary: "#c3c7d3", accent: "#ffc83d", div: "East", logo: { shape: "none", emblem: "gorilla" }, style: { shoot: 0.6, hit: 0.4, fore: 0.5 }, quality: 2 },
   { id: "MTL", city: "Montreal", name: "Lynx", primary: "#6e1a33", secondary: "#f3e6cf", accent: "#e0a43c", div: "East", logo: { shape: "none", emblem: "lynx" }, style: { shoot: 0.45, hit: 0.35, fore: 0.6 }, quality: 1 },
   { id: "TOR", city: "Toronto", name: "Night Owls", primary: "#1746a2", secondary: "#e6eefc", accent: "#ffc62e", div: "East", logo: { shape: "none", emblem: "owl" }, style: { shoot: 0.65, hit: 0.35, fore: 0.55 }, quality: 4 },
-  { id: "DET", city: "Detroit", name: "Gearheads", primary: "#a3141c", secondary: "#d9dde2", accent: "#1a1a1a", div: "East", logo: { shape: "circle", emblem: "gearhead" }, style: { shoot: 0.5, hit: 0.5, fore: 0.5 }, quality: -1 },
+  { id: "DET", city: "Detroit", name: "Rhinos", primary: "#a3141c", secondary: "#d9dde2", accent: "#1a1a1a", div: "East", logo: { shape: "none", emblem: "rhino" }, style: { shoot: 0.5, hit: 0.5, fore: 0.5 }, quality: -1 },
   { id: "MIA", city: "Miami", name: "Gladers", primary: "#1f4fc8", secondary: "#d3ad4e", accent: "#ffffff", div: "East", logo: { shape: "none", emblem: "upload", url: "/games/sports/hockey/img/miami-gladers.png" }, style: { shoot: 0.6, hit: 0.65, fore: 0.75 }, quality: 2 },
-  { id: "BUF", city: "Buffalo", name: "Stampede", primary: "#5a3420", secondary: "#f2b04a", accent: "#ffffff", div: "East", logo: { shape: "none", emblem: "bison" }, style: { shoot: 0.45, hit: 0.85, fore: 0.6 }, quality: -3 },
+  { id: "BUF", city: "Buffalo", name: "Blizzard", primary: "#1d2733", secondary: "#7fd0f5", accent: "#ffffff", div: "East", logo: { shape: "none", emblem: "blizzard" }, style: { shoot: 0.45, hit: 0.85, fore: 0.6 }, quality: -3 },
   { id: "WSH", city: "Washington", name: "Skyhawks", primary: "#1b2f57", secondary: "#d7263d", accent: "#ffffff", div: "East", logo: { shape: "shield", emblem: "hawk" }, style: { shoot: 0.7, hit: 0.6, fore: 0.45 }, quality: 0 },
   { id: "CHI", city: "Chicago", name: "Reapers", primary: "#1c1c1f", secondary: "#c9ccd2", accent: "#d0142c", div: "West", logo: { shape: "none", emblem: "reaper" }, style: { shoot: 0.55, hit: 0.4, fore: 0.65 }, quality: 1 },
   { id: "MIN", city: "Minnesota", name: "Lumberjacks", primary: "#1f5132", secondary: "#f1ead8", accent: "#c8372d", div: "West", logo: { shape: "shield", emblem: "lumberjack" }, style: { shoot: 0.45, hit: 0.55, fore: 0.45 }, quality: 0 },

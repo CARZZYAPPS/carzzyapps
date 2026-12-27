@@ -11,7 +11,7 @@ import { CAL, DUKE, TALK, PLAYERS, CLUBS, HOME, AWAY, fillLine } from "./comment
 import { RINK } from "./engine/data.js";
 import { FOULS } from "./engine/match.js";
 
-const VERSION = 5; // change it when the recordings change
+const VERSION = 6; // change it when the recordings change
 export const BOOTH = { cal: "Sully Donovan", duke: "Frankie Monroe" };
 
 const NOW = 0.8, SOON = 1.6;    // seconds a call about the puck can wait before it's old news
