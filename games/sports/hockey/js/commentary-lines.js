@@ -99,6 +99,13 @@ export const CAL = {
   // the clock
   under: ["We're under {n:2/5} minutes to go in this one.", "{n:2/5} minutes left, folks."],
   "!lastMinute": ["Final minute! Everybody's on their feet!", "Under a minute to go! Hang on!"],
+  periodLate: ["Not much time left here in the {o:first/second}.", "We're winding down the {o:first/second} period.", "Clock's getting low, folks. Not much left in the {o:first/second}."],
+  periodMinute: ["Final minute of the {o:first/second} period.", "Last minute here in the {o:first/second}."],
+  minuteFar: ["Final minute, and this one's all but over.", "Under a minute left. They're just playing it out now."],
+  "!minuteOT": ["Final minute of overtime! Nobody wants to go to a shootout!"],
+  seconds: ["Under {n:5/10/20/30} seconds on the clock.", "Less than {n:5/10/20/30} seconds left."],
+  "!hurry": ["Clock's running out!", "Hurry, hurry, hurry!", "Time's almost gone!"],
+  runsOut: ["And the clock's gonna run out.", "That'll just about do it for the period."],
   period1: ["There's the horn! That's one period in the books.", "And that's the end of the first. Boy, that went by quick."],
   period2: ["That'll do it for the second. Twenty minutes to settle it.", "And there's the horn. Two down, one to go."],
   "!period3": ["There's the horn, and we're not done! We are going to OVERTIME!"],
@@ -157,6 +164,7 @@ export const DUKE = {
 
   close: ["This is so tight. One bounce. That's all it's gonna be, one goofy bounce."],
   far: ["Somebody's getting an earful in that locker room. I'd stay in the hallway."],
+  periodLate: ["You do not wanna give one up right before the horn. Trust me.", "This is when I'd start looking at the clock. Every two seconds.", "Don't fall asleep now, fellas. Lots of goals go in late."],
   overtime: ["Free hockey, Sully! Free hockey! Is there anything better?"],
   shootout: ["Just you and the shooter. Everybody's staring at you. I loved it. I threw up every time, but I loved it."],
   soGood: ["He waited, and waited, and the goalie bit on it. You just can't bite."],

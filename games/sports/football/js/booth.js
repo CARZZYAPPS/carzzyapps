@@ -15,12 +15,15 @@ const CROWD_DUCK = 0.6;    // crowd volume while they talk
 // seconds it takes to read a line
 const lengthOf = (text) => 0.9 + text.split(/\s+/).length * 0.33;
 
+// A typed-in name matches a recorded one however it's written: "o'brien" and "OBRIEN" are both Obrien.
+const plain = (name) => String(name || "").normalize("NFKD").replace(/[^A-Za-z]/g, "").toLowerCase();
+
 export class Booth {
   // who: the two names. lines: what each can say. players, clubs: whose names are recorded, with home
   // and away for a club that isn't. fill: the game's fillLine. voice: { dir, version } of the recordings.
   constructor(audio, { who, lines, talk, players, clubs, home, away, fill, voice }) {
     Object.assign(this, { who, lines, topics: talk, clubs, home, away, fill });
-    this.recorded = new Set(players);
+    this.recorded = new Map(players.map((n) => [plain(n), n]));
     this.audio = audio;
     this.el = document.getElementById("booth");
     this.voice = new Voice(audio, voice);
@@ -51,7 +54,7 @@ export class Booth {
     if (!this.m) { this.voice.load(); return; }
     const names = this.rosters().flat().map((p) => p.last);
     this.voice.load(names.map((n) => this.spoken(n)));
-    this.voice.learn(names.filter((n) => n && !this.recorded.has(n)));
+    this.voice.learn(names.filter((n) => n && !this.recorded.has(plain(n))));
   }
 
   // The opening waits for its recording. Later on, a line that isn't here yet is only a caption: it would come too late.
@@ -139,7 +142,9 @@ export class Booth {
 
   // How a player's name is said: one somebody typed in goes by his number until the voice has learned it.
   spoken(last) {
-    if (!last || this.recorded.has(last) || this.voice.learned.has(last)) return last || "";
+    if (!last) return "";
+    const known = this.recorded.get(plain(last)) || (this.voice.learned.has(last) && last);
+    if (known) return known;
     for (const p of this.rosters().flat()) if (p.last === last) return `number ${p.num}`;
     return "";
   }

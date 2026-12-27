@@ -7,6 +7,11 @@ const JOIN = 0.09;        // seconds between two pieces of a sentence: a short b
 const PAUSE = 0.2;        // and after a sentence
 const NEW_NAMES = 40;     // the most typed-in names learned for one game
 const LOUD = { lo: 0.115, hi: 0.16 };   // how loud the recordings are, as in voice-src/make-voices.py
+// A name the Worker says sounds duller than the recordings around it, most of all in a shout: [kind, Hz, dB, Q].
+const TONE = {
+  lo: [["lowshelf", 300, -3], ["peaking", 2200, 9, 0.6], ["highshelf", 6500, -6]],
+  hi: [["lowshelf", 350, -7], ["peaking", 2600, 15, 0.5]],
+};
 
 export class Voice {
   // dir: the folder of the recordings. version: a number that changes when they do.
@@ -132,7 +137,9 @@ export class Voice {
       let sum = 0, n = 0;
       for (let i = a; i <= b; i++) if (Math.abs(d[i]) > 0.02) { sum += d[i] * d[i]; n++; }
       if (n) c.vol = Math.min(4, (hi ? LOUD.hi : LOUD.lo) / Math.sqrt(sum / n));
-      c.rate = this.names.rate[hi ? "hi" : "lo"];
+      c.tone = hi ? "hi" : "lo";
+      c.vol *= hi ? 0.7 : 0.85;       // what the brighter tone adds
+      c.rate = this.names.rate[c.tone];
       c.len = c.dur / c.rate;
     }
     if (this.clips.size > 150) this.clips.delete(this.clips.keys().next().value);
@@ -152,12 +159,21 @@ export class Voice {
     clips.forEach((c, i) => {
       const src = ctx.createBufferSource(), g = ctx.createGain();
       src.buffer = c.buf; src.playbackRate.value = c.rate; g.gain.value = c.vol;
-      src.connect(g); g.connect(out);
+      src.connect(g); this.tone(g, c.tone).connect(out);
       src.start(t, c.from, c.dur);
       this.playing.push({ src, g });
       t += (c.len || c.dur) + (pieces[i].end ? PAUSE : JOIN);
     });
     return t - t0;
+  }
+
+  tone(node, tone) {
+    for (const [type, hz, db, q = 1] of TONE[tone] || []) {
+      const f = this.audio.ctx.createBiquadFilter();
+      f.type = type; f.frequency.value = hz; f.gain.value = db; f.Q.value = q;
+      node.connect(f); node = f;
+    }
+    return node;
   }
 
   stop() {

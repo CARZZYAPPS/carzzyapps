@@ -33,11 +33,13 @@ OUT = os.path.join(HERE, "..", "voice")
 RATE = 24000
 TRIES = 4
 # names the model gets wrong: how to spell them so it says them right
-SAY = {"football": {}, "hockey": {
+SAY = {
     "Bauer": "Bower", "Beaulieu": "Boleyoo", "Cote": "Cotay", "Delisle": "Deleel", "Desjardins": "Dayjardan",
     "Dubois": "Doobwah", "Gagne": "Gahnyay", "Lafleche": "Laflesh", "Lavoie": "Lavwah", "Makela": "Mackella",
     "Moreau": "Morrow", "Pelletier": "Peltyay", "Thibault": "Teebo", "Tremblay": "Tromblay",
-}}[GAME]
+    "Obrien": "O'Brien", "Oconnell": "O'Connell", "Oconnor": "O'Connor", "Odonnell": "O'Donnell", "Oneal": "O'Neal", "Oneill": "O'Neill",
+    "Nguyen": "Win", "Pena": "Penya", "Nunez": "Noonyez", "Munoz": "Moonyoze", "Hebert": "Ay-bear", "Trevino": "Treveenyo", "Koch": "Coke", "Leblanc": "Luhblonk",
+}
 
 cache = sys.argv[2]
 os.makedirs(cache, exist_ok=True)

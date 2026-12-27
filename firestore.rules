@@ -203,6 +203,16 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    // Favorite games: a list of project ids, written by catalog/catalog.js.
+    match /favorites/{uid} {
+      allow get, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['games'])
+        && request.resource.data.games is list
+        && request.resource.data.games.size() <= 200;
+    }
+
     match /cremaRushYesGraphicsSaves/{playerId} {
       allow read: if request.auth != null && request.auth.uid == playerId;
       allow create, update: if request.auth != null
