@@ -7,7 +7,7 @@ import { joints } from "../../../football/js/render/body.js";
 import { buildFace } from "../../../football/js/render/face.js";
 import { recolor, shareAttributes } from "../../../football/js/render/mesh.js";
 import { contrastText } from "../../../football/js/render/textures.js";
-import { jerseyGeometry, gearGeometry, helmetGeometry, maskGeometry, visorGeometry, cageGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE } from "./body.js";
+import { jerseyGeometry, gearGeometry, helmetGeometry, maskGeometry, visorGeometry, danglerGeometry, collarGeometry, cageGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE } from "./body.js";
 import { cheerPose } from "./cellies.js";
 import { jerseyTexture, maskTexture, refereeStripes, clothTexture } from "./textures.js";
 
@@ -46,6 +46,7 @@ export class TeamLook {
     this.mStick = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, envMap: env, envMapIntensity: 0.6 });
     this.visorMats = Object.values(VISORS).map(([color, opacity]) => new THREE.MeshStandardMaterial({ color, opacity, transparent: true, roughness: 0.05, metalness: 0.5, envMap: env, envMapIntensity: 1.4, side: THREE.DoubleSide, depthWrite: false }));
     this.visor = visorGeometry();
+    this.collar = collarGeometry(); this.mCollar = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
     this.paints = { White: WHITE, Black: BLACK, "Team color": main, "Second color": ref ? WHITE : team.secondary, Wood: WOOD };
     this.shirts = new Map(); this.geos = new Map(); this.faces = new Map(); this.hats = new Map(); this.masks = new Map(); this.sticks = new Map();
   }
@@ -151,7 +152,8 @@ export class PlayerModel {
     this.helmet = new THREE.Mesh(look.helmetGeo(false), look.mHelmet); this.helmet.castShadow = shadows;
     this.visor = new THREE.Mesh(look.visor, look.visorMats[0]);
     this.face = new THREE.Mesh(new THREE.BufferGeometry(), look.mFace);
-    this.head.add(this.helmet, this.visor, this.face);
+    this.collar = new THREE.Mesh(look.collar, look.mCollar); this.collar.visible = false;
+    this.head.add(this.helmet, this.visor, this.collar, this.face);
     this.stick = new THREE.Mesh(look.stickGeo(false), look.mStick); this.stick.castShadow = shadows;
     root.add(this.stick);
     this.phase = Math.random() * 6; this.blade = V(0.2, 0, 1); this.butt = V(-0.2, 1.05, 0.25);
@@ -181,8 +183,8 @@ export class PlayerModel {
     this.jersey.material = this.look.shirt(p);
     this.face.geometry = this.look.faceGeo(look, this.bare);
     this.helmet.geometry = this.look.helmetGeo(goalie, look); this.helmet.material = this.look.hatMat(goalie, look);
-    const shield = goalie ? null : this.look.shield(look);
-    this.visor.visible = !!shield && !this.bare;
+    const shield = goalie ? { geo: this.look.dangler ||= danglerGeometry(), mat: this.look.visorMats[0] } : this.look.shield(look);
+    this.visor.visible = !!shield && !this.bare; this.collar.visible = goalie && !this.bare;
     if (shield) { this.visor.geometry = shield.geo; this.visor.material = shield.mat; }
     this.stick.geometry = this.look.stickGeo(goalie, look);
     this.stick.visible = !this.look.ref;

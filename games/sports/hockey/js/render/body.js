@@ -193,6 +193,9 @@ export function maskGeometry(detail = 1) {
     slot(0.93, s * 2.62, 0.05, 0.026); slot(0.95, s * 2.8, 0.045, 0.024);
     for (const t of [0.55, 1.35, 2.3]) dot(opening(t) + 0.055, s * t, 0.0066, "#9aa1aa", 1.004);
   }
+  // the edge and cords of the clear guard that hangs from the chin (danglerGeometry)
+  M.bar([...Array(33)].map((_, i) => { const a = i / 32 * TAU, q = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) ** 0.72; return onDangler(Math.max(-1, Math.min(1, Math.sin(a) * q)), Math.max(0, Math.min(1, 0.5 - Math.cos(a) * q / 2))); }), 0.0026, { rows: 64, cols: 5, color: "#2a2e35", uv: plain });
+  for (const s of [1, -1]) M.bar([onMask(1.02, s * 2.62, 1.01), onDangler(s * 0.62, 0.06)], 0.0028, { rows: 3, cols: 5, color: "#f1f3f5", uv: plain });
   // the cage stands off the opening. Two gaps for his eyes, closer bars below them.
   const at = ([x, y]) => {      // the spot on the shell's curve straight behind (x, y), by getting closer to it step by step
     let u = x / MASK.w, v = (y - 0.012) / MASK.up, p;
@@ -212,6 +215,20 @@ export function maskGeometry(detail = 1) {
     bar([[s * 0.078, 0.036], [s * 0.08, -0.012]]);
   }
   return M.build();
+}
+
+// The clear guard in front of a goalie's throat. across: -1 to 1, down: 0 (under the chin) to 1.
+function onDangler(across, down) {
+  const a = across * (0.72 - 0.2 * down ** 2);
+  return [Math.sin(a) * 0.108, -0.142 - down * 0.088 + 0.018 * across ** 2 * (1 - down), Math.cos(a) * 0.108 + 0.044 + down * 0.012];
+}
+// The padded collar around his neck, sloping back into his jersey, stitched in rolls.
+export function collarGeometry() {
+  const rings = [[-0.07, 0.07, -0.02], [-0.09, 0.081, -0.026], [-0.108, 0.078, -0.033], [-0.128, 0.086, -0.041], [-0.146, 0.083, -0.05], [-0.168, 0.091, -0.06], [-0.2, 0.094, -0.078]];
+  return new MeshBuilder().loft(rings.map(([y, r, z]) => [y, 0, z, r, r, r]), { seg: 26, color: "#4a505b" }).build();
+}
+export function danglerGeometry() {
+  return new MeshBuilder().grid(6, 14, (i, j) => onDangler(j / 7 - 1, i / 6)).build();
 }
 
 export function visorGeometry() {
