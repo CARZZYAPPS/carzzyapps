@@ -121,7 +121,7 @@ export class Renderer {
     root.add(sun, sun.target);
     // light from the other side of the roof, low and cool, so players stand out from the ice
     const rim = this.rim = new THREE.DirectionalLight(neon ? "#7df9ff" : "#cfe2ff", outdoor ? 0.5 : 0.9); rim.position.set(-14, 9, 20); root.add(rim);
-    this.show = outdoor ? null : new LightShow(root); this.house = 1; this.lamps = [sun, this.sky, rim].map((l) => [l, l.intensity]); // (under the open sky there are no lights to turn off)
+    this.show = outdoor ? null : new LightShow(root); this.house = 1; this.iceC = null; this.lamps = [sun, this.sky, rim].map((l) => [l, l.intensity]); // (under the open sky there are no lights to turn off)
     this.teams = [home, away];
     this.arena = new Arena(root, { home, away, style, quality: q, env });
     const o = { hi, env, texW: hi ? 768 : 384, detail: q === "low" ? 0.45 : 0.7 };
@@ -174,7 +174,7 @@ export class Renderer {
     this.seen = {}; this.lastPhase = null;
     for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) this.prep.push([s, p]);
     if (q !== "low") {
-      const m = this.mirror = new Mirror(this.gl, this.arena.ice, outdoor ? 0.55 : neon ? 1 : 0.85);
+      const m = this.mirror = new Mirror(this.gl, this.arena.ice, this.mirrorK = outdoor ? 0.55 : neon ? 1 : 0.85);
       m.show(...this.arena.mirrored, ...this.players.map((p) => p.root), this.ref.root, this.puck, this.arena.jumbo);
       for (const o of root.children) if (o.isLight) o.layers.enable(1);
     }
@@ -483,6 +483,10 @@ export class Renderer {
     this.house = F ? 0 : Math.min(1, this.house + dt / 1.1);
     if (this.house === 1 && !this.show.group.visible) return;
     this.lamps.forEach(([l, full], i) => { l.intensity = full * (DARK[i] + (1 - DARK[i]) * this.house); });
+    // in the dark the ice is nearly black, and shines
+    const ice = this.arena.ice.material; this.iceC ||= ice.color.clone();
+    ice.color.copy(this.iceC).multiplyScalar(0.3 + 0.7 * this.house);
+    if (this.mirror) this.mirror.strength = this.mirrorK * (1 + 0.9 * (1 - this.house));
     if (F) this.lit = F;
     this.show.update(this.time, 1 - this.house, this.lit.at, this.lit.teams);
   }

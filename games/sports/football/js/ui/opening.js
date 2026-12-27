@@ -79,3 +79,12 @@ export function route(points) {
 
 export const ease = (t, a = 0, b = 1) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 export const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+
+// People aren't machines: a fixed number from 0 to 1 for person i (a different one for each k), a slow wander
+// from -1 to 1 that never quite repeats, and a camera held by somebody rather than on rails.
+export const own = (i, k = 0) => { const v = Math.sin(i * 91.7 + k * 37.3 + 4.1) * 4375.5; return v - Math.floor(v); };
+export const wander = (t, seed) => Math.sin(t * 0.83 + seed * 17) * 0.55 + Math.sin(t * 1.37 + seed * 41) * 0.3 + Math.sin(t * 2.9 + seed * 7) * 0.15;
+export const handheld = (film, t, much = 1) => {
+  const m = 0.05 * much;
+  return { ...film, pos: film.pos.map((v, i) => v + wander(t * 1.2, i + 0.3) * m), look: film.look.map((v, i) => v + wander(t * 1.5, i + 5.7) * m * 1.7) };
+};

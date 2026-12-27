@@ -7,9 +7,9 @@ import { joints } from "../../../football/js/render/body.js";
 import { buildFace } from "../../../football/js/render/face.js";
 import { recolor, shareAttributes } from "../../../football/js/render/mesh.js";
 import { contrastText } from "../../../football/js/render/textures.js";
-import { jerseyGeometry, gearGeometry, helmetGeometry, visorGeometry, cageGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE } from "./body.js";
+import { jerseyGeometry, gearGeometry, helmetGeometry, maskGeometry, visorGeometry, cageGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE } from "./body.js";
 import { cheerPose } from "./cellies.js";
-import { jerseyTexture, refereeStripes, clothTexture } from "./textures.js";
+import { jerseyTexture, maskTexture, refereeStripes, clothTexture } from "./textures.js";
 
 const lum = (a) => new THREE.Color(a).getHSL({}).l;
 const far = (a, b) => { const p = new THREE.Color(a), q = new THREE.Color(b); return Math.abs(p.r - q.r) + Math.abs(p.g - q.g) + Math.abs(p.b - q.b); };
@@ -47,17 +47,28 @@ export class TeamLook {
     this.visorMats = Object.values(VISORS).map(([color, opacity]) => new THREE.MeshStandardMaterial({ color, opacity, transparent: true, roughness: 0.05, metalness: 0.5, envMap: env, envMapIntensity: 1.4, side: THREE.DoubleSide, depthWrite: false }));
     this.visor = visorGeometry();
     this.paints = { White: WHITE, Black: BLACK, "Team color": main, "Second color": ref ? WHITE : team.secondary, Wood: WOOD };
-    this.shirts = new Map(); this.geos = new Map(); this.faces = new Map(); this.hats = new Map(); this.sticks = new Map();
+    this.shirts = new Map(); this.geos = new Map(); this.faces = new Map(); this.hats = new Map(); this.masks = new Map(); this.sticks = new Map();
   }
   // The color picked for a piece of equipment, or null for the team's own.
   paint(look, k) { return this.paints[LOOK_CHOICES[k][look?.[k] || 0]] || null; }
   helmetGeo(goalie, look) {
-    const own = this.paint(look, "hHelmet"), k = `${goalie}${own}`;
+    if (goalie) return this.maskGeo ||= maskGeometry(this.detail);
+    const own = this.paint(look, "hHelmet"), k = `${own}`;
     if (!this.hats.has(k)) {
       const [shell, trim, dark, bars] = this.helmetC, C = own || shell;
-      this.hats.set(k, helmetGeometry(goalie, [C, far(C, trim) > 0.3 ? trim : far(C, shell) > 0.3 ? shell : lum(C) > 0.5 ? BLACK : WHITE, dark, bars]));
+      this.hats.set(k, helmetGeometry([C, far(C, trim) > 0.3 ? trim : far(C, shell) > 0.3 ? shell : lum(C) > 0.5 ? BLACK : WHITE, dark, bars]));
     }
     return this.hats.get(k);
+  }
+  // What his head gear is made of. A goalie's mask is painted: team colors, and the logo on both sides.
+  hatMat(goalie, look) {
+    if (!goalie) return this.mHelmet;
+    const own = this.paint(look, "hHelmet"), k = `${own}`;
+    if (!this.masks.has(k)) {
+      const [shell, trim] = this.helmetC, C = own || shell, T = this.team, two = [trim, shell, T.secondary, lum(C) > 0.5 ? BLACK : WHITE].filter((c) => c && far(C, c) > 0.45);
+      this.masks.set(k, new THREE.MeshPhysicalMaterial({ vertexColors: true, map: maskTexture(T, C, two[0], two.find((c) => far(c, two[0]) > 0.4) || two[0], this.hi ? 1024 : 512), roughness: 0.3, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, envMap: this.env, envMapIntensity: 0.9 }));
+    }
+    return this.masks.get(k);
   }
   stickGeo(goalie, look) {
     const own = this.paint(look, "hStick"), tape = this.paint(look, "hTape"), k = `${goalie}${own}${tape}`;
@@ -93,9 +104,9 @@ export class TeamLook {
     return this.faces.get(k);
   }
   // Makes what a player needs before he comes on, so the game doesn't stutter then.
-  prepare(p) { const l = lookOf(p), g = buildOf(p, l); this.faceGeo(l); this.shirt(p); this.jerseyGeo(g); this.gearGeo(g, p.pos === "G", l); this.helmetGeo(p.pos === "G", l); this.stickGeo(p.pos === "G", l); this.shield(l); }
+  prepare(p) { const l = lookOf(p), g = buildOf(p, l); this.faceGeo(l); this.shirt(p); this.jerseyGeo(g); this.gearGeo(g, p.pos === "G", l); this.helmetGeo(p.pos === "G", l); this.hatMat(p.pos === "G", l); this.stickGeo(p.pos === "G", l); this.shield(l); }
   dispose() {
-    for (const o of [...Object.values(this).flat(), ...this.shirts.values(), ...this.geos.values(), ...this.faces.values(), ...this.hats.values(), ...this.sticks.values()]) {
+    for (const o of [...Object.values(this).flat(), ...this.shirts.values(), ...this.geos.values(), ...this.faces.values(), ...this.hats.values(), ...this.masks.values(), ...this.sticks.values()]) {
       if (o?.isMaterial) { o.map?.dispose(); o.roughnessMap?.dispose(); o.dispose(); }
       if (o?.isBufferGeometry) o.dispose();
     }
@@ -169,7 +180,7 @@ export class PlayerModel {
     this.gear.geometry = this.look.gearGeo(g, goalie, look);
     this.jersey.material = this.look.shirt(p);
     this.face.geometry = this.look.faceGeo(look, this.bare);
-    this.helmet.geometry = this.look.helmetGeo(goalie, look);
+    this.helmet.geometry = this.look.helmetGeo(goalie, look); this.helmet.material = this.look.hatMat(goalie, look);
     const shield = goalie ? null : this.look.shield(look);
     this.visor.visible = !!shield && !this.bare;
     if (shield) { this.visor.geometry = shield.geo; this.visor.material = shield.mat; }
@@ -197,9 +208,9 @@ export class PlayerModel {
     const accel = dt > 0 ? THREE.MathUtils.clamp((sp - (this.lastSp ?? sp)) / dt, -20, 20) : 0; this.lastSp = sp;
     this.accel = (this.accel ?? 0) + (accel - (this.accel ?? 0)) * Math.min(1, dt * 9);
     // he strides whenever he's keeping his speed up or gaining it, and glides on both feet when he lets it go
-    const drive = sp < 0.5 || this.accel < -2 ? 0 : b.sprint || this.accel > 2.5 ? 1 : 0.8;
+    const drive = b.drive !== undefined ? b.drive : sp < 0.5 || this.accel < -2 ? 0 : b.sprint || this.accel > 2.5 ? 1 : 0.8;
     this.push = (this.push ?? 0) + (drive * (b.wind >= 0 ? 0.2 : 1) - (this.push ?? 0)) * Math.min(1, dt * 6);
-    const w = this.push * Math.min(1, sp / 1.8), was = this.phase;
+    const w = this.push * Math.min(1, sp / 1.8) * (this.goalie ? 0.72 : 1), was = this.phase;
     this.phase += (3.4 + sp * 0.28 + w * (0.8 + 2.6 * Math.max(0, 1 - sp / 5))) * dt * (sp > 0.4 ? 1 : 0);
     const s = Math.cos(this.phase), hand = b.p?.hand === "R" || this.p?.hand === "R" ? -1 : 1;
     // the end of a push, for the snow it kicks up: 1 left foot, -1 right
@@ -219,7 +230,7 @@ export class PlayerModel {
     };
     let L = leg(1), R = leg(-1);
     P.legs = 30; P.sway = sway;
-    P.pitch += Math.min(1, sp / 8) * 0.24 + w * 0.06 - (fwd < -1 ? 0.22 : 0);
+    P.pitch += Math.min(1, sp / 8) * 0.24 + w * 0.06 - (fwd < -1 ? 0.22 : 0) - (b.up || 0);
     P.twist = s * w * 0.3; P.roll = -s * w * 0.17; P.headX -= w * 0.12;      // his shoulders swing over the foot he glides on
     // where the stick is: blade on the ice in front, butt by the far hip
     // with the puck, out to the side of him, so it can be seen on his stick from behind too
@@ -304,6 +315,9 @@ export class PlayerModel {
       if (has && b.play) { P.single = false; if (!a) { blade.set(-0.3, 0, 0.95); butt.set(0.1, 1.0, 0.36); } }     // both hands on the stick
       else if (has) { P.glove = [0.2, 1.05, 0.42]; P.fly = b.holdHigh ? 0 : 0.8; }
     }
+    const gaze = b.gaze === undefined ? 0 : THREE.MathUtils.clamp(Math.atan2(Math.sin(b.gaze - b.face), Math.cos(b.gaze - b.face)), -1, 1);
+    if (b.calm) quick = this.rest(b, P, L = {}, R = {}, blade, butt, hand, dt);
+    if (b.gaze !== undefined) { P.headY = gaze; P.headX += b.nod || 0; }
     if (b.down > 0) {               // knocked over
       if (!this.wasDown) { this.wasDown = true; this.fallT = 0; const rel = (b.fell ?? 0) - b.face; this.fallDir = [Math.cos(rel), Math.sin(rel)]; }
       this.fallT += dt;
@@ -313,6 +327,24 @@ export class PlayerModel {
     } else this.wasDown = false;
     if (this.look.ref) { P.pitch = this.hold ? this.bend || 0.62 : 0.18; P.headX = this.hold ? 0.1 : -0.1; P.noStick = true; if (this.hold) quick = this.quick || 14; }
     this.apply(P, L, R, blade, butt, hand, dt, quick);
+  }
+
+  // Standing around in the opening scene: upright, his weight going from one skate to the other, skates sliding a little
+  // back and forth, breathing, now and then a tap of the stick. b.calm: 1 both hands on the stick, 2 one hand, 3 the stick across his thighs.
+  rest(b, P, L, R, blade, butt, hand, dt) {
+    const T = this.restT = (this.restT ?? this.phase * 3) + dt, q = Math.sin(T * 0.75), on = Math.sign(q) * Math.min(1, Math.abs(q) * 1.8), breath = Math.sin(T * 1.9), rock = Math.sin(T * 0.55 + 1) * 0.07;
+    const hip = 0.735 - Math.abs(on) * 0.008 + breath * 0.002, sway = on * 0.05, wide = this.goalie ? 0.12 : 0.07;
+    Object.assign(L, legTo(wide - sway, hip - (on < 0 ? 0.012 : 0), 0.04 + rock, 0.14)); Object.assign(R, legTo(wide + sway, hip - (on > 0 ? 0.012 : 0), 0.04 - rock, 0.14));
+    Object.assign(P, { legs: 7, sway, pitch: 0.17 + breath * 0.014, roll: -on * 0.045, twist: Math.sin(T * 0.4) * 0.07, headX: -0.1 + breath * 0.012, free: 0, fly: 0, slide: 0, hop: 0 });
+    const c = T % 5.2, tap = c < 0.7 ? Math.abs(Math.sin(c / 0.7 * Math.PI * 2)) * 0.13 : 0, drift = Math.sin(T * 0.6) * 0.05;
+    if (this.goalie) {
+      blade.set(-0.3 + drift, tap, 0.62); butt.set(-0.44, 1.08, 0.3); Object.assign(P, { single: true, hand: -1, grip: 0.6, glove: [0.5 + drift * 0.4, 0.86 + breath * 0.008, 0.26] });
+    } else if (b.calm === 2) {
+      blade.set(hand * (0.5 + drift), tap, 0.62); butt.set(hand * 0.3, 1.12, 0.2); Object.assign(P, { single: true, hand, grip: 0.2, glove: [-hand * 0.42, 0.84 + breath * 0.008, 0.12 + drift * 0.6] });
+    } else if (b.calm === 3) {
+      blade.set(hand * 0.86, 0.62 + drift, 0.3); butt.set(-hand * 0.42, 0.98 + drift * 0.3, 0.32);
+    } else { blade.set(hand * (0.42 + drift), tap, 0.82); butt.set(-hand * 0.16, 1.08, 0.3); }
+    return tap ? 22 : 7;
   }
 
   apply(P, L, R, blade, butt, hand, dt, quick) {

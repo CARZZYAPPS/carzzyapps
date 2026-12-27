@@ -123,6 +123,30 @@ export function clothTexture() {
 // A jersey, split like football's: front [0, .42], back [.42, .84] and sleeves [.84, 1] of its width.
 // Heights run from the hem to the collar. pattern: draws something of its own (the referee's stripes).
 export const JERSEY = { y0: 0.86, y1: 1.8, half: 0.42, front: [0, 0.42], back: [0.42, 0.84], sleeve: [0.84, 1] };
+// The paint on a goalie's mask, seen from straight ahead and spread out flat (see MASK_R in body.js): up is the top of his head.
+export function maskTexture(team, base, one, two, W = 1024) {
+  const c = canvas(W, W), g = c.getContext("2d"), R = W * 0.47 / Math.PI;
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, W);
+  g.translate(W / 2, W / 2);
+  g.beginPath(); g.arc(0, 0, W * 0.49, 0, 7); g.clip();
+  g.fillStyle = base; g.fillRect(-W / 2, -W / 2, W, W);
+  const P = (out, turn) => [Math.sin(turn) * out * R, -Math.cos(turn) * out * R], shape = (list, color) => { g.fillStyle = color; g.beginPath(); list.forEach(([a, b, c1, d], i) => { if (!i) g.moveTo(...P(a, b)); else if (c1 === undefined) g.lineTo(...P(a, b)); else g.quadraticCurveTo(...P(a, b), ...P(c1, d)); }); g.closePath(); g.fill(); };
+  for (const s of [1, -1]) {
+    // two blades of color sweep back from over his eyes, and two from his chin
+    for (const [color, k] of [[two, 0.09], [one, 0]]) {
+      shape([[0.3, s * (0.02 - k)], [0.9, s * (0.3 - k), 2.3, s * (0.62 - k)], [2.4, s * (0.98 + k)], [1.3, s * (0.8 + k), 0.55, s * (0.95 + k)]], color);
+      shape([[0.45, s * 3.14], [0.8, s * (2.5 - k), 2.2, s * (2.25 - k)], [2.2, s * (2.75 + k)], [1.4, s * 2.95, 1.25, s * 3.14]], color);
+    }
+  }
+  // a stripe over the top
+  for (const [color, w] of [[two, 0.17], [base, 0.12]]) { g.fillStyle = color; g.beginPath(); g.moveTo(-w * R * 0.35, -0.5 * R); g.lineTo(-w * R, -2.9 * R); g.lineTo(w * R, -2.9 * R); g.lineTo(w * R * 0.35, -0.5 * R); g.fill(); }
+  // the logo on both sides, upright when seen from the side
+  if (team.id || team.logo || team.name) for (const s of [1, -1]) { g.save(); g.translate(...P(1.36, s * 1.6)); g.scale(1, 1.25); drawLogo(g, 0, 0, 0.36 * R, team); g.restore(); }
+  // a little shade where the shell turns away, so its shape reads
+  const a = g.createRadialGradient(0, 0, R * 0.4, 0, 0, R * 3); a.addColorStop(0, "rgba(255,255,255,0.08)"); a.addColorStop(0.5, "rgba(0,0,0,0)"); a.addColorStop(1, "rgba(0,0,0,0.3)");
+  g.fillStyle = a; g.fillRect(-W / 2, -W / 2, W, W);
+  return texture(c, 4);
+}
 export function jerseyTexture({ team, num, name, bg, fg, outline, trim, W = 512, pattern }) {
   const H = W / 2, c = canvas(W, H), g = c.getContext("2d");
   const span = JERSEY.y1 - JERSEY.y0, px = H / span, Y = (y) => H * (1 - (y - JERSEY.y0) / span), sx = (W * 0.42 / (JERSEY.half * 2)) / px;
