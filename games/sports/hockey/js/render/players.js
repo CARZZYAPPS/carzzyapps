@@ -118,6 +118,7 @@ const buildOf = (p, look) => (p.pos === "G" ? 1.2 : Math.round(Math.min(1.25, Ma
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ankle = V(), t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
 const UPPER = 0.33, FORE = 0.36, FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+const GET_UP = 0.95;      // seconds it takes to get back up, at the end of being down
 const THIGH = 0.45, SHIN = 0.49 - ANKLE;
 
 // Hip and knee angles that put the left ankle at (x, -h, z) from the hip, with the leg turned out by `turn`.
@@ -321,14 +322,46 @@ export class PlayerModel {
     if (b.calm) quick = this.rest(b, P, L = {}, R = {}, blade, butt, hand, dt);
     if (b.gaze !== undefined) { P.headY = gaze; P.headX += b.nod || 0; }
     if (b.down > 0) {               // knocked over
-      if (!this.wasDown) { this.wasDown = true; this.fallT = 0; const rel = (b.fell ?? 0) - b.face; this.fallDir = [Math.cos(rel), Math.sin(rel)]; }
-      this.fallT += dt;
-      const u = Math.min(1, this.fallT / 0.28) * (b.down < 0.35 ? b.down / 0.35 : 1);
-      P.rx = this.fallDir[0] * 1.45 * u; P.rz = -this.fallDir[1] * 1.45 * u; P.lift = 0.2 * u;
-      P.pitch = 0.1; blade.set(hand * 0.8, 0.9, 0.7); butt.set(-hand * 0.2, 1.3, 0.45); L = { x: -0.5, z: 0.3, kn: 0.9 }; R = { x: 0.1, z: 0.2, kn: 0.5 };
-    } else this.wasDown = false;
+      if (!this.wasDown || b.down > this.wasDown + 0.1) { this.fallT = 0; this.fallDir = Math.atan2(Math.sin((b.fell ?? 0) - b.face), Math.cos((b.fell ?? 0) - b.face)); }
+      this.wasDown = b.down; this.fallT += dt;
+      ({ L, R } = this.getUp(P, 1 - Math.min(1, b.down / GET_UP), Math.min(1, this.fallT / 0.28), L, R, blade, butt, hand)); quick = 22;
+    } else this.wasDown = 0;
     if (this.look.ref) { P.pitch = this.hold ? this.bend || 0.62 : 0.18; P.headX = this.hold ? 0.1 : -0.1; P.noStick = true; if (this.hold) quick = this.quick || 14; }
     this.apply(P, L, R, blade, butt, hand, dt, quick);
+  }
+
+  // Lying on the ice and getting up. e: how far along he is (0: still lying, 1: back on his skates), u: how far he has fallen.
+  // He rolls onto his front, gets on his knees with a hand on the ice, puts one skate under him and pushes himself up.
+  getUp(P, e, u, L, R, blade, butt, hand) {
+    const ease = THREE.MathUtils.smoothstep, mix = THREE.MathUtils.lerp, v = (x, y, z) => ({ x, y, z });
+    const leg = (x, z, kn) => ({ x, y: 0, z, kn, bow: -z * 0.45 }), near = (l, r) => (hand > 0 ? [l, r] : [r, l]);
+    const [KL, KR] = near(leg(0.12, 0.14, 1.62), leg(0.02, 0.14, 1.52)), [HL, HR] = near(leg(0.05, 0.12, 1.5), leg(-1.4, 0.12, 1.45));
+    // face down, his stick is out past his head: in front of him there's only ice
+    const flat = Math.max(0, Math.cos(this.fallDir)) ** 0.5 * ease(u, 0.3, 1);
+    const poses = [
+      // lying where he fell
+      { t: 0, pitch: 0.1, headX: -0.32, lift: 0.2, blade: v(hand * mix(0.8, 0.7, flat), mix(0.9, 2.6, flat), mix(0.7, 0.08, flat)), butt: v(-hand * 0.2 * (1 - flat), mix(1.3, 1.6, flat), mix(0.45, 0.14, flat)), glove: v(-hand * 0.35, mix(1.0, 1.75, flat), mix(0.5, 0.12, flat)), L: leg(-0.5, 0.3, 0.9), R: leg(0.1, 0.2, 0.5) },
+      // on his knees, one hand on the ice and the stick flat in the other
+      { t: 0.5, pitch: 1.2, headX: -0.5, lift: -0.08, blade: v(hand * 0.75, 0.16, 1.35), butt: v(hand * 0.24, 0.3, 0.45), glove: v(-hand * 0.24, 0.2, 0.62), L: KL, R: KR },
+      // one skate under him, a hand on that knee
+      { t: 0.74, pitch: 0.72, headX: -0.4, lift: -0.05, blade: v(hand * 0.6, 0.02, 1.0), butt: v(hand * 0.26, 0.75, 0.3), glove: v(-hand * 0.2, 0.68, 0.46), L: HL, R: HR },
+      // and up, into whatever he does next
+      { t: 1, pitch: P.pitch, headX: P.headX, lift: 0, blade: v(blade.x, blade.y, blade.z), butt: v(butt.x, butt.y, butt.z), glove: v(-hand * 0.2, 0.95, 0.42), L: { y: 0, bow: -L.z * 0.45, ...L }, R: { y: 0, bow: -R.z * 0.45, ...R } },
+    ];
+    const n = e < poses[1].t ? 0 : e < poses[2].t ? 1 : 2, A = poses[n], B = poses[n + 1], k = ease(e, n ? A.t : 0.12, B.t);
+    const between = (a, b) => Object.fromEntries(Object.keys(a).map((q) => [q, mix(a[q], b[q], k)]));
+    for (const q of ["pitch", "headX", "lift"]) P[q] = mix(A[q], B[q], k);
+    blade.copy(between(A.blade, B.blade)); butt.copy(between(A.butt, B.butt));
+    const g = between(A.glove, B.glove); P.glove = [g.x, g.y, g.z];
+    P.single = e > 0 && e < 0.92; P.hand = hand; P.grip = 0.12; P.free = 0; P.twist = P.roll = P.sway = 0;
+    P.kneel = e < 0.8 ? (hand > 0 ? [1, e < 0.6] : [e < 0.6, 1]) : null;
+    // rolling over: he turns toward the way he fell, which puts his chest to the ice, and back as he stands up
+    this.turn = THREE.MathUtils.clamp(this.fallDir, -2, 2) * ease(e, 0, 0.36) * (1 - ease(e, 0.5, 1));
+    // tilted over toward where he fell, whichever way he's turned
+    const a = 1.45 * u * (1 - ease(e, 0.14, 0.52)), d = this.fallDir - this.turn;
+    P.rz = -Math.asin(Math.sin(a) * Math.sin(d)); P.rx = Math.atan2(Math.sin(a) * Math.cos(d), Math.cos(a)); P.lift *= e > 0 ? 1 : u;
+    P.legs = 26;
+    return { L: between(A.L, B.L), R: between(A.R, B.R) };
   }
 
   // Standing around in the opening scene: upright, his weight going from one skate to the other, skates sliding a little

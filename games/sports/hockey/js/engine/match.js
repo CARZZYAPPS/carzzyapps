@@ -825,7 +825,7 @@ export class Match {
       this.emit("steal", { side: b.side, i: b.i, id: b.p.id });
     } else {
       this.emit("poke", { side: b.side, i: b.i });
-      if (trips) { this.knock(o, b.vx * 0.3, b.vz * 0.3, 0.9); this.foul(b, this.rng() < 0.8 ? "trip" : "hook"); }
+      if (trips) { this.knock(o, b.vx * 0.3, b.vz * 0.3, 1.3); this.foul(b, this.rng() < 0.8 ? "trip" : "hook"); }
     }
   }
   loose(vx, vz) {
@@ -861,7 +861,7 @@ export class Match {
       this.emit("bump", { side: a.side, i: a.i, x: b.x, z: b.z });
     } else {
       const big = f > 0.72 && rel > 6;
-      this.knock(b, dx / d * (3 + rel * 0.45), dz / d * (3 + rel * 0.45), big ? 1.5 : 1.0);
+      this.knock(b, dx / d * (3 + rel * 0.45), dz / d * (3 + rel * 0.45), big ? 1.9 : 1.45);
       if (p.owner === b.i) this.loose(b.vx * 0.5 + (this.rng() - 0.5) * 4, b.vz * 0.5 + (this.rng() - 0.5) * 4);
       a.vx *= 0.5; a.vz *= 0.5;
       this.st(a.p).hit++; this.tstats[a.side].hits++;
