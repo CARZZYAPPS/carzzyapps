@@ -689,6 +689,7 @@ class App {
     const P = this.match?.puck, playing = this.mode === "game" && !this.tutorial && !this.replay && ["live", "shootout"].includes(this.match?.phase), near = playing ? P.z * this.match.att(0) : 0;
     this.audio.buzz = near > RINK.BLUE && (P.owner >= 0 ? P.owner < 6 : P.side === 0) ? 0.45 + 0.55 * Math.min(1, (near - RINK.BLUE) / (RINK.GOAL - RINK.BLUE)) : 0;
     this.booth.update(dt, { inGame: this.mode === "game", watching: this.mode === "game" && !this.replay && (!this.paused || !!this.online), top: !!this.hud.modal });
+    if (this.mode === "game" && !this.replay && !this.tutorial) this.audio.countdown(this.match);
     this.audio.update(dt);
   }
 

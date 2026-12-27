@@ -1301,6 +1301,7 @@ class App {
     }
     this.renderer.frame(dt, view);
     this.booth.update(dt, { inGame: this.mode === "game", watching: this.mode === "game" && !this.replay && (!this.paused || !!this.online), top: !!(this.hud.pc || this.hud.modal) });
+    if (this.mode === "game" && !this.replay && !this.tutorial) this.audio.countdown(this.match);
     this.audio.update(dt);
   }
 
