@@ -7,7 +7,7 @@
 // The voices are the ones in Workers AI that sound most like each game's play-by-play man. Said once, a
 // name is kept in Cloudflare's cache. Only signed-in players can ask, a limited number a minute, because
 // every new name costs a little and the picture check (picture-check.js) shares the same AI allowance.
-// Without an idToken only TEST_NAME is said, to check that this works.
+// Without an idToken only TEST_NAMES are said, to check that this works.
 
 import { verifyIdToken } from "./shared-session.js";
 import { isInappropriate } from "../auth/name-filter.js";
@@ -15,7 +15,7 @@ import { isInappropriate } from "../auth/name-filter.js";
 const MODEL = "@cf/deepgram/aura-2-en";
 const SPEAKERS = { football: "hermes", hockey: "atlas" };
 const VERSION = 1;               // change it when a voice or the wording changes
-const TEST_NAME = "Zyxwv";
+const TEST_NAMES = ["Castellanos", "Okonkwo", "Whitfield"];
 const NAME = /^\p{L}[\p{L}\p{M}'’. -]{0,19}$/u;
 
 export const nameRoutes = {
@@ -25,7 +25,7 @@ export const nameRoutes = {
     const speaker = Object.hasOwn(SPEAKERS, body.game) ? SPEAKERS[body.game] : null, tone = body.tone === "hi" ? "hi" : "lo";
     if (!speaker || !NAME.test(name)) return reply({ error: "Bad name" }, 400);
     let who = request.headers.get("CF-Connecting-IP") || "test";
-    if (name !== TEST_NAME) {
+    if (!TEST_NAMES.includes(name)) {
       if (typeof body.idToken !== "string") return reply({ error: "Missing idToken" }, 400);
       try { who = (await verifyIdToken(body.idToken)).sub; } catch { return reply({ error: "Invalid idToken" }, 401); }
       if (isInappropriate(name)) return reply({ error: "not-allowed" }, 422);
