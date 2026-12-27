@@ -63,6 +63,9 @@
 ## Football replays
 - Good plays by either team are replayed by themselves just before the whistle phase ends (`autoReplay` in `games/sports/football/js/main.js`), unless the "Replays after good plays" setting (`replays`) is off; never online or in the tutorial. Which plays count (`goodPlay`), which moments are shown (`clipsFor`) and the slow motion (`speedAt`) are in `js/replay.js`; the camera angles are `SHOTS` in `js/render/renderer.js`. The game stands still during one, so no clock runs. A new kind of moment needs its engine event in `REPLAY_MARKS`. Y still replays the whole last play. After changing `goodPlay`, check how often it happens: about 1 play in 6.
 
+## Crowds (football and hockey)
+- The fans are the home team's, whichever team the player is: they jump and cheer only for what's good for the home team, and when the visitors score only a few get up (`fansOf` in `games/sports/football/js/main.js`, `calm` in its `render/renderer.js`, `happy` in hockey's `render/renderer.js`). At football's Carzzy Cup both teams have fans.
+
 ## Football saves
 - Be a Pro is a career over many seasons: a second league saved next to the franchise, marked by `L.pro` (`games/sports/football/js/engine/season.js`). A trade request can change `L.userTeam` mid-season, so never assume it is the club he started with. Signed-in saves are fields of `footballSaves/{uid}` (`profile`, `season`, `live`, `proSeason`, `proLive`); a new field must be added to `games/sports/football/js/cloud.js` and `firestore.rules`.
 

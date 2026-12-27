@@ -241,7 +241,7 @@ export class Renderer {
   // Effects for something that happened (an event from the match).
   event(e, M) {
     const p = M.puck;
-    if (e.t === "goal") { const A = M.att(e.side); this.arena.goal(A); this.shake = 0.5; this.excite = 1; this.spray(p.x, A * GOAL, 0, 0, 24, 5); }
+    if (e.t === "goal") { const A = M.att(e.side); this.arena.goal(A); this.shake = 0.5; this.excite = e.side === 0 ? 1 : Math.min(this.excite, 0.3); this.spray(p.x, A * GOAL, 0, 0, 24, 5); }
     else if (e.t === "hit") { this.shake = Math.max(this.shake, e.big ? 0.4 : 0.18); this.spray(e.x, e.z, 0, 0, e.big ? 34 : 16, 3); this.excite = Math.max(this.excite, e.big ? 0.75 : 0.5); }
     else if (e.t === "save") { this.excite = Math.max(this.excite, e.great ? 0.8 : 0.5); this.spray(p.x, p.z, 0, 0, 8); }
     else if (e.t === "post") { this.excite = Math.max(this.excite, 0.8); this.shake = Math.max(this.shake, 0.15); }
@@ -406,7 +406,9 @@ export class Renderer {
     this.stepPool(this.bits, dt, 7, 0.8); this.stepPool(this.paper, dt, 2.2, 1.4);
     dt = real;
     this.setCamera(dt, M, side, ctrl);
-    this.excite += ((M.phase === "goal" || M.phase === "final" ? 0.95 : 0.16 + (Math.abs(p.z) > 14 * SCALE ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
+    // the fans are the home team's: when the visitors score or win, only a few get up
+    const happy = M.phase === "goal" ? M.scorerBody < 6 : M.winner === 0;
+    this.excite += ((M.phase === "goal" || M.phase === "final" ? (happy ? 0.95 : 0.2) : 0.16 + (Math.abs(p.z) > 14 * SCALE ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
     this.arena.update(dt, this.time, this.excite, this.camera, { puck: p, close: !!this.mode && this.mode !== "orbit" && this.settings.quality === "high" && this.ease < 2, teams: this.teams, score: M.score, clock: M.so ? "SO" : fmtClock(M.clock), period: M.periodName, msg: o.msg || (M.phase === "goal" ? "GOAL!" : M.onPP?.(0) || M.onPP?.(1) ? "POWER PLAY" : "") });
     const cz = clamp(this.look.z, -L + 11, L - 11);
     this.sun.position.set(6, 30, cz + 5); this.sun.target.position.set(0, 0, cz);
