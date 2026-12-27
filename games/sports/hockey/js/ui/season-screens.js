@@ -25,6 +25,10 @@ const swatch = (t) => h("span", { style: { display: "inline-block", width: "10px
 
 Object.assign(Screens.prototype, {
   save() { this.app.saveLeague(); },
+  async confirmDelete(L) {
+    if (!(await confirmModal(L.pro ? "Delete your career?" : "Delete your season?", `${L.pro ? "Your player, his stats" : "Your club, its roster"} and history will be erased for good. Your coach level and achievements are kept.`, { ok: "Delete", danger: true }))) return;
+    this.app.deleteLeague(L); toast(L.pro ? "Career deleted." : "Season deleted."); this.show("main");
+  },
   editLook(player, team, onSave) { openLookEditor({ player, team, audio: this.audio, models: { TeamLook, PlayerModel }, gear: gearFor(player.pos), body: STANDING, onSave }); },
   // The options both kinds of season share.
   seasonOpts(c) {
@@ -139,10 +143,7 @@ Object.assign(Screens.prototype, {
           title: "Customize your team", team: T, others: L.teams.filter((t) => t !== T), original: TEAMS.find((d) => d.id === T.id) || null, shownOn: SHOWN_ON,
           save: (v) => { S.setTeamIdentity(L, T.id, v); this.save(); }, reset: () => { S.resetTeamIdentity(L, T.id); this.save(); }, back: () => this.show("hub"),
         }), "btn small"),
-        this.btn(icon("trash"), async () => {
-          if (!(await confirmModal(L.pro ? "Delete your career?" : "Delete your season?", `${L.pro ? "Your player, his stats" : "Your club, its roster"} and history will be erased for good. Your coach level and achievements are kept.`, { ok: "Delete", danger: true }))) return;
-          this.app.deleteLeague(L); toast(L.pro ? "Career deleted." : "Season deleted."); this.show("main");
-        }, "btn small", { "aria-label": L.pro ? "Delete career" : "Delete season", title: L.pro ? "Delete career" : "Delete season" })), bar, body));
+        this.btn(icon("trash"), () => this.confirmDelete(L), "btn small", { "aria-label": L.pro ? "Delete career" : "Delete season", title: L.pro ? "Delete career" : "Delete season" })), bar, body));
     draw();
     this.keyHandler = (code) => {
       if (code === "Escape") { this.show("main"); return true; }
