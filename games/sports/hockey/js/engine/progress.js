@@ -73,6 +73,7 @@ export const DEFAULT_SETTINGS = {
   commentary: "voice", commentaryVol: 1, // the commentators: "voice" (spoken, with captions), "text" (captions only) or "off"
   mouseSteer: true, shadows: true, quality: "high", hints: true, minimap: true, replays: true, opening: true, shootoutGoalie: true, playGoalie: false,
   penalties: true, offside: true, icing: true, autoChange: true, shake: true,
+  celebration: "random", // after your goals: an id in CELLIES, or "random"
 };
 
 export function xpForLevel(level) { return 250 + (level - 1) * 150; }

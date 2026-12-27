@@ -49,6 +49,7 @@ export class Match {
     this.teams = [cfg.home, cfg.away];
     this.rng = mulberry32(cfg.seed ?? (Math.random() * 2 ** 31) | 0);
     this.human = [...this.cfg.human];
+    this.celebrations = [null, null];   // the goal celebration each side's person picked (an id), or null for any
     this.score = [0, 0];
     this.byPeriod = [[0], [0]];
     this.period = 1;
@@ -318,6 +319,9 @@ export class Match {
   startCelly(b) {
     let v = Math.floor(this.rng() * (CELLIES.length - 1));
     if (v >= this.celly && this.celly >= 0) v++;                   // never the same one twice in a row
+    // unless the person playing picked one; in Be a Pro it's only for your own player
+    const pro = this.cfg.pro, picked = this.human[b.side] && (!pro || b.p?.id === pro.id) ? CELLIES.findIndex((c) => c.id === this.celebrations[b.side]) : -1;
+    if (picked >= 0) v = picked;
     this.celly = v;
     b.act = { k: "cheer", t: 0, v }; b.down = 0; b.wind = -1; b.dekeT = 0;
   }

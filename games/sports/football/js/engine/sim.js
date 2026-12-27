@@ -1662,7 +1662,7 @@ export const SIM = {
     if (this.yfog(c.team, c.z + f * 0.35) >= 100 && Math.abs(c.x) <= HALF_W && Math.abs(c.z) <= END) {
       this.endPlay({ kind: "td", team: c.team, z: c.z, x: c.x, text: this.describe("td", c) });
       // no celebrating a touchdown a flag took away
-      if (this.play.tdScored) { c.state = "celebrate"; c.stT = 3; }
+      if (this.play.tdScored) { c.state = "celebrate"; c.stT = 3; c.cele = this.celebrationOf(c); }
       return;
     }
     // out of bounds

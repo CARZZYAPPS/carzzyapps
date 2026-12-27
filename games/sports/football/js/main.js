@@ -606,7 +606,7 @@ class App {
     if (!this.replayBuf.length) this.replayBoard = this.hud.boardOf(m);
     const bodies = m.bodies.map((b) => ({
       idx: b.idx, team: b.team, rp: b.rp, slot: b.slot, pos: b.pos, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, face: b.face,
-      state: b.state, stT: b.stT, anim: b.anim, engaged: b.engaged, hasBall: b.hasBall, jukeSide: b.jukeSide, fall: b.fall, key: 0, ctrl: false, sprinting: b.sprinting,
+      state: b.state, stT: b.stT, cele: b.cele, anim: b.anim, engaged: b.engaged, hasBall: b.hasBall, jukeSide: b.jukeSide, fall: b.fall, key: 0, ctrl: false, sprinting: b.sprinting,
     }));
     const B = m.ball;
     const ball = {
@@ -995,7 +995,7 @@ class App {
           for (const a of inp.pressed) o.remotePresses.add(a);
           if (inp.mouse?.clicked) o.remoteClick = true;
           const n = typeof msg.n === "number" ? msg.n : 0;
-          if (n >= o.remoteN) { o.remote = inp; o.remoteN = n; o.remoteAt = performance.now(); }
+          if (n >= o.remoteN) { o.remote = inp; o.remoteN = n; o.remoteAt = performance.now(); this.match.celebrations[1 - this.match.userTeam] = inp.celebration; }
         }
         break;
       case "cmd":
@@ -1132,7 +1132,7 @@ class App {
     // otherwise as often as the database path allows. Presses and clicks go reliably.
     const fast = room?.hasFast;
     if (room && now - o.sentAt >= (fast ? 0 : SEND_LIVE[room.linkKind])) {
-      const msg = packInput(live, o.presses, o.click, this.settings.autoSwitch);
+      const msg = packInput(live, o.presses, o.click, this.settings.autoSwitch, this.settings.celebration);
       const key = JSON.stringify(msg);
       const must = o.presses.size || o.click;
       // (fast: a message every frame, so the host's ack says exactly which steering it has used)
@@ -1277,6 +1277,7 @@ class App {
         this.acc += dt;
         let steps = 0;
         m.autoSwitch = !!this.settings.autoSwitch;
+        if (m.userTeam >= 0) m.celebrations[m.userTeam] = this.settings.celebration;
         if (live.mouse?.clicked) this.heldClick = true;
         const quiet = { ...live, pressed: new Set(), mouse: live.mouse ? { ...live.mouse, clicked: false } : null };
         while (this.acc >= STEP && steps < 8) {

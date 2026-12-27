@@ -72,6 +72,7 @@ export const DEFAULT_SETTINGS = {
   volume: 0.7, music: 0.4, camera: "behind", defenseView: "facing", showRoutes: true, autoSwitch: true, quarterMin: 4, difficulty: 1,
   fieldStyle: "classic", ballFx: "none", shadows: true, quality: "high", hints: true, minimap: true, replays: true, opening: true,
   commentary: "voice", commentaryVol: 1, // the commentators: "voice" (spoken, with captions), "text" (captions only) or "off"
+  celebration: "random", // after your touchdowns: an id in TD_CELEBRATIONS, or "random"
   onlinePro: true, // your Be a Pro player joins your team online
   // custom camera: height and distance in yards, angle 0 = straight behind, 90 = from the sideline
   camHeight: 10, camDist: 16, camAngle: 0,

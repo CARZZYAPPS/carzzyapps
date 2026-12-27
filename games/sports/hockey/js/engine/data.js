@@ -19,9 +19,10 @@ export const CELLY = 3.6, BUMPS = 3.7;
 // where the bench players sit (their middle, along the boards) and how far apart
 export const BENCH_Z = 6, BENCH_GAP = 1.25;
 // go: how he moves meanwhile (see celebrate in match.js). The poses are in render/cellies.js, by place in this list, so only add at the end.
+// name: what the settings call it.
 export const CELLIES = [
-  { id: "arms", go: "curve" }, { id: "pump", go: "slide" }, { id: "kneeslide", go: "slide" }, { id: "bow", go: "glide" }, { id: "ear", go: "curve" }, { id: "ride", go: "curve" },
-  { id: "guitar", go: "glide" }, { id: "sword", go: "glide" }, { id: "glass", go: "glass" }, { id: "plane", go: "curve" }, { id: "point", go: "glide" }, { id: "salute", go: "glide" },
+  { id: "arms", name: "Arms up", go: "curve" }, { id: "pump", name: "Fist pump on one knee", go: "slide" }, { id: "kneeslide", name: "Knee slide", go: "slide" }, { id: "bow", name: "Archer", go: "glide" }, { id: "ear", name: "Can't hear you", go: "curve" }, { id: "ride", name: "Ride the stick", go: "curve" },
+  { id: "guitar", name: "Air guitar", go: "glide" }, { id: "sword", name: "Sword fighter", go: "glide" }, { id: "glass", name: "Jump into the glass", go: "glass" }, { id: "plane", name: "Airplane", go: "curve" }, { id: "point", name: "Point to the sky", go: "glide" }, { id: "salute", name: "Salute the fans", go: "glide" },
 ];
 export const FISTS = 12, HUG = 13;               // only teammates do these two
 export const MATE_CELLIES = [0, 10, FISTS];

@@ -33,7 +33,7 @@ export function packState(m, guest, events, ack = 0) {
   const B = m.ball;
   const bodies = m.bodies.map((b) => [
     rosterIndex(m, b), b.slot, b.key, r2(b.x), r2(b.y), r2(b.z), r1(b.vx), r1(b.vz), r2(b.face), b.state, b.anim || "",
-    (b.hasBall ? 1 : 0) | (b.sprinting ? 2 : 0) | (b.engaged ? 4 : 0), b.jukeSide || 0, Math.round(b.rp ? m.energy.get(b.rp.id) ?? 100 : 100), r1(b.stT || 0),
+    (b.hasBall ? 1 : 0) | (b.sprinting ? 2 : 0) | (b.engaged ? 4 : 0), b.jukeSide || 0, Math.round(b.rp ? m.energy.get(b.rp.id) ?? 100 : 100), r1(b.stT || 0), b.cele ?? -1,
   ]);
   const pass = B.pass ? { kind: B.pass.kind, lateral: !!B.pass.lateral, tx: B.pass.tx, tz: B.pass.tz } : null;
   const ball = [B.st, r2(B.x), r2(B.y), r2(B.z), r2(B.vx), r2(B.vy), r2(B.vz), B.spin || 0, bodyRef(m, B.holder), B.lastTeam];
@@ -101,17 +101,17 @@ export function unpackInput(msg) {
     mx: msg.mx || 0, mz: msg.mz || 0, sprint: !!msg.sp, pressed: new Set(msg.pr || []), held: new Set(msg.hd || []),
     screenRight: msg.sr ? { x: msg.sr[0], z: msg.sr[1] } : { x: -1, z: 0 },
     mouse: msg.ms ? { x: msg.ms[0], z: msg.ms[1], held: !!msg.ms[2], clicked: !!msg.ms[3], pick: msg.ms[4] ?? -1 } : null,
-    autoSwitch: !!msg.as,
+    autoSwitch: !!msg.as, celebration: typeof msg.ce === "string" ? msg.ce : null,
   };
 }
 
 // ---------------------------------------------------------------- guest: packing controls
-export function packInput(inp, presses, click, autoSwitch, n = 0) {
+export function packInput(inp, presses, click, autoSwitch, celebration, n = 0) {
   const ms = inp.mouse && (inp.mouse.held || click) && inp.mouse.x != null
     ? [r2(inp.mouse.x), r2(inp.mouse.z), inp.mouse.held ? 1 : 0, click ? 1 : 0, inp.mouse.pick ?? -1] : click ? [null, null, 0, 1, -1] : 0;
   return {
     t: "in", n, mx: r3(inp.mx), mz: r3(inp.mz), sp: inp.sprint ? 1 : 0, pr: [...presses], hd: [...inp.held],
-    sr: inp.screenRight ? [r3(inp.screenRight.x), r3(inp.screenRight.z)] : null, ms, as: autoSwitch ? 1 : 0,
+    sr: inp.screenRight ? [r3(inp.screenRight.x), r3(inp.screenRight.z)] : null, ms, as: autoSwitch ? 1 : 0, ce: celebration,
   };
 }
 
@@ -145,7 +145,7 @@ export class Mirror extends SnapshotBuffer {
       if (rp !== b.rp) { b.rp = rp; b.pos = rp ? rp.pos : ""; b.num = rp ? rp.num : 0; b.R = rp ? { ...rp.r } : {}; }
       const jump = Math.hypot(a[3] - b.x, a[5] - b.z) > 4;
       b.slot = a[1]; b.key = a[2]; b.x = a[3]; b.y = a[4]; b.z = a[5]; b.vx = a[6]; b.vz = a[7]; b.face = a[8]; b.state = a[9]; b.anim = a[10];
-      b.hasBall = !!(a[11] & 1); b.sprinting = !!(a[11] & 2); b.eng = a[11] & 4 ? {} : null; b.engBy = []; b.jukeSide = a[12]; b.stT = a[14];
+      b.hasBall = !!(a[11] & 1); b.sprinting = !!(a[11] & 2); b.eng = a[11] & 4 ? {} : null; b.engBy = []; b.jukeSide = a[12]; b.stT = a[14]; b.cele = a[15] ?? -1;
       if (rp) m.energy.set(rp.id, a[13]);
       b.ctrl = i === st.ctl;
       if (jump) b.resetHist(); else b.pushHist();

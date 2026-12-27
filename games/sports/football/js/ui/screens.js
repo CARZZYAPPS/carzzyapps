@@ -1,6 +1,6 @@
 // Menu screens: main menu, quick game setup, season (setup, hub, draft), postgame, profile, settings, help.
 import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal, shareCodeModal } from "./dom.js";
-import { TEAMS, DIFFICULTIES, WEATHERS, makeTeam, makePlayer, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS, POSITIONS, positionsOf, posLabel } from "../engine/data.js";
+import { TEAMS, DIFFICULTIES, WEATHERS, TD_CELEBRATIONS, makeTeam, makePlayer, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS, POSITIONS, positionsOf, posLabel } from "../engine/data.js";
 import { XFACTORS, ABILITIES, xfactorFor, starsOf } from "../engine/xfactors.js";
 import { loadLogoImage } from "../render/logos.js";
 import { LESSONS } from "../tutorial.js";
@@ -1591,7 +1591,10 @@ export class Screens {
       h("div", { class: "opt" }, h("label", null, "Control hints"), yesno("hints")),
       h("div", { class: "opt" }, h("label", null, "Auto-switch players"), yesno("autoSwitch")),
       h("div", { class: "small muted", style: { margin: "10px 0" } }, "Off: you keep the same player until you switch yourself, even on handoffs, catches, fumbles and kicks. You still take over a teammate who gets the ball or is thrown to."),
-      h("div", { class: "opt" }, h("label", null, "Minimap"), yesno("minimap"))), h("div", { class: "panel" },
+      h("div", { class: "opt" }, h("label", null, "Minimap"), yesno("minimap")),
+      h("div", { class: "opt" }, h("label", null, "Touchdown celebration"), h("select", { "aria-label": "Touchdown celebration", on: { change: (e) => { st.celebration = e.target.value; this.audio.ui("click"); save(); } } },
+        [{ id: "random", name: "Random" }, ...TD_CELEBRATIONS].map((c) => h("option", { value: c.id, selected: c.id === st.celebration }, c.name)))),
+      h("div", { class: "small muted", style: { margin: "10px 0" } }, "What your players do after a touchdown, online too. In Be a Pro, only your own player does it.")), h("div", { class: "panel" },
       h("h3", null, "Camera"),
       h("div", { class: "opt" }, h("label", null, "Camera"), camSeg),
       h("div", { class: "opt" }, h("label", null, "Replays after good plays"), yesno("replays")),

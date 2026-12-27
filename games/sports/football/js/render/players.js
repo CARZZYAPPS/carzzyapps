@@ -350,9 +350,10 @@ export class PlayerModel {
     } else if (st === "stumble") {
       pitch = 0.6 + Math.sin(this.stateT * 12) * 0.1 * Math.min(1, (this.moveSp ?? 0) / 1.5); lSh = -1.8; rSh = 0.8; bodyY = 0.85;
     } else if (st === "celebrate") {
-      // each player has his own celebration and his own timing, and switches to another every few seconds
-      const T = this.stateT + this.celeOff;
-      const kind = (this.celeKind + Math.floor(T / 3.2)) % 5;
+      // each player has his own celebration and his own timing, and switches to another every few seconds,
+      // unless the person playing picked one (b.cele)
+      const picked = b.cele >= 0, T = this.stateT + (picked ? 0 : this.celeOff);
+      const kind = picked ? b.cele : (this.celeKind + Math.floor(T / 3.2)) % 5;
       twist = 0; headPitch = 0;
       lLeg = 0.05; rLeg = -0.05; lKnee = rKnee = 0.15; lShZ = 0.15; rShZ = -0.15; pitch = 0;
       if (kind === 0) {

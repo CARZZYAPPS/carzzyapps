@@ -1,7 +1,7 @@
 // The match engine: rules, clock, downs, play setup, CPU play calling and stats.
 // It has no rendering code, so it also runs headless (tests and simulations).
 import { clamp, lerp, dist, gauss, mulberry32, pick, weightedPick, chance, fmtClock, ordinal } from "./util.js";
-import { overall, depthChart, chosenSpots, DIFFICULTIES, shortName, ensureAttrs, positionsOf, SIDE_OF, STARTERS } from "./data.js";
+import { overall, depthChart, chosenSpots, DIFFICULTIES, TD_CELEBRATIONS, shortName, ensureAttrs, positionsOf, SIDE_OF, STARTERS } from "./data.js";
 import { XFACTORS, ABILITIES, starsOf, judgeXFactor } from "./xfactors.js";
 import {
   FORMATIONS, OFF_PLAY_BY_ID, audiblePlays, DEF_PLAY_BY_ID, OFF_PLAYS, DEF_PLAYS, ROUTES, ZONES, COVERAGES,
@@ -51,6 +51,7 @@ export class Body {
     this.sprinting = false;
     this.anim = "";
     this.leftField = false;
+    this.cele = -1;       // the touchdown celebration picked for him (a place in TD_CELEBRATIONS), or -1 for his own
   }
   r(a) { return this.R[a] ?? 50; }
   zone(id) { return this.xf === id; }
@@ -101,6 +102,7 @@ export class Match {
     this.userTeam = opts.user ?? 0;
     // two-player game: both teams are played by people (online multiplayer)
     this.humans = !!opts.humans;
+    this.celebrations = [null, null]; // the touchdown celebration each team's person picked (an id), or null for any
     this.diff = DIFFICULTIES[opts.difficulty ?? 1];
     this.qtrLen = Math.round((opts.qtrMin ?? 4) * 60);
     this.playoff = !!opts.playoff;
@@ -235,6 +237,11 @@ export class Match {
   latOf(x) { return -(x - this.origin.x) * this.origin.f; }
   depthOf(z) { return (z - this.origin.z) * this.origin.f; }
   teamBodies(t) { return t === 0 ? this.bodies.slice(0, 11) : this.bodies.slice(11); }
+  // The celebration picked for whoever just scored, or -1. In Be a Pro it's only for your own player.
+  celebrationOf(b) {
+    if (!this.isUser(b.team) || (this.pro && b.rp?.id !== this.pro.id)) return -1;
+    return TD_CELEBRATIONS.findIndex((c) => c.id === this.celebrations[b.team]);
+  }
   isUser(team) { return this.humans ? team === 0 || team === 1 : this.userTeam === team; }
   // ---------------- Be a Pro
   proPlayer() { return this.pro ? this.teams[this.userTeam].def.roster.find((p) => p.id === this.pro.id) || null : null; }
@@ -369,7 +376,7 @@ export class Match {
     b.vx = 0; b.vz = 0; b.y = 0;
     b.state = "ok"; b.stT = 0; b.eng = null; b.engBy = []; b.beatT = 0; b.immuneT = 0; b.tackleCd = 0; b.moveCd = 0;
     b.hasBall = false; b.secureT = 0; b.key = 0; b.look = null; b.ctrl = false; b.burst = 1; b.distRun = 0; b.role = { type: "idle" };
-    b.leftField = false; b.anim = ""; b.desX = 0; b.desZ = 0; b.sprinting = false;
+    b.leftField = false; b.anim = ""; b.cele = -1; b.desX = 0; b.desZ = 0; b.sprinting = false;
     b.userDriven = false; b.autoRun = false; b.inputThisFrame = false; b.hitStick = false; b.tackleLog = []; b.shed = 0;
     b.blockTarget = null; b.jukeSide = 0; b.downOn = null; b.stuckT = 0; b.fall = 1; b.pumpBite = null;
     b.move = null; b.rushCd = 0; b.lastMove = null; b.moveAt = null; b.slip = 0;

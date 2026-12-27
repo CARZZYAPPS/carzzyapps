@@ -95,8 +95,9 @@ class App {
     this.booth.configure({ mode: st.commentary, vol: st.commentaryVol });
     this.renderer.settings = st;
     this.renderer.resize();
-    if (this.match) this.match.autoChange = this.autoChange();
+    if (this.match) { this.match.autoChange = this.autoChange(); this.pickCelebration(); }
   }
+  pickCelebration() { if (this.side >= 0) this.match.celebrations[this.side] = this.settings.celebration; }
   autoChange() { const a = [true, true]; if (this.side >= 0 && !this.settings.autoChange && !this.gameCfg?.pro) a[this.side] = false; return a; }
 
   // Two CPU teams play behind the menus.
@@ -129,7 +130,7 @@ class App {
     const resumed = !!M;
     M ||= new Match(mc);
     this.match = M;
-    M.autoChange = this.autoChange();
+    M.autoChange = this.autoChange(); this.pickCelebration();
     if (!resumed && !this.online && cfg.mode !== "tutorial" && st.playGoalie) { M.playGoalie(side, true); M.drain(); }
     if (this.online) {
       Object.assign(this.online, { presses: new Set(), sentAt: 0, sentKey: "", sendAt: 0, ev: [], statsKey: "", statsAt: 0, remote: null, remoteAt: 0, remotePresses: new Set(), remoteN: 0, n: 0, relBase: null, keyAt: 0, rtt: null, pingAt: 0, lagQ: [], share: new SharedReplay(), tapeT: 0 });
@@ -605,7 +606,7 @@ class App {
         const inp = unpackInput(m), n = typeof m.n === "number" ? m.n : 0;
         // presses always count; steering only from a newer message (fast ones can arrive out of order)
         for (const a of inp.pressed) o.remotePresses.add(a);
-        if (n >= o.remoteN) { o.remote = inp; o.remoteN = n; o.remoteAt = performance.now(); this.match.autoChange[1] = !!m.ac; }
+        if (n >= o.remoteN) { o.remote = inp; o.remoteN = n; o.remoteAt = performance.now(); this.match.autoChange[1] = !!m.ac; this.match.celebrations[1] = typeof m.ce === "string" ? m.ce : null; }
       } else if (m.t === "po" && typeof m.c === "number") {
         const rtt = Math.min(1500, Math.max(0, performance.now() - m.c));
         o.rtt = o.rtt == null ? rtt : o.rtt * 0.8 + rtt * 0.2;
@@ -658,7 +659,7 @@ class App {
     for (const a of inp.pressed) o.presses.add(a);
     let sent = false;
     if (room && now - o.sentAt >= (fast ? 0 : SEND_LIVE[room.linkKind])) {
-      const m = packInput(inp, o.presses, this.settings.autoChange), key = JSON.stringify(m), must = o.presses.size;
+      const m = packInput(inp, o.presses, this.settings.autoChange, this.settings.celebration), key = JSON.stringify(m), must = o.presses.size;
       if (must || fast || key !== o.sentKey || now - o.sentAt > 1000) {
         m.n = ++o.n; sent = true;
         if (must) room.send(m); else room.sendFast(m);

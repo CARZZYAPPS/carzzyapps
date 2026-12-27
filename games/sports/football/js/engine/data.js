@@ -418,6 +418,11 @@ export const DIFFICULTIES = [
   { id: 3, name: "Legend", cpu: 10, user: -4, react: 0.68, qbIQ: 1.0, desc: "Elite CPU. Every mistake gets punished." },
 ];
 
+// Touchdown celebrations to choose from in the settings. The poses are in render/players.js, by place in this list, so only add at the end.
+export const TD_CELEBRATIONS = [
+  { id: "jump", name: "Jump for joy" }, { id: "pump", name: "Fist pumps" }, { id: "wave", name: "Wave to the crowd" }, { id: "point", name: "Point to the sky" }, { id: "clap", name: "Clap and bounce" },
+];
+
 export const WEATHERS = [
   { id: "clear", name: "Clear" },
   { id: "cloudy", name: "Overcast" },
