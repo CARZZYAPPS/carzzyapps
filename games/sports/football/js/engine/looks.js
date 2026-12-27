@@ -82,12 +82,20 @@ function hashSkin(id) {
   return n % DEFAULT_SKINS;
 }
 
+// Hockey players' tones: [index in SKIN_TONES, how many in 100], about the mix in the pro leagues.
+const HOCKEY_POS = new Set(["C", "LW", "RW", "D", "G"]);
+const HOCKEY_SKINS = [[6, 25], [0, 45], [1, 20], [2, 4], [3, 2], [4, 2], [5, 2]];
+function hockeySkin(id) {
+  let n = mulberry32(hashString("skin" + id))() * 100;
+  return (HOCKEY_SKINS.find(([, share]) => (n -= share) < 0) || HOCKEY_SKINS[0])[0];
+}
+
 const isIndex = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
 
 // A player's full look: { skin, h, w, face, hair, ... }, every value safe to use.
 export function lookOf(p) {
   const id = String(p.id ?? "").replace(/^q/, ""); // quick games put a q before season players' ids (clubTeam)
-  const skin = isIndex(p.skin, SKIN_TONES.length) ? p.skin : hashSkin(id);
+  const skin = isIndex(p.skin, SKIN_TONES.length) ? p.skin : HOCKEY_POS.has(p.pos) ? hockeySkin(id) : hashSkin(id);
   const rng = mulberry32(hashString("look" + id));
   const out = { skin, ...randomBuild(rng, p.pos), ...randomFace(rng, skin) };
   for (const k in COUNTS) out[k] ??= 0; // plain, or what the game gives him

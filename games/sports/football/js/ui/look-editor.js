@@ -54,6 +54,7 @@ export function openLookEditor({ player, team, audio, onSave, models = FOOTBALL,
   const apply = () => {
     model.setHelmet(helmet);
     model.setPlayer({ ...player, skin: look.skin, look });
+    model.animate(body, 0.05, false); // a new build needs its pose worked out again
   };
   try {
     r = previewRenderer();
@@ -70,7 +71,9 @@ export function openLookEditor({ player, team, audio, onSave, models = FOOTBALL,
     const w = stage.clientWidth, hh = stage.clientHeight;
     if (!w || !hh) return;
     const size = r.getSize(new THREE.Vector2());
-    if (size.x !== w || size.y !== hh) { r.setSize(w, hh); camera.aspect = w / hh; camera.updateProjectionMatrix(); }
+    if (size.x !== w || size.y !== hh) r.setSize(w, hh);
+    // checked on its own: the renderer keeps its size from last time, but the camera is new each time
+    if (camera.aspect !== w / hh) { camera.aspect = w / hh; camera.updateProjectionMatrix(); }
     model.root.rotation.y = yaw;
     model.root.updateMatrixWorld(true);
     if (view === "face") {
