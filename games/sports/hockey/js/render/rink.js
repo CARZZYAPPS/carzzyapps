@@ -1,7 +1,7 @@
 // The arena: ice, boards, glass, nets, benches, stands, crowd and the scoreboard over center ice.
 import * as THREE from "three";
 import { buildCrowd, makeStepsGeometry } from "../../../football/js/render/crowd.js";
-import { RINK, BENCH_Z } from "../engine/data.js";
+import { RINK, BENCH_Z, netDepth } from "../engine/data.js";
 import { iceTexture, boardsTexture, canvas, texture, drawScoreboard, ICE } from "./textures.js";
 
 const { L, W, R, GOAL, NET_W, NET_H, NET_D } = RINK;
@@ -20,15 +20,23 @@ export function outline(out = 0, seg = 12) {
 // There's no glass in front of the benches: this far to each side of a bench's middle.
 const OPEN = 4.7, inOpening = (x, z) => x < -W + 0.5 && Math.abs(Math.abs(z) - BENCH_Z) < OPEN;
 // A wall following the outline between two heights. open: with the gaps at the benches.
-function wall(out, y0, y1, per, open = false) {
+// split: into this many equal parts along it, each with its own copy of the picture and material 0 or 1 by turns.
+function wall(out, y0, y1, per, open = false, split = 0) {
   const pts = outline(out), pos = [], uv = [], nor = [], idx = [];
   if (open) {
     const i = pts.findIndex((p, n) => n && p[0] < -W && pts[n - 1][0] < -W && pts[n - 1][1] - p[1] > L), a = pts[i - 1];
     pts.splice(i, 0, ...[BENCH_Z + OPEN, BENCH_Z - OPEN, OPEN - BENCH_Z, -OPEN - BENCH_Z].map((z) => [a[0], z, a[2], a[3], a[4] + a[1] - z]));
   }
-  pts.forEach((p, i) => { for (const y of [y0, y1]) { pos.push(p[0], y, p[1]); uv.push(p[4] / per, y === y0 ? 0 : 1); nor.push(-p[2], 0, -p[3]); } if (i && !(open && inOpening(p[0], (p[1] + pts[i - 1][1]) / 2) && Math.abs(p[1] - pts[i - 1][1]) < OPEN * 2 + 0.1)) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
+  const len = pts.at(-1)[4] / (split || 1), groups = [];
+  for (let k = 1; k < split; k++) {
+    const i = pts.findIndex((p) => p[4] > k * len), a = pts[i - 1], b = pts[i], t = (k * len - a[4]) / (b[4] - a[4]);
+    if (t > 1e-4) pts.splice(i, 0, a.map((v, n) => v + (b[n] - v) * t));
+  }
+  if (split) per = len;
+  pts.forEach((p, i) => { if (i && split) { const m = Math.floor((p[4] + pts[i - 1][4]) / 2 / len); (groups[m] ||= [idx.length, 0])[1] += 6; } for (const y of [y0, y1]) { pos.push(p[0], y, p[1]); uv.push(p[4] / per, y === y0 ? 0 : 1); nor.push(-p[2], 0, -p[3]); } if (i && !(open && inOpening(p[0], (p[1] + pts[i - 1][1]) / 2) && Math.abs(p[1] - pts[i - 1][1]) < OPEN * 2 + 0.1)) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  groups.forEach(([from, n], i) => g.addGroup(from, n, i % 2));
   return g;
 }
 function ledge(a, b, y) {
@@ -51,11 +59,11 @@ export class Arena {
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getY(i); P.setXYZ(i, x, 0, z); uv.push((x + W) / (2 * W), 1 - (z + L) / (2 * L)); }
     ig.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     ig.setIndex([...ig.index.array].reverse()); ig.computeVertexNormals();
-    this.ice = add(ig, new THREE.MeshStandardMaterial({ map: iceTexture(home, style, hi), roughness: S.rough, metalness: 0.0, envMap: env, envMapIntensity: neon ? 1.2 : 0.6 }), true);
+    this.ice = add(ig, new THREE.MeshStandardMaterial({ map: iceTexture(home, style, hi), color: neon ? "#ffffff" : "#e4edf5", roughness: Math.max(0.42, S.rough), metalness: 0, envMap: env, envMapIntensity: neon ? 1.2 : 0.6 }), true);
     if (neon) { this.ice.material.emissiveMap = this.ice.material.map; this.ice.material.emissive = new THREE.Color("#ffffff"); this.ice.material.emissiveIntensity = 0.55; }
     // ---- boards and glass
-    const total = outline(0).at(-1)[4];
-    add(wall(0, 0, BOARD_H, total / 2), new THREE.MeshStandardMaterial({ map: boardsTexture(home, neon), roughness: 0.4, side: THREE.DoubleSide, envMap: env, envMapIntensity: 0.4, ...(neon ? { emissive: 0xffffff, emissiveIntensity: 0.35 } : {}) }), true).material.emissiveMap = neon ? boardsTexture(home, neon) : null;
+    const sheets = [0, 1].map((n) => { const map = boardsTexture(home, neon, n, hi); return new THREE.MeshStandardMaterial({ map, roughness: 0.32, side: THREE.DoubleSide, envMap: env, envMapIntensity: 0.5, ...(neon ? { emissive: 0xffffff, emissiveIntensity: 0.35, emissiveMap: map } : {}) }); });
+    this.mirrored = [add(wall(0, 0, BOARD_H, 1, false, 4), sheets, true)];
     add(ledge(0, 0.16, BOARD_H), new THREE.MeshStandardMaterial({ color: home.primary, roughness: 0.35, side: THREE.DoubleSide }), true);
     add(wall(0.16, 0, BOARD_H, 9), new THREE.MeshStandardMaterial({ color: "#2a2f38", side: THREE.DoubleSide }));
     if (!outdoor) {
@@ -84,11 +92,12 @@ export class Arena {
       if (hi) add(wall(18.8, 9.6, 11.6, 20), wm);
       add(wall(hi ? 27.5 : 16, hi ? 17 : 7, 30, 20), new THREE.MeshBasicMaterial({ color: "#10151f", side: THREE.DoubleSide, fog: false }));
     }
-    this.crowd = buildCrowd(root, { home, away, night: true, sections, density: quality === "low" ? density * 0.55 : density, light: true });   // the simple fans: they're a long way off, and thousands of better ones slow the game down
+    this.crowd = buildCrowd(root, { home, away, night: true, sections, density: quality === "low" ? density * 0.55 : density, light: true, near: 5 });   // the simple fans: they're a long way off, and thousands of better ones slow the game down
     const cm = this.crowd?.blocks[0]?.mesh.material;
-    if (cm) cm.color.set(outdoor ? "#b9c0c8" : "#8a8f9c");
+    if (cm) cm.color.set(outdoor ? "#b9c0c8" : "#7c818e");
     // ---- nets
     this.nets = [1, -1].map((s) => this.net(s, S.red));
+    this.mirrored.push(...this.nets.map((n) => n.g));
     this.lamps = [1, -1].map((s) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 10), new THREE.MeshStandardMaterial({ color: "#5c0d10", emissive: "#ff1a1a", emissiveIntensity: 0.05 }));
       m.position.set(0, GLASS_H + 0.25, s * (L + 0.1)); root.add(m);
@@ -111,10 +120,10 @@ export class Arena {
     this.jumbo.position.y = 14; this.jumbo.visible = !outdoor; root.add(this.jumbo);
     // ---- roof lights, or the evening sky with falling snow
     if (!outdoor) {
-      const lm = new THREE.MeshBasicMaterial({ color: neon ? "#8f7bff" : "#ffffff" }), beam = new THREE.MeshStandardMaterial({ color: "#1b2029" });
+      const lm = new THREE.MeshBasicMaterial({ color: neon ? new THREE.Color(1.6, 1.2, 4) : new THREE.Color(3.2, 3.3, 3.5) }), beam = new THREE.MeshStandardMaterial({ color: "#1b2029" });
       const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, 0.15, 0.7), lm, 40), m = new THREE.Matrix4(); let c = 0;
       for (const x of [-15, -8, 8, 15]) for (let i = 0; i < 10; i++) im.setMatrixAt(c++, m.makeTranslation(x, 24, (i / 4.5 - 1) * (L + 3)));
-      root.add(im);
+      root.add(im); this.mirrored.push(im);
       for (const x of [-15, -8, 8, 15]) boxAt(0.3, 0.3, L * 2 + 16, x, 24.4, 0, beam);
     } else {
       const n = hi ? 900 : 350, pos = new Float32Array(n * 3);
@@ -135,25 +144,40 @@ export class Arena {
     tube([[-w, 0, 0], [-w, h * 0.5, 0], [-w, h, 0]], 0.045); tube([[w, 0, 0], [w, h * 0.5, 0], [w, h, 0]], 0.045); tube([[-w - 0.02, h, 0], [0, h, 0], [w + 0.02, h, 0]], 0.045);
     const white = new THREE.MeshStandardMaterial({ color: "#e8ebee", roughness: 0.4 });
     tube([[-w, 0.03, 0], [-w - 0.08, 0.03, d * 0.6], [-w * 0.6, 0.03, d], [0, 0.03, d], [w * 0.6, 0.03, d], [w + 0.08, 0.03, d * 0.6], [w, 0.03, 0]], 0.035, white);
-    // netting: over the top, down the back and the sides
-    const q = [], line = (a, b) => q.push(...a, ...b), topD = d * 0.45;
-    const back = (u, v) => [(-1 + 2 * u) * w * 1.0, h * (1 - v), topD + (d - topD) * Math.sin(v * Math.PI / 2) - (Math.abs(u - 0.5) * 2) ** 4 * 0.2 * v];
-    const N = 18, K = 12, rows = (f, a, b) => { for (let i = 0; i <= a; i++) for (let j = 0; j < b; j++) line(f(i / a, j / b), f(i / a, (j + 1) / b)); for (let j = 0; j <= b; j++) for (let i = 0; i < a; i++) line(f(i / a, j / b), f((i + 1) / a, j / b)); };
-    rows(back, N, K); rows((u, v) => [(-1 + 2 * u) * w, h, v * topD], N, 5);
-    for (const x of [-1, 1]) rows((u, v) => { const z = u * (topD + (d - topD) * Math.sin(v * Math.PI / 2) - 0.2 * v); return [x * w, h * (1 - v), z]; }, 8, K);
-    const ng = new THREE.BufferGeometry(); ng.setAttribute("position", new THREE.Float32BufferAttribute(q, 3));
-    const net = new THREE.LineSegments(ng, new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55 }));
-    g.add(net);
+    // netting: over the top, down the back and the sides, as white cord on see-through sheets
+    const pos = [], uv = [], idx = [], N = 20, K = 12, topD = netDepth(h);
+    const sheet = (f, a, b, ru, rv) => { const k = pos.length / 3; for (let i = 0; i <= a; i++) for (let j = 0; j <= b; j++) { pos.push(...f(i / a, j / b)); uv.push(i / a * ru, j / b * rv); if (i && j) { const q = k + i * (b + 1) + j; idx.push(q, q - 1, q - b - 2, q, q - b - 2, q - b - 1); } } };
+    sheet((u, v) => [(-1 + 2 * u) * w, h * (1 - v), netDepth(h * (1 - v)) - (Math.abs(u - 0.5) * 2) ** 4 * 0.2 * v], N, K, 7, 5);
+    sheet((u, v) => [(-1 + 2 * u) * w, h, v * topD], N, 4, 7, 2);
+    for (const x of [-1, 1]) sheet((u, v) => [x * w, h * (1 - v), u * (netDepth(h * (1 - v)) - 0.2 * v)], 8, K, 4, 5);
+    const ng = new THREE.BufferGeometry(); ng.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); ng.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); ng.setIndex(idx);
+    ng.computeVertexNormals();
+    const net = new THREE.Mesh(ng, new THREE.MeshBasicMaterial({ map: cordTexture(), color: "#dfe4e8", transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    net.renderOrder = 4; g.add(net);
     g.position.z = s * GOAL; if (s < 0) g.rotation.y = Math.PI;
     this.root.add(g);
-    return { g, net, t: 0 };
+    return { g, net, t: 0, s, rest: ng.attributes.position.array.slice(), hit: new THREE.Vector3() };
   }
   // The net bulges and the light comes on when a goal goes in at this end (1 or -1).
-  goal(end) { const i = end > 0 ? 0 : 1; this.nets[i].t = 0.7; this.lamps[i].t = 4; }
+  goal(end) { const i = end > 0 ? 0 : 1; this.nets[i].t = 1.6; this.nets[i].hit.set(0, 0, 0); this.lamps[i].t = 4; }
+  // The netting gives where the puck hits it, shakes and settles.
+  shakeNet(n, dt, puck) {
+    if (n.t <= 0) return;
+    const was = n.t;
+    n.t = Math.max(0, n.t - dt);
+    if (puck && !n.hit.z && puck.z * n.s > GOAL + netDepth(puck.y) - 0.25) { n.hit.set(puck.x * n.s, puck.y, (puck.z * n.s) - GOAL); n.t = was; }
+    if (!n.hit.z) return;
+    const u = 1.6 - n.t, k = n.t ? 0.3 * Math.exp(-u * 3.2) * Math.cos(u * 15) : 0, P = n.net.geometry.attributes.position, h = n.hit;
+    for (let i = 0; i < P.count; i++) {
+      const x = n.rest[i * 3], y = n.rest[i * 3 + 1], z = n.rest[i * 3 + 2], a = k * Math.exp(-((x - h.x) ** 2 + (y - h.y) ** 2 + (z - h.z) ** 2) * 3.5) * Math.min(1, y * 5) * Math.min(1, z * 3);
+      P.setXYZ(i, x, y + a * 0.25, z + a);
+    }
+    P.needsUpdate = true;
+  }
 
   update(dt, time, excite, camera, v) {
-    this.crowd?.update(time, excite, camera);
-    for (const n of this.nets) { n.t = Math.max(0, n.t - dt); n.net.scale.z = 1 + Math.sin(n.t * 14) * n.t * 0.35; }
+    this.crowd?.update(time, excite, camera, v?.close);
+    for (const n of this.nets) this.shakeNet(n, dt, v?.puck);
     for (const l of this.lamps) { l.t = Math.max(0, l.t - dt); const on = l.t > 0 ? 0.6 + 0.4 * Math.sin(time * 16) : 0; l.m.material.emissiveIntensity = 0.05 + on * 4; l.glow.material.opacity = on * 0.75; l.glow.quaternion.copy(camera.quaternion); l.m.visible = camera.position.distanceTo(l.m.position) > 9; }
     if (this.jumbo.visible) this.jumbo.children.forEach((c) => { c.visible = camera.position.y < 11.5 || Math.hypot(camera.position.x, camera.position.z) > 14; });
     const key = v && [v.score.join(), v.clock, v.period, v.msg].join("|");
@@ -182,6 +206,15 @@ function joined(list) {
   return g;
 }
 const seen = new THREE.Frustum(), clip = new THREE.Matrix4(), ball = new THREE.Sphere();
+// The cord of a goal net: a diamond mesh, a few holes to a picture.
+function cordTexture() {
+  const c = canvas(256, 256), g = c.getContext("2d");
+  g.strokeStyle = "#fff"; g.lineWidth = 7; g.lineCap = "round";
+  for (let i = -4; i <= 4; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64 + 256, 256); g.moveTo(i * 64 + 256, 0); g.lineTo(i * 64, 256); g.stroke(); }
+  const t = texture(c, 8);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
 let glow = null;
 export function glowTexture() {
   if (glow) return glow;

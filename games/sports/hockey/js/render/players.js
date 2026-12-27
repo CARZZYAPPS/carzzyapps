@@ -1,7 +1,7 @@
 // Animated hockey players, goalies and the referee. The legs skate (the planted foot stays on the ice), and the
 // arms reach for wherever the stick is, so shots, passes and pokes only have to say where the stick goes.
 import * as THREE from "three";
-import { DEKE_REACH, dekeCut } from "../engine/data.js";
+import { DEKE_REACH, dekeCut, carrySide } from "../engine/data.js";
 import { SKIN_TONES, lookOf, bodyScale } from "../../../football/js/engine/looks.js";
 import { joints } from "../../../football/js/render/body.js";
 import { buildFace } from "../../../football/js/render/face.js";
@@ -9,14 +9,14 @@ import { recolor, shareAttributes } from "../../../football/js/render/mesh.js";
 import { contrastText } from "../../../football/js/render/textures.js";
 import { jerseyGeometry, gearGeometry, helmetGeometry, visorGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE } from "./body.js";
 import { cheerPose } from "./cellies.js";
-import { jerseyTexture, refereeStripes } from "./textures.js";
+import { jerseyTexture, refereeStripes, clothTexture } from "./textures.js";
 
 const lum = (a) => new THREE.Color(a).getHSL({}).l;
 const far = (a, b) => { const p = new THREE.Color(a), q = new THREE.Color(b); return Math.abs(p.r - q.r) + Math.abs(p.g - q.g) + Math.abs(p.b - q.b); };
 const WHITE = "#f2f4f6", BLACK = "#15171a";
 const shapes = new Map();
 const shape = (k, make) => { if (!shapes.has(k)) shapes.set(k, make()); return shapes.get(k); };
-const ROUGH = { skin: 0.62, pants: 0.7, stripe: 0.6, sock: 0.9, band: 0.75, boot: 0.35, steel: 0.2, glove: 0.55, palm: 0.75, pad: 0.6, trim: 0.55 };
+const ROUGH = { skin: 0.62, pants: 0.86, stripe: 0.8, sock: 0.95, band: 0.85, boot: 0.35, steel: 0.2, glove: 0.74, palm: 0.75, pad: 0.6, trim: 0.55 };
 
 // A team's uniform. The home team wears its color, the visitors white. env: reflections. ref: the officials.
 export class TeamLook {
@@ -37,19 +37,19 @@ export class TeamLook {
     const rough = new Uint8Array(PARTS.length * 4);
     PARTS.forEach((p, i) => rough.set([0, Math.round(ROUGH[p] * 255), p === "steel" ? 220 : 0, 255], i * 4));
     const rt = new THREE.DataTexture(rough, PARTS.length, 1); rt.needsUpdate = true;
-    this.mGear = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, roughnessMap: rt, metalness: 1, metalnessMap: rt, envMap: env, envMapIntensity: 0.55 });
+    this.mGear = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, roughnessMap: rt, metalness: 1, metalnessMap: rt, envMap: env, envMapIntensity: 0.4 });
     this.mFace = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, envMap: env, envMapIntensity: 0.4 });
     this.mHelmet = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.05, envMap: env, envMapIntensity: 0.9 });
     this.mStick = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, envMap: env, envMapIntensity: 0.6 });
     this.mVisor = new THREE.MeshStandardMaterial({ color: "#cfe3f2", opacity: 0.22, transparent: true, roughness: 0.05, metalness: 0.5, envMap: env, envMapIntensity: 1.4, side: THREE.DoubleSide, depthWrite: false });
     this.helmets = [helmetGeometry(false, this.helmetC), helmetGeometry(true, this.helmetC)];
-    this.sticks = [stickGeometry(false, [ref ? "#444" : dark, WHITE, "#1b1d20"]), stickGeometry(true, [pad, BLACK, WHITE])];
+    this.sticks = [stickGeometry(false, ["#1a1c20", "#e9ecef", "#1b1d20"]), stickGeometry(true, [pad, BLACK, WHITE])];
     this.visor = visorGeometry();
     this.shirts = new Map(); this.geos = new Map(); this.faces = new Map();
   }
   shirt(p) {
     const k = this.ref ? "ref" : `${p.num}|${p.last}`;
-    if (!this.shirts.has(k)) this.shirts.set(k, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, envMap: this.env, envMapIntensity: 0.35, map: jerseyTexture({ ...this.jersey, num: this.ref ? null : p.num, name: p.last, W: this.texW }) }));
+    if (!this.shirts.has(k)) this.shirts.set(k, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, envMap: this.env, envMapIntensity: 0.3, normalMap: clothTexture(), normalScale: new THREE.Vector2(0.55, 0.55), map: jerseyTexture({ ...this.jersey, num: this.ref ? null : p.num, name: p.last, W: this.texW }) }));
     return this.shirts.get(k);
   }
   jerseyGeo(g) { const k = "j" + g; if (!this.geos.has(k)) this.geos.set(k, shape(k + this.detail, () => jerseyGeometry(g, this.detail)).clone()); return this.geos.get(k); }
@@ -194,10 +194,11 @@ export class PlayerModel {
     P.pitch += Math.min(1, sp / 8) * 0.24 + w * 0.06 - (fwd < -1 ? 0.22 : 0);
     P.twist = s * w * 0.3; P.roll = -s * w * 0.17; P.headX -= w * 0.12;      // his shoulders swing over the foot he glides on
     // where the stick is: blade on the ice in front, butt by the far hip
-    const blade = t1.set(hand * 0.24, 0.0, 0.92), butt = t2.set(-hand * 0.24, 1.02, 0.3);
+    // with the puck, out to the side of him, so it can be seen on his stick from behind too
+    const cut = dekeCut(b);
+    const blade = t1.set(hand * (has ? carrySide(cut) - 0.1 : 0.32), 0.0, has ? 0.8 : 0.9), butt = t2.set(-hand * 0.2, 1.04, 0.32);
     if (!has) { blade.x += s * w * 0.3; blade.z += 0.12 * w; butt.x += s * w * 0.1; }      // the stick swings with his strides
     if (has && sp > 1) blade.x += Math.sin(this.phase * 2) * 0.07;
-    const cut = dekeCut(b);
     // a hard stop: he throws himself sideways and digs both blades in
     this.brake = (this.brake ?? 0) + ((!has && !cut && !this.goalie && !this.look.ref && this.accel < -7 && sp > 1.2 && fwd > 0 ? 1 : 0) - (this.brake ?? 0)) * Math.min(1, dt * 11);
     this.turn = hand * this.brake * 1.15;
@@ -217,22 +218,22 @@ export class PlayerModel {
       // A slap shot (or waiting to hit a pass): the stick goes high behind him as he turns and loads his back leg, then
       // he steps into it and it comes down through the puck.
       const u = b.wind >= 0 ? THREE.MathUtils.smoothstep(b.wind, 0, 0.5) : 0.75, d = b.wind >= 0 ? b.swing || 0 : 0, c = u * (1 - d);
-      blade.set(hand * (0.26 + 0.74 * u * (1 - d ** 1.5)), 1.85 * u * (1 - d) ** 2, 0.8 - 1.5 * c);
+      blade.set(hand * (0.48 + 0.52 * u * (1 - d ** 1.5)), 1.85 * u * (1 - d) ** 2, 0.8 - 1.5 * c);
       butt.set(-hand * (0.16 - 0.12 * c), 1.08 + 0.24 * c, 0.34);
       P.twist = hand * (0.95 * c - 0.3 * d); P.roll = hand * 0.12 * c; P.pitch += 0.1 * d; P.headX = -0.3;
       foot(true, legTo(0.15, 0.58 + 0.02 * d, -0.22 * u - 0.08 * d, 0.35)); foot(false, legTo(0.13, 0.58 - 0.09 * c, 0.1 + 0.24 * u, 0.1));
       P.legs = 18; quick = d ? 48 : 16;
     } else if (b.wind >= 0) {       // a wrist shot: he draws the puck back along the ice
       const u = Math.min(1, b.wind * 3);
-      blade.set(hand * (0.24 + 0.16 * u), 0, 0.92 - 0.42 * u); butt.set(-hand * 0.12, 1.06, 0.36); P.twist = hand * 0.4 * u;
+      blade.set(hand * (0.5 + 0.08 * u), 0, 0.8 - 0.26 * u); butt.set(-hand * 0.12, 1.06, 0.36); P.twist = hand * 0.4 * u;
     } else if (a?.k === "slap") {   // the follow-through, high across his body
       const f = THREE.MathUtils.smoothstep(k, 0, 0.2);
-      blade.set(hand * (0.26 - 1.0 * f), 0.05 + 1.4 * f * f, 0.95 + 0.25 * Math.sin(f * Math.PI)); butt.set(-hand * 0.2, 1.1 + 0.1 * f, 0.36);
+      blade.set(hand * (0.48 - 1.2 * f), 0.05 + 1.4 * f * f, 0.95 + 0.25 * Math.sin(f * Math.PI)); butt.set(-hand * 0.2, 1.1 + 0.1 * f, 0.36);
       P.twist = -hand * (0.3 + 0.45 * f); P.pitch += 0.14; quick = 32;
       foot(true, legTo(0.17, 0.6 - 0.07 * f, -0.3 - 0.12 * f, 0.45)); foot(false, legTo(0.12, 0.57, 0.26, 0.1)); P.legs = 18;
     } else if (a?.k === "wrist") {
       const f = Math.max(0, Math.min(1, (k - 0.04) / 0.18));
-      blade.set(hand * (0.3 - 0.6 * f), 0.05 + 0.6 * f, 0.7 + 0.5 * Math.min(1, k / 0.1)); butt.set(-hand * 0.15, 1.08, 0.35); P.twist = -hand * 0.3 * f; P.pitch += 0.1; quick = 30;
+      blade.set(hand * (0.55 - 0.85 * f), 0.05 + 0.6 * f, 0.7 + 0.5 * Math.min(1, k / 0.1)); butt.set(-hand * 0.15, 1.08, 0.35); P.twist = -hand * 0.3 * f; P.pitch += 0.1; quick = 30;
     } else if (a?.k === "pass") { const u = Math.sin(Math.min(1, k / 0.35) * Math.PI); blade.z += 0.3 * u; blade.x -= hand * 0.35 * u; blade.y += 0.18 * u; quick = 25; }
     else if (a?.k === "poke") { const u = Math.sin(Math.min(1, k / 0.4) * Math.PI); blade.z += 0.6 * u; blade.x *= 1 - u * 0.6; butt.z += 0.42 * u; butt.y -= 0.12 * u; P.pitch += 0.28 * u; quick = 25; }
     else if (a?.k === "check") { const u = Math.sin(Math.min(1, k / 0.4) * Math.PI); P.pitch += 0.3 * u; P.roll += 0.35 * u * hand; P.twist = hand * 0.5 * u; blade.set(hand * 0.7, 0.35, 0.65); butt.set(-hand * 0.3, 1.15, 0.45); }
@@ -334,7 +335,7 @@ export class PlayerModel {
     // arms reach for it (or swing, for the referee)
     this.body.updateMatrix(); this.chest.updateMatrix();
     inv.multiplyMatrices(this.body.matrix, this.chest.matrix).invert();
-    const top = t1.copy(this.stick.position).addScaledVector(dir, 0.1), low = t2.copy(this.stick.position).addScaledVector(dir, 0.55);
+    const top = t1.copy(this.stick.position).addScaledVector(dir, 0.1);
     // top hand on the side away from the blade
     const [la, ra] = this.arms;
     if (P.noStick) { la.sh.rotation.set(-0.2 + P.twist, 0, 0.12); ra.sh.rotation.set(-0.2 - P.twist, 0, -0.12); la.el.rotation.set(-0.5, 0, 0); ra.el.rotation.set(-0.5, 0, 0); if (this.hold) this.reach(ra, t3.set(go("gx", this.hold[0], kq), go("gy", this.hold[1], kq), go("gz", this.hold[2], kq)), -1); return; }
@@ -347,10 +348,22 @@ export class PlayerModel {
       else { free.sh.rotation.set(P.wave ?? -0.4, 0, -h * -0.25 * -1); free.el.rotation.set(-0.5, 0, 0); }
     } else {
       const lower = hand > 0 ? la : ra, free = go("free", P.free || 0, 1 - Math.exp(-dt * 9)), pump = go("pump", P.pump || 0, kq);
+      // his lower hand takes the shaft wherever it's within reach
+      const sh = f1.copy(lower.sh.position).applyMatrix4(m2.copy(inv).invert());
+      const low = t2.copy(this.stick.position).addScaledVector(dir, THREE.MathUtils.clamp(sh.sub(this.stick.position).dot(dir) + 0.12, 0.38, 0.72));
       this.reach(lower, low, hand);
       this.reach(hand > 0 ? ra : la, top, -hand);
       if (free > 0.01) { lower.sh.quaternion.slerp(q2.setFromEuler(e4.set(pump, 0, hand * 0.28)), free); lower.el.rotation.x += (-1.25 + Math.max(0, pump + 0.3) * 0.5 - lower.el.rotation.x) * free; }
     }
+  }
+
+  // Where the puck is on his blade, on the ice: against the front of it, halfway along.
+  bladePoint(out) {
+    f3.set(0, 0, 1).applyQuaternion(this.stick.quaternion).setY(0).normalize();
+    const s = f3.x < 0 ? -1 : 1;
+    out.set(this.blade.x + f3.x * 0.17 - s * f3.z * 0.075, 0, this.blade.z + f3.z * 0.17 + s * f3.x * 0.075);
+    this.root.updateMatrixWorld();
+    return this.root.localToWorld(out);
   }
 
   // Bends one arm so the hand gets to a point (in the player's own space). side: 1 left, -1 right.

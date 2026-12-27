@@ -4,6 +4,7 @@ import { clamp, fmtClock } from "../../../football/js/engine/util.js";
 import { RINK, SCALE, TEAMS, DROP_FALL, CELLY, BENCH_Z, BENCH_GAP, makeTeam } from "../engine/data.js";
 import { Arena, glowTexture } from "./rink.js";
 import { PlayerModel, TeamLook } from "./players.js";
+import { Mirror } from "./mirror.js";
 import { canvas, texture } from "./textures.js";
 
 const { L, W, GOAL, NET_W, NET_H } = RINK;
@@ -83,7 +84,7 @@ export class Renderer {
 
   clear() {
     if (!this.root) return;
-    this.arena?.dispose();
+    this.arena?.dispose(); this.mirror?.dispose(); this.mirror = null;
     for (const m of [...this.players, ...this.extras]) m.dispose();
     for (const l of this.looks) l.dispose();
     this.root.traverse((o) => { if (o.isMesh || o.isPoints || o.isLineSegments) { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { if (m.map && m.map !== glowTexture()) m.map.dispose(); m.dispose(); } } });
@@ -103,11 +104,13 @@ export class Renderer {
     this.env = makeReflections(this.gl, neon); const env = this.env.texture;
     this.scene.background = new THREE.Color(outdoor ? "#31486b" : "#07090e");
     this.scene.fog = outdoor ? new THREE.Fog("#31486b", 50, 130) : new THREE.Fog("#07090e", 60, 140);
-    root.add(new THREE.HemisphereLight(neon ? "#8f8cff" : "#eaf2ff", neon ? "#1b1d4a" : "#b9c6d2", neon ? 1.7 : 0.95));
-    const sun = this.sun = new THREE.DirectionalLight(neon ? "#c9b8ff" : outdoor ? "#ffe3bd" : "#ffffff", neon ? 2.6 : 2.6);
+    root.add(new THREE.HemisphereLight(neon ? "#8f8cff" : "#eaf2ff", neon ? "#1b1d4a" : "#b9c6d2", neon ? 1.7 : 0.72));
+    const sun = this.sun = new THREE.DirectionalLight(neon ? "#c9b8ff" : outdoor ? "#ffe3bd" : "#ffffff", neon ? 2.6 : 2.75);
     sun.castShadow = shadows; sun.shadow.mapSize.setScalar(hi ? 2048 : 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
     Object.assign(sun.shadow.camera, { left: -W - 4, right: W + 4, top: 28, bottom: -28, near: 1, far: 66 }); sun.shadow.radius = 3;
     root.add(sun, sun.target);
+    // light from the other side of the roof, low and cool, so players stand out from the ice
+    const rim = this.rim = new THREE.DirectionalLight(neon ? "#7df9ff" : "#cfe2ff", outdoor ? 0.5 : 0.9); rim.position.set(-14, 9, 20); root.add(rim);
     this.teams = [home, away];
     this.arena = new Arena(root, { home, away, style, quality: q, env });
     const o = { hi, env, texW: hi ? 768 : 384, detail: q === "low" ? 0.45 : 0.7 };
@@ -125,6 +128,9 @@ export class Renderer {
       m.root.position.z = (s ? -BENCH_Z : BENCH_Z) + (i - 2) * BENCH_GAP;
       this.sit(m); this.benches[s].push(m); this.extras.push(m);
     }
+    // soft shade right under everyone, where the skates meet the ice
+    const sg = new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), sm = new THREE.MeshBasicMaterial({ map: glowTexture(), color: "#0a1424", transparent: true, opacity: neon ? 0.5 : 0.34, depthWrite: false });
+    this.shade = [...this.players, this.ref].map(() => { const m = new THREE.Mesh(sg, sm); m.renderOrder = 1; root.add(m); return m; });
     // ---- the puck, a halo so it's easy to follow, and its trail
     const fx = this.settings.puckFx, gold = fx === "gold";
     this.puck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.045, 24), new THREE.MeshStandardMaterial(gold ? { color: "#ffc93a", metalness: 0.9, roughness: 0.2, envMap: env, emissive: "#6b4a00", emissiveIntensity: 0.6 } : { color: neon ? "#ffffff" : "#0b0c0e", roughness: 0.55, emissive: neon ? "#7df9ff" : "#000", emissiveIntensity: 0.9 }));
@@ -136,7 +142,7 @@ export class Renderer {
     for (let i = 0; i < TR - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     tg.setIndex(idx);
     this.trail = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: fx === "none" && !neon ? THREE.NormalBlending : THREE.AdditiveBlending })); this.trail.frustumCulled = false; root.add(this.trail);
-    this.trailPts = [];
+    this.trailPts = []; this.held = new THREE.Vector3(); this.off = new THREE.Vector3(); this.offT = 0;
     this.trailC = fx === "fire" ? [new THREE.Color("#ffd44a"), new THREE.Color("#ff2a00")] : fx === "comet" || neon ? [new THREE.Color("#c8f4ff"), new THREE.Color("#2d7dff")] : gold ? [new THREE.Color("#fff0a8"), new THREE.Color("#ffb000")] : [new THREE.Color("#5b6d7d"), new THREE.Color("#8aa0b2")];
     // ---- markers: who you control, who gets a pass, where the shot is aimed
     this.ring = flat(0.62, 0.74, "#ffffff", 0.95); this.ring2 = flat(0.62, 0.7, "#ffffff", 0.45);
@@ -156,6 +162,11 @@ export class Renderer {
     this.bits = this.pool(q === "low" ? 160 : 520, 0.085, "#ffffff", 0.85); this.paper = this.pool(q === "low" ? 150 : 700, 0.17, null, 1);
     this.seen = {}; this.lastPhase = null;
     for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) this.prep.push([s, p]);
+    if (q !== "low") {
+      const m = this.mirror = new Mirror(this.gl, this.arena.ice, outdoor ? 0.55 : neon ? 1 : 0.85);
+      m.show(...this.arena.mirrored, ...this.players.map((p) => p.root), this.ref.root, this.puck, this.arena.jumbo);
+      for (const o of root.children) if (o.isLight) o.layers.enable(1);
+    }
     this.warm();
   }
   // A player on the bench, sitting down.
@@ -195,6 +206,7 @@ export class Renderer {
     const all = [];
     this.players.forEach((m, i) => { const T = this.teams[i < 6 ? 0 : 1].roster, g = T.filter((p) => p.pos === "G"), o = T.filter((p) => p.pos !== "G"); m.setPlayer(i % 6 === 5 ? g[0] : o[i % 6], i % 6 === 5); });
     this.root.traverse((o) => { all.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    this.mirror?.draw(this.scene, this.camera);
     this.gl.setViewport(0, 0, 8, 8);
     this.gl.shadowMap.needsUpdate = true;
     this.gl.render(this.scene, this.camera);
@@ -275,7 +287,7 @@ export class Renderer {
       if (mode === "broadcast") { const z = clamp(fz + lead, -21.5 * SCALE, 21.5 * SCALE); tx = -A * (W + 15); ty = 14.5; tz = z * 0.88; lx = fx * 0.35 - A * 1.2; lz = z; fov = portrait ? 60 : 37; }
       else if (mode === "high") { const v = low(Math.min(u + lead * A, 20 * SCALE), -GOAL + 5); tx = fx * 0.3; ty = 23; tz = A * (v - 10); lx = fx * 0.45; lz = A * (v + 1.5); fov = portrait ? 62 : 44; }
       else if (mode === "close") { const v = low(Math.min(u + lead * A * 0.5, 26 * SCALE), -GOAL); tx = fx * 0.86; ty = 4.3 + clamp(-v - 30, 0, 12) * 0.1; tz = A * (v - 8.2); lx = fx * 0.94; lz = A * (v + 5.5); fov = portrait ? 66 : 54; }
-      else { const v = low(Math.min(u + lead * A, 21 * SCALE), -GOAL + 0.8); tx = fx * 0.58; ty = 9.2; tz = A * (v - 12.4); lx = fx * 0.68; lz = A * (v + 4); fov = portrait ? 67 : 49; }
+      else { const v = low(Math.min(u + lead * A, 21 * SCALE), -GOAL + 0.8); tx = fx * 0.58; ty = 7.6; tz = A * (v - 10.4); lx = fx * 0.68; lz = A * (v + 3.8); fov = portrait ? 67 : 48; }
     }
     // Playing in net: from behind it, looking up the ice.
     const net = !this.mode && c && M.isG(c) && M.phase !== "shootout" && M.phase !== "faceoff";
@@ -352,10 +364,19 @@ export class Renderer {
     const p = M.puck, sp = Math.hypot(p.vx, p.vz);
     const fo = pre && M.fo;
     this.puck.visible = true;
-    this.puck.position.set(p.x, p.y + 0.025, p.z); this.puck.rotation.y += dt * sp * 0.4; this.puck.rotation.z = p.y > 0.15 ? Math.sin(this.time * 18) * 0.3 : 0;
+    // On a stick, it's drawn against the blade itself. When it leaves, it slides over to where the game has it.
+    const o1 = p.owner >= 0 ? M.bodies[p.owner] : null, m1 = o1 && this.players[p.owner];
+    if (o1?.on && !m1.goalie && !(o1.wind >= 0 && o1.slap) && !(Math.abs(p.z) > GOAL - 0.6 && Math.abs(p.x) < NET_W + 0.7) && !(p.y > 0.2)) {
+      m1.bladePoint(this.held); this.held.x -= p.x; this.held.y = 0; this.held.z -= p.z;
+      if (this.held.length() > 0.8) this.held.setLength(0.8);
+      this.off.lerp(this.held, still ? 1 : 1 - Math.exp(-dt * 30));
+    } else this.off.multiplyScalar(Math.exp(-dt * 14));
+    const px = p.x + this.off.x, pz = p.z + this.off.z, far = this.camera.position.distanceTo(this.puck.position), big = clamp(0.95 + far * 0.045, 1.05, 2);      // bigger from far away, or it would be a dot
+    this.puck.scale.set(big, big * 1.15, big);
+    this.puck.position.set(px, p.y + 0.027 * big, pz); this.puck.rotation.y += dt * sp * 0.4; this.puck.rotation.z = p.y > 0.15 ? Math.sin(this.time * 18) * 0.3 : 0;
     this.halo.visible = !p.hide;
     if (fo) { this.halo.position.copy(this.puck.position); this.halo.quaternion.copy(this.camera.quaternion); }   // around the puck itself, so it shows against a dark logo
-    else { this.halo.position.set(p.x, 0.015, p.z); this.halo.rotation.set(-Math.PI / 2, 0, 0); }
+    else { this.halo.position.set(px, 0.015, pz); this.halo.rotation.set(-Math.PI / 2, 0, 0); }
     this.halo.material.opacity = p.owner >= 0 || (fo && M.pt < fo.drop) ? 0.3 : 0.65; this.halo.scale.setScalar(fo ? 0.6 : 1 + (p.owner < 0 ? 0.35 : 0) + Math.sin(this.time * 6) * 0.06);
     this.drawTrail(p, sp, still);
     // markers
@@ -369,7 +390,7 @@ export class Renderer {
     }
     this.ring2.visible = false;
     this.puckArrow.visible = !!c?.on && !pre && !p.hide;      // the puck's own pointer, in the orange of its ring
-    if (this.puckArrow.visible) { this.puckArrow.position.set(p.x, p.y + 0.42 + Math.sin(this.time * 5 + 1) * 0.04, p.z); this.puckArrow.quaternion.copy(this.camera.quaternion); this.puckArrow.rotateZ(Math.PI); this.puckArrow.scale.setScalar(0.85); }
+    if (this.puckArrow.visible) { this.puckArrow.position.set(px, p.y + 0.55 + Math.sin(this.time * 5 + 1) * 0.04, pz); this.puckArrow.quaternion.copy(this.camera.quaternion); this.puckArrow.rotateZ(Math.PI); this.puckArrow.scale.setScalar(0.85); }
     const pt = o.passTo >= 0 && !this.mode ? M.bodies[o.passTo] : null;
     this.passRing.visible = !!pt; if (pt) this.passRing.position.set(pt.x, 0.02, pt.z);
     this.aim.visible = !!o.aim && !this.mode; if (o.aim) { this.aim.position.set(o.aim.x, o.aim.y, o.aim.z); this.aim.quaternion.copy(this.camera.quaternion); this.aim.scale.setScalar(1.35 - (o.aim.power || 0) * 0.45); }
@@ -380,11 +401,13 @@ export class Renderer {
     dt = real;
     this.setCamera(dt, M, side, ctrl);
     this.excite += ((M.phase === "goal" || M.phase === "final" ? 0.95 : 0.16 + (Math.abs(p.z) > 14 * SCALE ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
-    this.arena.update(dt, this.time, this.excite, this.camera, { teams: this.teams, score: M.score, clock: M.so ? "SO" : fmtClock(M.clock), period: M.periodName, msg: o.msg || (M.phase === "goal" ? "GOAL!" : M.onPP?.(0) || M.onPP?.(1) ? "POWER PLAY" : "") });
+    this.arena.update(dt, this.time, this.excite, this.camera, { puck: p, close: !!this.mode && this.mode !== "orbit" && this.settings.quality === "high" && this.ease < 2, teams: this.teams, score: M.score, clock: M.so ? "SO" : fmtClock(M.clock), period: M.periodName, msg: o.msg || (M.phase === "goal" ? "GOAL!" : M.onPP?.(0) || M.onPP?.(1) ? "POWER PLAY" : "") });
     const cz = clamp(this.look.z, -L + 11, L - 11);
     this.sun.position.set(6, 30, cz + 5); this.sun.target.position.set(0, 0, cz);
     const [, , every] = EASE[this.ease], sm = this.gl.shadowMap;
     sm.autoUpdate = every === 1; if (every > 1 && (this.tickN = (this.tickN || 0) + 1) % every === 0) sm.needsUpdate = true;
+    [...this.players, this.ref].forEach((m, i) => { const q = this.shade[i]; q.visible = m.root.visible; q.position.set(m.root.position.x, 0.012, m.root.position.z); });
+    this.mirror?.draw(this.scene, this.camera, this.ease < 2);
     this.gl.render(this.scene, this.camera);
   }
   // Which side of the dot the referee stands on: toward the middle of the ice.

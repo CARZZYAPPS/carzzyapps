@@ -2,7 +2,7 @@
 // No rendering and no DOM, so it runs the same in the browser, on an online host and in Node tests.
 // Units are yards and seconds. x is across the rink, z is along it, y is up.
 import { clamp, dist, turnToward, angleDiff, mulberry32, gauss } from "../../../football/js/engine/util.js";
-import { RINK, DEKE_TIME, DEKE_REACH, dekeCut, DROP_FALL, DRAW_WINDOW, DIFFICULTIES, CELLY, BUMPS, BENCH_Z, CELLIES, MATE_CELLIES, HUG, lineupOf, starOf, shooters, shortName } from "./data.js";
+import { RINK, DEKE_TIME, DEKE_REACH, dekeCut, carrySide, netDepth, DROP_FALL, DRAW_WINDOW, DIFFICULTIES, CELLY, BUMPS, BENCH_Z, CELLIES, MATE_CELLIES, HUG, lineupOf, starOf, shooters, shortName } from "./data.js";
 import { thinkSkater, thinkGoalie, thinkShooter, chooseChanges, receive } from "./ai.js";
 
 const { L, W, R, GOAL, BLUE, NET_W, NET_H, NET_D } = RINK;
@@ -619,10 +619,10 @@ export class Match {
   // ---------------------------------------------------------------- things players do
   stickPoint(b, out = {}) {
     const deke = dekeCut(b) * DEKE_REACH;
-    const hand = b.p?.hand === "R" ? -0.22 : 0.22;
+    const hand = (b.p?.hand === "R" ? -1 : 1) * carrySide(dekeCut(b));
     const fx = Math.sin(b.face), fz = Math.cos(b.face);
     // his left is (fz, -fx) with z forward
-    const s = hand + deke, reach = b.wind >= 0 ? 0.7 : 1.0;
+    const s = hand + deke, reach = b.wind >= 0 ? 0.7 : 0.95;
     out.x = b.x + fx * reach + fz * s;
     out.z = b.z + fz * reach - fx * s;
     return out;
@@ -1074,7 +1074,14 @@ export class Match {
     // the net
     const s = p.z < 0 ? -1 : 1, a0 = oz * s, a1 = p.z * s;
     if (this.phase === "goal" || (this.so && this.so.done)) {  // lying in the back of the net
-      if (a1 > GOAL && Math.abs(p.x) < NET_W) { if (a1 > GOAL + NET_D * 0.8) { p.z = s * (GOAL + NET_D * 0.8); p.vz *= -0.1; p.vx *= 0.4; } p.x = clamp(p.x, -NET_W + 0.1, NET_W - 0.1); }
+      // the netting soaks up the shot: it drops where it hit and stays in there
+      if (a0 > GOAL && Math.abs(ox) < NET_W) {
+        const deep = GOAL + netDepth(p.y) - 0.1, side = NET_W - 0.1;
+        if (p.y > NET_H - 0.08) { p.y = NET_H - 0.08; p.vy = Math.min(0, p.vy * -0.1); }
+        if (p.z * s > deep) { p.z = s * deep; p.vz *= -0.06; p.vx *= 0.25; }
+        if (p.z * s < GOAL + 0.12) { p.z = s * (GOAL + 0.12); p.vz = 0; }
+        if (Math.abs(p.x) > side) { p.x = Math.sign(p.x) * side; p.vx *= -0.06; p.vz *= 0.25; }
+      }
     } else if (a0 <= GOAL && a1 > GOAL) {
       const k = (GOAL - a0) / (a1 - a0 || 1), x = ox + (p.x - ox) * k, y = oy + (p.y - oy) * k, ax = Math.abs(x);
       if (Math.abs(ax - NET_W) < 0.075 && y < NET_H + 0.05 || ax < NET_W && Math.abs(y - NET_H) < 0.06) {
@@ -1086,8 +1093,9 @@ export class Match {
       }
       if (ax < NET_W && y < NET_H) { p.x = x; p.z = s * (GOAL + 0.1); this.goal(this.att(0) === s ? 0 : 1); return true; }
     } else if (a1 > GOAL && a1 < GOAL + NET_D && Math.abs(p.x) < NET_W + 0.05 && p.y < NET_H) {
-      // off the back or side of the net
-      if (a0 >= GOAL + NET_D) { p.z = s * (GOAL + NET_D); p.vz *= -0.3; } else { p.x = Math.sign(ox || 1) * (NET_W + 0.06); p.vx *= -0.3; }
+      // off the top, back or side of the net
+      if (oy >= NET_H) { p.y = NET_H; p.vy = Math.abs(p.vy) * 0.3; p.vx *= 0.7; p.vz *= 0.7; }
+      else if (a0 >= GOAL + NET_D) { p.z = s * (GOAL + NET_D); p.vz *= -0.3; } else { p.x = Math.sign(ox || 1) * (NET_W + 0.06); p.vx *= -0.3; }
     }
     // boards and glass
     const n = insideRink(p, 0.08);

@@ -73,11 +73,13 @@ export function iceTexture(home, style = "classic", big = true) {
 }
 
 // The boards' picture: ads from around the site. Repeats along the wall.
-export function boardsTexture(home, neon = false) {
-  const c = canvas(4096, 128), g = c.getContext("2d");
-  g.fillStyle = neon ? "#141a34" : "#f4f6f8"; g.fillRect(0, 0, 4096, 128);
+// Two pictures (sheet 0 and 1) of four ads each, so the letters stay sharp up close.
+export function boardsTexture(home, neon = false, sheet = 0, big = true) {
+  const c = canvas(big ? 4096 : 2048, big ? 256 : 128), g = c.getContext("2d");
+  g.scale(c.width / 2048, c.height / 128);
+  g.fillStyle = neon ? "#141a34" : "#eef1f4"; g.fillRect(0, 0, 2048, 128);
   const ads = [["CARZZY APPS", home.primary, home.secondary], ["MASTERMIND", "#1f6f54", "#ffffff"], ["RHYTHM RUNNER", "#5a2bd0", "#7df9ff"], [`${home.city} ${home.name}`.toUpperCase(), home.secondary, home.primary], ["CARZZY FOOTBALL", "#7a1e1e", "#ffd34d"], ["METRONOME", "#17395c", "#ffffff"], ["JEOPARDY", "#0a1f9c", "#ffcf3f"], ["CARZZY CUP", "#111418", "#e8c04a"]];
-  ads.forEach(([t, bg, fg], i) => {
+  ads.slice(sheet * 4, sheet * 4 + 4).forEach(([t, bg, fg], i) => {
     const x = i * 512 + 16;
     g.fillStyle = bg; g.fillRect(x, 16, 480, 84);
     g.fillStyle = new THREE.Color(bg).getHSL({}).l > 0.6 && new THREE.Color(fg).getHSL({}).l > 0.6 ? "#111" : fg;
@@ -85,11 +87,37 @@ export function boardsTexture(home, neon = false) {
     do { g.font = `900 ${s}px ${FONT}`; s -= 3; } while (g.measureText(t).width > 440 && s > 16);
     g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(t, x + 240, 60);
   });
-  g.fillStyle = "#e8b820"; g.fillRect(0, 112, 4096, 16);
-  g.fillStyle = "#1c4aa0"; g.fillRect(0, 0, 4096, 8);
+  g.fillStyle = "#e8b820"; g.fillRect(0, 110, 2048, 18);
+  g.fillStyle = "#1c4aa0"; g.fillRect(0, 0, 2048, 8);
+  // seams between the panels, puck marks and scuffs, and shade under the ledge
+  g.fillStyle = "rgba(20,30,45,0.35)"; for (let x = 0; x < 2048; x += 256) g.fillRect(x, 8, 1.5, 102);
+  let n = 11 + sheet;
+  const r = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(15,18,24,${0.12 + r() * 0.25})`; g.save(); g.translate(r() * 2048, 12 + (1 - r() * r()) * 108); g.rotate((r() - 0.5) * 0.5); g.fillRect(0, 0, 3 + r() * 16, 1 + r() * 1.4); g.restore(); }
+  const sh = g.createLinearGradient(0, 0, 0, 128); sh.addColorStop(0, "rgba(0,0,0,0.3)"); sh.addColorStop(0.16, "rgba(0,0,0,0)"); sh.addColorStop(0.84, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,0.22)");
+  g.fillStyle = sh; g.fillRect(0, 0, 2048, 128);
   const t = texture(c);
   t.wrapS = THREE.RepeatWrapping;
   return t;
+}
+
+// Bumps for the jerseys: soft wrinkles, and the holes of the mesh they're made of. Shared by everyone.
+let cloth = null;
+export function clothTexture() {
+  if (cloth) return cloth;
+  const N = 512, h = new Float32Array(N * N), T = Math.PI * 2 / N, d = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = x * T, v = y * T, bend = Math.sin(v + Math.sin(u * 2) * 0.9) * 1.6 + Math.sin(v * 2 - u) * 0.7;
+    const fold = 1 - Math.abs(Math.sin(u * 2 + bend)), fine = 1 - Math.abs(Math.sin(u * 3 - v * 2 + Math.sin(v * 3) * 1.3));
+    h[y * N + x] = fold ** 3 * 5.5 + fine ** 4 * 2.6 + (Math.sin(u * 64) * Math.sin(v * 64) > 0.35 ? -0.35 : 0);
+  }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const at = (a, b) => h[((y + b + N) % N) * N + (x + a + N) % N], dx = (at(-1, 0) - at(1, 0)) * 1.6, dy = (at(0, -1) - at(0, 1)) * 1.6, l = Math.hypot(dx, dy, 1), i = (y * N + x) * 4;
+    d[i] = (dx / l * 0.5 + 0.5) * 255; d[i + 1] = (dy / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  }
+  cloth = new THREE.DataTexture(d, N, N);
+  cloth.wrapS = cloth.wrapT = THREE.RepeatWrapping; cloth.repeat.set(4, 2); cloth.magFilter = THREE.LinearFilter; cloth.minFilter = THREE.LinearMipmapLinearFilter; cloth.generateMipmaps = true; cloth.anisotropy = 4; cloth.needsUpdate = true;
+  return cloth;
 }
 
 // A jersey, split like football's: front [0, .42], back [.42, .84] and sleeves [.84, 1] of its width.

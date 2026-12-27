@@ -1,13 +1,14 @@
 // Arena sound: recordings of real hockey crowds and goal horns, recordings of wood for the sticks, plus synthesized skates, boards and organ.
 import { Audio as Base } from "../../football/js/audio.js";
 
-// All public domain (CC0) from freesound.org, trimmed and leveled, from hockey arenas: murmur (layered over itself so no one
-// voice stands out: audio/make-murmur.py) and ooh 706497, cheering
-// and the cheers 706732, horn 702099 (all SEF7, an NHL arena in Vancouver), groan and boo 577098 (TRP, a Toronto game),
+// All public domain (CC0) from freesound.org, all from hockey games. Cut by audio/make-crowd.py: murmur 268932 and 268938
+// (Detroit's Joe Louis Arena, two recordings over each other so no one voice stands out), cheering 629884 (Montreal),
+// cheer-1 268938, cheer-2 and ooh-3 398258 (New York's Madison Square Garden), ooh-1 and ooh-2 268932. As they were:
+// cheer-3 and cheer-4 706732, horn 702099 (SEF7, Vancouver), groan and boo 577098 (TRP, a Toronto game),
 // horn-3 580524 (the_toilet_guy, a New York Islanders goal). horn-ship 420716 is a real ship (tierrafilm).
 // The sticks (wav, so they start the instant they're played) are made by audio/make-sticks.py from CC0 recordings by rubberduck.
 const STICKS = ["slap", "shot", "pass", "catch"].flatMap((k) => [1, 2, 3].map((n) => `${k}-${n}`));
-const CLIPS = [...STICKS, "murmur", "cheering", "cheer-1", "cheer-2", "cheer-3", "groan", "ooh", "boo", "horn", "horn-3", "horn-ship"];
+const CLIPS = [...STICKS, "murmur", "cheering", "cheer-1", "cheer-2", "cheer-3", "cheer-4", "groan", "ooh-1", "ooh-2", "ooh-3", "boo", "horn", "horn-3", "horn-ship"];
 const HORN_CLIPS = { arena: "horn", triple: "horn-3", deep: "horn-ship" };
 const HORN_VOL = 1.5;            // the loudest thing in the building
 
@@ -25,8 +26,9 @@ export class Audio extends Base {
     super();
     this.music = 0.4; this.hornStyle = "arena"; this.tune = 0;
     this.clipNames = CLIPS;
-    this.clipUrl = (name) => `/games/sports/hockey/audio/${name}.${STICKS.includes(name) ? "wav?v=1" : "mp3?v=2"}`;
-    this.loops = { murmur: 24, cheering: 10 };
+    this.clipUrl = (name) => `/games/sports/hockey/audio/${name}.${STICKS.includes(name) ? "wav?v=1" : "mp3?v=3"}`;
+    this.loops = { murmur: 16, cheering: 14 };
+    this.buzz = 0;                 // how close the home team is to scoring, 0 to 1
   }
   ensure() {
     const fresh = !this.ctx, ok = super.ensure();
@@ -37,14 +39,34 @@ export class Audio extends Base {
     }
     return ok;
   }
-  // The crowd is a faint hum until something happens, then swells and settles again.
+  // The building is full whichever team you are, and only a little louder when it's yours.
+  setCrowdSide(side) { this.crowdVol = side === "home" ? 1.25 : side === "away" ? 1.05 : 0.8; }
+  // The crowd is always there, gets louder as the home team closes in on the net, and roars when something happens.
   update(dt) {
     super.update(dt);
     if (!this.ctx) return;
-    const up = Math.max(0, this.crowdLevel - 0.24);
-    this.murmurGain.gain.value = 0.05 + Math.min(0.3, up * 0.45);
-    this.cheeringGain.gain.value = Math.min(0.6, up * 0.6);
+    this.crowdTarget = Math.max(this.crowdTarget, 0.22 + this.buzz * 0.42);
+    const up = Math.max(0, this.crowdLevel - 0.22);
+    this.murmurGain.gain.value = 0.85 + Math.min(0.6, up * 0.9);
+    this.cheeringGain.gain.value = 0.12 + Math.min(0.9, up * 0.95);
   }
+  cheer(level = 1) {
+    this.crowd(Math.min(1.4, 0.6 + level));
+    if (!this.ready() || this.ctx.currentTime - this.lastCheer < 2.5) return;
+    this.lastCheer = this.ctx.currentTime;
+    // a goal: the roar itself, with applause under it
+    if (level >= 1) { this.react("cheer-1", 0.6, { wide: true }); this.react(this.cheerN++ % 2 ? "cheer-3" : "cheer-4", 0.6); }
+    else this.react(["cheer-2", "cheer-3", "cheer-4"][this.cheerN++ % 3], 0.75 * level);
+  }
+  // "Ohhh!": a near miss, a big save or a big hit
+  ooh() {
+    this.crowd(0.6);
+    if (!this.ready() || this.ctx.currentTime - this.lastOoh < 3) return;
+    this.lastOoh = this.ctx.currentTime;
+    this.oohN = ((this.oohN || 0) + 1 + Math.floor(Math.random() * 2)) % 3;
+    this.react(`ooh-${this.oohN + 1}`, 0.75, { rate: 0.98 });
+  }
+  groan() { this.crowd(0.35); this.react("groan", 0.6, { wide: true }); }
   organ(notes, beat = 0.17, vol = 1) {
     let t = 0;
     for (const [n, b] of notes) {
@@ -72,7 +94,7 @@ export class Audio extends Base {
   }
   // fans pounding on the glass
   glass(n = 7) { for (let i = 0; i < n; i++) this.tone({ freq: 85 + Math.random() * 45, type: "triangle", peak: 0.1 + Math.random() * 0.12, a: 0.004, dec: 0.12, slide: 0.7, delay: 0.1 + i * 0.12 + Math.random() * 0.07 }); }
-  boo() { this.crowd(0.4); this.react("boo", 0.6, { wide: true }); }
+  boo() { this.crowd(0.4); this.react("boo", 0.8, { wide: true }); }
   // The puck on a stick: one of the three recordings of that kind, a little different each time. False if they haven't loaded.
   // echo: how much of it comes back from around the arena.
   stick(kind, vol, echo = 0) {

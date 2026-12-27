@@ -191,7 +191,8 @@ export function makeStepsGeometry(p0, p1, p2, p3) {
 // sections: [{ p0, p1, p2, p3 }] with p0-p1 the front (low) edge and p3-p2 the top edge.
 // density: the share of seats with someone in them (0 = no fans)
 // light: for phones and Medium quality; always the simple fans, and no empty seats
-export function buildCrowd(root, { home, away, night, sections, density = 1, light = false }) {
+// near: with light, how close a block gets the detailed fans while update() is told the camera is close (hockey's replays)
+export function buildCrowd(root, { home, away, night, sections, density = 1, light = false, near = 0 }) {
   if (density <= 0) return null;
   // a dark team color (black, navy) gets lifted a little so the stands don't turn into a dark smear
   const lift = (c) => (new THREE.Color(c).getHSL({}).l < 0.2 ? shade(c, 0.14) : c);
@@ -273,10 +274,10 @@ export function buildCrowd(root, { home, away, night, sections, density = 1, lig
   return {
     blocks,
     count,
-    update(time, excite, camera) {
+    update(time, excite, camera, close = false) {
       uniforms.uTime.value = time;
       uniforms.uExcite.value = excite;
-      for (const b of blocks) b.mesh.geometry = b.lods[!light && b.sphere.distanceToPoint(camera.position) < NEAR ? 0 : 1];
+      for (const b of blocks) b.mesh.geometry = b.lods[(!light || close) && b.sphere.distanceToPoint(camera.position) < (light ? near : NEAR) ? 0 : 1];
     },
     dispose() {
       for (const b of blocks) { b.lods.forEach((g) => g.dispose()); b.mesh.dispose(); }

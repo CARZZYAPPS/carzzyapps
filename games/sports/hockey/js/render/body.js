@@ -18,10 +18,11 @@ const P = Object.fromEntries(PARTS.map((k, i) => [k, i]));
 export function jerseyGeometry(g, detail) {
   const M = new MeshBuilder(detail), J = joints(g, true);
   const torso = [
-    [1.79, 0, -0.012, 0.08, 0.072, 0.076, 2], [1.775, 0, -0.012, 0.105, 0.09, 0.094, 2], [1.745, 0, -0.01, 0.2 * g ** 0.5, 0.122, 0.128, 2.1],
-    [1.71, 0, -0.006, 0.3 * g ** 0.5, 0.146, 0.15, 2.2], [1.66, 0, 0, 0.35 * g ** 0.5, 0.165, 0.165, 2.3], [1.58, 0, 0, 0.33 * g ** 0.5, 0.18 * g ** 0.4, 0.172, 2.3],
-    [1.48, 0, 0, 0.285 * g, 0.18 * g, 0.165 * g, 2.3], [1.35, 0, 0, 0.255 * g, 0.172 * g, 0.16 * g, 2.3], [1.2, 0, 0, 0.245 * g, 0.168 * g, 0.165 * g, 2.3],
-    [1.05, 0, -0.002, 0.255 * g, 0.172 * g, 0.178 * g, 2.3], [0.92, 0, -0.004, 0.268 * g, 0.178 * g, 0.188 * g, 2.3], [0.9, 0, -0.004, 0.268 * g, 0.178 * g, 0.188 * g, 2.3], [0.905, 0, -0.004, 0.245 * g, 0.158 * g, 0.168 * g, 2.3],
+    [1.79, 0, -0.012, 0.08, 0.072, 0.076, 2], [1.775, 0, -0.012, 0.105, 0.09, 0.094, 2], [1.755, 0, -0.01, 0.2 * g ** 0.5, 0.128, 0.134, 2.1],
+    // shoulder pads: square and thick, front and back
+    [1.735, 0, -0.006, 0.32 * g ** 0.5, 0.16, 0.166, 2.3], [1.69, 0, 0, 0.385 * g ** 0.5, 0.186, 0.19, 2.5], [1.6, 0, 0, 0.37 * g ** 0.5, 0.205 * g ** 0.4, 0.198, 2.5],
+    [1.48, 0, 0, 0.318 * g, 0.198 * g, 0.184 * g, 2.4], [1.35, 0, 0, 0.284 * g, 0.184 * g, 0.174 * g, 2.3], [1.2, 0, 0, 0.27 * g, 0.178 * g, 0.174 * g, 2.3],
+    [1.05, 0, -0.002, 0.272 * g, 0.178 * g, 0.184 * g, 2.3], [0.92, 0, -0.004, 0.278 * g, 0.178 * g, 0.188 * g, 2.3], [0.9, 0, -0.004, 0.278 * g, 0.178 * g, 0.188 * g, 2.3], [0.905, 0, -0.004, 0.245 * g, 0.158 * g, 0.168 * g, 2.3],
   ];
   const v = (y) => Math.min(1, Math.max(0, (y - JERSEY.y0) / (JERSEY.y1 - JERSEY.y0)));
   const reach = JERSEY.half * Math.max(0.9, g ** 0.7);
@@ -35,7 +36,7 @@ export function jerseyGeometry(g, detail) {
   const [s0, s1] = JERSEY.sleeve;
   for (const side of [1, -1]) {
     const x = side * J.sh[0], y = 1.08 + J.sh[1], sh = side > 0 ? B.shL : B.shR, el = side > 0 ? B.elL : B.elR, k = 0.6 + g * 0.4, ey = y - 0.33, end = ey - 0.235;
-    M.loft([[y + 0.055, x, 0, 0.012], [y + 0.042, x, 0, 0.07 * k], [y, x, 0, 0.105 * k, 0.108 * k], [y - 0.1, x, 0, 0.1 * k, 0.103 * k], [y - 0.22, x, 0, 0.088 * k, 0.092 * k], [ey, x, 0, 0.085 * k, 0.088 * k], [ey - 0.1, x, 0, 0.083 * k, 0.084 * k], [end, x, 0, 0.074 * k], [end - 0.002, x, 0, 0.062 * k], [end + 0.03, x, 0, 0.05 * k]],
+    M.loft([[y + 0.085, x, 0, 0.012], [y + 0.07, x, 0, 0.085 * k], [y + 0.02, x, 0, 0.138 * k, 0.142 * k], [y - 0.08, x, 0, 0.136 * k, 0.138 * k], [y - 0.2, x, 0, 0.114 * k, 0.118 * k], [ey, x, 0, 0.112 * k, 0.118 * k], [ey - 0.1, x, 0, 0.106 * k, 0.108 * k], [end, x, 0, 0.092 * k], [end - 0.002, x, 0, 0.078 * k], [end + 0.03, x, 0, 0.05 * k]],
       { seg: 16, sub: 2, bones: (i, j, p) => (p.y > y - 0.12 ? [B.chest, sh, 1] : [sh, el, 1 - ss(p.y, ey - 0.06, ey + 0.06)]), uv: (i, j, p) => [s0 + (s1 - s0) * (0.06 + 0.88 * (0.5 + 0.5 * Math.sin((j / 16) * TAU))), Math.min(1, Math.max(0, (p[1] - end) / (y + 0.05 - end)))],
         shape: (p, a, yy) => { const f = 1 + 0.035 * Math.sin(a * 4 + yy * 42); return [x + (p[0] - x) * f, p[1], p[2] * f]; } });
   }
@@ -56,7 +57,7 @@ export function gearGeometry(g, goalie, detail) {
     const L = side > 0, el = L ? B.elL : B.elR, sx = side * J.sh[0], ey = 1.08 + J.sh[1] - 0.33;
     // glove: a big padded cuff, a boxy hand curled around the stick
     if (!goalie) {
-      const m = new THREE.Matrix4().makeTranslation(sx, ey - 0.24, 0);
+      const m = new THREE.Matrix4().makeTranslation(sx, ey - 0.245, 0).multiply(new THREE.Matrix4().makeScale(1.28, 1.1, 1.28));     // big and padded
       const fore = [el, el, 0];
       M.loft([[0.05, 0, 0, 0.064, 0.064], [0.045, 0, 0, 0.078, 0.076], [-0.02, 0, 0, 0.072, 0.07], [-0.045, 0, 0, 0.058, 0.06], [-0.05, 0, 0.004, 0.062, 0.068, 0.06, 2.8], [-0.095, 0, 0.012, 0.064, 0.07, 0.058, 3], [-0.14, 0, 0.018, 0.058, 0.06, 0.052, 3], [-0.158, 0, 0.018, 0.02, 0.02]],
         o((i, j, p) => (p[1] > -0.004 && p[1] < 0.028 ? P.trim : p[2] < -0.02 ? P.palm : P.glove), { seg: 16, sub: 2, bones: fore, m, color: (i, j, p) => gray(1 - 0.22 * Math.max(0, Math.cos(p[1] * 180))) }));
@@ -76,7 +77,7 @@ export function gearGeometry(g, goalie, detail) {
     // skate: boot, white holder, steel. Stands 4 inches off the ice.
     const lay = new THREE.Matrix4().makeTranslation(hx, 0, 0).multiply(new THREE.Matrix4().makeRotationY(side * 0.1));
     M.loft([[0.235, 0, -0.012, 0.05, 0.05, 0.058], [0.21, 0, -0.01, 0.053, 0.055, 0.062], [0.165, 0, 0.0, 0.05, 0.075, 0.066], [0.125, 0, 0.02, 0.046, 0.125, 0.088, 2.3], [0.095, 0, 0.024, 0.047, 0.142, 0.096, 2.4], [0.075, 0, 0.024, 0.045, 0.138, 0.094, 2.4], [0.072, 0, 0.024, 0.01, 0.01]], o((i, j, p) => (p[1] < 0.082 ? P.trim : P.boot), { seg: 18, sub: 2, bones: (i, j, p) => [ft, kn, ss(p.y, 0.16, 0.235)], m: lay }));
-    M.loft([[0.078, 0, 0.02, 0.018, 0.12, 0.085, 3], [0.034, 0, 0.02, 0.009, 0.135, 0.1, 3], [0.032, 0, 0.02, 0.005, 0.14, 0.105, 3]], o("trim", { seg: 12, sub: 1, bones: [ft, ft, 0], m: lay }));
+    M.loft([[0.078, 0, 0.02, 0.018, 0.12, 0.085, 3], [0.034, 0, 0.02, 0.009, 0.135, 0.1, 3], [0.032, 0, 0.02, 0.005, 0.14, 0.105, 3]], o("steel", { seg: 12, sub: 1, bones: [ft, ft, 0], m: lay }));
     M.loft([[0.036, 0, 0.02, 0.004, 0.15, 0.11, 4], [0.006, 0, 0.02, 0.003, 0.14, 0.1, 4], [0.004, 0, 0.02, 0.001, 0.12, 0.09]], o("steel", { seg: 10, sub: 1, bones: [ft, ft, 0], m: lay }));
     if (goalie) {
       // leg pads: a wide face, a knee roll and side bolsters
@@ -139,6 +140,6 @@ export function stickGeometry(goalie, colors) {
   const h = goalie ? 0.095 : 0.075, len = goalie ? 0.36 : 0.32;
   // the blade: a thin curved strip, taped
   const at = (i, j) => { const t = j / 10, e = [[-0.007, 0], [-0.007, h], [0.007, h], [0.007, 0], [-0.007, 0]][i]; const lift = t > 0.85 ? (t - 0.85) * 0.12 : 0; return [e[0] + t * t * 0.03, -STICK + 0.004 + (e[1] ? e[1] - lift * 0.6 : lift), -0.02 + t * len]; };
-  M.grid(4, 10, at, { color: (i, j) => (j % 2 ? blade : tape) });
+  M.grid(4, 10, at, { color: goalie ? blade : new THREE.Color(blade).multiplyScalar(0.8) });
   return M.build();
 }

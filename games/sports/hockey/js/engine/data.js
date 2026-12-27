@@ -24,6 +24,8 @@ export const FISTS = 12, HUG = 13;               // only teammates do these two
 export const MATE_CELLIES = [0, 10, FISTS];
 
 export const DEKE_REACH = 1.0;  // how far to the side the stick takes the puck
+// He carries it out to the side of his stick, where it isn't hidden behind him. A deke (cut) starts from closer in.
+export const carrySide = (cut = 0) => 0.6 - 0.38 * Math.abs(cut);
 export const NHL = { L: 33.33, W: 14.17, GOAL: 29.67, BLUE: 8.33 };
 export const RINK = {
   L: NHL.L * SCALE,         // center to the end boards
@@ -40,6 +42,8 @@ export const RINK = {
   CIRCLE: 5 * SCALE,
   CREASE: 2,
 };
+// How far behind the goal line the netting is at a height: it slopes down from the back of the crossbar's roof.
+export const netDepth = (y) => { const top = RINK.NET_D * 0.45; return top + (RINK.NET_D - top) * Math.sin(Math.min(1, Math.max(0, 1 - y / RINK.NET_H)) * Math.PI / 2); };
 
 // style: how the CPU plays (shoot, hit, forecheck: 0 to 1). quality: how strong the roster is.
 export const TEAMS = [

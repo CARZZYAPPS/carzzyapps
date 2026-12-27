@@ -399,7 +399,7 @@ class App {
       }
       const B = (...a) => { if (!this.tutorial) this.hud.banner(...a); };
       switch (e.t) {
-        case "shot": A.shot(e.v, e.power > 0.45 || e.oneTimer); if (e.v > 34) A.crowd(0.5); break;
+        case "shot": A.shot(e.v, e.power > 0.45 || e.oneTimer); if (crowd) A.crowd(home(e) ? (e.v > 30 ? 0.62 : 0.5) : 0.4); break;
         case "pass": A.pass(e.v); break;
         case "catch": A.receive(); break;
         case "pickup": A.tap(); break;
@@ -408,7 +408,7 @@ class App {
         case "bump": A.thud?.(); break;
         case "block": A.thud?.(); if (mine(e)) B("SHOT BLOCKED", "", "", 1); break;
         case "deke": A.skate(1); break;
-        case "save": A.save(e.v); if (e.great) { A.ooh(); B(e.glove ? "GLOVE SAVE!" : "WHAT A SAVE!", shortName(this.playerOf(e.id)), mine(e) ? "good" : "", 1.4); } break;
+        case "save": A.save(e.v); if (home(e) && crowd && !e.great && e.v > 26) A.cheer(0.45); if (e.great) { A.ooh(); B(e.glove ? "GLOVE SAVE!" : "WHAT A SAVE!", shortName(this.playerOf(e.id)), mine(e) ? "good" : "", 1.4); } break;
         case "post": A.post(); A.ooh(); B("OFF THE POST!", "", "", 1.3); break;
         case "boards": A.boards(e.v); break;
         case "goal": this.onGoal(e); break;
@@ -649,6 +649,8 @@ class App {
     const back = view === M ? this.between(M) : null;
     this.draw(dt, view, inp, still);
     back?.();
+    const P = this.match?.puck, playing = this.mode === "game" && !this.tutorial && !this.replay && ["live", "shootout"].includes(this.match?.phase), near = playing ? P.z * this.match.att(0) : 0;
+    this.audio.buzz = near > RINK.BLUE && (P.owner >= 0 ? P.owner < 6 : P.side === 0) ? 0.45 + 0.55 * Math.min(1, (near - RINK.BLUE) / (RINK.GOAL - RINK.BLUE)) : 0;
     this.audio.update(dt);
   }
 
