@@ -1532,13 +1532,17 @@ export class Match {
 
     if (P.isTwoPt) {
       const good = res.kind === "td" && res.team === off;
+      // the defense taking a turnover all the way back is worth 2 to them
+      const back = res.kind === "td" && res.team === def;
       if (good) { this.score(off, 2, "two"); P.tdScored = true; }
-      this.banner(good ? "2-POINT GOOD" : "2-POINT FAILED", "", good ? "score" : "info", 2);
-      this.logPlay(`Two-point attempt ${good ? "is GOOD" : "fails"}.`);
+      if (back) { this.score(def, 2, "tworeturn"); P.tdScored = true; }
+      if (back) this.banner("2 POINTS!", `${this.teams[def].abbr} returns the two-point try`, "score", 2.6);
+      else this.banner(good ? "2-POINT GOOD" : "2-POINT FAILED", "", good ? "score" : "info", 2);
+      this.logPlay(back ? `Two-point attempt returned by ${this.teams[def].abbr} for 2 points!` : `Two-point attempt ${good ? "is GOOD" : "fails"}.`);
       this.patPending = false;
       this.pendingNext = { type: "kickoff", team: off };
       this.clockRunning = false;
-      this.result = { text: good ? "Two-point conversion good" : "Two-point conversion failed" };
+      this.result = { text: back ? `Two-point try returned by ${this.teams[def].abbr} for 2 points!` : good ? "Two-point conversion good" : "Two-point conversion failed" };
       return;
     }
 

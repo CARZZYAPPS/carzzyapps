@@ -323,6 +323,7 @@ export class Booth {
   playLines(c) {
     const g = c.yds, off = c.off;
     if (c.pen && c.penOk) return [RESULT, this.cal({ pen: this.foul(c.pen), t: c.penTeam }, "flag"), this.duke(c.penTeam === off ? "penOff" : "penDef")];
+    if (c.two && c.scored && c.team !== off) return [BIG, this.cal({ p: c.who, t: c.team }, "!tdBack"), this.duke("!tdDef"), this.score(c.sc)];
     if (c.two) return c.scored ? [BIG, this.cal({}, "!twoGood"), this.score(c.sc)] : [BIG, this.cal({}, "!twoBad")];
     if (c.kind === "incomplete") this.misses[off]++;
     else if (c.pass && !c.sack) this.misses[off] = 0;
