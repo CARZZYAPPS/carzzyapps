@@ -242,13 +242,18 @@ export function cageGeometry(color) {
 
 // A stick, butt at the origin, straight down -y, its blade pointing to +z. Length to the ice: STICK.
 export const STICK = 1.4;
+// How the shaft bows when it bends: 0 at the butt and the blade, 1 in the middle, below the lower hand. at: meters from the butt.
+export const bow = (at) => Math.sin(Math.PI * Math.min(1, Math.max(0, at / STICK)) ** 1.15);
 export function stickGeometry(goalie, colors) {
   const M = new MeshBuilder(), [shaft, tape, blade] = colors, n = goalie ? 0.62 : 0;
-  M.loft([[0.0, 0, 0, 0.002, 0.002], [-0.002, 0, 0, 0.015, 0.02], [-0.03, 0, 0, 0.015, 0.02], [-0.032, 0, 0, 0.011, 0.016, 0.016, 4], [-0.16, 0, 0, 0.011, 0.016, 0.016, 4], [-STICK + 0.05 + n, 0, 0, 0.01, 0.017, 0.017, 4]], { seg: 8, sub: 1, color: (i, j, p) => (p[1] > -0.17 ? tape : shaft) });
+  M.loft([[0.0, 0, 0, 0.002, 0.002], [-0.002, 0, 0, 0.015, 0.02], [-0.03, 0, 0, 0.015, 0.02], [-0.032, 0, 0, 0.011, 0.016, 0.016, 4], [-0.16, 0, 0, 0.011, 0.016, 0.016, 4], ...(goalie ? [] : [0.26, 0.37, 0.48, 0.59, 0.7, 0.81, 0.92, 1.03, 1.14, 1.25].map((y) => [-y, 0, 0, 0.011, 0.0165, 0.0165, 4])), [-STICK + 0.05 + n, 0, 0, 0.01, 0.017, 0.017, 4]], { seg: 8, sub: 1, color: (i, j, p) => (p[1] > -0.17 ? tape : shaft) });
   if (goalie) M.loft([[-STICK + 0.7, 0, 0, 0.011, 0.02, 0.02, 4], [-STICK + 0.62, 0, 0, 0.012, 0.045, 0.045, 5], [-STICK + 0.05, 0, 0, 0.012, 0.047, 0.045, 5], [-STICK + 0.02, 0, 0.01, 0.012, 0.05, 0.04, 5]], { seg: 10, sub: 1, color: shaft });
   const h = goalie ? 0.095 : 0.075, len = goalie ? 0.36 : 0.32;
   // the blade: a thin curved strip, taped
   const at = (i, j) => { const t = j / 10, e = [[-0.007, 0], [-0.007, h], [0.007, h], [0.007, 0], [-0.007, 0]][i]; const lift = t > 0.85 ? (t - 0.85) * 0.12 : 0; return [e[0] + t * t * 0.03, -STICK + 0.004 + (e[1] ? e[1] - lift * 0.6 : lift), -0.02 + t * len]; };
   M.grid(4, 10, at, { color: goalie ? blade : new THREE.Color(blade).multiplyScalar(0.8) });
-  return M.build();
+  const geo = M.build();
+  // bent one meter toward +x, the side of the blade the puck is on (how much of it shows is the mesh's morphTargetInfluences)
+  if (!goalie) { const p = geo.attributes.position, d = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) d[i * 3] = bow(-p.getY(i)); geo.morphAttributes.position = [new THREE.BufferAttribute(d, 3)]; geo.morphTargetsRelative = true; }
+  return geo;
 }

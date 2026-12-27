@@ -18,13 +18,15 @@ const LIFT = 0.29;           // how often a high shot from his own half sails ov
 export const WRIST_MAX = 0.42, SLAP_MAX = 0.85;   // a full wind-up (the shot bar is full)
 const WIND = 1.4;              // how fast he winds up, per second
 export const PASS_TAP = 0.16, PASS_MAX = 0.5;   // seconds holding pass: longer than a tap is a harder pass, up to the hardest
-const SWING = 0.13;            // seconds a slap shot takes to come down on the puck
+export const SWING = 0.13;     // seconds a slap shot takes to come down on the puck
+export const SNAP = 0.12;      // and a wrist shot to sweep it forward, off the blade
 const NO_INPUT = { mx: 0, mz: 0, sprint: false, pressed: new Set(), held: new Set() };
 
 const newLine = () => ({ g: 0, a: 0, sog: 0, hit: 0, blk: 0, pim: 0, toi: 0, fow: 0, fol: 0, pm: 0, tk: 0, ppg: 0, sv: 0, sa: 0, ga: 0 });
 const newTeamStats = () => ({ shots: 0, hits: 0, blocks: 0, fow: 0, pp: 0, ppo: 0, pim: 0, passes: 0, passOk: 0, takeaways: 0, posT: 0, breakaways: 0 });
 
 // Keeps a circle of radius r inside the boards. Returns the wall's normal if it touched.
+const BOARD_TOP = 1.17, GLASS_BOUNCE = 0.16;     // where the glass starts, and how much of its speed a puck keeps off it
 const LYING = 1.75;      // how far his head is from his skates when he's down
 export function insideRink(o, r = 0) {
   const w = W - r, l = L - r, c = R - r;
@@ -950,12 +952,12 @@ export class Match {
       const fresh = this.time - (b.ai.got ?? -9) < 0.9, late = this.time - this.poked[b.side] < (fresh ? 0.65 : 0.45), slap = !late && inp.pressed.has("slap");
       if (late && inp.pressed.has("shoot") && fresh) this.poked[b.side] = this.time;
       if (b.wind < 0 && !late && (slap || inp.pressed.has("shoot"))) { b.wind = 0; b.slap = false; b.swing = 0; }
-      if (slap && b.wind >= 0) b.slap = true;
+      if (slap && b.wind >= 0 && !b.slap) { b.slap = true; b.swing = 0; }
       if (b.wind >= 0) {
         b.wind = Math.min(b.slap ? SLAP_MAX : WRIST_MAX, b.wind + dt * WIND);
-        const go = b.swing > 0 || (!inp.held.has("shoot") && b.wind >= (b.slap ? SLAP_MAX - SWING * WIND : WRIST_MAX) - 1e-6);
-        if (go && b.slap) b.swing = Math.min(1, b.swing + dt / SWING);
-        if (go && (!b.slap || b.swing >= 1)) {
+        const swing = b.slap ? SWING : SNAP, go = b.swing > 0 || (!inp.held.has("shoot") && b.wind >= (b.slap ? SLAP_MAX : WRIST_MAX) - swing * WIND - 1e-6);
+        if (go) b.swing = Math.min(1, b.swing + dt / swing);
+        if (go && b.swing >= 1 - 1e-6) {
           const [ax, ay] = this.userAim(b, inp, A);
           this.skate(b, mx, mz, false, dt);
           return this.shoot(b, { power: b.slap ? SLAP_MAX : WRIST_MAX, ax, ay });
@@ -1229,9 +1231,11 @@ export class Match {
     if (n) {
       const d = p.vx * n.nx + p.vz * n.nz;
       if (d < 0) {
-        const e = 0.58;
+        // The glass gives, so a puck drops down dead in front of it. The boards send it back, a hard one with less of its speed.
+        const glass = p.y > BOARD_TOP, e = glass ? GLASS_BOUNCE : clamp(0.6 - 0.012 * -d, 0.3, 0.52), rub = glass ? 1 - 0.2 * Math.min(1, -d / 12) : 0.94;
         p.vx -= (1 + e) * d * n.nx; p.vz -= (1 + e) * d * n.nz;
-        p.vx *= 0.94; p.vz *= 0.94;
+        p.vx *= rub; p.vz *= rub;
+        if (glass && p.vy > 0) p.vy *= 0.4;
         if (-d > 4) this.emit("boards", { v: -d, x: p.x, z: p.z, glass: p.y > 1.2 });
         if (p.shot) { this.emit("wide", { side: p.shot.side }); p.shot = null; if (this.so) this.endAttempt(false); }
       }
