@@ -814,14 +814,26 @@ export function tradeValue(p) {
   return round1(v);
 }
 
-export function canTradeNow(L) { return L.phase === "preseason" || L.phase === "regular" || L.phase === "champion" || L.phase === "offseason"; }
+// The trade deadline (the franchise and Be a Pro): the last week clubs can trade in. After its games
+// trades are closed until the season is over.
+export const TRADE_DEADLINE = 10;
+export function canTradeNow(L) { return L.phase === "preseason" || (L.phase === "regular" && L.week < TRADE_DEADLINE) || L.phase === "champion" || L.phase === "offseason"; }
+export const deadlineWeek = (L) => L.phase === "regular" && L.week === TRADE_DEADLINE - 1; // this is the last chance
+// Where the deadline stands, for the menus ("" between seasons).
+export function deadlineText(L) {
+  if (L.phase === "champion" || L.phase === "offseason" || L.phase === "draft") return "";
+  if (!canTradeNow(L)) return "The trade deadline has passed. Trades open again when the season is over.";
+  if (deadlineWeek(L)) return "Trade deadline: this is the last week for trades. They close after this week's games.";
+  const left = TRADE_DEADLINE - L.week;
+  return `The trade deadline is after Week ${TRADE_DEADLINE}${L.phase === "regular" && left <= 4 ? `, ${left} weeks from now` : ""}.`;
+}
 
 // Returns { ok, accept, why, giveValue, getValue } for giving `giveIds` (yours) for `getIds` (theirs).
 export function evaluateTrade(L, otherId, giveIds, getIds) {
   const me = teamById(L, L.userTeam), them = teamById(L, otherId);
   const res = { ok: false, accept: false, why: "", giveValue: 0, getValue: 0 };
   if (!me || !them || them.id === me.id) { res.why = "Pick a team to trade with."; return res; }
-  if (!canTradeNow(L)) { res.why = "Trades are closed during the playoffs and the draft."; return res; }
+  if (!canTradeNow(L)) { res.why = deadlineText(L) || "Trades are closed during the draft."; return res; }
   const give = giveIds.map((id) => me.roster.find((p) => p.id === id)).filter(Boolean);
   const get = getIds.map((id) => them.roster.find((p) => p.id === id)).filter(Boolean);
   res.giveValue = round1(give.reduce((a, p) => a + tradeValue(p), 0));
@@ -882,7 +894,7 @@ function swapPlayers(L, me, them, giveIds, getIds) {
 // use him make offers (L.pro.offers = [{ team, get: [player ids] }], good for that week), and he
 // picks one or turns them down. Between seasons clubs answer right away, and the trade goes through
 // when the next season is set up (L.pro.move holds it), so the finished season stays his old
-// club's. One trade a season.
+// club's. One trade a season. After the trade deadline a request waits for the end of the season.
 const tradeSeason = (L) => L.year + (L.phase === "champion" ? 1 : 0);
 
 // "" when he can ask for a trade now, or why not.
@@ -890,7 +902,7 @@ export function tradeRequestBlock(L) {
   if (!proPlayer(L)) return "";
   if (L.pro.move) return "Your trade is already agreed.";
   if (L.pro.tradedYear === tradeSeason(L)) return "You've already been traded this season. You can ask again when it's over.";
-  if (L.phase === "playoffs") return "Trades are closed during the playoffs.";
+  if (!canTradeNow(L)) return deadlineText(L) || "Trades are closed right now.";
   return "";
 }
 
@@ -1107,6 +1119,8 @@ export function advanceWeek(L) {
     if (++L.week >= L.preseason.length) { L.phase = "regular"; L.week = 0; report.phaseChange = "regular"; addNews(L, `The preseason is over. The ${teamName(L, L.userTeam)} open the season in Week 1.`, "info"); }
   } else if (L.phase === "regular") {
     L.week++;
+    if (deadlineWeek(L)) { report.deadline = "near"; addNews(L, `This is trade deadline week: trades close after the Week ${TRADE_DEADLINE} games.`, "info"); }
+    if (L.week === TRADE_DEADLINE) { report.deadline = "passed"; addNews(L, "The trade deadline has passed. Trades open again when the season is over.", "info"); }
     if (L.week >= L.schedule.length) startPlayoffs(L), (report.phaseChange = "playoffs");
   } else if (L.phase === "playoffs") {
     const P = L.playoffs;

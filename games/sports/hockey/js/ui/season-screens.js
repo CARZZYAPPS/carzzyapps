@@ -169,6 +169,7 @@ Object.assign(Screens.prototype, {
         h("div", { class: "matchup" }, side(g.a), h("div", { class: "vs" }, "@"), side(g.h)),
         s && L.series > 1 ? h("div", { class: "center small muted", style: { marginBottom: "10px" } }, `Series: ${S.teamAbbr(L, s.a)} ${s.wa} – ${S.teamAbbr(L, s.b)} ${s.wb} · best of ${L.series}`) : null,
         h("div", { class: "row", style: { justifyContent: "center", flexWrap: "wrap" } }, this.btn([live ? `RESUME (${live.snap.period <= 3 ? `period ${live.snap.period}` : "overtime"}) ` : "PLAY ", icon("play")], () => app.playSeasonGame(), "btn primary big"), this.btn("Simulate", () => sim(1)), more > 1 ? this.btn(pre ? "Skip preseason" : `Simulate ${more}`, () => sim(more)) : null),
+        this.deadlineLine(L, draw),
         pre ? h("div", { class: "small muted center", style: { marginTop: "8px" } }, "Preseason games don't count in the standings or stats, and nobody gets hurt.") : null,
         pro?.inj ? h("div", { class: "small center gold", style: { marginTop: "8px" } }, `${fullName(pro)} is hurt and out for ${pro.inj} more game${pro.inj > 1 ? "s" : ""}. Simulate until he's back.`) : null, opts()));
     } else left.append(panel(S.weekLabel(L), h("div", { class: "center" }, h("div", { class: "muted" }, "Your season is over. The playoffs go on without you."), this.btn(["Simulate the playoffs ", icon("play")], () => app.simToEnd(), "btn primary", { style: { marginTop: "12px" } }))));
@@ -179,6 +180,14 @@ Object.assign(Screens.prototype, {
     if (L.pro && pro) right.append(this.playerPanel(L, pro, draw, false));
     right.append(panel(`${T.div} division`, this.table(L, S.standings(L, T.div))), panel("League news", h("div", { class: "news" }, L.news.slice(0, 12).map((n) => h("div", { class: n.kind === "good" ? "win" : n.kind === "bad" ? "loss" : "" }, n.text)))));
     return h("div", { class: "grid2" }, left, right);
+  },
+
+  // The trade deadline, once it's close: today is the last chance, or a few games to go.
+  deadlineLine(L, draw) {
+    const last = S.deadlineDay(L);
+    if (L.phase !== "regular" || !S.canTrade(L) || L.week < S.deadlineGame(L) - 5) return null;
+    const [tab, text] = L.pro ? ["me", L.pro.request ? (L.pro.request.offers.length ? "See your offers" : "") : "Ask for a trade"] : ["trades", "Make a trade"];
+    return h("div", { class: "small center", style: { marginTop: "10px" } }, h("span", { class: last ? "gold" : "muted" }, S.deadlineText(L)), last && text ? this.btn(text, () => { this.tab = tab; draw(); }, "btn small", { style: { marginLeft: "10px" } }) : null);
   },
 
   offseason(L, T, draw) {
@@ -209,7 +218,7 @@ Object.assign(Screens.prototype, {
     if (!L.schedule) return panel("Schedule", "The next schedule comes out when the season starts.");
     const mine = (days, phase) => (days || []).map((day, i) => ({ g: day.find((x) => S.isUserGame(L, x)), i, phase })).filter((x) => x.g);
     const rows = [...mine(L.preseason, "preseason"), ...mine(L.schedule, "regular")];
-    return panel("Schedule", h("div", { class: "sched" }, rows.map(({ g, i, phase }) => {
+    return panel("Schedule", small(`Trade deadline: after game ${S.deadlineGame(L)}`), h("div", { class: "sched", style: { marginTop: "10px" } }, rows.map(({ g, i, phase }) => {
       const home = g.h === L.userTeam, o = S.teamById(L, home ? g.a : g.h), us = home ? g.hs : g.as, them = home ? g.as : g.hs;
       return h("div", { class: L.phase === phase && i === L.week ? "me" : "" }, h("small", { class: "muted" }, phase === "preseason" ? `Pre ${i + 1}` : i + 1), logo(o, 26), h("span", { class: "grow" }, `${home ? "vs" : "at"} ${o.city}`), g.played ? h("b", { class: us > them ? "gold" : "red" }, `${us > them ? "W" : g.ot ? "OTL" : "L"} ${us}-${them}`) : h("small", { class: "muted" }, S.recordText(o.rec)));
     })));
@@ -313,6 +322,7 @@ Object.assign(Screens.prototype, {
     }, t[key].includes(p.id), S.fmtMoney(p.sal), p.pot)))));
     const E = S.evaluateTrade(L, t.with, t.give, t.get), names = (X, ids) => ids.map((id) => shortName(X.roster.find((p) => p.id === id))).join(", ") || "nobody yet", some = t.give.length || t.get.length;
     return h("div", null, h("div", { class: "panel", style: { marginBottom: "14px" } }, h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } }, h("label", null, "Trade with "), h("select", { "aria-label": "Trade with", on: { change: (e) => { t.with = e.target.value; t.get = []; draw(); } } }, L.teams.filter((x) => x.id !== L.userTeam).map((x) => h("option", { value: x.id, selected: x.id === t.with }, `${x.city} ${x.name}`))), logo(O, 34), h("span", { class: "small muted" }, `Their cap space ${S.fmtMoney(S.capSpace(L, O.id))}`)),
+      S.deadlineText(L) ? h("div", { class: `small ${S.deadlineDay(L) || !S.canTrade(L) ? "gold" : "muted"}`, style: { marginTop: "8px" } }, S.deadlineText(L)) : null,
       h("div", { style: { margin: "8px 0" } }, "You send ", h("b", null, names(T, t.give)), " and get ", h("b", null, names(O, t.get)), "."),
       h("div", { class: "meter2", title: "How they see it" }, h("i", { style: { width: `${Math.min(100, E.ratio * 80)}%`, background: E.ok ? "#4cd685" : E.ratio > 0.85 ? "#ffc93a" : "#ff5a3c" } })),
       h("div", { class: "row", style: { alignItems: "center", marginTop: "8px" } }, this.btn("Propose trade", () => { if (S.makeTrade(L, t.with, t.give, t.get)) { toast("Trade made!", "good"); t.give = []; t.get = []; this.save(); draw(); } }, "btn primary", { disabled: !E.ok }), some ? this.btn("Clear", () => { t.give = []; t.get = []; draw(); }) : null, h("span", { class: E.ok ? "gold" : "muted", role: "status" }, E.ok ? "They'll take it." : E.why))),
@@ -348,8 +358,8 @@ Object.assign(Screens.prototype, {
     const p = S.proPlayer(L), q = L.pro.request, line = Math.floor(lineupOf(T)[p.pos].indexOf(p) / (p.pos === "D" ? 2 : 1)) + 1;
     return h("div", { class: "grid2" }, this.playerPanel(L, p, draw), h("div", { class: "col" },
       panel("Standing with the club", h("div", { class: "xpline" }, h("span", null, "Coach has you on"), h("b", null, p.inj ? "the injured list" : `${p.pos === "D" ? "pair" : "line"} ${line}`)), h("div", { class: "xpline" }, h("span", null, "Fame"), h("b", { class: "gold" }, `${L.pro.fame}/100`)), h("div", { class: "xpbar" }, h("div", { style: { width: `${L.pro.fame}%` } })), small("Points and goals the coach asks for raise your fame. A better player on a hot streak plays on the first line.")),
-      panel("Trade request", !S.canTrade(L) && !q?.offers.length ? small("The trade deadline has passed.") : !q ? [small("Want a new club? Ask, and offers come in over the next games. You choose whether to go."), this.btn("Ask for a trade", () => { S.requestTrade(L); this.save(); draw(); }, "btn", { style: { marginTop: "8px" } })]
-        : [q.offers.length ? q.offers.map((id) => { const t = S.teamById(L, id); return h("div", { class: "prow" }, logo(t, 34), h("span", { class: "grow" }, `${t.city} ${t.name}`, h("small", { class: "muted" }, ` · ${S.recordText(t.rec)}`)), this.btn("Accept", async () => { if (await confirmModal(`Join the ${t.city} ${t.name}?`, "You'll play for them from the next game.", { ok: "Accept" })) { S.acceptOffer(L, id); this.save(); this.show("hub"); } }, "btn small primary", { disabled: !S.canTrade(L) })); }) : small("Your agent is making calls. Play or simulate a game and check back."),
+      panel("Trade request", S.deadlineText(L) ? h("div", { class: S.deadlineDay(L) ? "small gold" : "small muted", style: { marginBottom: "6px" } }, S.deadlineText(L)) : null, !q ? !S.canTrade(L) ? null : [small("Want a new club? Ask, and offers come in over the next games. You choose whether to go."), this.btn("Ask for a trade", () => { S.requestTrade(L); this.save(); draw(); }, "btn", { style: { marginTop: "8px" } })]
+        : [q.offers.length ? q.offers.map((id) => { const t = S.teamById(L, id); return h("div", { class: "prow" }, logo(t, 34), h("span", { class: "grow" }, `${t.city} ${t.name}`, h("small", { class: "muted" }, ` · ${S.recordText(t.rec)}`)), this.btn("Accept", async () => { if (await confirmModal(`Join the ${t.city} ${t.name}?`, "You'll play for them from the next game.", { ok: "Accept" })) { S.acceptOffer(L, id); this.save(); this.show("hub"); } }, "btn small primary", { disabled: !S.canTrade(L) })); }) : small(!S.canTrade(L) || S.deadlineDay(L) ? "Your request stands. Clubs will call again in the preseason." : "Your agent is making calls. Play or simulate a game and check back."),
           this.btn("Take back the request", () => { S.cancelTradeRequest(L); this.save(); draw(); }, "btn small", { style: { marginTop: "8px" } })]),
       this.btn([icon("user"), " Change his look"], () => this.editLook(p, T, (v) => { setLook(p, v); this.save(); draw(); }))));
   },
