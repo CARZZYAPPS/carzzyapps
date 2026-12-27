@@ -5,7 +5,7 @@ import { RINK, BENCH_Z, netDepth } from "../engine/data.js";
 import { iceTexture, boardsTexture, canvas, texture, drawScoreboard, ICE } from "./textures.js";
 
 const { L, W, R, GOAL, NET_W, NET_H, NET_D } = RINK;
-export const BOARD_H = 1.17, GLASS_H = 2.75, NET_TOP = 8.6;   // NET_TOP: how high the netting over the glass goes
+export const BOARD_H = 1.17, GLASS_H = 2.75, END_GLASS_H = 3.95, NET_TOP = 8.6;   // the glass is higher behind the goals and around the corners; NET_TOP: how high the netting over it goes
 
 // Points around the rink, `out` yards outside the boards: [x, z, outward x, outward z, distance along].
 export function outline(out = 0, seg = 12) {
@@ -21,7 +21,8 @@ export function outline(out = 0, seg = 12) {
 const OPEN = 4.7, inOpening = (x, z) => x < -W + 0.5 && Math.abs(Math.abs(z) - BENCH_Z) < OPEN;
 // A wall following the outline between two heights. open: with the gaps at the benches.
 // split: into this many equal parts along it, each with its own copy of the picture and material 0 or 1 by turns.
-function wall(out, y0, y1, per, open = false, split = 0) {
+// part: 1 or -1 for only what's behind that goal and around its corners, "sides" for only the rest.
+function wall(out, y0, y1, per, open = false, split = 0, part = 0) {
   const pts = outline(out), pos = [], uv = [], nor = [], idx = [];
   if (open) {
     const i = pts.findIndex((p, n) => n && p[0] < -W && pts[n - 1][0] < -W && pts[n - 1][1] - p[1] > L), a = pts[i - 1];
@@ -33,7 +34,7 @@ function wall(out, y0, y1, per, open = false, split = 0) {
     if (t > 1e-4) pts.splice(i, 0, a.map((v, n) => v + (b[n] - v) * t));
   }
   if (split) per = len;
-  pts.forEach((p, i) => { if (i && split) { const m = Math.floor((p[4] + pts[i - 1][4]) / 2 / len); (groups[m] ||= [idx.length, 0])[1] += 6; } for (const y of [y0, y1]) { pos.push(p[0], y, p[1]); uv.push(p[4] / per, y === y0 ? 0 : 1); nor.push(-p[2], 0, -p[3]); } if (i && !(open && inOpening(p[0], (p[1] + pts[i - 1][1]) / 2) && Math.abs(p[1] - pts[i - 1][1]) < OPEN * 2 + 0.1)) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
+  pts.forEach((p, i) => { if (i && split) { const m = Math.floor((p[4] + pts[i - 1][4]) / 2 / len); (groups[m] ||= [idx.length, 0])[1] += 6; } for (const y of [y0, y1]) { pos.push(p[0], y, p[1]); uv.push(p[4] / per, y === y0 ? 0 : 1); nor.push(-p[2], 0, -p[3]); } const mid = i && (p[1] + pts[i - 1][1]) / 2; if (i && !(part && (Math.abs(mid) > L - R ? Math.sign(mid) : "sides") !== part) && !(open && inOpening(p[0], (p[1] + pts[i - 1][1]) / 2) && Math.abs(p[1] - pts[i - 1][1]) < OPEN * 2 + 0.1)) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
   groups.forEach(([from, n], i) => g.addGroup(from, n, i % 2));
@@ -67,17 +68,24 @@ export class Arena {
     add(ledge(0, 0.16, BOARD_H), new THREE.MeshStandardMaterial({ color: home.primary, roughness: 0.35, side: THREE.DoubleSide }), true);
     add(wall(0.16, 0, BOARD_H, 9), new THREE.MeshStandardMaterial({ color: "#2a2f38", side: THREE.DoubleSide }));
     if (!outdoor) {
-      const glass = add(wall(0.08, BOARD_H, GLASS_H, 9, true), new THREE.MeshBasicMaterial({ color: "#c4e6ff", transparent: true, opacity: 0.24, map: glassTexture(), side: THREE.DoubleSide, depthWrite: false }));
-      glass.renderOrder = 5;
-      const posts = outline(0.08, 5).filter((p, i, a) => i < a.length - 1), n = posts.length + 34, im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, GLASS_H - BOARD_H, 0.05), new THREE.MeshStandardMaterial({ color: "#c3d2dd", transparent: true, opacity: 0.85 }), n), m = new THREE.Matrix4();
-      let c = 0;
-      for (const p of posts) im.setMatrixAt(c++, m.makeTranslation(p[0], (GLASS_H + BOARD_H) / 2, p[1]));
-      for (let i = 1; i < 12; i++) for (const s of [-1, 1]) { const z = -(L - R) + i * (L - R) / 6; if (!inOpening(s * W, z)) im.setMatrixAt(c++, m.makeTranslation(s * (W + 0.08), (GLASS_H + BOARD_H) / 2, z)); }
-      for (let i = 1; i < 4; i++) for (const s of [-1, 1]) im.setMatrixAt(c++, m.makeTranslation(-(W - R) + i * (W - R) / 2, (GLASS_H + BOARD_H) / 2, s * (L + 0.08)));
-      im.count = c; root.add(im);
-      const rim = add(wall(0.08, GLASS_H, GLASS_H + 0.08, 9, true), new THREE.MeshBasicMaterial({ color: "#e3f3ff", transparent: true, opacity: 0.8, side: THREE.DoubleSide }));   // the bright top edge
-      rim.renderOrder = 5;
+      const gm = new THREE.MeshBasicMaterial({ color: "#c4e6ff", transparent: true, opacity: 0.24, map: glassTexture(), side: THREE.DoubleSide, depthWrite: false });
+      const rm = new THREE.MeshBasicMaterial({ color: "#e3f3ff", transparent: true, opacity: 0.8, side: THREE.DoubleSide });   // the bright top edge
+      const pg = new THREE.BoxGeometry(0.05, 1, 0.05), pm = new THREE.MeshStandardMaterial({ color: "#c3d2dd", transparent: true, opacity: 0.85 }), m = new THREE.Matrix4();
+      const glass = (g, part, h, posts) => {
+        for (const x of [new THREE.Mesh(wall(0.08, BOARD_H, h, 9, true, 0, part), gm), new THREE.Mesh(wall(0.08, h, h + 0.08, 9, true, 0, part), rm)]) { x.renderOrder = 5; g.add(x); }
+        const im = new THREE.InstancedMesh(pg, pm, posts.length);
+        posts.forEach(([x, z], i) => im.setMatrixAt(i, m.makeScale(1, h - BOARD_H, 1).setPosition(x, (h + BOARD_H) / 2, z)));
+        g.add(im);
+      };
+      const side = [], round = outline(0.08, 5).slice(0, -1);
+      for (let i = 1; i < 12; i++) for (const s of [-1, 1]) { const z = -(L - R) + i * (L - R) / 6; if (!inOpening(s * W, z)) side.push([s * (W + 0.08), z]); }
+      glass(root, "sides", GLASS_H, side);
       this.screens = [1, -1].map((s) => this.screen(s));
+      this.ends = [1, -1].map((s) => {
+        const g = new THREE.Group(); root.add(g);
+        glass(g, s, END_GLASS_H, [...round.filter((p) => p[1] * s > 0), ...[1, 2, 3].map((i) => [-(W - R) + i * (W - R) / 2, s * (L + 0.08)])]);
+        return g;
+      });
     }
     // ---- floor, stands and fans
     const floor = add(new THREE.PlaneGeometry(220, 220), new THREE.MeshLambertMaterial({ color: outdoor ? "#dfe8ee" : "#151920" }));
@@ -103,7 +111,7 @@ export class Arena {
     this.mirrored.push(...this.nets.map((n) => n.g));
     this.lamps = [1, -1].map((s) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 10), new THREE.MeshStandardMaterial({ color: "#5c0d10", emissive: "#ff1a1a", emissiveIntensity: 0.05 }));
-      m.position.set(0, GLASS_H + 0.25, s * (L + 0.1)); root.add(m);
+      m.position.set(0, END_GLASS_H + 0.25, s * (L + 0.1)); root.add(m);
       const glow = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: glowTexture(), color: "#ff2020", transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
       glow.position.copy(m.position); root.add(glow);
       return { m, glow, t: 0 };
@@ -184,7 +192,7 @@ export class Arena {
     let d = 0;
     pts.forEach((p, i) => {
       if (i) d += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
-      for (const y of [GLASS_H, NET_TOP]) { pos.push(p[0], y, p[1]); uv.push(d / 1.5, y / 1.5); hem.push(p[0], y, p[1]); }
+      for (const y of [END_GLASS_H, NET_TOP]) { pos.push(p[0], y, p[1]); uv.push(d / 1.5, y / 1.5); hem.push(p[0], y, p[1]); }
       if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); cords.push(k - 1, k + 1, k - 2, k); }
       if (i % 3 === 0) cords.push(i * 2, i * 2 + 1);
     });
@@ -200,6 +208,8 @@ export class Arena {
   update(dt, time, excite, camera, v) {
     // from behind it, it would hang in front of everything
     this.screens?.forEach((g, i) => { g.visible = camera.position.z * (i ? -1 : 1) < L - 0.5; });
+    // the same for the glass there, unless the camera is high above it
+    this.ends?.forEach((g, i) => { g.visible = camera.position.y > 8 || camera.position.z * (i ? -1 : 1) < L - 0.1; });
     this.crowd?.update(time, excite, camera, v?.close);
     for (const n of this.nets) this.shakeNet(n, dt, v?.puck);
     for (const l of this.lamps) { l.t = Math.max(0, l.t - dt); const on = l.t > 0 ? 0.6 + 0.4 * Math.sin(time * 16) : 0; l.m.material.emissiveIntensity = 0.05 + on * 4; l.glow.material.opacity = on * 0.75; l.glow.quaternion.copy(camera.quaternion); l.m.visible = camera.position.distanceTo(l.m.position) > 9; }
