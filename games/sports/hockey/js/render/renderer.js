@@ -254,6 +254,9 @@ export class Renderer {
   setCamera(dt, M, side, ctrl) {
     const p = M.puck, o = this.settings, A = side < 0 ? 1 : M.att(side), c = ctrl >= 0 ? M.bodies[ctrl] : null, portrait = this.h > this.w;
     let mode = this.mode || o.camera, tx, ty, tz, lx, ly = 0.4, lz, fov = 46, snap = false, rate = 4.5;
+    // Behind a goalie you're playing, the camera follows him only part of the way out of his net (end: which one). Following
+    // all the way, a still mouse would keep pushing him out, and there'd never be room on the screen to point behind him.
+    const inNet = (z, end) => { const home = end * (GOAL - 1.2); return home + (z - home) * 0.5; };
     if (mode === "orbit") {
       const a = this.time * 0.05; tx = Math.sin(a) * 26; tz = Math.cos(a) * 37; ty = 10.5; lx = p.x * 0.2; lz = p.z * 0.35; fov = 42; rate = 2;
     } else if (mode === "intro") {
@@ -276,7 +279,7 @@ export class Renderer {
       else { tx = -W - 6; ty = 8.5; tz = p.z * 0.85; lx = p.x * 0.8; fov = 34; rate = 6; }
     } else if (M.phase === "shootout") {
       const T = M.att(M.so.turn), mine = side >= 0 && M.so.turn !== side && ctrl >= 0, s = M.bodies[M.so.turn * 6];
-      if (mine) { const g = M.bodies[ctrl]; tx = g.x * 0.6; ty = 3.4; tz = g.z + T * 4.2; lx = s.x * 0.5; lz = g.z - T * 7; ly = 0.2; }   // from behind your goalie
+      if (mine) { const g = M.bodies[ctrl], z = inNet(g.z, T); tx = g.x * 0.6; ty = 3.4; tz = z + T * 4.2; lx = s.x * 0.5; lz = z - T * 4.5; ly = 0.2; }   // from behind your goalie
       else { const u = clamp(s.z * T, -4, GOAL - 9); tx = s.x * 0.6; ty = 4.6; tz = T * (u - 7); lx = s.x * 0.4; lz = T * (u + 9); }
     } else {
       // follow the puck (the pointers show where your own player is)
@@ -291,7 +294,7 @@ export class Renderer {
     }
     // Playing in net: from behind it, looking up the ice.
     const net = !this.mode && c && M.isG(c) && M.phase !== "shootout" && M.phase !== "faceoff";
-    if (net) { const far = clamp((Math.abs(p.z - c.z) - 12) / 40, 0, 1); tx = c.x * 0.55; ty = 4.1; tz = c.z - A * 6; lx = c.x * 0.7 + clamp(p.x - c.x, -9, 9) * 0.3; ly = 0.2 + far * 1.1; lz = c.z + A * 5; fov = portrait ? 70 : 54; rate = 7; }
+    if (net) { const far = clamp((Math.abs(p.z - c.z) - 12) / 40, 0, 1); tx = c.x * 0.55; ty = 4.1; tz = inNet(c.z, -A) - A * 6; lx = c.x * 0.7 + clamp(p.x - c.x, -9, 9) * 0.3; ly = 0.2 + far * 1.1; lz = inNet(c.z, -A) + A * 3; fov = portrait ? 70 : 54; rate = 7; }
     // A face-off: close in and off to the side, so the referee's hand and the dot aren't hidden behind your center.
     const face = !this.mode && side >= 0 && M.phase === "faceoff" && M.fo;
     if (face) { const r = this.refSide(face); tx = face.x - r * 5.2; ty = 3.5; tz = face.z - A * 2.9; lx = face.x + r * 0.3; ly = 0.7; lz = face.z; fov = portrait ? 62 : 44; }
