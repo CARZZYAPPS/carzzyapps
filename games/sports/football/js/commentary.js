@@ -14,7 +14,7 @@ export const BOOTH = { cal: "Chip Gallagher", duke: "Tank Kowalski" };
 
 export class Booth extends Base {
   constructor(audio) {
-    super(audio, { who: BOOTH, lines: { cal: CAL, duke: DUKE }, talk: TALK, players: PLAYERS, clubs: CLUBS, home: HOME, away: AWAY, fill: fillLine, voice: { dir: "/games/sports/football/voice/", version: VERSION, names: { game: "football", rate: { lo: 1, hi: 1.1 } } } });
+    super(audio, { who: BOOTH, lines: { cal: CAL, duke: DUKE }, talk: TALK, players: PLAYERS, clubs: CLUBS, home: HOME, away: AWAY, fill: fillLine, voice: { dir: "/games/sports/football/voice/", version: VERSION, names: { game: "football", rate: { lo: 1.08, hi: 1.17 } } } });
   }
 
   rosters() { return this.m.teams.map((t) => t.def.roster); }
