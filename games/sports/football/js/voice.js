@@ -37,14 +37,15 @@ export class Voice {
 
   setGain(g) { this.gain = g; if (this.level) this.level.gain.value = g; }
 
+  contents() {
+    return this.coming ||= fetch(this.url("index.json")).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((index) => { this.index = index; }).catch((err) => { this.coming = null; throw err; });
+  }
+
   // Loads the phrases and these players' names, a few files at a time.
-  async load(names) {
+  async load(names = []) {
     try {
-      if (!this.index) {
-        const res = await fetch(this.url("index.json"));
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        this.index = await res.json();
-      }
+      await this.contents();
       const files = new Set(["cal.bin", "duke.bin"]);
       for (const n of names) { const at = this.index[`name:${n}:lo`]; if (at) files.add(at[0]); }
       const list = [...files].filter((f) => !this.files.has(f));
@@ -64,6 +65,9 @@ export class Voice {
 
   // Is every one of these recorded and already here? (A call that has to load is too late.)
   has(keys) { return !!this.index && keys.every((k) => this.index[k] && this.files.get(this.index[k][0]) instanceof ArrayBuffer); }
+
+  // Recorded (as far as we know), but still on its way?
+  loading(keys) { return this.index ? keys.every((k) => this.index[k]) && !this.has(keys) : !!this.coming; }
 
   ready() { return !!this.index && this.audio.ready(); }
 

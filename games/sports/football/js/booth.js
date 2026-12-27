@@ -9,6 +9,7 @@ import { Voice } from "./voice.js";
 export const CHAT = 0, LIVE = 1, RESULT = 2, BIG = 3;
 
 const CAPTION_HOLD = 0.7;  // seconds a caption stays after its line ends
+const OPENING_WAIT = 8;    // the most seconds a game's first line waits for its recording to arrive
 const CROWD_DUCK = 0.6;    // crowd volume while they talk
 
 // seconds it takes to read a line
@@ -23,7 +24,7 @@ export class Booth {
     this.audio = audio;
     this.el = document.getElementById("booth");
     this.voice = new Voice(audio, voice);
-    this.mode = "voice"; this.vol = 1;
+    this.mode = null; this.vol = 1;   // until configure
     this.m = null;       // the game they're watching, or null
     this.queue = [];
     this.cur = null;     // the line being said
@@ -44,10 +45,15 @@ export class Booth {
 
   canSpeak() { return this.mode === "voice" && this.vol > 0 && this.voice.ready(); }
 
-  // The recordings for this game: the phrases, and the names on both rosters.
+  // The recordings: the phrases, while people are still in the menus, and in a game the names on both rosters.
   load() {
-    if (this.m && this.mode === "voice") this.voice.load(this.rosters().flat().map((p) => this.spoken(p.last)));
+    if (this.mode === "voice") this.voice.load(this.m ? this.rosters().flat().map((p) => this.spoken(p.last)) : []);
   }
+
+  // The opening waits for its recording. Later on, a line that isn't here yet is only a caption: it would come too late.
+  waiting(line) { return this.now < OPENING_WAIT && this.mode === "voice" && this.vol > 0 && this.voice.loading(this.keys(line)); }
+  keys(line) { return line.pieces.map((p) => this.keyOf(line, p.key)); }
+  keyOf(line, k) { return /^(team|name):/.test(k) ? k : `${line.who}|${k}`; }
 
   // ---------------------------------------------------------------- talking
   // lines are said one after the other. A line with soon (seconds) is dropped if it can't start by then. Everything after the first is extra, dropped as
@@ -77,6 +83,7 @@ export class Booth {
     this.told = new Set();  // milestones they've mentioned
     this.setUp();
     this.intro(opts);
+    for (const l of this.queue) l.until += OPENING_WAIT;
   }
 
   // Stops watching: nothing more is said.
@@ -93,12 +100,11 @@ export class Booth {
     this.cur = line;
     line.t = 0;
     line.len = lengthOf(line.text);
-    const prefix = (k) => (/^(team|name):/.test(k) ? k : `${line.who}|${k}`);
-    line.spoken = this.canSpeak() && this.voice.has(line.pieces.map((p) => prefix(p.key)));
+    line.spoken = this.canSpeak() && this.voice.has(this.keys(line));
     mount(this.el, h("b", null, this.who[line.who]), h("span", null, line.text));
     this.el.classList.toggle("duke", line.who === "duke");
     this.hold = 0;
-    if (line.spoken) this.voice.say(prefix, line.pieces).then((len) => { if (len) line.len = line.t + len; }, () => { line.spoken = false; });
+    if (line.spoken) this.voice.say((k) => this.keyOf(line, k), line.pieces).then((len) => { if (len) line.len = line.t + len; }, () => { line.spoken = false; });
   }
 
   hide() { this.hold = 0; this.el.classList.add("hidden"); }
@@ -116,7 +122,7 @@ export class Booth {
     }
     if (!this.cur) {
       this.queue = this.queue.filter((l) => l.until > this.now);
-      if (this.queue.length) this.begin(this.queue.shift());
+      if (this.queue.length) { if (!this.waiting(this.queue[0])) this.begin(this.queue.shift()); }
       else if (this.hold > 0) this.hold -= dt;
     }
     this.el.classList.toggle("hidden", !inGame || !(this.cur || this.hold > 0));
