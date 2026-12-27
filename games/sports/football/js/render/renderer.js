@@ -516,7 +516,7 @@ export class GameRenderer {
     this.updatePro(dt, m, view, bodies, B);
     this.updateWeather(dt);
     this.updateConfetti(dt);
-    this.updateScoreboard(m);
+    this.updateScoreboard(m, view.board);
     if (this.windFlags && m.wind) {
       const w = m.wind;
       for (const f of this.windFlags) { f.rotation.y = Math.atan2(w.x, w.z) + Math.sin(this.time * 6) * 0.15 * (w.speed || 1); }
@@ -839,13 +839,15 @@ export class GameRenderer {
     if (C.t > 9) { C.parts = []; this.root.remove(C.mesh); }
   }
 
-  updateScoreboard(m) {
+  // board: during a replay, what it showed during that play
+  updateScoreboard(m, board) {
     if (!this.sbCanvas || !m.teams) return;
-    const qn = m.quarter > 4 ? "OT" : ordinal(m.quarter);
-    const key = `${m.teams[0].score}|${m.teams[1].score}|${qn}|${Math.ceil(m.clock)}|${this.sbMsg || ""}`;
+    const { quarter, clock } = board || m, [hs, as] = board?.scores || m.teams.map((t) => t.score), msg = board ? "" : this.sbMsg || "";
+    const qn = quarter > 4 ? "OT" : ordinal(quarter);
+    const key = `${hs}|${as}|${qn}|${Math.ceil(clock)}|${msg}`;
     if (key === this.sbKey) return;
     this.sbKey = key;
-    drawScoreboard(this.sbCanvas, this.home, this.away, m.teams[0].score, m.teams[1].score, qn, fmtClock(m.clock), this.sbMsg || "");
+    drawScoreboard(this.sbCanvas, this.home, this.away, hs, as, qn, fmtClock(clock), msg);
     this.sbTex.needsUpdate = true;
   }
 

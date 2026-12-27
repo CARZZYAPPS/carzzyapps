@@ -93,5 +93,5 @@ export function between(a, b, k) {
     const turn = Math.atan2(Math.sin(p.face - o.face), Math.cos(p.face - o.face));
     return { ...mix(o, p), face: o.face + turn * k };
   });
-  return { bodies, ball: { ...mix(a.ball, b.ball), holder: a.ball.holder ? bodies[a.ball.holder.idx] : null } };
+  return { bodies, clock: a.clock, ball: { ...mix(a.ball, b.ball), holder: a.ball.holder ? bodies[a.ball.holder.idx] : null } };
 }

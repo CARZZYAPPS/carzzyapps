@@ -574,6 +574,8 @@ class App {
     const guest = this.online?.guest, fresh = guest ? m.phase === "live" && this.replayPlay !== "live" : m.play !== this.replayPlay;
     if (fresh) this.replayBuf = [];
     this.replayPlay = guest ? m.phase : m.play;
+    // the score, down and timeouts as they were when the play started
+    if (!this.replayBuf.length) this.replayBoard = this.hud.boardOf(m);
     const bodies = m.bodies.map((b) => ({
       idx: b.idx, team: b.team, rp: b.rp, slot: b.slot, pos: b.pos, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, face: b.face,
       state: b.state, stT: b.stT, anim: b.anim, engaged: b.engaged, hasBall: b.hasBall, jukeSide: b.jukeSide, fall: b.fall, key: 0, ctrl: false, sprinting: b.sprinting,
@@ -583,7 +585,7 @@ class App {
       st: B.st, x: B.x, y: B.y, z: B.z, vx: B.vx, vy: B.vy, vz: B.vz, spin: B.spin,
       pass: B.pass ? { kind: B.pass.kind, lateral: B.pass.lateral } : null, holder: B.holder ? bodies[B.holder.idx] : null,
     };
-    const f = { bodies, ball }, last = this.replayBuf[this.replayBuf.length - 1];
+    const f = { bodies, ball, clock: m.clock }, last = this.replayBuf[this.replayBuf.length - 1];
     // the moments that passed since the last one, when the screen is slower than the recording
     if (last) for (let i = 1; i < fill; i++) this.replayBuf.push(between(last, f, i / fill));
     this.replayBuf.push(f);
@@ -1293,11 +1295,11 @@ class App {
     };
     if (this.replay && this.replayFrame) { 
       const R = this.replay;
-      Object.assign(view, { replay: true, bodies: this.replayFrame.bodies, ball: this.replayFrame.ball, speed: R.speed, shot: R.c.shot ? R.c : null, cut: R.cut });
+      Object.assign(view, { replay: true, bodies: this.replayFrame.bodies, ball: this.replayFrame.ball, speed: R.speed, shot: R.c.shot ? R.c : null, cut: R.cut, board: { ...this.replayBoard, clock: this.replayFrame.clock } });
       R.cut = false;
     } else if (this.replayCut) { view.cut = true; this.replayCut = false; }
     if (this.mode === "game") {
-      this.hud.update(dt, { user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.viewFwd, pad: this.input.usingPad, touch: this.input.touchMode, project: this.replay ? null : (x, y, z) => this.renderer.project(x, y, z) });
+      this.hud.update(dt, { board: view.board, user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.viewFwd, pad: this.input.usingPad, touch: this.input.touchMode, project: this.replay ? null : (x, y, z) => this.renderer.project(x, y, z) });
     }
     this.renderer.frame(dt, view);
     this.booth.update(dt, { inGame: this.mode === "game", watching: this.mode === "game" && !this.replay && (!this.paused || !!this.online), top: !!(this.hud.pc || this.hud.modal) });
