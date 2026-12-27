@@ -79,6 +79,14 @@ function carry(M, b, dt) {
       const pro = M.bodies[M.ctrl[b.side]];
       if (pro && pro !== b && pro.on) { const t = M.leadPass(b, pro); if (M.laneOpen(b, t.x, t.z, b.side) > 0.25) return M.pass(b, { b: pro, ...t }); }
     }
+    // The other team is lined up at their blue line, or he's tired or hurried: dump it in from past center (or it's icing) and chase it.
+    if (M.phase === "live" && u > 0.8 && u < BLUE + 1 && held > 0.35 && !M.onPP(b.side) && !M.isOT) {
+      const wall = M.skaters(1 - b.side).filter((o) => o.down <= 0 && o.z * A > u && o.z * A < u + 13 && Math.abs(o.x - b.x) < 9).length, tired = M.energy[b.p.id] < 0.3;
+      const c = (wall >= 2 ? 0.05 : 0) + (wall >= 3 ? 0.04 : 0) + (pr > 0.45 ? 0.1 : 0) + (tired ? 0.15 : 0);
+      // best with somebody already flying in after it
+      const chaser = M.skaters(b.side).some((q) => q !== b && !q.change && q.vz * A > 3.5 && q.z * A > u - 6 && q.z * A < BLUE);
+      if (M.rng() < c * (chaser ? 2.2 : 0.55)) return dumpIn(M, b, A, u);
+    }
     // passing
     let best = null, bs = 0, how;
     const here = value(M, b, b.x, b.z);
@@ -104,7 +112,6 @@ function carry(M, b, dt) {
     if (pr > 0.72 && held > 0.6 && M.phase === "live") {
       const sx = Math.sign(b.x || 1);
       if (u < -BLUE && M.rng() < 0.2) return M.dump(b, sx * W, A * (M.onPP(1 - b.side) ? GOAL : BLUE), M.onPP(1 - b.side) ? 30 : 17);
-      if (u > 0.5 && u < BLUE + 1 && M.rng() < 0.28) return M.dump(b, -sx * 6, A * L, 21);
     }
     if (pr > 0.55 && b.dekeCd <= 0 && M.rng() < 0.05 + D.poke * 0.09 + (b.p.r.hnd - 70) * 0.006) M.deke(b, M.openSide(b));
     steer(M, b, A, u);
@@ -113,6 +120,14 @@ function carry(M, b, dt) {
   let sprint = ai.fast;
   if (M.energy[b.p.id] < 0.15) sprint = false;
   M.skate(b, ai.mx || 0, ai.mz || 0, sprint, dt);
+}
+
+// Into a corner, away from the goalie: across the ice, chipped up his own side, or hard around the boards.
+function dumpIn(M, b, A, u) {
+  const side = Math.sign(b.x || 1), r = M.rng(), far = r < 0.5 ? -side : side;
+  if (r > 0.85) return M.dump(b, side * W, A * (GOAL - 12), 24);
+  const x = far * (W - 2.5), z = A * (GOAL - 2), d = dist(b.x, b.z, x, z);
+  M.dump(b, x, z, clamp(4.5 + d * 0.25, 10, 15), 4.8);        // over the sticks, and slow enough to stay in the corner
 }
 
 // How good a place is to have the puck.
@@ -187,12 +202,14 @@ function meet(M, b, v = M.topSpeed(b)) {
 function loosePuck(M, b, dt) {
   const p = M.puck, A = M.att(b.side);
   if (M.off[b.side] || offsideNow(M, b, A)) return M.skateTo(b, b.x * 0.9, A * (BLUE - 1.5), true, dt);
+  // a dump-in went over his head: he has to turn around first
+  if (p.side !== b.side && M.time - (p.dump ?? -9) < 0.75 && p.z * A < -BLUE + 14 && b.z * A < 6) return M.skate(b, 0, -A * 0.35, false, dt);
   // goalie is about to cover it: stay out
   const mine = M.skaters(b.side).filter((q) => q.down <= 0 && !q.change);
   const rank = mine.map((q) => [q, meet(M, q)]).sort((a, c) => a[1].t - c[1].t);
   const i = rank.findIndex((r) => r[0] === b);
   const human = M.human[b.side] ? M.ctrl[b.side] : -1;
-  if (i === 0 || (i === 1 && (rank[0][0].i === human || rank[1][1].t < rank[0][1].t + 0.25))) {
+  if (i === 0 || (i === 1 && (rank[0][0].i === human || rank[1][1].t < rank[0][1].t + 0.25 || (p.side === b.side && p.z * A > BLUE)))) {      // two men chase a dump-in
     const m = rank[i][1];
     return M.skateTo(b, m.x, m.z, true, dt, 0.1);
   }
@@ -393,7 +410,7 @@ function fetch(M, g, dt, gs) {
   const p = M.puck, sp = Math.hypot(p.vx, p.vz);
   if (p.z * gs < GOAL - 15 || (p.shot && sp > 9) || p.y > 0.8 || g.noTake > 0) return false;
   const m = meet(M, g, 5.6), was = g.ai.go;
-  if (m.t > 2.4 || m.z * gs < GOAL - 9 || !M.canPlay(g.side, m.x, m.z) || (M.atNet({ x: m.x, z: m.z }) && !was)) return false;
+  if (m.t > 2.4 || Math.abs(m.x) > 7.5 || m.z * gs < GOAL - 9 || !M.canPlay(g.side, m.x, m.z) || (M.atNet({ x: m.x, z: m.z }) && !was)) return false;
   const first = (side) => Math.min(9, ...M.skaters(side).filter((b) => b.down <= 0 && !b.change).map((b) => meet(M, b).t));
   if (first(1 - g.side) < m.t + (was ? 0.5 : 1.1) || first(g.side) < m.t - 0.3) return false;
   toSpot(M, g, m.x, m.z, dt);
