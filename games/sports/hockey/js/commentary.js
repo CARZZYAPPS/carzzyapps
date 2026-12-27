@@ -11,7 +11,7 @@ import { CAL, DUKE, TALK, PLAYERS, CLUBS, HOME, AWAY, fillLine } from "./comment
 import { RINK } from "./engine/data.js";
 import { FOULS } from "./engine/match.js";
 
-const VERSION = 2; // change it when the recordings change
+const VERSION = 3; // change it when the recordings change
 export const BOOTH = { cal: "Sully Donovan", duke: "Frankie Monroe" };
 
 const NOW = 0.8, SOON = 1.6;    // seconds a call about the puck can wait before it's old news
@@ -160,14 +160,14 @@ export class Booth extends Base {
 
   // ---------------------------------------------------------------- whistles
   on_whistle(e) {
-    if (e.why === "penalty") return;
+    if (e.why === "penalty" || e.pen) return;
     const duke = e.why !== "dead" && this.adds(e.why, 0.4);
     this.result(this.cal({}, e.why), ...(duke ? [duke] : this.chat()));
   }
   on_delayed() { this.result(this.cal({}, "arm")); }
   on_penalty(e) {
     this.boxes++; this.pp = 1 - e.side;
-    this.say(RESULT, this.cal({ p: this.last(e.id), pen: FOULS[e.kind].toLowerCase() }, "penalty"), this.odds(0.7) && this.duke("penalty"));
+    this.say(RESULT, this.cal({ p: this.last(e.id), pen: FOULS[e.kind].toLowerCase() }, "penalty"), this.odds(0.7) && this.duke(e.kind === "delay" ? "delay" : "penalty"));
   }
   on_boxOpen() { this.result(this.cal({}, "killed"), this.adds("killed", 0.5)); }
   on_faceoff(e) {

@@ -4,8 +4,8 @@ import { buildCrowd, makeStepsGeometry } from "../../../football/js/render/crowd
 import { RINK, BENCH_Z, netDepth } from "../engine/data.js";
 import { iceTexture, boardsTexture, canvas, texture, drawScoreboard, ICE } from "./textures.js";
 
-const { L, W, R, GOAL, NET_W, NET_H, NET_D } = RINK;
-export const BOARD_H = 1.17, GLASS_H = 2.75, END_GLASS_H = 3.95, NET_TOP = 8.6;   // the glass is higher behind the goals and around the corners; NET_TOP: how high the netting over it goes
+const { L, W, R, GOAL, NET_W, NET_H, NET_D, GLASS_H, END_GLASS_H, NET_TOP } = RINK;
+export const BOARD_H = 1.17;
 
 // Points around the rink, `out` yards outside the boards: [x, z, outward x, outward z, distance along].
 export function outline(out = 0, seg = 12) {

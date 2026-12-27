@@ -5,13 +5,15 @@ import { clamp, dist, turnToward, angleDiff, mulberry32, gauss } from "../../../
 import { RINK, trapWidth, DEKE_TIME, DEKE_REACH, dekeCut, carrySide, netDepth, DROP_FALL, DRAW_WINDOW, DIFFICULTIES, CELLY, BUMPS, BENCH_Z, CELLIES, MATE_CELLIES, HUG, lineupOf, starOf, shooters, shortName } from "./data.js";
 import { thinkSkater, thinkGoalie, thinkShooter, chooseChanges, receive } from "./ai.js";
 
-const { L, W, R, GOAL, BLUE, NET_W, NET_H, NET_D } = RINK;
+const { L, W, R, GOAL, BLUE, NET_W, NET_H, NET_D, GLASS_H, END_GLASS_H, NET_TOP } = RINK;
 export const SLOTS = ["C", "LW", "RW", "LD", "RD", "G"];
 const LINE_POS = ["C", "LW", "RW", "D", "D"];
+const TRIP = 0.4;               // how often a poke from behind takes his feet out
 const PERIOD = 1200;            // game seconds in a period
 const OT_LEN = 300;
 export const RULES = { penalties: true, offside: true, icing: true };
-export const FOULS = { trip: "Tripping", hook: "Hooking", board: "Boarding", interfere: "Interference", charge: "Charging" };
+export const FOULS = { trip: "Tripping", hook: "Hooking", board: "Boarding", interfere: "Interference", charge: "Charging", delay: "Delay of game" };
+const LIFT = 0.29;           // how often a high shot from his own half sails over the glass (low ones hardly ever do)
 // how far a person winds up before the shot goes: a wrist shot (0.3 seconds, time for a second press) and a slap shot
 export const WRIST_MAX = 0.42, SLAP_MAX = 0.85;   // a full wind-up (the shot bar is full)
 const WIND = 1.4;              // how fast he winds up, per second
@@ -157,7 +159,7 @@ export class Match {
     }
     this.iced = -1;
     const p = this.puck;
-    Object.assign(p, { x, y: 1.1, z, vx: 0, vy: 0, vz: 0, owner: -1, by: null, side: -1, shot: null, pass: null, still: 0 });
+    Object.assign(p, { x, y: 1.1, z, vx: 0, vy: 0, vz: 0, owner: -1, by: null, side: -1, shot: null, pass: null, still: 0, out: false });
     p.zone = Math.abs(z) > BLUE ? (z * this.att(0) > 0 ? 0 : 1) : -1;      // it's in that zone already, so winning the draw there isn't bringing it in
     p.n++;
     this.touches = []; this.possession = -1;
@@ -677,8 +679,11 @@ export class Match {
     const tx = ax * (NET_W - 0.14) + gauss(this.rng) * sig * d;
     const ty = Math.max(0.03, ay * (NET_H - 0.12) + gauss(this.rng) * sig * d * 0.7);
     const dx = tx - s.x, dz = gz - s.z, h = Math.hypot(dx, dz) || 0.1, t = h / v;
-    Object.assign(p, { x: s.x, z: s.z, y: 0.05, vx: dx / h * v, vz: dz / h * v, vy: (ty - 0.05) / t + 0.5 * 10.7 * t, owner: -1, side: b.side, by: b.p.id, pass: null, from: s.z });
+    // all the way from his own half it can get away from him and clear the glass at the far end
+    const sails = s.z * A < 0 && !this.so && !this.cfg.easy && this.rng() < clamp((ay - 0.1) * LIFT * 1.3, 0.02, LIFT);
+    Object.assign(p, { x: s.x, z: s.z, y: 0.05, vx: dx / h * v, vz: dz / h * v, vy: (ty - 0.05) / t + 0.5 * 10.7 * t, owner: -1, side: b.side, by: b.p.id, pass: null, from: s.z, fromX: s.x });
     if (ty < 0.12) p.vy = 0;
+    if (sails) p.vy = this.lift(h * (A * L - s.z) / dz / v, END_GLASS_H + 0.8 + this.rng() * 2);
     p.n++;
     // a screen makes it hard to pick up
     let screen = 0;
@@ -750,7 +755,7 @@ export class Match {
     if (this.star(b) === "playmaker") sig *= 0.5;
     const e = gauss(this.rng) * sig * (1 + this.pressure(b) * 0.6), c = Math.cos(e), q = Math.sin(e);
     const ux = (dx * c - dz * q) / h, uz = (dx * q + dz * c) / h;
-    Object.assign(p, { x: s.x, z: s.z, y: 0, vx: ux * v, vz: uz * v, vy: 0, owner: -1, side: b.side, by: b.p.id, shot: null, pass: { to: tgt ? tgt.b.i : -1, from: b.i, at: this.time, star: this.star(b) === "playmaker", hard, saucer }, from: s.z });
+    Object.assign(p, { x: s.x, z: s.z, y: 0, vx: ux * v, vz: uz * v, vy: 0, owner: -1, side: b.side, by: b.p.id, shot: null, pass: { to: tgt ? tgt.b.i : -1, from: b.i, at: this.time, star: this.star(b) === "playmaker", hard, saucer }, from: s.z, fromX: s.x });
     if (saucer) { p.y = 0.03; p.vy = clamp(10.7 * 0.8 * (tgt ? h / v : 0.7) / 2, 1.9, 4.4); }
     p.n++;
     b.noTake = 0.35; b.wind = b.passT = -1;
@@ -777,6 +782,18 @@ export class Match {
     this.pass(b, null, x - b.x, z - b.z);
     const p = this.puck, k = v / (Math.hypot(p.vx, p.vz) || 1);
     p.vx *= k; p.vz *= k; p.vy = up; p.y = 0.05; p.pass = null; p.dump = this.time;
+    // hurried in his own end, now and then he puts it over the glass along the side
+    if (this.isG(b) || this.cfg.easy || p.z * this.att(b.side) > -BLUE || !(Math.abs(p.vx) > 6)) return;
+    const t = (W - p.x * Math.sign(p.vx)) / Math.abs(p.vx);
+    if (Math.abs(p.z + p.vz * t) < L - R && this.rng() < 0.02 + this.pressure(b) * 0.05) p.vy = this.lift(t, GLASS_H + 0.5 + this.rng());
+  }
+  // How fast it has to go up to be this high after t seconds.
+  lift(t, y) { return y / t + 0.5 * 10.7 * t; }
+  // Over the glass, or into the netting behind the goals. Straight from his own zone, that's a penalty.
+  outOfPlay() {
+    const p = this.puck, s = p.side, b = this.bodies.find((q) => q.p && q.p.id === p.by), z = p.from ?? p.z, x = p.fromX ?? p.x;
+    if (b && b.side === s && !this.isG(b) && this.cfg.rules.penalties && !this.delayed && z * this.att(s) < -BLUE) this.delayed = { side: s, id: b.p.id, kind: "delay" };
+    this.whistle("out", ...this.nearDot(x, z), s, { pen: !!this.delayed });
   }
 
   poke(b) {
@@ -797,7 +814,9 @@ export class Match {
     if (this.isG(o) && !o.play) c = 0;
     // reaching from behind takes his feet out
     const behind = Math.cos(o.face) * (o.z - b.z) + Math.sin(o.face) * (o.x - b.x) > 0.5;
-    if (this.rng() < clamp(c, 0.04, 0.75)) {
+    // whether he gets the puck or not
+    const trips = behind && !this.isG(o) && !this.cfg.easy && this.rng() < TRIP;
+    if (!trips && this.rng() < clamp(c, 0.04, 0.75)) {
       const a = b.face + (this.rng() - 0.5) * 1.6;
       this.loose(Math.sin(a) * 6 + b.vx * 0.5, Math.cos(a) * 6 + b.vz * 0.5);
       this.puck.side = b.side; this.puck.by = b.p.id;
@@ -806,12 +825,12 @@ export class Match {
       this.emit("steal", { side: b.side, i: b.i, id: b.p.id });
     } else {
       this.emit("poke", { side: b.side, i: b.i });
-      if (behind && !this.isG(o) && this.rng() < 0.17) { this.knock(o, b.vx * 0.3, b.vz * 0.3, 0.9); this.foul(b, this.rng() < 0.6 ? "trip" : "hook"); }
+      if (trips) { this.knock(o, b.vx * 0.3, b.vz * 0.3, 0.9); this.foul(b, this.rng() < 0.8 ? "trip" : "hook"); }
     }
   }
   loose(vx, vz) {
     const p = this.puck;
-    p.owner = -1; p.vx = vx; p.vz = vz; p.vy = 0; p.shot = null; p.pass = null; p.n++; p.from = p.z;
+    p.owner = -1; p.vx = vx; p.vz = vz; p.vy = 0; p.shot = null; p.pass = null; p.n++; p.from = p.z; p.fromX = p.x;
   }
   check(b) {
     if (b.cool > 0 || b.down > 0) return;
@@ -1140,6 +1159,7 @@ export class Match {
   }
   // Moves a loose puck one small step. Returns true if play stopped.
   movePuck(h) {
+    if (this.puck.out) { this.flyOut(h); return false; }
     const p = this.puck, ox = p.x, oz = p.z, oy = p.y;
     p.x += p.vx * h; p.z += p.vz * h; p.y += p.vy * h;
     if (p.y > 0 || p.vy > 0) p.vy -= 10.7 * h;
@@ -1174,7 +1194,13 @@ export class Match {
       else if (a0 >= GOAL + NET_D) { p.z = s * (GOAL + NET_D); p.vz *= -0.3; } else { p.x = Math.sign(ox || 1) * (NET_W + 0.06); p.vx *= -0.3; }
     }
     // boards and glass
-    const n = insideRink(p, 0.08);
+    const wx = p.x, wz = p.z, n = insideRink(p, 0.08);
+    if (n && !this.so && this.phase !== "goal" && p.y > (Math.abs(p.z) > L - R ? END_GLASS_H : GLASS_H)) {
+      p.out = true; p.x = wx; p.z = wz;
+      if (Math.abs(p.z) > L - R && p.y < NET_TOP) { p.vx *= 0.1; p.vz *= 0.05; p.vy *= 0.2; }      // the netting catches it
+      if (this.phase === "live") { this.outOfPlay(); return true; }
+      return false;
+    }
     if (n) {
       const d = p.vx * n.nx + p.vz * n.nz;
       if (d < 0) {
@@ -1186,6 +1212,13 @@ export class Match {
       }
     }
     return false;
+  }
+
+  // Over the glass and into the seats, where somebody gets a souvenir.
+  flyOut(h) {
+    const p = this.puck;
+    if (p.y < 1.6) { p.vx = p.vy = p.vz = 0; return; }
+    p.x += p.vx * h; p.z += p.vz * h; p.y += p.vy * h; p.vy -= 10.7 * h;
   }
 
   // Goalies, blocks, tips, catches and pickups.
@@ -1369,7 +1402,7 @@ export class Match {
         if (this.off[s] && !ahead.length) this.off[s] = false;
         if (this.off[s] && o && o.side !== s && u < BLUE + 2) this.off[s] = false;
       }
-      if (this.cfg.rules.icing && !o && p.side === s && !p.shot && p.from * A < 0 && u > GOAL && Math.abs(p.z) > GOAL && this.strength(s) >= this.strength(1 - s) && this.possession === s && !this.off[s]) {
+      if (this.cfg.rules.icing && !o && p.side === s && !p.shot && p.from * A < 0 && u > GOAL && Math.abs(p.z) > GOAL && p.y < 2.2 && this.strength(s) >= this.strength(1 - s) && this.possession === s && !this.off[s]) {
         const near = (side) => Math.min(...this.skaters(side).map((b) => dist(b.x, b.z, p.x, p.z)));
         if (near(1 - s) < near(s) + 3) { this.iced = s; return this.whistle("icing", (p.x < 0 ? -1 : 1) * RINK.DOT_X, -A * RINK.DOT_Z, s); }
         p.from = p.z;

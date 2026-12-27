@@ -334,7 +334,7 @@ function pressurePuck(M, b, o, D, T, dt, net, A) {
   if (M.isG(o)) { if (dp < 1.75 && r < 0.4 * D.poke) M.poke(b); return; }     // nobody hits a goalie
   if (o.wind > 0.25 && d < 5 && nd > 8 && M.rng() < 0.2) return M.block(b);
   if (d < 2.3 && !behind && r < 0.14 + T.style.hit * 0.24 + (b.p.r.chk - 70) * 0.003) return M.check(b);
-  if (dp < 1.75 && r < (behind ? 0.16 : 0.4) * D.poke) return M.poke(b);
+  if (dp < 1.75 && r < (behind ? 0.32 : 0.4) * D.poke) return M.poke(b);
 }
 
 // ---------------------------------------------------------------- changes on the fly, pulling the goalie

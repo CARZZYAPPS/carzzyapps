@@ -474,11 +474,11 @@ class App {
         case "goal": this.onGoal(e); break;
         case "whistle":
           A.whistle();
-          if (e.why === "offside") B("OFFSIDE", `${T[e.side].abbr} crossed the blue line ahead of the puck`); else if (e.why === "icing") B("ICING", `Face-off in ${T[e.side].abbr}'s end`); else if (e.why === "freeze") B("COVERED", "", "", 1.2);
+          if (e.why === "offside") B("OFFSIDE", `${T[e.side].abbr} crossed the blue line ahead of the puck`); else if (e.why === "icing") B("ICING", `Face-off in ${T[e.side].abbr}'s end`); else if (e.why === "out" && !e.pen) B("PUCK OUT OF PLAY", "Face-off near where it was shot"); else if (e.why === "freeze") B("COVERED", "", "", 1.2);
           if (e.why !== "penalty" && Math.random() < 0.55) A.playOrgan();
           break;
         case "delayed": if (!mine(e)) B("DELAYED PENALTY", "Keep the puck: play goes on until they touch it"); break;
-        case "penalty": B(`${T[e.side].abbr} PENALTY`, `${shortName(this.playerOf(e.id))} · 2 minutes for ${FOULS[e.kind].toLowerCase()}`, mine(e) ? "bad" : "good", 2.8); if (home(e)) A.boo(); else A.cheer(0.5); break;
+        case "penalty": B(`${T[e.side].abbr} PENALTY`, `${shortName(this.playerOf(e.id))} · 2 minutes for ${FOULS[e.kind].toLowerCase()}${e.kind === "delay" ? " (puck over the glass)" : ""}`, mine(e) ? "bad" : "good", 2.8); if (home(e)) A.boo(); else A.cheer(0.5); break;
         case "faceoff": A.stopHorn(); break;
         case "drop": A.tap(); break;
         case "foWin": this.drawn = !!e.drawn?.[u]; break;      // said once somebody has the puck, below

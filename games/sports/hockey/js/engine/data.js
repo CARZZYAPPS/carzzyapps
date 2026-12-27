@@ -31,6 +31,7 @@ export const DEKE_REACH = 1.0;  // how far to the side the stick takes the puck
 export const carrySide = (cut = 0) => 0.6 - 0.38 * Math.abs(cut);
 export const NHL = { L: 33.33, W: 14.17, GOAL: 29.67, BLUE: 8.33 };
 export const RINK = {
+  GLASS_H: 2.75, END_GLASS_H: 3.95, NET_TOP: 8.6,   // the glass is higher behind the goals and around the corners; NET_TOP: how high the netting over it goes
   L: NHL.L * SCALE,         // center to the end boards
   W: NHL.W * SCALE,         // center to the side boards
   R: 9.33 * SCALE,          // corner radius

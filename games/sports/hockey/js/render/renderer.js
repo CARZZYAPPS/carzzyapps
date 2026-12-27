@@ -322,7 +322,7 @@ export class Renderer {
       // follow the puck (the pointers show where your own player is)
       // low: with the puck deep in your own end the camera backs up a little, just enough to have your goalie in the picture
       const low = (v, floor) => v + (Math.min(v, floor) - v) * clamp((-GOAL + 18 - v) / 9, 0, 1);
-      const fx = p.x, fz = p.z, lead = clamp((p.owner >= 0 ? M.bodies[p.owner].vz : p.vz) * 0.28, -3, 3);
+      const fx = clamp(p.x, -W, W), fz = clamp(p.z, -L, L), lead = clamp((p.owner >= 0 ? M.bodies[p.owner].vz : p.vz) * 0.28, -3, 3);
       const u = fz * A;
       if (mode === "broadcast") { const z = clamp(fz + lead, -21.5 * SCALE, 21.5 * SCALE); tx = -A * (W + 15); ty = 14.5; tz = z * 0.88; lx = fx * 0.35 - A * 1.2; lz = z; fov = portrait ? 60 : 37; }
       else if (mode === "high") { const v = low(Math.min(u + lead * A, 20 * SCALE), -GOAL + 8); tx = fx * 0.3; ty = 23; tz = A * (v - 10); lx = fx * 0.45; lz = A * (v + 1.5); fov = portrait ? 62 : 44; }
@@ -418,7 +418,7 @@ export class Renderer {
     // puck
     const p = M.puck, sp = Math.hypot(p.vx, p.vz);
     const fo = pre && M.fo;
-    this.puck.visible = true;
+    this.puck.visible = !(p.y < 1.7 && Math.abs(p.x) > W + 0.3);      // gone into the seats
     // On a stick, it's drawn against the blade itself. When it leaves, it slides over to where the game has it.
     const o1 = p.owner >= 0 ? M.bodies[p.owner] : null, m1 = o1 && this.players[p.owner];
     if (o1?.on && (!m1.goalie || o1.play) && !(o1.wind >= 0 && o1.slap) && !(Math.abs(p.z) > GOAL - 0.6 && Math.abs(p.x) < NET_W + 0.7) && !(p.y > 0.2)) {
