@@ -724,7 +724,7 @@ class App {
         case "flag": A.flag(); break;
         case "doink": A.doink(); break;
         case "bounce": A.thud(); break;
-        case "block": case "shed": if (Math.random() < 0.25) A.thud(); break;
+        case "block": case "shed": case "rushmove": if (Math.random() < 0.25) A.thud(); break;
         case "drop": case "deflect": A.thud(); A.crowd(0.4); break;
         case "td": {
           A.cheer(1); A.horn(); R.cheer(1);
