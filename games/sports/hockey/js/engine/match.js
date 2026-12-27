@@ -1127,9 +1127,10 @@ export class Match {
     } else if (a0 <= GOAL && a1 > GOAL) {
       const k = (GOAL - a0) / (a1 - a0 || 1), x = ox + (p.x - ox) * k, y = oy + (p.y - oy) * k, ax = Math.abs(x);
       if (Math.abs(ax - NET_W) < 0.075 && y < NET_H + 0.05 || ax < NET_W && Math.abs(y - NET_H) < 0.06) {
+        const v = Math.hypot(p.vx, p.vz);
         p.x = x; p.z = s * (GOAL - 0.05); p.vz *= -(0.35 + this.rng() * 0.3); p.vx = p.vx * 0.5 + (this.rng() - 0.5) * 9; p.vy *= -0.2;
         const was = p.shot; p.shot = null;
-        this.emit("post", { side: was?.side ?? -1, x, z: p.z });
+        this.emit("post", { side: was?.side ?? -1, x, z: p.z, v });
         if (this.so) this.endAttempt(false);
         return false;
       }

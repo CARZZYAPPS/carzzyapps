@@ -18,8 +18,9 @@ exclude:
   - database.rules.json
   - functions
   - games/sports/football/voice-src
-  - games/sports/hockey/audio/make-murmur.py
+  - games/sports/hockey/audio/make-crowd.py
   - games/sports/hockey/audio/make-sticks.py
+  - games/sports/hockey/audio/make-post.py
   - worker
   - wrangler.jsonc
   - package.json
