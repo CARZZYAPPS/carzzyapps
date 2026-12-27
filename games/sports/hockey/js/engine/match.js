@@ -66,6 +66,7 @@ export class Match {
     this.goals = [];             // scoring summary
     this.possession = -1;
     this.ctrl = [-1, -1];
+    this.poked = [-9, -9];       // when each side's person last pressed poke, whoever they were on
     this.tend = [false, false];  // a person playing in net
     this.celly = -1;             // the last celebration, so the next is a different one
     this.changeT = 0;
@@ -84,7 +85,7 @@ export class Match {
   }
 
   newBody(side, k) {
-    return { i: side * 6 + k, side, k, p: null, on: true, x: 0, z: 0, vx: 0, vz: 0, face: 0, act: null, wind: -1, passT: -1, down: 0, cool: 0, dekeT: 0, dekeDir: 1, dekeCd: 0, slap: false, swing: 0, poked: -9, fooled: 0, noTake: 0, tried: -1, blockT: 0, hitT: 0, change: null, ot: null, holdT: 0, ai: { t: 0 }, sprint: false, had: 0 };
+    return { i: side * 6 + k, side, k, p: null, on: true, x: 0, z: 0, vx: 0, vz: 0, face: 0, act: null, wind: -1, passT: -1, down: 0, cool: 0, dekeT: 0, dekeDir: 1, dekeCd: 0, slap: false, swing: 0, fooled: 0, noTake: 0, tried: -1, blockT: 0, hitT: 0, change: null, ot: null, holdT: 0, ai: { t: 0 }, sprint: false, had: 0 };
   }
 
   // ---------------------------------------------------------------- small helpers
@@ -868,7 +869,9 @@ export class Match {
     if (has) {
       // One press is a wrist shot (it waits a moment for a second press, and holding it gives time to aim). Two are a slap shot.
       // Only a press made with the puck counts: not a button still down from a poke, or the last of several pokes.
-      const late = this.time - b.poked < 0.45, slap = !late && inp.pressed.has("slap");
+      // Pokes come in bursts, so presses right after he wins the puck still belong to them, and only a pause ends the burst.
+      const fresh = this.time - (b.ai.got ?? -9) < 0.9, late = this.time - this.poked[b.side] < (fresh ? 0.65 : 0.45), slap = !late && inp.pressed.has("slap");
+      if (late && inp.pressed.has("shoot") && fresh) this.poked[b.side] = this.time;
       if (b.wind < 0 && !late && (slap || inp.pressed.has("shoot"))) { b.wind = 0; b.slap = false; b.swing = 0; }
       if (slap && b.wind >= 0) b.slap = true;
       if (b.wind >= 0) {
@@ -895,8 +898,9 @@ export class Match {
       const coming = this.puck.owner < 0 && (this.puck.pass?.to === b.i || dist(b.x, b.z, this.puck.x, this.puck.z) < 5 && this.puck.side === b.side);
       const mate = this.owner()?.side === b.side ? this.owner() : null;
       if (inp.pressed.has("shoot")) {
-        // a puck he just knocked loose himself isn't a pass to shoot
-        if (coming && (this.puck.pass || this.time - b.poked > 0.8)) { const [ax, ay] = this.userAim(b, inp, A); b.ot = { ax, ay, t: this.time }; } else if (!mate) { b.poked = this.time; this.poke(b); }
+        // Only a pass to him, or a rebound in front of their net, is something to shoot first touch. Any other loose puck he pokes at.
+        const calm = this.time - this.poked[b.side], rebound = coming && !this.puck.pass && calm > 1.5 && dist(this.puck.x, this.puck.z, 0, A * GOAL) < 12;
+        if (coming && calm > 0.45 && (this.puck.pass?.to === b.i || rebound)) { const [ax, ay] = this.userAim(b, inp, A); b.ot = { ax, ay, t: this.time }; } else if (!mate) { this.poked[b.side] = this.time; this.poke(b); }
       }
       if (b.ot && this.time - b.ot.t > (this.puck.pass ? 1.3 : 0.6)) b.ot = null;     // a loose puck has to be close when he presses
       if (inp.pressed.has("check")) this.check(b);
@@ -963,7 +967,7 @@ export class Match {
       return;
     }
     this.moveGoalie(b, inp.mx, inp.mz, near ? (4.4 + b.p.r.agi * 0.012) * (b.fly ? 0.45 : 1) : inp.sprint ? 7 : 6, dt);
-    if (inp.pressed.has("shoot") && !b.fly) this.goaliePoke(b);
+    if (inp.pressed.has("shoot") && !b.fly) { this.poked[b.side] = this.time; this.goaliePoke(b); }
   }
   // Out of his net a goalie can play the puck with his stick like anyone else: in front of his goal line up to center
   // ice, and behind it only in the trapezoid. b.play: it's on his stick, so it can be poked away and play goes on.
@@ -992,7 +996,7 @@ export class Match {
     const m = Math.hypot(inp.mx, inp.mz) > 0.2, dx = m ? inp.mx : 0, dz = m ? inp.mz : -g;
     if (this.passing(b, inp, dx, dz, dt)) { b.play = false; b.noTake = 0.6; return; }
     if (inp.pressed.has("check") && this.atNet(b)) { b.play = false; b.smother = true; b.holdT = 0; return; }
-    if (inp.pressed.has("check") || inp.pressed.has("shoot")) { b.play = false; this.dump(b, b.x + dx * 20, b.z + dz * 20, 27); b.noTake = 0.6; return; }
+    if (inp.pressed.has("check") || (inp.pressed.has("shoot") && this.time - this.poked[b.side] > 0.7)) { b.play = false; this.dump(b, b.x + dx * 20, b.z + dz * 20, 27); b.noTake = 0.6; return; }
     this.moveGoalie(b, inp.mx, inp.mz, inp.sprint ? 6.4 : 5.6, dt);
   }
   goaliePoke(b) {
