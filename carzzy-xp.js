@@ -130,7 +130,7 @@
             ? (next.min - status.xp).toLocaleString('en-US') + ' XP to ' + next.name
             : 'Top rank reached';
         const streak = status.streak > 0
-            ? status.streak + '-day streak \u00b7 ' + status.multiplier.toFixed(2).replace(/0$/, '') + 'x XP'
+            ? status.streak + '-day streak \u00b7 ' + status.multiplier.toFixed(2).replace(/0$/, '') + 'x round XP'
             : 'Play today to start a streak';
         cards.forEach(el => {
             el.hidden = false;

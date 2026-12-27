@@ -6,8 +6,9 @@
 //   - each finished round, by how well it went ...... 100 to 1,500 XP
 //     (Mastermind tops out at 1,000)
 //   - beating their personal best in a game ......... 500 XP
-// and everything earned is multiplied by the daily streak: 1x on the first
-// day, rising evenly to 1.5x on the 7th day in a row and staying there.
+// Round and personal-best XP is multiplied by the daily streak: 1x on the
+// first day, rising evenly to 1.5x on the 7th day in a row and staying there.
+// Active minutes are always a flat 50 (they still count toward the streak).
 // XP has no cap; the tiers (TIERS below) end at Legend, 1,000,000 XP.
 //
 // One Firestore document per player, written only by this Worker:
@@ -190,12 +191,13 @@ function currentStreak(state, today) {
   return daysBetween(state.lastDay, today) <= 1 ? state.streak || 0 : 0;
 }
 
-// Adds base XP (before the streak multiplier) to the state; returns the XP gained.
-export function award(state, base, nowMs) {
+// Adds base XP to the state, times the streak multiplier unless flat is set;
+// returns the XP gained.
+export function award(state, base, nowMs, flat = false) {
   const today = localDay(nowMs, state.tz);
   state.streak = nextStreak(state, today);
   state.lastDay = today;
-  const gained = Math.round(base * streakMultiplier(state.streak));
+  const gained = Math.round(base * (flat ? 1 : streakMultiplier(state.streak)));
   state.xp = (state.xp || 0) + gained;
   return gained;
 }
@@ -220,7 +222,7 @@ export const xpRoutes = {
     const verdict = judgeActivity({ events: body.events, untrusted: Number(body.untrusted) || 0, windowMs: 60000, needSpread: true });
     if (!verdict.ok) return { result: { counted: false, reason: verdict.reason } };
     state.lastMinuteAt = now;
-    const gained = award(state, XP_PER_MINUTE, now);
+    const gained = award(state, XP_PER_MINUTE, now, true);
     return { save: true, result: { counted: true, gained } };
   }),
 
