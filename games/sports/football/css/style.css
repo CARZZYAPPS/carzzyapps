@@ -705,3 +705,19 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
   .op-skip { right: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { #opening * { animation: none !important; } }
+
+/* ---- picking a celebration right after you score (ui/celebration-picker.js), Hockey too */
+.cele-pick { position: absolute; z-index: 6; left: 50%; bottom: 206px; transform: translateX(-50%); width: max-content; max-width: min(820px, calc(100% - 24px)); padding: 10px 12px; text-align: center; background: rgba(8,12,18,0.82); border: 1px solid var(--line); border-radius: 12px; }
+.cele-pick.hidden { display: none; }
+.cele-title { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+.cele-how { color: var(--dim); font-weight: 400; }
+.cele-how:not(:empty) { margin-left: 8px; }
+.cele-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#ui .cele-pick button { pointer-events: auto; touch-action: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; font: 600 13px var(--body); color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+#ui .cele-pick button:hover, #ui .cele-pick button.on { border-color: var(--gold); }
+.cele-pick kbd { font: 700 11px var(--body); color: var(--gold); }
+.cele-pick.pad kbd, .gp-touch .cele-pick kbd { display: none; }
+.gp-touch .cele-pick { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); padding: 6px 8px; }
+.gp-touch .cele-title { margin-bottom: 5px; }
+.gp-touch .cele-row { gap: 5px; }
+.gp-touch #ui .cele-pick button { padding: 7px 10px; font-size: 12px; }

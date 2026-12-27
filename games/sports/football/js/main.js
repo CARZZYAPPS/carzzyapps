@@ -5,7 +5,7 @@ import { TouchControls } from "./touch.js";
 import { Audio } from "./audio.js";
 import { Booth } from "./commentary.js";
 import { Match, STEP, EMPTY_INPUT } from "./engine/match.js";
-import { TEAMS, makeTeam, setPlayerSerial } from "./engine/data.js";
+import { TEAMS, TD_CELEBRATIONS, makeTeam, setPlayerSerial } from "./engine/data.js";
 import { fmtClock } from "./engine/util.js";
 import { pickWeather, isWinter } from "./engine/weather.js";
 import { ROUTE_LABELS } from "./engine/playbook.js";
@@ -27,6 +27,7 @@ import { SharedReplay } from "./online-replay.js";
 import { Tutorial, LESSONS } from "./tutorial.js";
 import { goodPlay, clipsFor, speedAt, between } from "./replay.js";
 import { quickMatch, createPrivate, joinCode, cleanCode } from "./online.js";
+import { CelebrationPicker } from "./ui/celebration-picker.js";
 import { packState, packStats, unpackInput, packInput, Mirror, Predictor, DELAY, diffState, mergeState, diffStats, mergeStats } from "./online-game.js";
 
 const PAD_TO_KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", action: "Enter", pause: "Escape", switch: "KeyE", cycle: "KeyQ", spin: "Escape" };
@@ -52,6 +53,7 @@ class App {
     this.audio = new Audio();
     this.booth = new Booth(this.audio);
     this.hud = new Hud(this);
+    this.celePicker = new CelebrationPicker(TD_CELEBRATIONS, (i) => { this.audio.ui("confirm"); (this.online?.guest ? this.online.presses : this.heldPresses).add(`celly${i}`); });
     this.screens = new Screens(this);
     this.touch = new TouchControls(this);
     this.league = null;
@@ -846,6 +848,7 @@ class App {
       }
       if (this.hud.pc && this.hud.playcallKey(code)) return;
       if (this.hud.modal && this.hud.modalKey(code)) return;
+      if (this.celePicker.key(code)) return;
       if (code === "Escape" || code === "KeyP") { this.pause(); return; }
       if (code === "KeyV") { this.cycleCamera(); return; }
       if (code === "KeyT") { this.callTimeout(); return; }
@@ -1332,6 +1335,8 @@ class App {
       Object.assign(view, { replay: true, bodies: this.replayFrame.bodies, ball: this.replayFrame.ball, speed: R.speed, shot: R.c.shot ? R.c : null, cut: R.cut, board: { ...this.replayBoard, clock: this.replayFrame.clock } });
       R.cut = false;
     } else if (this.replayCut) { view.cut = true; this.replayCut = false; }
+    const scorer = this.mode === "game" && !this.tutorial ? this.match.celebrating(this.match.userTeam) : null;
+    this.celePicker.update({ can: !!scorer, hidden: !!(this.paused || this.replay || this.opening || this.hud.modal || this.hud.pc), now: scorer?.cele ?? -1, pad: this.input.usingPad });
     if (this.mode === "game") {
       this.hud.update(dt, { board: view.board, user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.viewFwd, pad: this.input.usingPad, touch: this.input.touchMode, project: this.replay ? null : (x, y, z) => this.renderer.project(x, y, z) });
     }

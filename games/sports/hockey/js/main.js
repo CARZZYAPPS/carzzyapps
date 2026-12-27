@@ -1,6 +1,7 @@
 // Carzzy Hockey: the app. Runs the loop, games, seasons, replays and online play; the menus are in ui/, the game itself in engine/.
 import { Match, FOULS } from "./engine/match.js";
-import { RINK, TEAMS, CELLY, makeTeam, shortName, setPlayerSerial } from "./engine/data.js";
+import { CelebrationPicker } from "../../football/js/ui/celebration-picker.js";
+import { RINK, TEAMS, CELLY, CELLIES, makeTeam, shortName, setPlayerSerial } from "./engine/data.js";
 import * as S from "./engine/season.js";
 import {
   CLOUD, setStorage, loadProfile, saveProfile, loadSeason, saveSeason, deleteSeason, loadLiveGame, saveLiveGame, clearLiveGame, recordGame, recordSeasonEvent, isUnlocked, ICE_STYLES, PUCK_FX, HORNS,
@@ -45,6 +46,7 @@ class App {
     this.audio = new Audio();
     this.booth = new Booth(this.audio);
     this.hud = new Hud(this);
+    this.cellyPicker = new CelebrationPicker(CELLIES, (i) => { this.audio.ui("confirm"); (this.online?.guest ? this.online.presses : this.presses).add(`celly${i}`); });
     this.screens = new Screens(this);
     this.touch = new TouchControls(this);
     this.league = null; this.match = null; this.side = -1;
@@ -526,6 +528,7 @@ class App {
     if (this.hud.modal) { this.hud.modalKey(code); return; }
     if (this.mode !== "game") { this.screens.onKey(code); return; }
     if (this.skipReplay()) { this.input.clear(); return; }
+    if (!this.paused && this.cellyPicker.key(code)) return;
     if (["Space", "Enter"].includes(code) && this.skipCelly()) { this.input.clear(); return; }
     if (code === "Escape" || code === "KeyP") this.pause();
     else if (code === "KeyH") this.showHelp();
@@ -855,6 +858,8 @@ class App {
     this.renderer.frame(still ? 0 : dt, view, { speed: R ? R.speed : 1, cut: cut || (this.wasReplay && !R),  side: u < 0 ? 0 : u, ctrl: game ? M.ctrl[u] : -1, passTo, aim, still, mark: this.tutorial?.mark });
     this.wasReplay = !!R;
     document.documentElement.classList.toggle("gp-mouse", game && this.input.device === "mouse");
+    const scorer = game && !this.tutorial ? M.celebrating(u) : null;
+    this.cellyPicker.update({ can: !!scorer, hidden: !!(this.paused || this.replay || this.opening || this.hud.modal), now: scorer?.act.v ?? -1, pad: this.input.usingPad });
     if (!game) return;
     const st = this.settings, skip = this.input.touchMode ? "tap to skip" : "any key to skip";
     const tag = R ? ["replay", R.slow ? "SLOW MOTION" : "REPLAY", skip] : this.online?.share.on && !this.online.share.next ? ["replay", "REPLAY", `waiting for ${this.online.oppName}`] : this.canSkipCelly && this.hud.bannerT <= 0 ? ["replay", "GOAL", this.input.touchMode ? "tap to skip" : "click or press Space to skip"] : this.fast && !this.paused ? ["clock", M.boxed(u).some((q) => q.id === M.cfg.pro.id) ? "SERVING YOUR PENALTY" : "ON THE BENCH", `${FAST}x speed`] : null;

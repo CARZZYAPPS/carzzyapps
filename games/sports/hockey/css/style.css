@@ -178,3 +178,6 @@ tr.cutoff td { border-top: 2px dashed rgba(255,255,255,.25); }
   #overlay .between .modal { width: 100%; max-height: 58%; }
 }
 #gp-app:has(.modal-bg.between) #hud { visibility: hidden; }      /* the box score has it all */
+
+/* picking a celebration: the captions are lower than in Football */
+html:not(.gp-touch) .cele-pick { bottom: 120px; }

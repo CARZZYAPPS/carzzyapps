@@ -238,8 +238,23 @@ export class Match {
   depthOf(z) { return (z - this.origin.z) * this.origin.f; }
   teamBodies(t) { return t === 0 ? this.bodies.slice(0, 11) : this.bodies.slice(11); }
   // The celebration picked for whoever just scored, or -1. In Be a Pro it's only for your own player.
+  choosesCelebration(b) { return this.isUser(b.team) && (!this.pro || b.rp?.id === this.pro.id); }
+  // The player of this team whose touchdown celebration can be picked right now, or null.
+  celebrating(team) {
+    if (this.phase !== "whistle" || this.phaseT > 2.8 || !this.isUser(team)) return null;
+    return this.bodies.find((b) => b.team === team && b.state === "celebrate" && this.choosesCelebration(b)) || null;
+  }
+  // Picked right after the touchdown ("celly0" and so on): once each time, and with long enough left to see it.
+  pickCelebration() {
+    const a = [...(this.input?.pressed || [])].find((x) => /^celly\d+$/.test(x)), i = a ? +a.slice(5) : -1;
+    const b = TD_CELEBRATIONS[i] && !this.play.celePicked ? this.celebrating(this.userTeam) : null;
+    if (!b) return;
+    this.play.celePicked = true;
+    b.cele = i;
+    this.whistleDur = Math.max(this.whistleDur || 2, this.phaseT + 2.6);
+  }
   celebrationOf(b) {
-    if (!this.isUser(b.team) || (this.pro && b.rp?.id !== this.pro.id)) return -1;
+    if (!this.choosesCelebration(b)) return -1;
     return TD_CELEBRATIONS.findIndex((c) => c.id === this.celebrations[b.team]);
   }
   isUser(team) { return this.humans ? team === 0 || team === 1 : this.userTeam === team; }
@@ -1353,6 +1368,7 @@ export class Match {
   // ---------------- whistle and play results
   stepWhistle(dt) {
     this.stepIdle(dt);
+    this.eachHuman(() => this.pickCelebration());
     const dur = this.whistleDur || 2.0;
     if (this.phaseT > dur) this.proceed();
   }

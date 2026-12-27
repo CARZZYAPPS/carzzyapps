@@ -316,13 +316,33 @@ export class Match {
   // ---------------------------------------------------------------- celebrating
   // How long play stops after a goal. Tutorial lessons skip the trip to the bench.
   get goalTime() { return this.only ? CELLY : CELLY + BUMPS; }
+  choosesCelly(b) { return this.human[b.side] && (!this.cfg.pro || b.p?.id === this.cfg.pro.id); }
+  // The scorer whose celebration this side can pick right now, or null.
+  celebrating(side) {
+    const b = this.bodies[this.scorerBody], on = this.phase === "goal" ? this.pt < CELLY - 0.4 : this.phase === "shootout" && this.so?.done === true;
+    return on && b && b.side === side && b.act?.k === "cheer" && this.choosesCelly(b) ? b : null;
+  }
+  // Picked right after the goal ("celly0" and so on): once each time, starting over so there's long enough left to see it.
+  pickCelly(inp) {
+    for (const side of [0, 1]) {
+      const a = [...inp[side].pressed].find((x) => /^celly\d+$/.test(x)), v = a ? +a.slice(5) : -1;
+      const s = CELLIES[v] && !this.cellyPicked ? this.celebrating(side) : null;
+      if (!s) continue;
+      this.cellyPicked = true; this.celly = v;
+      s.act = { k: "cheer", t: 0.9, v };
+      if (this.so) { this.so.wait = Math.max(this.so.wait, CELLY - 0.9); continue; }
+      this.pt = Math.min(this.pt, 0.9);
+      // the others wait to pile in again
+      for (const b of this.team(side)) if (b !== s && b.act?.k === "cheer") { b.act.t = Math.min(b.act.t, 0.9); if (b.act.v === HUG) b.act.v = MATE_CELLIES[0]; }
+    }
+  }
   startCelly(b) {
     let v = Math.floor(this.rng() * (CELLIES.length - 1));
     if (v >= this.celly && this.celly >= 0) v++;                   // never the same one twice in a row
     // unless the person playing picked one; in Be a Pro it's only for your own player
-    const pro = this.cfg.pro, picked = this.human[b.side] && (!pro || b.p?.id === pro.id) ? CELLIES.findIndex((c) => c.id === this.celebrations[b.side]) : -1;
+    const picked = this.choosesCelly(b) ? CELLIES.findIndex((c) => c.id === this.celebrations[b.side]) : -1;
     if (picked >= 0) v = picked;
-    this.celly = v;
+    this.celly = v; this.cellyPicked = false;
     b.act = { k: "cheer", t: 0, v }; b.down = 0; b.wind = -1; b.dekeT = 0;
   }
   celebrate(b, dt) {
@@ -458,6 +478,7 @@ export class Match {
     dt = Math.min(dt, 0.05);
     const inp = [inputs[0] || NO_INPUT, inputs[1] || NO_INPUT];
     this.time += dt; this.pt += dt;
+    if (this.phase === "goal" || this.phase === "shootout") this.pickCelly(inp);
     for (let s = 0; s < 2; s++) if (this.human[s] && inp[s].pressed.has("goalie")) this.playGoalie(s);
     if (this.phase === "final" || this.phase === "intermission") { this.glide(dt); return; }
     if (this.phase === "faceoff") return this.stepFaceoff(inp, dt);
