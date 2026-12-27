@@ -60,7 +60,7 @@
 
 ## Hockey commentators
 - Sully Donovan (play-by-play, `cal` in the code) and Frankie Monroe (`duke`), who used to play goal, are in `games/sports/hockey/js/commentary.js`; what they say is in `js/commentary-lines.js`, recorded in `games/sports/hockey/voice/`. They work like Football's (same `booth.js`, `voice.js`, writing rules and recorder: `make-voices.py hockey`, then raise `VERSION` in hockey's `js/commentary.js`), with their own voices in `voice-src/refs/`. A new club or a name in hockey's `LAST_NAMES` has to be recorded.
-- Play doesn't stop for them, so calls about the puck are a few words and are dropped if they'd be late (`call`, `result`); goals cut anyone off (`cutIn`). They follow the match's events and the puck (`watch`), never its random numbers. When it's quiet they name who has it, or chat (`chat`). Frankie talks over goal replays (`replay`).
+- Play doesn't stop for them, so calls about the puck are a few words and are dropped if they'd be late (`call`, `result`); goals cut anyone off (`cutIn`). They follow the match's events and the puck (`watch`), never its random numbers. When it's quiet they name who has it, or chat (`chat`). Frankie talks over goal replays (`replay`). While they talk, the horn and the goal roar make way for them (`talk` in `js/audio.js`): the voice has to be the loudest thing around 2 kHz, so measure it after changing either.
 - After changing it, play computer games against each other with a `Booth` attached and read what it says: they should be talking about 85% of the time, and nothing should come out wrong or unrecorded.
 
 ## Football end zone limits

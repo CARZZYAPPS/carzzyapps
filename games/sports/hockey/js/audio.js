@@ -11,7 +11,8 @@ import { Audio as Base } from "../../football/js/audio.js";
 const STICKS = ["slap", "shot", "pass", "catch", "post"].flatMap((k) => [1, 2, 3].map((n) => `${k}-${n}`));
 const CLIPS = [...STICKS, "murmur", "cheering", "cheer-1", "cheer-2", "cheer-3", "cheer-4", "groan", "ooh-1", "ooh-2", "ooh-3", "boo", "horn", "horn-3", "horn-ship"];
 const HORN_CLIPS = { arena: "horn", triple: "horn-3", deep: "horn-ship" };
-const HORN_VOL = 1.5;            // the loudest thing in the building
+const HORN_VOL = 1.5;            // the loudest thing in the building, except while the commentators talk (HORN_TALK)
+const HORN_TALK = { vol: 0.45, cut: -15 };   // then it's turned down, most of all (dB) above its boom, where words are heard
 
 const N = (s) => ({ C: 261.6, D: 293.7, E: 329.6, F: 349.2, G: 392, A: 440, B: 493.9, c: 523.3, d: 587.3, e: 659.3, f: 698.5, g: 784 }[s]);
 // short organ tunes: [note, beats]
@@ -29,6 +30,7 @@ export class Audio extends Base {
     this.clipNames = CLIPS;
     this.clipUrl = (name) => `/games/sports/hockey/audio/${name}.${STICKS.includes(name) ? "wav?v=2" : "mp3?v=3"}`;
     this.loops = { murmur: 16, cheering: 14 };
+    this.talk = 0;                 // how far the horn and the roar have made way for the commentators, 0 to 1
     this.buzz = 0;                 // how close the home team is to scoring, 0 to 1
   }
   ensure() {
@@ -37,6 +39,9 @@ export class Audio extends Base {
       const c = this.ctx.createDynamicsCompressor();
       c.threshold.value = -4; c.knee.value = 4; c.ratio.value = 16; c.attack.value = 0.003; c.release.value = 0.2;
       this.master.disconnect(); this.master.connect(c); c.connect(this.ctx.destination);
+      this.hornBus = this.ctx.createGain(); this.hornTone = this.ctx.createBiquadFilter();
+      this.hornTone.type = "highshelf"; this.hornTone.frequency.value = 450; this.hornTone.gain.value = 0;
+      this.hornBus.connect(this.hornTone); this.hornTone.connect(this.master);
     }
     return ok;
   }
@@ -48,6 +53,11 @@ export class Audio extends Base {
     if (!this.ctx) return;
     this.crowdTarget = Math.max(this.crowdTarget, 0.22 + this.buzz * 0.42);
     const up = Math.max(0, this.crowdLevel - 0.22);
+    // out of the way fast, back slowly, so it doesn't jump up between two lines
+    const to = this.duckTo < 1 ? 1 : 0;
+    this.talk += (to - this.talk) * Math.min(1, dt * (to ? 14 : 1.6));
+    this.hornBus.gain.value = 1 - this.talk * (1 - HORN_TALK.vol); this.hornTone.gain.value = this.talk * HORN_TALK.cut;
+    this.crowdBus.gain.value *= 1 - this.talk * Math.min(0.72, up * 1.1);       // only a roar, not the everyday crowd
     this.murmurGain.gain.value = 0.85 + Math.min(0.6, up * 0.9);
     this.cheeringGain.gain.value = 0.12 + Math.min(0.9, up * 0.95);
   }
@@ -154,11 +164,11 @@ export class Audio extends Base {
   // the end of a period
   buzzer() { this.blast([196, 247, 392], 0.13, 1.5); }
   // a steady blast, unlike tone(), which starts fading right away
-  blast(freqs, peak, len) {
+  blast(freqs, peak, len, out = this.master) {
     if (!this.ready()) return;
     const ctx = this.ctx, t = ctx.currentTime, g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.05); g.gain.setValueAtTime(peak, t + len - 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    g.connect(this.master);
+    g.connect(out);
     for (const f of freqs) for (const d of [-4, 4]) { const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.detune.value = d; o.connect(g); o.start(t); o.stop(t + len); }
   }
   goalHorn() {
@@ -166,11 +176,11 @@ export class Audio extends Base {
     const deep = this.hornStyle === "deep", buf = this.clips[HORN_CLIPS[this.hornStyle]] || this.clips.horn;
     this.stopHorn();
     this.glass(10);
-    if (!buf) this.blast(deep ? [87, 130.8, 174.6] : [155.6, 233, 311], 0.3, 3.5);     // the recording hasn't loaded
+    if (!buf) this.blast(deep ? [87, 130.8, 174.6] : [155.6, 233, 311], 0.3, 3.5, this.hornBus);     // the recording hasn't loaded
     else {
       const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
       src.buffer = buf; g.gain.value = HORN_VOL;
-      src.connect(g); g.connect(this.master); src.start();
+      src.connect(g); g.connect(this.hornBus); src.start();
       this.hornOn = { src, g };
     }
     this.organAt = setTimeout(() => this.playOrgan(), (buf ? buf.duration : 3.5) * 1000 + 200);
