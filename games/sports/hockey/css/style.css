@@ -163,3 +163,13 @@ tr.cutoff td { border-top: 2px dashed rgba(255,255,255,.25); }
   .hubbody .panel { padding: 12px; }
   .bigcode { font-size: 38px; }
 }
+
+/* the box score between periods: off to one side (or along the bottom), so the Zamboni can be seen at work */
+#overlay .modal-bg.between { background: rgba(3,5,8,0.12); justify-content: flex-end; padding-right: 28px; }
+#overlay .between .modal { background: rgba(13,20,28,0.94); width: min(560px, 47vw); min-width: 0; padding: 18px 20px; }
+#overlay .between .choices:has(> :only-child) { position: sticky; bottom: -18px; padding: 10px 0; background: #0d141c; }
+@media (max-aspect-ratio: 1/1) {
+  #overlay .modal-bg.between { align-items: flex-end; justify-content: center; padding: 0 10px 10px; }
+  #overlay .between .modal { width: 100%; max-height: 58%; }
+}
+#gp-app:has(.modal-bg.between) #hud { visibility: hidden; }      /* the box score has it all */

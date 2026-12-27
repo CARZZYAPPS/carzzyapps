@@ -20,6 +20,7 @@ import { clubTeam, teamFromPick, cleanOnlineTeam, teamsClash, lookOfPick } from 
 import { h, toast } from "../../football/js/ui/dom.js";
 import { fmtClock } from "../../football/js/engine/util.js";
 import { setupFullscreen } from "../../football/js/ui/fullscreen.js";
+import { stopZoom } from "../../football/js/ui/no-zoom.js";
 import { cloudStore, configureCloud, setCloudErrorHandler, isSignedIn, loadCloudSave, setBeforeHide, shouldShowTutorial, markTutorialShown } from "../../football/js/cloud.js";
 import { cleanCode, quickMatch, createPrivate, joinCode, setRooms } from "../../football/js/online.js";
 import { loadLogoImage } from "../../football/js/render/logos.js";
@@ -61,7 +62,7 @@ class App {
     if (window.ResizeObserver) new ResizeObserver(() => this.renderer.resize()).observe(this.box);
     document.addEventListener("visibilitychange", () => { if (document.hidden) this.booth.hush(); if (document.hidden && this.mode === "game" && !this.online) this.pause(); });
     addEventListener("pagehide", () => { this.booth.hush(); if (!this.room) return; if (this.online) this.room.send({ t: "bye" }); this.leaveOnline(); });
-    setupFullscreen();
+    setupFullscreen(); stopZoom();
     this.startAttract();
     this.screens.show("main");
     this.tick = this.tick.bind(this);
@@ -751,7 +752,7 @@ class App {
         else {
           this.saveLive();
           const go = () => { this.hud.closeOverlay(); this.input.clear(); M.nextPeriod(); };
-          this.hud.showModal(`END OF ${M.periodName.toUpperCase()}${M.isOT ? "" : " PERIOD"}`, this.screens.boxScore(M), [{ label: M.period >= 3 ? "Start overtime" : `Start ${["2nd", "3rd"][M.period - 1]} period`, fn: go }], { wide: 820 });
+          this.hud.showModal(`END OF ${M.periodName.toUpperCase()}${M.isOT ? "" : " PERIOD"}`, this.screens.boxScore(M), [{ label: M.period >= 3 ? "Start overtime" : `Start ${["2nd", "3rd"][M.period - 1]} period`, fn: go }], { wide: 820, cls: "between" });
         }
       } else if (this.online?.host && now - this.betweenAt > 5000) M.nextPeriod();
       else if (!this.online && !this.hud.modal && !this.paused) this.betweenAt = 0; // back from the pause menu
@@ -782,6 +783,7 @@ class App {
       }
     }
     if (!aim) this.aimAt = null;
+    this.renderer.dock = !!this.hud.modal;
     const R = this.replay, cut = !!R?.cut;
     if (R) R.cut = false;
     this.renderer.frame(still ? 0 : dt, view, { speed: R ? R.speed : 1, cut: cut || (this.wasReplay && !R),  side: u < 0 ? 0 : u, ctrl: game ? M.ctrl[u] : -1, passTo, aim, still, mark: this.tutorial?.mark });

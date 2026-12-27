@@ -201,10 +201,10 @@ export class Hud {
   // ---------------------------------------------------------------- boxes to answer
   closeOverlay() { clear(this.overlay); this.modal = null; }
   // choices: [{ label, sub, fn }]
-  showModal(title, body, choices, { wide = 0, onEsc = null } = {}) {
+  showModal(title, body, choices, { wide = 0, onEsc = null, cls = "" } = {}) {
     this.closeOverlay();
     const btns = choices.map((c, i) => h("button", { class: "bigchoice" + (i ? "" : " sel"), on: { click: () => { this.app.audio.ui("confirm"); c.fn(); } } }, c.label, c.sub ? h("small", null, c.sub) : null));
-    this.overlay.appendChild(h("div", { class: "modal-bg", role: "dialog", "aria-modal": "true", "aria-label": title },
+    this.overlay.appendChild(h("div", { class: `modal-bg ${cls}`, role: "dialog", "aria-modal": "true", "aria-label": title },
       h("div", { class: "modal", style: wide ? { maxWidth: `${wide}px` } : {} }, h("h2", null, title), typeof body === "string" ? h("div", { class: "center muted" }, body) : body, h("div", { class: "choices" }, btns))));
     this.modal = { btns, i: 0, onEsc };
   }

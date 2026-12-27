@@ -21,6 +21,7 @@ import { Screens } from "./ui/screens.js";
 import { h, toast } from "./ui/dom.js";
 import { svg } from "./ui/icons.js";
 import { setupFullscreen } from "./ui/fullscreen.js";
+import { stopZoom } from "./ui/no-zoom.js";
 import { Tutorial, LESSONS } from "./tutorial.js";
 import { goodPlay, clipsFor, speedAt, between } from "./replay.js";
 import { quickMatch, createPrivate, joinCode, cleanCode } from "./online.js";
@@ -94,7 +95,7 @@ class App {
     });
     // a click ends a replay (touches: touch.js)
     this.renderer.canvas.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") this.skipReplay(); });
-    setupFullscreen();
+    setupFullscreen(); stopZoom();
     this.startAttract();
     this.screens.show("main");
     this.tick = this.tick.bind(this);
