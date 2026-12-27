@@ -143,7 +143,7 @@ export class TouchControls {
   // a touch on the field itself
   fieldDown(e) {
     if (!this.input.enabled) return;
-    if (this.app.replay) { this.app.stopReplay(); return; }
+    if (this.app.replay) { this.app.skipReplay(); return; }
     if (!this.ctx) return;
     const r = this.input.fieldRect();
     if (!this.stick && e.clientX - r.left < r.width * 0.5) {

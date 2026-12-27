@@ -1567,6 +1567,7 @@ export class Screens {
       h("div", { class: "opt" }, h("label", null, "Minimap"), yesno("minimap"))), h("div", { class: "panel" },
       h("h3", null, "Camera"),
       h("div", { class: "opt" }, h("label", null, "Camera"), camSeg),
+      h("div", { class: "opt" }, h("label", null, "Replays after good plays"), yesno("replays")),
       h("div", { class: "opt" }, h("label", null, "Defense view"), seg([{ id: "facing", name: "Face the offense" }, { id: "chase", name: "Same as offense" }], st.defenseView, (v) => { st.defenseView = v; save(); }, { audio: this.audio })),
       h("div", { class: "small muted", style: { margin: "10px 0" } }, "Face the offense: look at the quarterback from behind your defense. Same as offense: look downfield, so you run forward to chase the runner, and the camera follows your player and then the pass. Broadcast always stays on the sideline."),
       h("div", { class: "small muted", style: { margin: "10px 0" } }, "Custom camera: pick Custom above, then set it up here. Moving a slider switches to Custom. The angle goes from behind the play to the sideline."),
@@ -1686,7 +1687,7 @@ export class Screens {
         h("h3", { style: { marginTop: "12px" } }, "General"),
         h("table", null, h("tbody", null,
           row([K("ESC"), K("P")], "Pause"),
-          row([K("Y")], "Instant replay of the last play"),
+          row([K("Y")], "Instant replay of the last play (good plays are replayed by themselves; any key skips it)"),
           row([K("H")], "This help"))),
         h("div", { class: "small muted", style: { marginTop: "10px" } }, "Gamepad: left stick move, A action/snap, B spin, X slide/throw-away, Y stiff-arm, RB switch, RT sprint, right stick jukes. When passing A/B/X/Y/RB throw to receivers 1-5, L3 pump fakes."))));
   }
