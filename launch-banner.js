@@ -5,8 +5,9 @@
     countdown published on the Launch Countdowns admin (launchCountdowns docs with
     status "published" and a targetAt in the future). Nothing to edit here when a
     new countdown is made: it appears on its own and disappears once it launches.
-    The banner isn't a link while it counts down. If it reaches zero while the page
-    is open, it says "Out now" and links to liveUrl (if the countdown has one).
+    The whole banner links to liveUrl (if the countdown has one), also while it counts
+    down: a page that isn't open yet shows its own under-construction screen. If it
+    reaches zero while the page is open, it says "Out now".
     Fields used: title, tagline or subtitle, description, category, accent, liveUrl, targetAt.
 */
 (function () {
@@ -56,14 +57,18 @@
 
     function banner(f, target) {
         var title = str(f, 'title') || 'Upcoming launch';
-        var a = el('a', 'lb'); // no href (so not a link) until it launches
+        var live = safeUrl(str(f, 'liveUrl'));
+        var a = el('a', 'lb');
+        if (live) a.href = live; // without one it isn't a link
         a.style.setProperty('--lb', ACCENTS[str(f, 'accent')] || ACCENTS.teal);
 
         var left = el('div');
         var tag = el('span', 'lb-tag', str(f, 'category') || 'Coming soon');
         var sub = str(f, 'tagline') || str(f, 'subtitle') || str(f, 'description');
-        var cta = el('span', 'lb-cta', 'Check it out ');
-        cta.hidden = true;
+        var cta = el('span', 'lb-cta');
+        var ctaText = el('span', '', 'Take a look');
+        cta.hidden = !live;
+        cta.appendChild(ctaText);
         var arrow = el('span'); arrow.setAttribute('aria-hidden', 'true'); arrow.innerHTML = ARROW;
         cta.appendChild(arrow);
         left.appendChild(tag);
@@ -94,8 +99,7 @@
             tag.textContent = 'Out now';
             timer.hidden = true;
             date.hidden = true;
-            var live = safeUrl(str(f, 'liveUrl'));
-            if (live) { a.href = live; cta.hidden = false; }
+            ctaText.textContent = 'Check it out';
         }
         function tick() {
             var ms = target.getTime() - Date.now();
