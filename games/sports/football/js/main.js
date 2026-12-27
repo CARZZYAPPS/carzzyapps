@@ -998,6 +998,7 @@ class App {
     const o = this.online, m = this.match, room = this.room;
     const dt = Math.min(0.1, o.frameAt ? (now - o.frameAt) / 1000 : 0);
     o.frameAt = now;
+    m.autoSwitch = !!this.settings.autoSwitch;
     const events = o.mirror.step(now);
     const blocked = this.hud.pc || this.hud.modal || this.paused;
     const live = blocked ? { ...EMPTY_INPUT, screenRight: basis.right } : inp;

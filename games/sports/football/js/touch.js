@@ -66,6 +66,8 @@ export class TouchControls {
     if ((P.kind === "punt" || P.kind === "kickoff") && ball.st === "air" && P.def === u) return "return";
     // chasing the runner; on defense the buttons also stay up while nobody holds the ball
     if (ball.holder ? ball.holder.team !== u : P.def === u && P.kind === "scrimmage") return "tackle";
+    // auto-switch off: a loose ball or a kick of your own is yours to switch for
+    if (!m.pro && !this.app.settings.autoSwitch && (ball.st === "loose" || ball.st === "air")) return "free";
     return "idle";
   }
 
@@ -82,6 +84,7 @@ export class TouchControls {
       case "pass": return [B("action", "Throw", "main", { sub: "open man" }), B("pump", "Pump", "s1"), B("giveup", "Throw away", "s4"), ...nums()];
       case "run": return [B("action", "Dive", "main"), B("jukeL", "Juke", "s4", { icon: "left", aria: "Juke left" }), B("jukeR", "Juke", "s1", { icon: "right", aria: "Juke right" }), B("spin", "Spin", "s2"), B("stiff", "Stiff arm", "s3"), B("giveup", "Slide", "s5")];
       case "air": return [B("action", "Jump", "main"), ...sw];
+      case "free": return sw;
       case "return": return [B("giveup", "Fair catch", "main")];
       case "tackle": return [B("action", "Tackle", "main"), ...sw, B("stiff", "Big hit", "s3")];
       default: return [];

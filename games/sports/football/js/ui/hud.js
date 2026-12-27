@@ -254,7 +254,7 @@ export class Hud {
         } else if ((P.kind === "punt" || P.kind === "kickoff") && B.st === "air" && P.def === u) {
           lines.push(`Your returner moves under the ball on his own · ${K("X")} fair catch`);
         } else if (B.holder && B.holder.team !== u) {
-          lines.push(`Your defender plays on his own until you move him · ${K("SPACE")} tackle${m.pro ? "" : " (switches player if you're far away)"}`);
+          lines.push(`Your defender plays on his own until you move him · ${K("SPACE")} tackle${m.pro || m.autoSwitch === false ? "" : " (switches player if you're far away)"}`);
           lines.push(`${K("WASD")} or hold the mouse to run at the pointer${m.pro ? "" : " · click a player to switch"} · ${K("SHIFT")} sprint`);
         } else {
           lines.push(`${K("SHIFT")} sprint${m.pro ? "" : ` · ${K("TAB")} switch player`}`);

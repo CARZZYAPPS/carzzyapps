@@ -173,11 +173,14 @@ export const SIM = {
     const c = this.controlled;
     const pr = inp.pressed;
     const defending = this.ballTeam() !== this.userTeam;
+    const stay = this.staysPut(this.userTeam);
+    // with auto-switch off you can also switch by hand while nobody has the ball (a kick, a fumble)
+    const canSwitch = !this.pro && (defending || (stay && !this.ball.holder && (this.ball.st === "air" || this.ball.st === "loose")));
     // switch to the defender nearest the ball
-    if ((pr.has("switch") || pr.has("cycle")) && defending && !this.pro) { this.switchToBall(); return; }
+    if ((pr.has("switch") || pr.has("cycle")) && canSwitch) { this.switchToBall(); return; }
     // mouse: click one of your players to take him over
     const ms = inp.mouse;
-    if (ms?.clicked && defending && !this.pro) {
+    if (ms?.clicked && canSwitch) {
       const mine = this.clickedPlayer(ms, this.userTeam);
       if (mine && mine !== c) { this.setControl(mine); this.emit({ t: "switch" }); return; }
     }
@@ -266,7 +269,7 @@ export const SIM = {
       const h = this.ball.holder;
       if (this.ball.st === "air" && this.ball.pass?.kind === "pass") this.startMove(c, "jump");
       else if (h && h.team !== c.team) {
-        if (dist(c.x, c.z, h.x, h.z) < 3.5 || this.pro) this.startMove(c, "dive");
+        if (dist(c.x, c.z, h.x, h.z) < 3.5 || this.pro || stay) this.startMove(c, "dive");
         else this.switchToBall();
       }
     }
@@ -275,6 +278,10 @@ export const SIM = {
       if (dist(c.x, c.z, h.x, h.z) < 2.6) { c.hitStick = true; this.startMove(c, "dive", 0, true); }
     }
   },
+
+  // Has this team's player turned auto-switch off? Then he keeps the man he has until he switches
+  // himself (whoever gets the ball on his own team, or is thrown to, is still his).
+  staysPut(team) { return this.sideField(team, "autoSwitch") === false && !!this.sideField(team, "controlled"); },
 
   // Give the user the defender best placed to get to the ball.
   switchToBall() {
@@ -840,7 +847,7 @@ export const SIM = {
     k.state = "kick"; k.stT = 0.5;
     if (kind === "kickoff") this.fieldShortKick();
     // once you've kicked, take over the cover man leading the way down the field
-    if ((kind === "punt" || kind === "kickoff") && this.isUser(k.team) && this.sideField(k.team, "controlled") === k) {
+    if ((kind === "punt" || kind === "kickoff") && this.isUser(k.team) && !this.staysPut(k.team) && this.sideField(k.team, "controlled") === k) {
       let best = null, bd = 1e9;
       for (const b of this.teamBodies(k.team)) {
         if (b === k || b.state === "down") continue;
@@ -866,7 +873,7 @@ export const SIM = {
     if (!best) return;
     for (const b of recv) if (b.role?.type === "returner") b.role = { type: "escort" };
     best.role = { type: "returner" };
-    if (this.isUser(P.def)) this.setControl(best);
+    if (this.isUser(P.def) && !this.staysPut(P.def)) this.setControl(best);
   },
 
   predictLanding(h = 1.2) {
@@ -1380,6 +1387,7 @@ export const SIM = {
       b.role = d < 14 || b.role?.type === "returner" ? { type: "loose", react: 0.1 + this.rng() * 0.3 } : { type: "pursue", react: 0.3 };
     }
     this.eachHuman(() => {
+      if (this.staysPut(this.userTeam)) return;
       // control our closest player to the ball
       let best = null, bd = 1e9;
       for (const b of this.teamBodies(this.userTeam)) {
@@ -1447,7 +1455,7 @@ export const SIM = {
         this.setControl(b);
         if (how === "catch" || how === "kick" || how === "int") b.autoRun = true;
       }
-      else if (!this.controlled || this.controlled.team === b.team || this.controlled.state === "down") {
+      else if (!this.controlled || this.controlled.team === b.team || (this.controlled.state === "down" && !this.staysPut(this.userTeam))) {
         let best = null, bd = 1e9;
         for (const x of this.teamBodies(this.userTeam)) {
           if (x.state === "down") continue;

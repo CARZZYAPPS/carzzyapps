@@ -366,6 +366,7 @@ export class Booth {
   }
 
   fgLines(c) {
+    if (c.pat && c.kind === "td") return [BIG, this.cal({}, "!tdBlock"), this.duke("!tdBlock"), this.score(c.sc)];
     if (c.pat) return this.fgSaid ? null : [RESULT, this.cal({}, "!noPat")];
     if (c.kind === "td") return this.td(c, {}, "!tdBlock", "!tdBlock");
     if (c.kind === "safety") return [BIG, this.cal({}, "!safety")];

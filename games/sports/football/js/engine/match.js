@@ -389,7 +389,7 @@ export class Match {
     if (this.humans) {
       const o = 1 - this.userTeam;
       this.sideStore[o].input = input2 || EMPTY_INPUT;
-      this.sideStore[o].autoSwitch = !!(input2 && input2.autoSwitch);
+      if (input2?.autoSwitch != null) this.sideStore[o].autoSwitch = input2.autoSwitch;
     } else if (this.rec) this.recordInput(this.input);
     this.inUpdate = true;
     try { this.stepPhase(dt); } finally { this.inUpdate = false; }
@@ -1781,10 +1781,16 @@ export class Match {
     if (P.isPAT) {
       if (ks) ks.xpA++;
       if (res.kind === "fg_good") { if (ks) ks.xpM++; this.score(off, 1, "pat"); this.banner("EXTRA POINT GOOD", "", "score", 1.6); }
+      else if (res.kind === "td") {
+        // a blocked extra point carried into an end zone is worth 2, to whichever team ran it in
+        this.score(res.team, 2, "patreturn");
+        P.tdScored = true;
+        this.banner("2 POINTS!", `${this.teams[res.team].abbr} ${res.team === off ? "recovers the blocked kick and scores" : "returns the blocked extra point"}`, "score", 2.6);
+      }
       else this.banner(res.kind === "fg_block" ? "BLOCKED!" : "NO GOOD", "Extra point", "turnover", 1.8);
       this.patPending = false;
       this.pendingNext = { type: "kickoff", team: off };
-      this.result = { text: res.kind === "fg_good" ? "Extra point is good." : "Extra point is no good." };
+      this.result = { text: res.kind === "fg_good" ? "Extra point is good." : res.kind === "td" ? `Blocked extra point ${res.team === off ? "recovered and run in" : "returned"} by ${this.teams[res.team].abbr} for 2 points!` : "Extra point is no good." };
       this.logPlay(this.result.text);
       return;
     }
@@ -2161,7 +2167,7 @@ export class Match {
     const held = inp.held?.size ? [...inp.held].sort() : 0;
     const sr = pr && inp.screenRight ? [inp.screenRight.x, inp.screenRight.z] : 0;
     const ms = inp.mouse && (inp.mouse.held || inp.mouse.clicked) ? [inp.mouse.x ?? null, inp.mouse.z ?? null, inp.mouse.held ? 1 : 0, inp.mouse.clicked ? 1 : 0, inp.mouse.pick ?? -1] : 0;
-    const key = JSON.stringify([inp.mx || 0, inp.mz || 0, inp.sprint ? 1 : 0, pr, held, sr, ms, this.autoSwitch ? 1 : 0]);
+    const key = JSON.stringify([inp.mx || 0, inp.mz || 0, inp.sprint ? 1 : 0, pr, held, sr, ms, this.autoSwitch === false ? 0 : 1]);
     const R = this.rec;
     if (R.last === key) R.ins[R.ins.length - 1][1]++;
     else { R.ins.push([key, 1]); R.last = key; }
