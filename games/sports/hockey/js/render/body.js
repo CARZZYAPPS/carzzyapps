@@ -43,7 +43,7 @@ export function jerseyGeometry(g, detail) {
   return M.build({ skinned: true });
 }
 
-export function gearGeometry(g, goalie, detail) {
+export function gearGeometry(g, goalie, detail, bare = false) {
   const M = new MeshBuilder(detail), J = joints(g, true);
   const o = (part, more) => { const p = typeof part === "string" ? P[part] : part; return { part: p, uv: (i, j, q) => [((typeof p === "function" ? p(i, j, q) : p) + 0.5) / PARTS.length, 0.5], ...more }; };
   const box = (x, y, z, w, h, d, part, bones, m) => {     // a rounded pad
@@ -56,7 +56,16 @@ export function gearGeometry(g, goalie, detail) {
   for (const side of [1, -1]) {
     const L = side > 0, el = L ? B.elL : B.elR, sx = side * J.sh[0], ey = 1.08 + J.sh[1] - 0.33;
     // glove: a big padded cuff, a boxy hand curled around the stick
-    if (!goalie) {
+    if (bare) {      // an official's bare hand, thumb under and fingers over, as he holds a puck
+      const m = new THREE.Matrix4().makeTranslation(sx, ey, 0), fore = [el, el, 0], sk = (n) => o("skin", { bones: fore, m, ...n });
+      M.loft([[-0.2, 0, 0, 0.036, 0.032], [-0.265, 0, 0, 0.03, 0.026], [-0.29, 0, 0, 0.036, 0.024], [-0.325, 0, 0.004, 0.046, 0.024, 0.024, 2.6], [-0.362, 0, 0.012, 0.045, 0.02, 0.02, 2.6], [-0.376, 0, 0.016, 0.03, 0.01]], sk({ seg: 14, sub: 2 }));
+      M.loft([[-0.12, 0, 0, 0.06, 0.06], [-0.21, 0, 0, 0.074, 0.072], [-0.232, 0, 0, 0.066, 0.064], [-0.24, 0, 0, 0.034, 0.03]], o("glove", { bones: fore, m, seg: 16, sub: 2 }));      // his black undershirt closes the sleeve
+      for (let f = 0; f < 4; f++) {
+        const x = -0.034 + f * 0.0226, len = [0.082, 0.095, 0.092, 0.076][side > 0 ? 3 - f : f];
+        M.bar([[x, -0.355, 0.016], [x * 1.05, -0.355 - len * 0.45, 0.042], [x * 1.08, -0.355 - len, 0.034]], 0.0115, sk({ rows: 6, cols: 8 }));
+      }
+      M.bar([[side * -0.034, -0.305, 0], [side * -0.036, -0.345, -0.028], [side * -0.014, -0.4, -0.032]], 0.0135, sk({ rows: 6, cols: 8 }));
+    } else if (!goalie) {
       const m = new THREE.Matrix4().makeTranslation(sx, ey - 0.245, 0).multiply(new THREE.Matrix4().makeScale(1.28, 1.1, 1.28));     // big and padded
       const fore = [el, el, 0];
       M.loft([[0.05, 0, 0, 0.064, 0.064], [0.045, 0, 0, 0.078, 0.076], [-0.02, 0, 0, 0.072, 0.07], [-0.045, 0, 0, 0.058, 0.06], [-0.05, 0, 0.004, 0.062, 0.068, 0.06, 2.8], [-0.095, 0, 0.012, 0.064, 0.07, 0.058, 3], [-0.14, 0, 0.018, 0.058, 0.06, 0.052, 3], [-0.158, 0, 0.018, 0.02, 0.02]],

@@ -1161,7 +1161,7 @@ export class Match {
     for (let side = 0; side < 2; side++) {
       const g = this.goalie(side);
       if (!g.on || this.pulled[side] || g.tried === p.n || g.noTake > 0) continue;
-      const gs = -this.att(side), rel = (p.z - g.z) * gs, d = dist(p.x, p.z, g.x, g.z);
+      const gs = -this.att(side), d = dist(p.x, p.z, g.x, g.z);
       if (sp < 7 && p.y < 1 && d < 1.0 && Math.abs(p.z) < GOAL && this.atNet(g)) {
         // with room he keeps it on his stick
         const own = this.human[side] && this.ctrl[side] === g.i, near = Math.min(99, ...this.skaters(1 - side).map((o) => dist(o.x, o.z, g.x, g.z)));
@@ -1169,7 +1169,8 @@ export class Match {
       }
       // out of his net he stops it with his stick, even one coming hard around the boards
       if (this.phase === "live" && !this.atNet(g) && g.diveT <= 0 && !(p.shot && sp > 14) && sp < 22 && p.y < 0.4 && d < 1.35 && this.canPlay(side, p.x, p.z)) { this.gain(g, false, true); return true; }
-      if (p.vz * gs > 2 && rel >= -0.25 && rel < 2.5 && Math.abs(p.z) < GOAL && Math.abs(p.x) < 4) { g.tried = p.n; if (this.trySave(g, gs)) return true; }
+      const along = ((g.x - p.x) * p.vx + (g.z - p.z) * p.vz) / (sp || 1);      // how far until it's level with him
+      if (p.vz * gs > 0.01 && sp > 2 && along >= -0.25 && along < 2.5 && d < 4 && Math.abs(p.z) < GOAL) { g.tried = p.n; if (this.trySave(g, gs)) return true; }
     }
     let best = null, bd = 9;
     for (const b of this.bodies) {
@@ -1276,20 +1277,20 @@ export class Match {
     const x = p.x + p.vx * t, y = p.y + p.vy * t - 5.35 * t * t;
     // going wide or over: let it go
     if (Math.abs(x) > NET_W + 0.12 || y > NET_H + 0.1) return false;
-    const r = g.p.r, off = (p.x - g.x) * gs * -1; // his glove side is +
-    const need = Math.abs(p.x - g.x);
+    const r = g.p.r, dx = ((p.x - g.x) * p.vz - (p.z - g.z) * p.vx) * gs / (sp || 1), off = -dx * gs; // how far to the side of him the shot passes, from any angle; his glove side is +
+    const need = Math.abs(dx);
     const age = sh ? this.time - sh.at : 0.5;
     const skill = (r.ref - 78) * 0.0045 + (this.star(g) === "wall" ? 0.06 : 0) + (this.human[g.side] ? 0.012 : D.goalie) - (this.cfg.easy ? (this.human[g.side] ? -0.12 : 0.22) : 0);
     let react = 0.205 - (r.ref - 78) * 0.0018 + (sh?.screen || 0) * 0.05 + (sh?.tip ? 0.07 : 0);
     const hi = p.y > 0.55;
     const quick = hi ? (off > 0 ? r.glv : r.blk) : r.agi;
-    const reach = (hi ? 0.565 : 0.66) + clamp(age - react, 0, 0.22) * (2.5 + (quick - 75) * 0.022) + skill;
+    const reach = (hi ? 0.535 : 0.635) + clamp(age - react, 0, 0.22) * (2.5 + (quick - 75) * 0.022) + skill;
     // a person in net: down in the butterfly he covers the ice but not the top corners, and a dive covers one side
     const own = this.human[g.side] && this.ctrl[g.side] === g.i, mine = !own ? 0 : g.diveT > 0 ? (off * g.act?.off > 0 ? 0.55 : -0.25) : g.fly ? (hi ? -0.22 : 0.2) : 0;
     const m = reach + mine - need + gauss(this.rng) * 0.155;
     if (this.cfg.debug) this.cfg.debug(need, reach, age);
     if (m < 0 || sh?.sure) { g.act = { k: "save", t: 0, off, hi, miss: true }; return false; }
-    this.saved(g, p.x - g.x, p.y, m);
+    this.saved(g, dx, p.y, m);
     return true;
   }
   saved(g, dx, y, m) {
