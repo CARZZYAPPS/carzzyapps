@@ -483,7 +483,7 @@ export class GameRenderer {
   }
 
   // ------------------------------------------------------------------ per-frame
-  // view: { match, user, showRoutes, hints, attract }
+  // view: { match, user, showRoutes, hints, attract }, and for a replay { replay, bodies, ball, speed, shot }
   frame(dt, view) {
     this.time += dt;
     const m = view.match;
@@ -491,6 +491,7 @@ export class GameRenderer {
     const bodies = view.bodies || m.bodies;
     const B = view.ball || m.ball;
     const carrier = B.st === "held" ? B.holder : null;
+    const pdt = dt * (view.speed ?? 1); // slow motion: the players and the ball move slower, not the camera
     const next = this.toPrepare.pop();
     if (next) next[0].prepare(next[1]);
     // players
@@ -500,17 +501,17 @@ export class GameRenderer {
       if (!b || !b.rp) { md.root.visible = false; md.blob.visible = false; continue; }
       md.root.visible = true;
       md.setPlayer(b.rp);
-      md.animate(b, dt, carrier === b || (carrier && carrier.idx === b.idx));
+      md.animate(b, pdt, carrier === b || (carrier && carrier.idx === b.idx));
       md.root.position.set(b.x, md.rootY, b.z);
       md.root.rotation.set(0, b.face + md.yawExtra, 0);
       if (md.rootPitch) md.root.rotateX(md.rootPitch);
       md.blob.visible = !this.shadows;
       md.blob.position.set(b.x, 0.015, b.z);
     }
-    this.hands.update(dt, this.models, bodies, B);
+    this.hands.update(pdt, this.models, bodies, B);
     if (this.refs) this.refs.update(dt, m, view, bodies, B, this.camera, this.shadows);
     if (this.coaches) this.coaches.update(dt, m, view, B, this.shadows);
-    this.updateBall(dt, B, m);
+    this.updateBall(pdt, B, m);
     this.updateMarkers(dt, m, view, bodies, B);
     this.updatePro(dt, m, view, bodies, B);
     this.updateWeather(dt);
@@ -929,6 +930,22 @@ export class GameRenderer {
     return p;
   }
 
+  // Where the camera is for one part of a replay (c, from clipsFor in replay.js).
+  shotCamera(c, bodies, B) {
+    const who = bodies[c.who] && B.holder?.idx !== c.who ? bodies[c.who] : null; // he doesn't have it yet: watch him
+    const x = who ? who.x : B.x, z = who ? who.z : B.z, up = who ? 1.3 : Math.max(1.1, B.y * 0.8);
+    const far = this.camera.aspect < 1 ? 1.35 : 1; // a phone held upright shows little of the width
+    const s = SHOTS[c.shot] || SHOTS.low;
+    const spot = () => V(x + c.side * s.side * far, s.up * far, z + c.dir * s.ahead * far);
+    // a kick is watched from where it was kicked
+    const pos = s.still ? (c.pos ||= spot()).clone() : spot();
+    pos.x = clampN(pos.x, -HALF_W - 6, HALF_W + 6);
+    pos.z = clampN(pos.z, -END + 1.5, END - 1.5);
+    // up against an edge: over his head instead of on top of him
+    pos.y += Math.max(0, 6 - Math.hypot(pos.x - x, pos.z - z)) * 0.7;
+    return { pos, look: V(x, up, z) };
+  }
+
   updateCamera(dt, m, view, B) {
     const C = this.cam;
     if (view.attract && C.mode !== "behind") C.mode = "behind";
@@ -953,13 +970,15 @@ export class GameRenderer {
     let pos, look;
     const f = C.fwd;
     const z = C.zoom;
-    const side = this.onSideline;
+    const side = this.onSideline && !view.shot;
     if (side !== !!C.side) { C.side = side; C.sideCut = true; }
     if (side) {
       // over his shoulder, watching the ball
       const b = this.sideline.me.b, s = Math.sign(b.x);
       pos = V(b.x + s * 6.2, 3.7, b.z - clampN((B.z - b.z) * 0.12, -2.5, 2.5) - 1.5);
       look = V(clampN(B.x, -HALF_W, HALF_W) * 0.8, -2.2, lerpN(b.z, B.z, 0.85));
+    } else if (view.shot) {
+      ({ pos, look } = this.shotCamera(view.shot, view.bodies, B));
     } else if (view.orbit) {
       C.orbit += dt * 0.08;
       const r = 70;
@@ -1026,7 +1045,7 @@ export class GameRenderer {
       }
     }
     if (cut || C.sideCut) { C.sideCut = false; C.pos.copy(pos); C.look.copy(look); }
-    const k = live ? 4.2 : 3.2;
+    const k = view.shot ? 9 : live ? 4.2 : 3.2;
     C.pos.x = damp(C.pos.x, pos.x, k, dt); C.pos.y = damp(C.pos.y, pos.y, k, dt); C.pos.z = damp(C.pos.z, pos.z, k * 1.1, dt);
     C.look.x = damp(C.look.x, look.x, k * 1.3, dt); C.look.y = damp(C.look.y, look.y, k, dt); C.look.z = damp(C.look.z, look.z, k * 1.3, dt);
     // on defense: slide sideways with the player or the ball instead of tilting
@@ -1076,6 +1095,13 @@ export class GameRenderer {
   }
 }
 
+// Replay camera angles, in yards from the player: to the side, off the ground, and ahead of him (behind: negative).
+const SHOTS = {
+  low: { side: 7.5, up: 2.6, ahead: 1.5 },
+  front: { side: 3, up: 2.8, ahead: 10 },
+  chase: { side: 1.5, up: 3.9, ahead: -8 },
+  kick: { side: 2, up: 3.2, ahead: -7, still: true },
+};
 const GEO_SHARED = {};
 function lerpN(a, b, t) { return a + (b - a) * t; }
 function clampN(v, a, b) { return v < a ? a : v > b ? b : v; }

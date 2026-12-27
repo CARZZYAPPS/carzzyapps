@@ -21,11 +21,14 @@ import { h, toast } from "./ui/dom.js";
 import { svg } from "./ui/icons.js";
 import { setupFullscreen } from "./ui/fullscreen.js";
 import { Tutorial, LESSONS } from "./tutorial.js";
+import { goodPlay, clipsFor, speedAt, between } from "./replay.js";
 import { quickMatch, createPrivate, joinCode, cleanCode } from "./online.js";
 import { packState, packStats, unpackInput, packInput, Mirror, Predictor, DELAY, diffState, mergeState, diffStats, mergeStats } from "./online-game.js";
 
 const PAD_TO_KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", action: "Enter", pause: "Escape", switch: "KeyE", cycle: "KeyQ", spin: "Escape" };
 const REPLAY_MAX = 60 * 14;
+// what happened during a play that its replay looks for (see clipsFor in replay.js)
+const REPLAY_MARKS = new Set(["catch", "int", "fumble", "broken", "blocked", "deflect", "carry", "kick", "fg", "whistle"]);
 
 // how often (ms) a season game in progress is saved while it's being played
 const LIVE_SAVE_EVERY = 5000;
@@ -88,6 +91,8 @@ class App {
       // the stadium behind the menus was built before the picture was ready
       if (this.mode === "menu" && this.match?.teams.some((t) => t.def.id === "TWI")) this.startAttract();
     });
+    // a click ends a replay (touches: touch.js)
+    this.renderer.canvas.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") this.skipReplay(); });
     setupFullscreen();
     this.startAttract();
     this.screens.show("main");
@@ -163,7 +168,8 @@ class App {
     this.prompt = null;
     this.endAt = null;
     this.replayBuf = [];
-    this.replay = null;
+    this.replay = this.replayFrame = this.replayNext = null;
+    this.replayEl?.remove();
     this.acc = 0;
     this.input.clear();
     this.audio.ensure();
@@ -506,6 +512,7 @@ class App {
 
   pause() {
     if (this.mode !== "game" || this.paused) return;
+    if (this.replay) this.stopReplay();
     this.paused = true;
     if (!this.online) this.booth.hush();
     this.audio.ui("back");
@@ -576,23 +583,57 @@ class App {
     if (this.replayBuf.length > REPLAY_MAX) this.replayBuf.shift();
   }
 
+  // Names what just happened on the recorded moment it happened at.
+  markReplay(events) {
+    const f = this.replayBuf[this.replayBuf.length - 1];
+    if (!f) return;
+    for (const e of events) if (REPLAY_MARKS.has(e.t)) (f.marks ||= []).push(e.t);
+  }
+
+  // The last play, asked for: all of it, slowed down a little.
   startReplay() {
     const m = this.match;
     if (this.online) { toast("Replays aren't available in online games."); return; }
-    if (!this.replayBuf.length || !["playcall", "whistle", "break", "pat", "halftime"].includes(m.phase)) { toast("No replay available right now."); return; }
-    this.replay = { f: 0, speed: 0.55 };
-    this.replayEl = h("div", { class: "replaytag" }, h("span", { html: svg("replay") }), " REPLAY", h("small", null, this.input.touchMode ? "tap to skip" : "any key to skip"));
+    if (this.replayBuf.length < 2 || !["playcall", "whistle", "break", "pat", "halftime"].includes(m.phase)) { toast("No replay available right now."); return; }
+    this.audio.ui("click");
+    this.runReplay([{ from: 0, to: this.replayBuf.length - 1, keys: null }]);
+  }
+
+  // After a good play, once the players have celebrated: its best moments, in slow motion from up close.
+  autoReplay() {
+    const m = this.match, what = this.replayNext;
+    if (!what || m.phase !== "whistle" || m.phaseT < m.whistleDur - 0.25) return;
+    this.replayNext = null;
+    if (!this.settings.replays || this.replayBuf.length < 30) return;
+    const clips = clipsFor(this.replayBuf, what, m.dir[m.play.off] || 1, this.lastShot);
+    this.lastShot = clips[clips.length - 1].shot;
+    this.audio.noiseBurst({ freq: 900, q: 0.6, peak: 0.1, dec: 0.3 });
+    this.runReplay(clips);
+  }
+
+  // clips: [{ from, to, keys, shot, ... }] (see replay.js)
+  runReplay(clips) {
+    this.replayNext = null;
+    this.replay = { clips, c: clips[0], f: clips[0].from, speed: 1, cut: true, at: performance.now() };
+    this.replayEl = h("div", { class: "replaytag" }, h("span", { html: svg("replay") }), " REPLAY", h("small", null, this.input.touchMode ? "tap to skip" : this.input.usingPad ? "any button to skip" : "any key to skip"));
     document.getElementById("hud").appendChild(this.replayEl);
     this.overlayWasHidden = this.hud.overlay.style.display;
     this.hud.overlay.style.display = "none";
-    this.audio.ui("click");
   }
 
+  // Not in the first moment, so a key still being pressed from the play doesn't end it before it's seen.
+  skipReplay() { if (this.replay && performance.now() - this.replay.at > 400) this.stopReplay(); }
+
   stopReplay() {
-    this.replay = null;
+    this.replay = this.replayFrame = null;
     this.replayEl?.remove();
     this.hud.overlay.style.display = this.overlayWasHidden || "";
     this.renderer.lockCamera(this.match, this.match.userTeam);
+    this.replayCut = true;
+    // the press that ended it isn't for the game
+    this.input.pressedQ.clear();
+    this.input.mouse.clicked = false;
+    this.heldPresses.clear(); this.heldClick = false;
   }
 
   // ---------------------------------------------------------------- user prompts (coin toss, play calls, PAT, halftime)
@@ -670,7 +711,8 @@ class App {
       if (this.online && ((e.only != null && e.only !== user) || (e.side != null && e.side !== user))) continue;
       switch (e.t) {
         case "banner": if (loud) this.hud.banner(e); break;
-        case "setup": R.lockCamera(m, user); if (e.kind !== "kickoff") this.replayBuf = []; break;
+        case "setup": R.lockCamera(m, user); this.replayNext = null; if (e.kind !== "kickoff") this.replayBuf = []; break;
+        case "call": this.replayNext = this.online || this.tutorial ? null : goodPlay(e, m.ot || (m.quarter % 2 === 0 && m.clock <= 120)); break;
         case "snap": A.snap(); break;
         case "throw": A.noiseBurst({ freq: 1500, q: 0.7, peak: 0.12, dec: 0.18 }); break;
         case "catch": A.catch(); R.catchFlash(e.b, e.b && e.b.team === user); if (loud && user >= 0 && m.play && m.play.def === user && this.settings.autoSwitch) this.pendingSwitch = true; break;
@@ -717,7 +759,7 @@ class App {
   // ---------------------------------------------------------------- keyboard
   onKey(code) {
     if (this.mode === "game") {
-      if (this.replay) { this.stopReplay(); return; }
+      if (this.replay) { this.skipReplay(); return; }
       if (this.paused) {
         if (this.hud.modalKey(code)) return;
         if (code === "KeyP") this.resume();
@@ -1113,7 +1155,10 @@ class App {
       inp.mouse = g ? { x: g.x, z: g.z, held: inp.mouse.held, clicked: inp.mouse.clicked, pick: this.pickPlayer(inp.mouse.sx, inp.mouse.sy) } : null;
     }
     // gamepad: navigate menus and overlays
-    if (this.input.usingPad && inp.pressed.size) {
+    if (this.input.usingPad && inp.pressed.size && this.replay) {
+      inp.pressed.clear();
+      this.skipReplay();
+    } else if (this.input.usingPad && inp.pressed.size) {
       const overlayOpen = this.mode !== "game" || this.paused || this.hud.pc || this.hud.modal;
       if (overlayOpen) {
         for (const a of inp.pressed) if (PAD_TO_KEY[a]) this.onKey(PAD_TO_KEY[a]);
@@ -1158,11 +1203,13 @@ class App {
         if (steps >= 8) this.acc = 0;
         const events = m.drainEvents();
         if (this.online) this.hostSend(events, now);
+        this.markReplay(events);
         this.handleEvents(events);
         if (this.tutorial) { this.tutorial.onEvents(events); this.tutorial.update(dt, blocked ? null : inp); }
         this.saveLive(false);
         this.managePrompts();
         this.checkFinal(now);
+        this.autoReplay();
       }
     } else if (m) {
       // attract mode / postgame backdrop
@@ -1186,7 +1233,11 @@ class App {
       attract: this.mode === "menu",
       orbit: this.mode === "post",
     };
-    if (this.replay && this.replayFrame) { view.replay = true; view.bodies = this.replayFrame.bodies; view.ball = this.replayFrame.ball; }
+    if (this.replay && this.replayFrame) { 
+      const R = this.replay;
+      Object.assign(view, { replay: true, bodies: this.replayFrame.bodies, ball: this.replayFrame.ball, speed: R.speed, shot: R.c.shot ? R.c : null, cut: R.cut });
+      R.cut = false;
+    } else if (this.replayCut) { view.cut = true; this.replayCut = false; }
     if (this.mode === "game") {
       this.hud.update(dt, { user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.viewFwd, pad: this.input.usingPad, touch: this.input.touchMode, project: this.replay ? null : (x, y, z) => this.renderer.project(x, y, z) });
     }
@@ -1197,10 +1248,17 @@ class App {
 
   stepReplay(dt) {
     const R = this.replay;
-    R.f += dt * 60 * R.speed;
+    if (!R.cut) {
+      R.speed = R.c.keys ? speedAt(R.c.keys, R.f) : 0.55;
+      R.f += dt * 60 * R.speed;
+    }
+    if (R.f >= R.c.to) {
+      R.c = R.clips[R.clips.indexOf(R.c) + 1];
+      if (!R.c) { this.stopReplay(); return; }
+      R.f = R.c.from; R.cut = true;
+    }
     const i = Math.floor(R.f);
-    if (i >= this.replayBuf.length) { this.stopReplay(); this.replayFrame = null; return; }
-    this.replayFrame = this.replayBuf[i];
+    this.replayFrame = between(this.replayBuf[i], this.replayBuf[i + 1], R.f - i);
   }
 }
 
