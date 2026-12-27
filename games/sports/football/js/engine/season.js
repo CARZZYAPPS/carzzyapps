@@ -141,6 +141,7 @@ export function refreshLeagueTeams(L) {
     L.rosterRatingsVersion = ROSTER_RATINGS_VERSION;
   }
   if (!L.twistersNumbers) { fixTwistersNumbers(L); L.twistersNumbers = 1; }
+  keepBaharSix(L);
   for (const p of L.fa || []) ensureAttrs(p);
   for (const p of L.draft?.prospects || []) ensureAttrs(p);
   ensureContracts(L);
@@ -178,17 +179,31 @@ function updateTwisters(L, T, players) {
   T.starters = { ...fixedStarters(def.fixed, T.roster), ...T.starters };
 }
 
-// Once per saved season: David Wishnivetski wears 10 (Judah Frieden takes his 8) and Shlomo Bahar 6.
+// Once per saved season: David Wishnivetski wears 10 (Judah Frieden takes his 8).
 // A number the player has changed himself, or that someone else on the team wears, is left alone.
 function fixTwistersNumbers(L) {
   const R = teamById(L, "TWI")?.roster || [];
   const real = (last) => R.find((p) => p.real && !p.custom && p.last === last);
   const free = (n) => !R.some((p) => p.num === n);
-  const david = real("Wishnivetski"), judah = real("Frieden"), shlomo = real("Bahar");
+  const david = real("Wishnivetski"), judah = real("Frieden");
   if (david?.num === 8) {
     if (judah?.num === 10) { judah.num = 8; david.num = 10; } else if (free(10)) david.num = 10;
   }
-  if (shlomo && shlomo.num !== 6 && free(6)) shlomo.num = 6;
+}
+
+// Shlomo Bahar wears 6 on whatever team he's on, and anyone the game gave 6 there gets another
+// number. Only the player can change that: by editing Bahar's number, or giving 6 to someone else.
+function keepBaharSix(L) {
+  const him = (p) => p.real && p.first === "Shlomo" && p.last === "Bahar" && !p.myNum;
+  for (const p of L.fa || []) if (him(p)) p.num = 6;
+  for (const T of L.teams) {
+    const p = T.roster.find(him);
+    if (!p || p.num === 6) continue;
+    const other = T.roster.find((x) => x.num === 6);
+    if (other && (other.myNum || other.custom || isPro(L, other))) continue;
+    if (other) other.num = freeNumber(T.roster, other.pos, rngFor(L, 97));
+    p.num = 6;
+  }
 }
 
 // Leagues started before the newest clubs were added get them at the start of
@@ -699,6 +714,7 @@ export function signFreeAgent(L, pid) {
   giveContract(p, p.ask, contractLength(p));
   if (T.roster.some((x) => x.num === p.num) || !p.num) { p.num = 0; renumber(T.roster.concat(p), rngFor(L, 61)); }
   T.roster.push(p);
+  keepBaharSix(L);
   addNews(L, `Signed free agent ${p.pos} ${fullName(p)} (${overall(p)} OVR): ${p.yrs} yr${p.yrs > 1 ? "s" : ""}, ${fmtMoney(p.sal)} a season.`, "info");
   return { player: p };
 }
@@ -859,6 +875,7 @@ function swapPlayers(L, me, them, giveIds, getIds) {
   };
   for (const p of give) move(p, me, them);
   for (const p of get) move(p, them, me);
+  keepBaharSix(L);
   return { give, get };
 }
 
@@ -1065,6 +1082,7 @@ export function editPlayer(L, pid, fields) {
   const f = cleanPlayerFields(T, fields, pid);
   if (f.error) return f;
   if (f.pos !== p.pos) convertPosition(p, f.pos);
+  if (f.num !== p.num) p.myNum = true; // a number the player picked himself
   Object.assign(p, { first: f.first, last: f.last, num: f.num });
   setAlt(p, f.alt);
   if (fields.look) setLook(p, fields.look);
@@ -1431,6 +1449,7 @@ export function startNewSeason(L) {
     // your pro keeps his number: whoever joined with the same one gets a new one
     if (L.pro && T.id === L.userTeam) T.roster.sort((a, b) => isPro(L, b) - isPro(L, a));
     renumber(T.roster, rng);
+    keepBaharSix(L);
   }
   refreshFreeAgents(L, rng);
   for (const p of cuts) addNews(L, `Released ${p.pos} ${fullName(p)} to get under the roster and cap limits.`, "info");
