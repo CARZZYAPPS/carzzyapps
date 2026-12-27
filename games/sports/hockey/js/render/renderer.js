@@ -280,14 +280,14 @@ export class Renderer {
       else { const u = clamp(s.z * T, -4, GOAL - 9); tx = s.x * 0.6; ty = 4.6; tz = T * (u - 7); lx = s.x * 0.4; lz = T * (u + 9); }
     } else {
       // follow the puck (the pointers show where your own player is)
-      // low: in your own end the camera backs up until it's behind your net, so your goalie is always in the picture there
-      const low = (v, floor) => v + (floor - v) * clamp((-4 - v) / 22, 0, 1);
+      // low: with the puck deep in your own end the camera backs up a little, just enough to have your goalie in the picture
+      const low = (v, floor) => v + (Math.min(v, floor) - v) * clamp((-GOAL + 18 - v) / 9, 0, 1);
       const fx = p.x, fz = p.z, lead = clamp((p.owner >= 0 ? M.bodies[p.owner].vz : p.vz) * 0.28, -3, 3);
       const u = fz * A;
       if (mode === "broadcast") { const z = clamp(fz + lead, -21.5 * SCALE, 21.5 * SCALE); tx = -A * (W + 15); ty = 14.5; tz = z * 0.88; lx = fx * 0.35 - A * 1.2; lz = z; fov = portrait ? 60 : 37; }
-      else if (mode === "high") { const v = low(Math.min(u + lead * A, 20 * SCALE), -GOAL + 5); tx = fx * 0.3; ty = 23; tz = A * (v - 10); lx = fx * 0.45; lz = A * (v + 1.5); fov = portrait ? 62 : 44; }
-      else if (mode === "close") { const v = low(Math.min(u + lead * A * 0.5, 26 * SCALE), -GOAL); tx = fx * 0.86; ty = 4.3 + clamp(-v - 30, 0, 12) * 0.1; tz = A * (v - 8.2); lx = fx * 0.94; lz = A * (v + 5.5); fov = portrait ? 66 : 54; }
-      else { const v = low(Math.min(u + lead * A, 21 * SCALE), -GOAL + 0.8); tx = fx * 0.58; ty = 7.6; tz = A * (v - 10.4); lx = fx * 0.68; lz = A * (v + 3.8); fov = portrait ? 67 : 48; }
+      else if (mode === "high") { const v = low(Math.min(u + lead * A, 20 * SCALE), -GOAL + 8); tx = fx * 0.3; ty = 23; tz = A * (v - 10); lx = fx * 0.45; lz = A * (v + 1.5); fov = portrait ? 62 : 44; }
+      else if (mode === "close") { const v = low(Math.min(u + lead * A * 0.5, 26 * SCALE), -GOAL + 1.5); tx = fx * 0.86; ty = 4.3 + clamp(-v - 30, 0, 12) * 0.1; tz = A * (v - 8.2); lx = fx * 0.94; lz = A * (v + 5.5); fov = portrait ? 66 : 54; }
+      else { const v = low(Math.min(u + lead * A, 21 * SCALE), -GOAL + 4.6); tx = fx * 0.58; ty = 7.6; tz = A * (v - 10.4); lx = fx * 0.68; lz = A * (v + 3.8); fov = portrait ? 67 : 48; }
     }
     // Playing in net: from behind it, looking up the ice.
     const net = !this.mode && c && M.isG(c) && M.phase !== "shootout" && M.phase !== "faceoff";

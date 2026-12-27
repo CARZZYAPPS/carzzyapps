@@ -1,12 +1,12 @@
 // Keyboard, mouse, gamepad and touch input (touch.js fills in this.touch). The mouse steers toward the pointer until a
 // movement key is pressed, and moving the mouse takes over again. Each frame it becomes what the engine takes:
 // { mx, mz, sprint, pressed: Set, held: Set, mouse, aim }, with the actions shoot, pass, check, dekeL, dekeR (left and
-// right), deke (whichever way he's steering, for one button), change, pull and goalie (in and out of the net). In net, holding sprint is
+// right), deke (whichever way he's steering, for one button), saucer (a pass over sticks), cancel (a pass being held), change, pull and goalie (in and out of the net). In net, holding sprint is
 // also held "fly" (the butterfly). A second shoot press right after the first
 // also adds slap.
 const KEYS = {
-  Space: "shoot", KeyR: "pass", KeyF: "check", KeyQ: "dekeL", KeyE: "dekeR", KeyC: "change", KeyG: "pull", KeyX: "goalie",
-  KeyJ: "shoot", KeyK: "pass", KeyL: "check", KeyI: "deke",
+  Space: "shoot", KeyR: "pass", KeyT: "saucer", KeyF: "check", KeyQ: "dekeL", KeyE: "dekeR", KeyC: "change", KeyG: "pull", KeyX: "goalie",
+  KeyJ: "shoot", KeyK: "pass", KeyL: "check", KeyI: "deke", KeyO: "saucer",
 };
 const MOVE = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
@@ -14,7 +14,7 @@ const MOVE = {
 };
 const MOUSE = { 0: "shoot", 2: "pass", 1: "check" };
 // gamepad buttons (standard layout)
-const PAD = { 0: "pass", 1: "check", 2: "shoot", 3: "deke", 4: "dekeL", 5: "dekeR", 7: "shoot", 8: "change", 11: "goalie", 12: "pull" };
+const PAD = { 0: "pass", 1: "check", 2: "shoot", 3: "saucer", 4: "dekeL", 5: "dekeR", 7: "shoot", 8: "change", 11: "goalie", 12: "pull" };
 const DOUBLE = 280;   // ms between the two presses of a slap shot
 const PAD_MENU = { 0: "Enter", 1: "Escape", 9: "Escape", 12: "ArrowUp", 13: "ArrowDown", 14: "ArrowLeft", 15: "ArrowRight" };
 
@@ -24,6 +24,7 @@ export class Input {
     this.padPrev = []; this.usingPad = false; this.shotAt = -1e9;
     this.touch = { x: 0, y: 0, sprint: false, held: new Set() };
     this.mouse = new Set();
+    this.menu = true;             // nobody's playing: the keys belong to the page
     this.mouseSteer = true;       // the setting
     this.steer = "mouse";         // what steers right now: the mouse, or the keys
     this.cursor = null; this.nudge = 0; this.movedAt = 0;
@@ -44,7 +45,11 @@ export class Input {
       if (e.pointerType === "touch") { this.usingPad = false; this.setTouchMode(true); } else if (e.pointerType === "mouse") this.setTouchMode(false);
     }, true);
     addEventListener("keydown", (e) => {
-      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName || "") || e.metaKey) return;
+      // Alt cancels a pass, and Ctrl with a right click is a saucer pass, so he still has to skate while they're down
+      const playing = !this.menu, alt = e.key === "Alt";
+      if (alt && playing) { e.preventDefault(); if (!e.repeat) this.press("cancel"); return; }
+      if (e.ctrlKey || e.altKey) { if (!playing || !MOVE[e.code]) return; e.preventDefault(); }
       if (KEYS[e.code] || MOVE[e.code]) this.setTouchMode(false);
       if (MOVE[e.code]) this.steer = "keys";
       if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
@@ -55,13 +60,19 @@ export class Input {
       this.down.add(e.code);
       this.usingPad = false;
     });
-    addEventListener("keyup", (e) => this.down.delete(e.code));
+    addEventListener("keyup", (e) => { this.down.delete(e.code); if (e.key === "Alt" && !this.menu) e.preventDefault(); });
+    // Ctrl and W together would close the page in the middle of a game
+    addEventListener("beforeunload", (e) => { if (!this.menu && this.ctrl) e.preventDefault(); });
+    for (const t of ["keydown", "keyup"]) addEventListener(t, (e) => { this.ctrl = e.ctrlKey; }, true);
     addEventListener("blur", () => this.clear());
     // mouse on the ice: left shoots, right passes, the wheel button checks
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "touch" || !MOUSE[e.button]) return;
       e.preventDefault();
-      this.press(MOUSE[e.button]); this.mouse.add(MOUSE[e.button]);
+      // on a Mac, Ctrl and a click is a right click
+      const act = MOUSE[e.button];
+      if (e.ctrlKey && (act === "pass" || (act === "shoot" && /Mac/.test(navigator.platform)))) this.press("saucer");
+      else { this.press(act); this.mouse.add(act); }
       this.usingPad = false;
     });
     addEventListener("pointerup", (e) => { if (e.pointerType !== "touch") this.mouse.delete(MOUSE[e.button]); });
@@ -78,14 +89,14 @@ export class Input {
     this.shotAt = twice ? -1e9 : now;
   }
   onKey(fn) { this.listeners.push(fn); }
-  clear() { this.down.clear(); this.queue.clear(); this.mouse.clear(); }
+  clear() { this.down.clear(); this.ctrl = false; this.queue.clear(); this.mouse.clear(); }
 
   // basis: the camera's directions on the ice ({ fx, fz, rx, rz }), so up on the stick is away from the camera.
   // menu: a gamepad's buttons work the menus instead. toward(x, y): how to steer to that point of the screen.
   poll(basis, menu, toward) {
     let ix = 0, iy = 0, sprint = this.down.has("ShiftLeft") || this.down.has("ShiftRight");
     const pressed = new Set(this.queue), held = new Set([...this.mouse, ...this.touch.held]);
-    this.queue.clear();
+    this.queue.clear(); this.menu = menu;
     for (const k of this.down) { const v = MOVE[k]; if (v) { ix += v[0]; iy += v[1]; } if (KEYS[k]) held.add(KEYS[k]); }
     if (sprint) held.add("fly");      // from the Shift key, not the edge of the touch stick
     ix += this.touch.x; iy += this.touch.y; sprint ||= this.touch.sprint;

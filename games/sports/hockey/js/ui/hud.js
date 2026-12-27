@@ -1,5 +1,5 @@
 // What's on screen during a game: score bug, player card, shot meter, minimap, messages and boxes to answer.
-import { WRIST_MAX, SLAP_MAX } from "../engine/match.js";
+import { WRIST_MAX, SLAP_MAX, PASS_TAP, PASS_MAX } from "../engine/match.js";
 import { h, clear, mount, ovrBadge } from "../../../football/js/ui/dom.js";
 import { icon } from "../../../football/js/ui/icons.js";
 import { fmtClock } from "../../../football/js/engine/util.js";
@@ -116,12 +116,12 @@ export class Hud {
       E.card.style.setProperty("--c", M.teams[side].primary);
     }
     if (p) { const e = M.energy[p.id] ?? 1; E.energy.style.width = `${e * 100}%`; E.energy.style.background = e > 0.5 ? "#4cd685" : e > 0.25 ? "#ffc93a" : "#ff5a3c"; }
-    const wind = c && c.wind >= 0 && !o.tag;
-    show(E.meter, wind);
-    if (wind) {
+    const wind = c && c.wind >= 0 && !o.tag, hold = c && !wind && c.passT > PASS_TAP && !o.tag;     // a shot, or a harder pass
+    show(E.meter, wind || hold);
+    if (wind || hold) {
       const q = o.project(c.x, 2.05, c.z);
       E.meter.style.transform = `translate(${q.x}px, ${q.y}px) translate(-50%, -50%)`;
-      E.fill.style.width = `${Math.min(1, c.wind / (c.slap ? SLAP_MAX : WRIST_MAX)) * 100}%`; E.fill.style.background = c.slap ? "#ff7a3c" : "#ffe08a";
+      E.fill.style.width = `${Math.min(1, hold ? c.passT / PASS_MAX : c.wind / (c.slap ? SLAP_MAX : WRIST_MAX)) * 100}%`; E.fill.style.background = hold ? "#6fd0ff" : c.slap ? "#ff7a3c" : "#ffe08a";
     }
   }
 
@@ -147,11 +147,11 @@ export class Hud {
     if (key === this.hintKey) return;
     this.hintKey = key;
     const pro = !!M.cfg.pro, L = {
-      puck: [["SPACE", "shoot (twice fast: slap shot)"], ["RIGHT CLICK", "pass"], ["Q", "deke left"], ["E", "deke right"], ["F", "dump it in"], ["SHIFT", "sprint"]],
+      puck: [["SPACE", "shoot (twice fast: slap shot)"], ["RIGHT CLICK", "pass (hold: fast, ALT cancels)"], ["CTRL + RIGHT CLICK", "saucer pass, over sticks"], ["Q", "deke left"], ["E", "deke right"], ["F", "dump it in"], ["SHIFT", "sprint"]],
       mate: pro ? [["SPACE", "one-timer as the pass arrives"], ["RIGHT CLICK", "call for the pass"], ["C", "change lines"]] : [["SPACE", "one-timer as the pass arrives"], ["C", "change lines"]],
       defend: [["SPACE", "poke check"], ["F", "body check"], ["Q", "block a shot"], pro ? null : ["RIGHT CLICK", "switch player"], ["SHIFT", "sprint"], ["C", "change lines"], pro ? null : ["X", "play in net"]],
       face: [["SPACE", "win the draw, as soon as the puck drops"]], goalie: [["SHIFT", "hold: butterfly"], ["Q", "dive left"], ["E", "dive right"], ["SPACE", "poke check"], ["F", "cover the puck"], ["X", "back to the skaters"]],
-      hold: [["RIGHT CLICK", "pass it out"], ["F", "hold on for a face-off"], ["X", "back to the skaters"]], crease: [["SHIFT", "hold: butterfly"], ["Q", "dive left"], ["E", "dive right"], ["SPACE", "poke check"]], solo: [["SPACE", "shoot (twice fast: slap shot)"], ["Q", "deke left"], ["E", "deke right"]],
+      hold: [["RIGHT CLICK", "pass it out"], ["CTRL + RIGHT CLICK", "saucer pass"], ["F", "hold on for a face-off"], ["X", "back to the skaters"]], crease: [["SHIFT", "hold: butterfly"], ["Q", "dive left"], ["E", "dive right"], ["SPACE", "poke check"]], solo: [["SPACE", "shoot (twice fast: slap shot)"], ["Q", "deke left"], ["E", "deke right"]],
     }[ctx];
     show(E.hint, L);
     if (L) mount(E.hint, L.filter(Boolean).map(([k, t]) => h("div", null, kbd((mouse && MOUSE_KEYS[k]) || k), " ", t)));

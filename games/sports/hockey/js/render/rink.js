@@ -5,7 +5,7 @@ import { RINK, BENCH_Z, netDepth } from "../engine/data.js";
 import { iceTexture, boardsTexture, canvas, texture, drawScoreboard, ICE } from "./textures.js";
 
 const { L, W, R, GOAL, NET_W, NET_H, NET_D } = RINK;
-export const BOARD_H = 1.17, GLASS_H = 2.75;
+export const BOARD_H = 1.17, GLASS_H = 2.75, NET_TOP = 8.6;   // NET_TOP: how high the netting over the glass goes
 
 // Points around the rink, `out` yards outside the boards: [x, z, outward x, outward z, distance along].
 export function outline(out = 0, seg = 12) {
@@ -67,14 +67,17 @@ export class Arena {
     add(ledge(0, 0.16, BOARD_H), new THREE.MeshStandardMaterial({ color: home.primary, roughness: 0.35, side: THREE.DoubleSide }), true);
     add(wall(0.16, 0, BOARD_H, 9), new THREE.MeshStandardMaterial({ color: "#2a2f38", side: THREE.DoubleSide }));
     if (!outdoor) {
-      const glass = add(wall(0.08, BOARD_H, GLASS_H, 9, true), new THREE.MeshStandardMaterial({ color: "#d8ecf7", transparent: true, opacity: 0.075, roughness: 0.05, metalness: 0.3, envMap: env, envMapIntensity: 1.2, side: THREE.DoubleSide, depthWrite: false }));
+      const glass = add(wall(0.08, BOARD_H, GLASS_H, 9, true), new THREE.MeshBasicMaterial({ color: "#c4e6ff", transparent: true, opacity: 0.24, map: glassTexture(), side: THREE.DoubleSide, depthWrite: false }));
       glass.renderOrder = 5;
-      const posts = outline(0.08, 5).filter((p, i, a) => i < a.length - 1), n = posts.length + 34, im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.025, GLASS_H - BOARD_H, 0.025), new THREE.MeshStandardMaterial({ color: "#aebdc8", transparent: true, opacity: 0.5 }), n), m = new THREE.Matrix4();
+      const posts = outline(0.08, 5).filter((p, i, a) => i < a.length - 1), n = posts.length + 34, im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, GLASS_H - BOARD_H, 0.05), new THREE.MeshStandardMaterial({ color: "#c3d2dd", transparent: true, opacity: 0.85 }), n), m = new THREE.Matrix4();
       let c = 0;
       for (const p of posts) im.setMatrixAt(c++, m.makeTranslation(p[0], (GLASS_H + BOARD_H) / 2, p[1]));
       for (let i = 1; i < 12; i++) for (const s of [-1, 1]) { const z = -(L - R) + i * (L - R) / 6; if (!inOpening(s * W, z)) im.setMatrixAt(c++, m.makeTranslation(s * (W + 0.08), (GLASS_H + BOARD_H) / 2, z)); }
       for (let i = 1; i < 4; i++) for (const s of [-1, 1]) im.setMatrixAt(c++, m.makeTranslation(-(W - R) + i * (W - R) / 2, (GLASS_H + BOARD_H) / 2, s * (L + 0.08)));
       im.count = c; root.add(im);
+      const rim = add(wall(0.08, GLASS_H, GLASS_H + 0.08, 9, true), new THREE.MeshBasicMaterial({ color: "#e3f3ff", transparent: true, opacity: 0.8, side: THREE.DoubleSide }));   // the bright top edge
+      rim.renderOrder = 5;
+      this.screens = [1, -1].map((s) => this.screen(s));
     }
     // ---- floor, stands and fans
     const floor = add(new THREE.PlaneGeometry(220, 220), new THREE.MeshLambertMaterial({ color: outdoor ? "#dfe8ee" : "#151920" }));
@@ -175,7 +178,28 @@ export class Arena {
     P.needsUpdate = true;
   }
 
+  // The netting that hangs over the glass behind a goal and around its corners.
+  screen(s) {
+    const g = new THREE.Group(), pts = outline(0.12, 10).filter((p) => p[1] * s > L - R - 0.01).sort((a, b) => a[0] - b[0]), pos = [], uv = [], idx = [], hem = [], cords = [];
+    let d = 0;
+    pts.forEach((p, i) => {
+      if (i) d += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
+      for (const y of [GLASS_H, NET_TOP]) { pos.push(p[0], y, p[1]); uv.push(d / 1.5, y / 1.5); hem.push(p[0], y, p[1]); }
+      if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); cords.push(k - 1, k + 1, k - 2, k); }
+      if (i % 3 === 0) cords.push(i * 2, i * 2 + 1);
+    });
+    const ng = new THREE.BufferGeometry(), cg = new THREE.BufferGeometry();
+    ng.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); ng.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); ng.setIndex(idx);
+    cg.setAttribute("position", new THREE.Float32BufferAttribute(hem, 3)); cg.setIndex(cords);
+    const mesh = new THREE.Mesh(ng, new THREE.MeshBasicMaterial({ map: cordTexture(3), color: "#d5e0ea", transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+    mesh.renderOrder = 4;
+    g.add(mesh, new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: "#f2f7fb", transparent: true, opacity: 0.75 })));
+    this.root.add(g);
+    return g;
+  }
   update(dt, time, excite, camera, v) {
+    // from behind it, it would hang in front of everything
+    this.screens?.forEach((g, i) => { g.visible = camera.position.z * (i ? -1 : 1) < L - 0.5; });
     this.crowd?.update(time, excite, camera, v?.close);
     for (const n of this.nets) this.shakeNet(n, dt, v?.puck);
     for (const l of this.lamps) { l.t = Math.max(0, l.t - dt); const on = l.t > 0 ? 0.6 + 0.4 * Math.sin(time * 16) : 0; l.m.material.emissiveIntensity = 0.05 + on * 4; l.glow.material.opacity = on * 0.75; l.glow.quaternion.copy(camera.quaternion); l.m.visible = camera.position.distanceTo(l.m.position) > 9; }
@@ -207,12 +231,22 @@ function joined(list) {
 }
 const seen = new THREE.Frustum(), clip = new THREE.Matrix4(), ball = new THREE.Sphere();
 // The cord of a goal net: a diamond mesh, a few holes to a picture.
-function cordTexture() {
+function cordTexture(width = 7) {
   const c = canvas(256, 256), g = c.getContext("2d");
-  g.strokeStyle = "#fff"; g.lineWidth = 7; g.lineCap = "round";
+  g.strokeStyle = "#fff"; g.lineWidth = width; g.lineCap = "round";
   for (let i = -4; i <= 4; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64 + 256, 256); g.moveTo(i * 64 + 256, 0); g.lineTo(i * 64, 256); g.stroke(); }
   const t = texture(c, 8);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+// Glass: clear, with slanted streaks of light, so it reads as glass.
+function glassTexture() {
+  const c = canvas(512, 128), g = c.getContext("2d");
+  g.fillStyle = "rgba(255,255,255,0.62)"; g.fillRect(0, 0, 512, 128);
+  g.fillStyle = "#fff";
+  for (const [x, w] of [[40, 34], [92, 10], [300, 52], [372, 14]]) { g.beginPath(); g.moveTo(x + 40, 0); g.lineTo(x + 40 + w, 0); g.lineTo(x + w - 10, 128); g.lineTo(x - 10, 128); g.fill(); }
+  const t = texture(c, 4);
+  t.wrapS = THREE.RepeatWrapping;
   return t;
 }
 let glow = null;

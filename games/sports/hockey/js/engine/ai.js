@@ -63,7 +63,9 @@ function carry(M, b, dt) {
         return steer(M, b, A, u), M.skate(b, ai.mx, ai.mz, false, dt);
       }
       const q = shotQuality(M, b), d = dist(b.x, b.z, 0, A * GOAL);
-      const want = 0.35 - T.style.shoot * 0.1 - Math.min(0.2, held * 0.035) + (M.onPP(b.side) ? 0.05 : 0);
+      // from far out he'd rather take it to the net: the more open ice in front of him and the less he's hurried, the pickier he is
+      const far = clamp((d - 7) / 9, 0, 1), room = M.laneOpen(b, b.x + (-b.x) * 0.5, b.z + (A * GOAL - b.z) * 0.6, b.side);
+      const want = 0.35 - T.style.shoot * 0.1 - Math.min(0.2, held * 0.035 * (1 - far)) + (M.onPP(b.side) ? 0.05 : 0) + far * (0.34 + room * 0.3 - pr * 0.12);
       const quick = held < 0.3 && d < 16 / NEAR;
       if (q > want && M.rng() < (quick ? 0.85 : 0.6)) {
         if (quick && q > 0.3) return M.shoot(b, { power: 0.6, oneTimer: true, ...aimSpot(M, b) });
@@ -71,14 +73,14 @@ function carry(M, b, dt) {
         return M.shoot(b, { power: 0.12 + M.rng() * 0.28, ...aimSpot(M, b) });
       }
       // point shots through traffic
-      if (b.k > 2 && b.k < 5 && u > BLUE && d < 27 / NEAR && held > 0.6 && M.laneOpen(b, 0, A * GOAL, b.side) > 0.45 && M.rng() < 0.16) { b.wind = 0; b.slap = true; b.swing = 0; ai.pow = 0.7; return; }
+      if (b.k > 2 && b.k < 5 && u > BLUE && d < 27 / NEAR && held > 1.2 && M.laneOpen(b, 0, A * GOAL, b.side) > 0.6 && M.rng() < 0.045) { b.wind = 0; b.slap = true; b.swing = 0; ai.pow = 0.7; return; }
     }
     if (M.time - (ai.call || -9) < 1.2) {     // the pro wants it
       const pro = M.bodies[M.ctrl[b.side]];
       if (pro && pro !== b && pro.on) { const t = M.leadPass(b, pro); if (M.laneOpen(b, t.x, t.z, b.side) > 0.25) return M.pass(b, { b: pro, ...t }); }
     }
     // passing
-    let best = null, bs = 0;
+    let best = null, bs = 0, how;
     const here = value(M, b, b.x, b.z);
     for (const m of M.skaters(b.side)) {
       if (m === b || m.down > 0 || m.change) continue;
@@ -88,14 +90,16 @@ function carry(M, b, dt) {
       if (d < 3 || d > 37 / NEAR) continue;
       if (M.cfg.rules.offside && u < BLUE && u > -BLUE && t.z * A > BLUE + 1 && M.skaters(b.side).some((q) => q !== m && q.z * A > BLUE + 0.3)) continue;
       const lane = M.laneOpen(b, t.x, t.z, b.side);
-      if (lane < 0.22) continue;
-      let s = (value(M, m, t.x, t.z) - here) * 1.15 + lane * 0.3 + pr * 0.42 - 0.42 - d * 0.006 - M.pressure(m) * 0.35;
+      // somebody's stick is in the way: over it with a saucer pass
+      const over = lane < 0.3 && d > 5 && d < 17 && pr < 0.6 && b.p.r.pas > 74;
+      if (lane < 0.22 && !over) continue;
+      let s = (value(M, m, t.x, t.z) - here) * 1.15 + (over ? 0.2 : lane) * 0.3 + pr * 0.42 - 0.42 - d * 0.006 - M.pressure(m) * 0.35;
       if (u < -BLUE && mu < u - 1) s -= 0.3;                    // not back toward our own net
       if (u < -17 && Math.abs(t.x) < 6 && t.z * A < -17) s -= 0.5; // or through the slot
       if (ai.from === m.i && held < 1) s -= 0.2;
-      if (s > bs) { bs = s; best = { b: m, ...t }; }
+      if (s > bs) { bs = s; best = { b: m, ...t }; how = { saucer: over, hard: !over && d > 13 && lane < 0.75 ? 0.6 : 0 }; }
     }
-    if (best && held > 0.25 && M.rng() < 0.25 + bs * 1.6 + pr * 0.25) { best.b.ai.from = b.i; return M.pass(b, best); }
+    if (best && held > 0.25 && M.rng() < 0.25 + bs * 1.6 + pr * 0.25) { best.b.ai.from = b.i; return M.pass(b, best, 0, 0, how); }
     // under heavy pressure: chip it out, or in
     if (pr > 0.72 && held > 0.6 && M.phase === "live") {
       const sx = Math.sign(b.x || 1);
@@ -126,7 +130,7 @@ function steer(M, b, A, u) {
   if (u > GOAL - 1.5) { tx = b.x; tz = A * (GOAL - 9); if (Math.abs(b.x) < 4) tx = Math.sign(b.x || 1) * 6; }
   else if (u > BLUE + 1) {
     const cut = Math.abs(b.x) > 5 || u < GOAL - 11;
-    tx = cut ? b.x * 0.25 : -b.x; tz = A * (GOAL - 5);
+    tx = cut ? b.x * 0.25 : -b.x; tz = A * (GOAL - 4);
     if (b.k > 2 && b.k < 5 && M.pressure(b) > 0.2) { tz = A * (BLUE + 2.5); tx = b.x + Math.sign(b.x || 1) * -5; }
   } else {
     const lane = ai.lane ?? (ai.lane = (Math.abs(b.x) > 4 ? Math.sign(b.x) : M.rng() < 0.5 ? 1 : -1) * (6 + M.rng() * 6));
@@ -323,20 +327,21 @@ export function chooseChanges(M, side) {
     if (!M.pulled[side] && M.period === 3 && down > 0 && down < 3 && M.clock < 40 + down * 35 && o?.side === side && u > 0) M.pull(side, true);
     else if (M.pulled[side] && down <= 0) M.pull(side, false);
   }
-  // only with the puck safely up ice
-  if (!(o && o.side === side && u > -4 && u < BLUE + 2) && !(!o && p.side === side && u > 5)) return;
   if (M.autoChange?.[side] === false) return;
-  const tired = (b) => b.on && !b.change && M.puck.owner !== b.i && M.ctrl[side] !== b.i && M.energy[b.p.id] < 0.5;
+  // only while it's safe: we have the puck out of our own end, or it's loose deep in theirs
+  const ours = o ? o.side === side : p.side === side, human = M.human[side] && !M.cfg.pro;
+  if (!ours || u < (o ? -4 : 5) || (o && u > BLUE + (human ? 8 : 2))) return;
   const team = M.team(side);
   if (team.some((b) => b.change)) return;
+  // The player you're on changes too when he's away from the puck, and you go on with someone else. A pass on its way to him comes first.
+  const free = (b) => b.on && M.puck.owner !== b.i && p.pass?.to !== b.i && (M.ctrl[side] !== b.i || M.cfg.pro || dist(b.x, b.z, p.x, p.z) > 5);
+  const tired = (b, e) => M.energy[b.p.id] < e, line = 0.5 + (human ? 0.08 : 0);
+  const send = (list, l, d) => { for (const b of list) if (free(b)) b.change = { line: l, pair: d }; M.emit("change", { side }); };
   const F = team.slice(0, 3).filter((b) => b.on), Ds = team.slice(3, 5).filter((b) => b.on);
-  if (F.filter(tired).length >= Math.min(2, F.length)) {
-    M.line[side] = (M.line[side] + 1) % 4;
-    for (const b of F) if (M.puck.owner !== b.i && (M.ctrl[side] !== b.i || M.cfg.pro)) b.change = { line: M.line[side], pair: M.pair[side] };
-  } else if (Ds.some(tired) && u > 0) {
-    M.pair[side] = (M.pair[side] + 1) % 3;
-    for (const b of Ds) if (M.puck.owner !== b.i && (M.ctrl[side] !== b.i || M.cfg.pro)) b.change = { line: M.line[side], pair: M.pair[side] };
-  }
+  if (F.filter((b) => free(b) && tired(b, line)).length >= Math.min(2, F.length)) send(F, M.line[side] = (M.line[side] + 1) % 4, M.pair[side]);
+  else if (Ds.some((b) => free(b) && tired(b, line)) && u > 0) send(Ds, M.line[side], M.pair[side] = (M.pair[side] + 1) % 3);
+  // someone who had the puck when his line went off, still out there
+  else if (human) { const b = F.find((b) => free(b) && tired(b, 0.4)); if (b) send([b], M.playerFor(side, b.k, M.line[side], M.pair[side], new Set(F.filter((q) => q !== b).map((q) => q.p.id))) === b.p ? M.line[side] + 1 : M.line[side], M.pair[side]); }
 }
 
 // ---------------------------------------------------------------- goalies

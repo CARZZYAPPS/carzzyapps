@@ -77,7 +77,7 @@ export function xpForLevel(level) { return 250 + (level - 1) * 150; }
 
 export function defaultProfile() {
   return {
-    v: 1, level: 1, xp: 0, totalXp: 0, achievements: {}, settings: { ...DEFAULT_SETTINGS },
+    v: 1, autoLines: true, level: 1, xp: 0, totalXp: 0, achievements: {}, settings: { ...DEFAULT_SETTINGS },
     career: { games: 0, wins: 0, losses: 0, otl: 0, gf: 0, ga: 0, titles: 0, seasons: 0, shots: 0, saves: 0, hits: 0, hats: 0, shutouts: 0, onlineWins: 0, onlineGames: 0 },
     records: { mostGoals: null, biggestWin: null, mostShots: null, mostSaves: null, hardestGoal: null, playerPoints: null },
     recent: [], tutorial: {}, customTeams: [],
@@ -89,7 +89,8 @@ export function loadProfile() {
     const raw = store.getItem(PROFILE_KEY);
     if (!raw) return d;
     const p = JSON.parse(raw);
-    return { ...d, ...p, settings: { ...d.settings, ...p.settings }, career: { ...d.career, ...p.career }, records: { ...d.records, ...p.records } };
+    if (!p.autoLines) delete p.settings?.autoChange;      // everyone starts with automatic line changes, once
+    return { ...d, ...p, autoLines: true, settings: { ...d.settings, ...p.settings }, career: { ...d.career, ...p.career }, records: { ...d.records, ...p.records } };
   } catch { return d; }
 }
 export function saveProfile(p) { try { store.setItem(PROFILE_KEY, JSON.stringify(p)); } catch { /* quota */ } }

@@ -6,12 +6,12 @@ import { icon } from "../../football/js/ui/icons.js";
 const R = 54;            // px from the middle of the stick to its edge
 const B = (act, label, slot, sub) => ({ act, label, slot, sub });
 const SETS = {
-  puck: [B("shoot", "Shoot", "main", "2x: slap"), B("pass", "Pass", "s1"), B("deke", "Deke", "s2"), B("check", "Dump", "s3")],
+  puck: [B("shoot", "Shoot", "main", "2x: slap"), B("pass", "Pass", "s1", "hold: fast"), B("deke", "Deke", "s2"), B("check", "Dump", "s3"), B("saucer", "Saucer", "s4")],
   mate: [B("shoot", "One-timer", "main"), B("pass", "Call", "s1"), B("change", "Change", "s3")],
   defend: [B("shoot", "Poke", "main"), B("pass", "Switch", "s1"), B("check", "Check", "s2"), B("deke", "Block", "s3"), B("change", "Change", "s4"), B("goalie", "Goalie", "s5")],
   face: [B("shoot", "Draw", "main")],
   goalie: [B("shoot", "Poke", "main"), B("deke", "Dive", "s2"), B("check", "Cover", "s3"), B("fly", "Down", "s5", "hold"), B("goalie", "Skaters", "s4")],
-  hold: [B("pass", "Pass", "main"), B("check", "Cover", "s3"), B("goalie", "Skaters", "s4")],
+  hold: [B("pass", "Pass", "main", "hold: fast"), B("saucer", "Saucer", "s1"), B("check", "Cover", "s3"), B("goalie", "Skaters", "s4")],
   crease: [B("shoot", "Poke", "main"), B("deke", "Dive", "s2"), B("fly", "Down", "s5", "hold")],
   solo: [B("shoot", "Shoot", "main", "2x: slap"), B("deke", "Deke", "s2")],
 };
@@ -26,7 +26,7 @@ export class TouchControls {
       h("button", { type: "button", class: "tc-pause", "aria-label": "Pause", on: { click: () => app.pause() } }, icon("pause")));
     document.getElementById("ui").insertBefore(this.el, document.getElementById("overlay"));
     document.getElementById("gl").addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") this.start(e); });
-    addEventListener("pointermove", (e) => { if (this.stick?.id === e.pointerId) this.move(e); });
+    addEventListener("pointermove", (e) => { if (this.stick?.id === e.pointerId) this.move(e); else if (this.holds.get(e.pointerId) === "pass") this.slide(e); });
     for (const t of ["pointerup", "pointercancel"]) addEventListener(t, (e) => this.up(e));
     addEventListener("blur", () => this.release());
   }
@@ -68,6 +68,7 @@ export class TouchControls {
         this.input.press(b.act);
         this.holds.set(e.pointerId, b.act); this.sync();
         el.classList.add("down");
+        if (b.act === "pass" && b.sub) { const r = el.getBoundingClientRect(); this.passAt = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 + 22, el }; el.lastChild.textContent = "slide: cancel"; } else this.passAt = null;
       });
       el.addEventListener("contextmenu", (e) => e.preventDefault());
       return el;
@@ -89,10 +90,17 @@ export class TouchControls {
     T.x = d ? dx / d * m : 0; T.y = d ? -dy / d * m : 0; T.sprint = d >= R * 0.92;
     this.base.classList.toggle("sprint", T.sprint);
   }
+  // sliding the thumb off Pass while it's held cancels the pass
+  slide(e) {
+    const a = this.passAt;
+    if (!a || Math.hypot(e.clientX - a.x, e.clientY - a.y) < a.r) return;
+    this.input.press("cancel"); this.up(e);
+  }
   up(e) {
     if (this.stick?.id === e.pointerId) this.drop();
     if (this.holds.delete(e.pointerId)) this.sync();
     this.pad.querySelectorAll(".down").forEach((b) => b.classList.remove("down"));
+    if (this.passAt) { this.passAt.el.lastChild.textContent = "hold: fast"; this.passAt = null; }
   }
   drop() {
     this.stick = null;

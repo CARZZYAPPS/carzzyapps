@@ -15,6 +15,7 @@ export const FOULS = { trip: "Tripping", hook: "Hooking", board: "Boarding", int
 // how far a person winds up before the shot goes: a wrist shot (0.3 seconds, time for a second press) and a slap shot
 export const WRIST_MAX = 0.42, SLAP_MAX = 0.85;   // a full wind-up (the shot bar is full)
 const WIND = 1.4;              // how fast he winds up, per second
+export const PASS_TAP = 0.16, PASS_MAX = 0.5;   // seconds holding pass: longer than a tap is a harder pass, up to the hardest
 const SWING = 0.13;            // seconds a slap shot takes to come down on the puck
 const NO_INPUT = { mx: 0, mz: 0, sprint: false, pressed: new Set(), held: new Set() };
 
@@ -83,7 +84,7 @@ export class Match {
   }
 
   newBody(side, k) {
-    return { i: side * 6 + k, side, k, p: null, on: true, x: 0, z: 0, vx: 0, vz: 0, face: 0, act: null, wind: -1, down: 0, cool: 0, dekeT: 0, dekeDir: 1, dekeCd: 0, slap: false, swing: 0, poked: -9, fooled: 0, noTake: 0, tried: -1, blockT: 0, hitT: 0, change: null, ot: null, holdT: 0, ai: { t: 0 }, sprint: false, had: 0 };
+    return { i: side * 6 + k, side, k, p: null, on: true, x: 0, z: 0, vx: 0, vz: 0, face: 0, act: null, wind: -1, passT: -1, down: 0, cool: 0, dekeT: 0, dekeDir: 1, dekeCd: 0, slap: false, swing: 0, poked: -9, fooled: 0, noTake: 0, tried: -1, blockT: 0, hitT: 0, change: null, ot: null, holdT: 0, ai: { t: 0 }, sprint: false, had: 0 };
   }
 
   // ---------------------------------------------------------------- small helpers
@@ -164,7 +165,7 @@ export class Match {
       let [u, w] = [[-0.95, 0], [-0.9, 4.6], [-0.9, -4.6], [-5.8, 3], [-5.8, -3], [0, 0]][b.k];
       let bx = x + w * A, bz = z + u * A;
       if (this.isG(b)) { bx = 0; bz = -A * (GOAL - 1.2); } else if (b.k === 5) { bx = x + 1.5 * A; bz = z - 6.5 * A; }
-      Object.assign(b, { x: clamp(bx, -W + 0.9, W - 0.9), z: clamp(bz, -L + 1, L - 1), vx: 0, vz: 0, face: A > 0 ? 0 : Math.PI, act: null, wind: -1, down: 0, cool: 0, dekeT: 0, fooled: 0, blockT: 0, hitT: 0, ot: null, noTake: 0, holdT: 0, change: null, diveT: 0, fly: false, smother: false });
+      Object.assign(b, { x: clamp(bx, -W + 0.9, W - 0.9), z: clamp(bz, -L + 1, L - 1), vx: 0, vz: 0, face: A > 0 ? 0 : Math.PI, act: null, wind: -1, passT: -1, down: 0, cool: 0, dekeT: 0, fooled: 0, blockT: 0, hitT: 0, ot: null, noTake: 0, holdT: 0, change: null, diveT: 0, fly: false, smother: false });
       b.ai = { t: 0 };
     }
     for (let s = 0; s < 2; s++) this.ctrl[s] = this.human[s] ? this.pickCtrl(s, true) : -1;
@@ -179,7 +180,7 @@ export class Match {
     let best = -1, d = 1e9;
     const lead = 0.35;
     for (const b of this.skaters(side)) {
-      const q = dist(b.x, b.z, this.puck.x + this.puck.vx * lead, this.puck.z + this.puck.vz * lead);
+      const q = dist(b.x, b.z, this.puck.x + this.puck.vx * lead, this.puck.z + this.puck.vz * lead) + (b.change ? 50 : 0);   // not somebody on his way off
       if (q < d) { d = q; best = b.i; }
     }
     return best;
@@ -685,12 +686,13 @@ export class Match {
     }
     return best;
   }
-  leadPass(b, o) {
+  // hard: 0 to 1, how much harder than usual. A saucer pass floats, so it's slower.
+  leadPass(b, o, hard = 0, saucer = false) {
     const s = this.stickPoint(b);
     let x = o.x, z = o.z, v = 20;
     for (let i = 0; i < 3; i++) {
       const d = dist(s.x, s.z, x, z);
-      v = clamp(15 + d * 0.5, 16, 27);
+      v = saucer ? clamp(12.5 + d * 0.4, 14, 21) : clamp(15 + d * 0.5, 16, 27) * (1 + hard * 0.45);
       const t = d / v;
       x = o.x + o.vx * t * 0.9 + Math.sin(o.face) * 0.6; z = o.z + o.vz * t * 0.9 + Math.cos(o.face) * 0.6;
     }
@@ -711,23 +713,38 @@ export class Match {
     }
     return clamp((m - 0.5) / 1.8, 0, 1);
   }
-  pass(b, tgt, dx = 0, dz = 0) {
+  // saucer: it flies over sticks and comes down just before the teammate.
+  pass(b, tgt, dx = 0, dz = 0, { hard = 0, saucer = false } = {}) {
     if (this.puck.owner !== b.i) return;
     const p = this.puck, s = this.stickPoint(b);
-    let v = 17;
+    let v = saucer ? 16 : 17 * (1 + hard * 0.45);
+    if (tgt && (hard || saucer)) tgt = { b: tgt.b, ...this.leadPass(b, tgt.b, hard, saucer) };
     if (tgt) { dx = tgt.x - s.x; dz = tgt.z - s.z; v = tgt.v * (this.cfg.easy ? 0.72 : 1); }
     const h = Math.hypot(dx, dz) || 1;
     let sig = 0.012 + (99 - b.p.r.pas) * 0.0011;
     if (this.star(b) === "playmaker") sig *= 0.5;
     const e = gauss(this.rng) * sig * (1 + this.pressure(b) * 0.6), c = Math.cos(e), q = Math.sin(e);
     const ux = (dx * c - dz * q) / h, uz = (dx * q + dz * c) / h;
-    Object.assign(p, { x: s.x, z: s.z, y: 0, vx: ux * v, vz: uz * v, vy: 0, owner: -1, side: b.side, by: b.p.id, shot: null, pass: { to: tgt ? tgt.b.i : -1, from: b.i, at: this.time, star: this.star(b) === "playmaker" }, from: s.z });
+    Object.assign(p, { x: s.x, z: s.z, y: 0, vx: ux * v, vz: uz * v, vy: 0, owner: -1, side: b.side, by: b.p.id, shot: null, pass: { to: tgt ? tgt.b.i : -1, from: b.i, at: this.time, star: this.star(b) === "playmaker", hard, saucer }, from: s.z });
+    if (saucer) { p.y = 0.03; p.vy = clamp(10.7 * 0.8 * (tgt ? h / v : 0.7) / 2, 1.9, 4.4); }
     p.n++;
-    b.noTake = 0.35; b.wind = -1;
+    b.noTake = 0.35; b.wind = b.passT = -1;
     b.act = { k: "pass", t: 0 };
     this.tstats[b.side].passes++;
     if (tgt && this.human[b.side] && !this.cfg.pro && !this.tend[b.side]) this.ctrl[b.side] = tgt.b.i;
-    this.emit("pass", { side: b.side, i: b.i, v });
+    this.emit("pass", { side: b.side, i: b.i, v, hard: hard > 0.3, saucer });
+  }
+  // The pass button: a tap passes when it's let go, holding it makes the pass harder, and canceling keeps the puck.
+  // A saucer pass goes right away. Returns true once the puck is gone.
+  passing(b, inp, dx, dz, dt) {
+    if (inp.pressed.has("saucer")) { this.pass(b, this.passTarget(b, dx, dz), dx, dz, { saucer: true }); return true; }
+    if (b.passT >= 0 && (inp.pressed.has("cancel") || inp.pressed.has("check"))) { b.passT = -1; inp.pressed.delete("check"); return false; }
+    if (inp.pressed.has("pass")) { b.passT = 0; b.wind = -1; }
+    if (!(b.passT >= 0)) return false;
+    if (inp.pressed.has("shoot")) { b.passT = -1; return false; }
+    if (inp.held.has("pass")) { b.passT = Math.min(PASS_MAX, b.passT + dt); return false; }
+    this.pass(b, this.passTarget(b, dx, dz), dx, dz, { hard: b.passT <= PASS_TAP ? 0 : clamp((b.passT - PASS_TAP) / (PASS_MAX - PASS_TAP), 0.3, 1) });
+    return true;
   }
   // A hard clear or dump-in.
   dump(b, x, z, v = 24) {
@@ -864,11 +881,8 @@ export class Match {
           return this.shoot(b, { power: b.slap ? SLAP_MAX : WRIST_MAX, ax, ay });
         }
       }
-      if (inp.pressed.has("pass") && this.phase !== "shootout") {
-        const t = this.passTarget(b, mx, mz);
-        const m = Math.hypot(mx, mz) > 0.2;
-        this.pass(b, t, m ? mx : Math.sin(b.face), m ? mz : Math.cos(b.face));
-      } else if (inp.pressed.has("dekeL") || inp.pressed.has("dekeR")) this.deke(b, inp.pressed.has("dekeL") ? 1 : -1);
+      const steered = Math.hypot(mx, mz) > 0.2;
+      if (this.phase !== "shootout" && this.passing(b, inp, steered ? mx : Math.sin(b.face), steered ? mz : Math.cos(b.face), dt)) { /* it's on its way */ } else if (inp.pressed.has("dekeL") || inp.pressed.has("dekeR")) this.deke(b, inp.pressed.has("dekeL") ? 1 : -1);
       else if (inp.pressed.has("deke")) {
         // toward the stick, or to the other side each time
         const side = mx * Math.cos(b.face) - mz * Math.sin(b.face);
@@ -877,7 +891,7 @@ export class Match {
         this.dump(b, Math.hypot(mx, mz) > 0.3 ? b.x + mx * 20 : Math.sign(b.x || 1) * W, Math.hypot(mx, mz) > 0.3 ? b.z + mz * 20 : A * L);
       }
     } else {
-      b.wind = -1;
+      b.wind = b.passT = -1;
       const coming = this.puck.owner < 0 && (this.puck.pass?.to === b.i || dist(b.x, b.z, this.puck.x, this.puck.z) < 5 && this.puck.side === b.side);
       const mate = this.owner()?.side === b.side ? this.owner() : null;
       if (inp.pressed.has("shoot")) {
@@ -887,7 +901,7 @@ export class Match {
       if (b.ot && this.time - b.ot.t > (this.puck.pass ? 1.3 : 0.6)) b.ot = null;     // a loose puck has to be close when he presses
       if (inp.pressed.has("check")) this.check(b);
       if (["deke", "dekeL", "dekeR"].some((k) => inp.pressed.has(k)) && !mate) this.block(b);
-      if (this.cfg.pro && mate && inp.pressed.has("pass")) { mate.ai.call = this.time; this.emit("call", { i: b.i }); }
+      if (this.cfg.pro && mate && (inp.pressed.has("pass") || inp.pressed.has("saucer"))) { mate.ai.call = this.time; this.emit("call", { i: b.i }); }
       // he skates to a pass by himself while you aim: always with the mouse, and once you've called for a one-timer
       if (this.puck.pass?.to === b.i && (inp.mouse || b.ot)) return receive(this, b, dt);
     }
@@ -923,17 +937,13 @@ export class Match {
       b.fly = false; b.vx *= 0.8; b.vz *= 0.8; b.holdT += dt;
       b.face = turnToward(b.face, g > 0 ? Math.PI : 0, dt * 6);
       const near = Math.min(99, ...this.skaters(1 - b.side).map((o) => dist(o.x, o.z, b.x, b.z)));
+      const m = Math.hypot(inp.mx, inp.mz) > 0.2;
+      if (this.passing(b, inp, m ? inp.mx : 0, m ? inp.mz : -g, dt)) { b.holdHigh = false; b.noTake = 0.6; return; }
       if (inp.pressed.has("check")) b.smother = true;
       if ((b.smother && b.holdT > 0.3) || b.holdT > (near < 3.6 ? 2.2 : 5)) { b.smother = false; return this.whistle("freeze", (b.x < 0 ? -1 : 1) * RINK.DOT_X, g * RINK.DOT_Z, b.side); }
-      if (inp.pressed.has("pass")) {
-        const m = Math.hypot(inp.mx, inp.mz) > 0.2, t = this.passTarget(b, m ? inp.mx : 0, m ? inp.mz : -g);
-        b.holdHigh = false;
-        this.pass(b, t, m ? inp.mx : 0, m ? inp.mz : -g);
-        b.noTake = 0.6;
-      }
       return;
     }
-    b.smother = false;
+    b.smother = false; b.passT = -1;
     const dive = inp.pressed.has("dekeL") ? 1 : inp.pressed.has("dekeR") ? -1 : inp.pressed.has("deke") ? Math.sign(inp.mx * Math.cos(b.face) - inp.mz * Math.sin(b.face)) || 1 : 0;
     if (dive && b.cool <= 0) {
       b.diveT = 0.6; b.cool = 1.1; b.fly = false; b.act = { k: "dive", t: 0, off: dive };
@@ -972,15 +982,15 @@ export class Match {
     const P = this.puck.pass, passed = P && this.puck.side === side && (P.to >= 0 || this.time - P.at < 0.05);
     if (this.phase === "shootout") return;
     if (this.cfg.pro?.side === side) { this.ctrl[side] = this.pickCtrl(side); return; }
-    const o = this.owner(), c = this.bodies[this.ctrl[side]];
+    const o = this.owner(), c = this.bodies[this.ctrl[side]], press = inp.pressed.has("pass") || inp.pressed.has("saucer");
     if (this.tend[side]) this.ctrl[side] = this.pickCtrl(side);
     else if (o && o.side === side) { this.ctrl[side] = this.isG(o) ? this.ctrl[side] : o.i; }
     else if (!c || !c.on || c.change || this.isG(c) || c.down > 0.7) this.ctrl[side] = this.pickCtrl(side);
-    else if (inp.pressed.has("pass") && !passed) {
+    else if (press && !passed) {
       const list = this.skaters(side).filter((b) => b !== c && b.down <= 0 && !b.change).sort((a, b) => dist(a.x, a.z, this.puck.x, this.puck.z) - dist(b.x, b.z, this.puck.x, this.puck.z));
       if (list[0]) { this.ctrl[side] = list[0].i; this.emit("switch", { side, i: list[0].i }); }
     }
-    if (o && this.isG(o) && o.side === side && inp.pressed.has("pass")) o.ai.outlet = [inp.mx, inp.mz];
+    if (o && this.isG(o) && o.side === side && press) o.ai.outlet = [inp.mx, inp.mz];
     if (inp.pressed.has("change")) this.callChange(side);
     if (inp.pressed.has("pull")) this.pull(side, !this.pulled[side]);
   }
@@ -1159,8 +1169,13 @@ export class Match {
         }
         continue;
       }
+      const target = p.pass?.to === b.i;
+      if (p.pass?.saucer && p.y > 0.1 && !target) {      // it's over his stick, but it can still hit him
+        if (b.side !== p.side && bodyD < 0.42 && b.tried !== p.n) { b.tried = p.n; if (this.rng() < 0.6) { this.loose(p.vx * 0.2 + (this.rng() - 0.5) * 4, p.vz * 0.2 + (this.rng() - 0.5) * 4); p.side = b.side; return false; } }
+        continue;
+      }
       if (p.y > 0.6) continue;
-      const s = this.stickPoint(b), target = p.pass?.to === b.i;
+      const s = this.stickPoint(b);
       const d = Math.min(dist(p.x, p.z, s.x, s.z), bodyD + 0.15);
       const mate = p.pass && p.side === b.side;
       if (d > (target ? 1.35 : mate ? 0.7 : 0.95)) continue;
@@ -1176,7 +1191,7 @@ export class Match {
         }
       } else if (target && b.tried !== p.n) {
         b.tried = p.n;
-        if (this.rng() > 0.955 + (b.p.r.hnd - 75) * 0.002 - Math.max(0, rel - 22) * 0.02 && !b.ot) { p.vx = b.vx * 0.7 + p.vx * 0.2; p.vz = b.vz * 0.7 + p.vz * 0.2; p.pass = null; b.noTake = 0.22; continue; }
+        if (this.rng() > 0.955 + (b.p.r.hnd - 75) * 0.002 - Math.max(0, rel - 22) * (p.pass.hard ? 0.011 : 0.02) && !b.ot) { p.vx = b.vx * 0.7 + p.vx * 0.2; p.vz = b.vz * 0.7 + p.vz * 0.2; p.pass = null; b.noTake = 0.22; continue; }
       }
       if (d < bd) { bd = d; best = b; }
     }
@@ -1195,7 +1210,7 @@ export class Match {
     const p = this.puck, wasPass = p.pass, side = p.side;
     if (this.delayed && this.delayed.side === b.side) { this.whistle("penalty", 0, 0, b.side); return; }
     if (this.off[b.side]) { this.offsideCall(b.side); return; }
-    p.owner = b.i; p.side = b.side; p.by = b.p.id; p.shot = null; p.pass = null; p.y = 0;
+    p.owner = b.i; p.side = b.side; p.by = b.p.id; p.shot = null; p.pass = null; p.y = 0; b.passT = -1;
     b.act = null; b.ai.t = 0; b.ai.got = this.time;
     this.addTouch(b);
     if (wasPass && side === b.side) { if (!wasPass.draw) this.tstats[side].passOk++; this.emit("catch", { side: b.side, i: b.i }); }
@@ -1227,7 +1242,7 @@ export class Match {
     let react = 0.205 - (r.ref - 78) * 0.0018 + (sh?.screen || 0) * 0.05 + (sh?.tip ? 0.07 : 0);
     const hi = p.y > 0.55;
     const quick = hi ? (off > 0 ? r.glv : r.blk) : r.agi;
-    const reach = (hi ? 0.45 : 0.54) + clamp(age - react, 0, 0.22) * (2.5 + (quick - 75) * 0.022) + skill;
+    const reach = (hi ? 0.51 : 0.605) + clamp(age - react, 0, 0.22) * (2.5 + (quick - 75) * 0.022) + skill;
     // a person in net: down in the butterfly he covers the ice but not the top corners, and a dive covers one side
     const own = this.human[g.side] && this.ctrl[g.side] === g.i, mine = !own ? 0 : g.diveT > 0 ? (off * g.act?.off > 0 ? 0.55 : -0.25) : g.fly ? (hi ? -0.22 : 0.2) : 0;
     const m = reach + mine - need + gauss(this.rng) * 0.155;

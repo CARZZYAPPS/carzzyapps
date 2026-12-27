@@ -4,6 +4,7 @@
 import { h, mount } from "../../football/js/ui/dom.js";
 import { icon } from "../../football/js/ui/icons.js";
 import { RINK } from "./engine/data.js";
+import { PASS_MAX } from "./engine/match.js";
 
 // who's on the ice (`us`, `them`): 0 center, 1 and 2 wings, 3 and 4 defense, 5 goalie. Without them, everyone.
 // `puck`: who gets it back after losing it ("face": a new face-off, "game": nobody, it's played for real).
@@ -12,7 +13,7 @@ export const LESSONS = [
   { id: "skate", title: "Skating", sub: "Move, sprint and deke", puck: "you", us: [0], them: [], goals: [
     { id: "move", text: "Skate to 3 yellow lights", n: 3 }, { id: "sprint", text: "Sprint to a far one" }, { id: "dekeL", text: "Deke left" }, { id: "dekeR", text: "Deke right" }] },
   { id: "pass", title: "Passing", sub: "Move the puck and set up one-timers", puck: "you", us: [0, 1, 2, 3, 4], them: [], goals: [
-    { id: "pass", text: "Complete 3 passes", n: 3 }, { id: "onetimer", text: "Take a one-timer" }] },
+    { id: "pass", text: "Complete 3 passes", n: 3 }, { id: "hard", text: "Hold for a fast pass" }, { id: "saucer", text: "Send a saucer pass" }, { id: "onetimer", text: "Take a one-timer" }] },
   { id: "shoot", title: "Shooting", sub: "Wrist shots, slap shots and picking corners", puck: "you", us: [0], them: [], goals: [
     { id: "wrist", text: "Take a quick wrist shot" }, { id: "slap", text: "Take a slap shot" }, { id: "goal", text: "Score on the goalie", goalie: true }] },
   { id: "defend", title: "Defense", sub: "Take the puck back", puck: "them", us: [0, 3, 5], them: [0], goals: [
@@ -26,11 +27,11 @@ export const LESSONS = [
 
 // what each action is called on each kind of controls
 const KEYS = {
-  mouse: { shoot: "LEFT CLICK", pass: "RIGHT CLICK", check: "F", dekeL: "Q", dekeR: "E", sprint: "SHIFT", goalie: "X" },
-  keys: { shoot: "SPACE", pass: "RIGHT CLICK", check: "F", dekeL: "Q", dekeR: "E", sprint: "SHIFT", goalie: "X" },
-  pad: { shoot: "X", pass: "A", check: "B", dekeL: "LB", dekeR: "RB", sprint: "LT", goalie: "RIGHT STICK (press it)" },
+  mouse: { shoot: "LEFT CLICK", pass: "RIGHT CLICK", saucer: "CTRL + RIGHT CLICK", cancel: "ALT", check: "F", dekeL: "Q", dekeR: "E", sprint: "SHIFT", goalie: "X" },
+  keys: { shoot: "SPACE", pass: "RIGHT CLICK", saucer: "CTRL + RIGHT CLICK", cancel: "ALT", check: "F", dekeL: "Q", dekeR: "E", sprint: "SHIFT", goalie: "X" },
+  pad: { shoot: "X", pass: "A", saucer: "Y", cancel: "B", check: "B", dekeL: "LB", dekeR: "RB", sprint: "LT", goalie: "RIGHT STICK (press it)" },
 };
-const TOUCH = { shoot: "Shoot", pass: "Pass", check: "Check", dekeL: "Deke", dekeR: "Deke", poke: "Poke", switch: "Switch", block: "Block", dump: "Dump", draw: "Draw", onetimer: "One-timer", goalie: "Goalie", fly: "Down", cover: "Cover", diveL: "Dive", diveR: "Dive" };
+const TOUCH = { shoot: "Shoot", pass: "Pass", saucer: "Saucer", check: "Check", dekeL: "Deke", dekeR: "Deke", poke: "Poke", switch: "Switch", block: "Block", dump: "Dump", draw: "Draw", onetimer: "One-timer", goalie: "Goalie", fly: "Down", cover: "Cover", diveL: "Dive", diveR: "Dive" };
 const LINKS = { poke: "shoot", draw: "shoot", onetimer: "shoot", switch: "pass", block: "dekeL", dump: "check", fly: "sprint", cover: "check", diveL: "dekeL", diveR: "dekeR" };  // the same button, named for what it does right now
 
 // a mouse with the button to press lit up
@@ -106,6 +107,7 @@ export class Tutorial {
       const mine = e.side === u;
       if (e.t === "deke" && M.bodies[e.i]?.side === u) this.add(e.dir > 0 ? "dekeL" : "dekeR");
       if (e.t === "catch" && mine) this.add("pass");
+      if (e.t === "pass" && mine) { if (e.hard) this.add("hard"); if (e.saucer) this.add("saucer"); }
       if (e.t === "shot" && mine) this.add("shot");
       if ((e.t === "steal" || e.t === "hit") && mine) this.add("steal");
       if (e.t === "shot" && mine) this.add(e.oneTimer ? "onetimer" : this.goal?.id === "slap" && e.power > 0.45 ? "slap" : "wrist");
@@ -151,12 +153,14 @@ export class Tutorial {
       const way = id === "dekeL" ? "left" : "right";
       return !have ? loose : { say: dev === "touch" ? [`Steer ${way} and tap `, b(id), ` to cut ${way} around a defender`] : ["Press ", b(id), ` to cut ${way} around a defender`], hot: true };
     }
-    if (id === "pass" || id === "onetimer") {
+    if (["pass", "hard", "saucer", "onetimer"].includes(id)) {
       const ot = id === "onetimer";
       if (P.pass && P.side === u) return ot ? { say: ["NOW! ", b("onetimer"), " before the puck gets there"], hot: true, slow: true, mark: at(0, G, 1.5) } : { say: ["Here it comes..."] };
       if (!have) return loose;
       if (ot && up < G - 17) return { say: [pointer ? "Point at" : "Skate to", " the yellow light, close to their net"], mark: at(5, G - 11, 2) };
       const t = M.passTarget(c, inp?.mx || 0, inp?.mz || 0)?.b, near = t || M.skaters(u).filter((x) => x !== c).sort((p, q) => Math.hypot(p.x - c.x, p.z - c.z) - Math.hypot(q.x - c.x, q.z - c.z))[0];
+      if (id === "hard") return { say: c.passT >= PASS_MAX ? ["Let go!"] : c.passT >= 0 ? ["Keep holding..."] : [pointer ? "Point at a teammate, then HOLD " : "Steer toward a teammate, then HOLD ", b("pass"), " for a fast pass. ", ...(dev === "touch" ? ["Slide your thumb off the button to cancel"] : [b("cancel"), " cancels it"])], hot: !!t, mark: near && { x: near.x, z: near.z, r: 1.3 } };
+      if (id === "saucer") return { say: [pointer ? "Point at a teammate, then " : "Steer toward a teammate, then ", b("saucer"), " to flip the puck over sticks"], hot: !!t, mark: near && { x: near.x, z: near.z, r: 1.3 } };
       return { say: [pointer ? "Point at a teammate, then " : "Steer toward a teammate, then ", b("pass"), " to pass", ot ? ". Get ready to shoot!" : ""], hot: !!t, mark: near && { x: near.x, z: near.z, r: 1.3 } };
     }
     if (["wrist", "slap", "goal"].includes(id)) {
@@ -206,7 +210,7 @@ export class Tutorial {
     if (key === this.key) return;
     this.key = key;
     this.prompt.className = `tut-prompt${x.hot ? " hot" : ""}${x.bad ? " bad" : ""}${this.lesson.id === "goalie" ? " net" : ""}`;
-    mount(this.prompt, x.say.map((s) => { const n = s?.b && name(s.b); return n ? h("span", { class: "tut-key" }, n === "LEFT CLICK" ? mouse("left") : n === "RIGHT CLICK" ? mouse("right") : null, h("kbd", null, n)) : s; }));
+    mount(this.prompt, x.say.map((s) => { const n = s?.b && name(s.b); return n ? h("span", { class: "tut-key" }, n === "LEFT CLICK" ? mouse("left") : n?.endsWith("RIGHT CLICK") ? mouse("right") : null, h("kbd", null, n)) : s; }));
   }
 
   update(dt, inp) {
