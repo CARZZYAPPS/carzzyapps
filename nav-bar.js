@@ -478,7 +478,7 @@ if (CZ_ON_MAIN_SITE) {
         if (user && CZ_ON_MAIN_SITE && !xpScriptAdded) {
             xpScriptAdded = true;
             const script = document.createElement('script');
-            script.src = '/carzzy-xp.js?v=12';
+            script.src = '/carzzy-xp.js?v=13';
             document.head.appendChild(script);
         }
     }
@@ -515,7 +515,7 @@ if (CZ_ON_MAIN_SITE) {
         // Account dropdown (desktop) — on small screens the avatar opens the drawer.
         const accountButton = nav.querySelector('.cz-account-button');
         const accountMenu = nav.querySelector('.cz-account-menu');
-        const smallScreen = window.matchMedia('(max-width: 1080px)');
+        const smallScreen = window.matchMedia('(max-width: 960px)');
 
         let accountCloseTimer = null;
 

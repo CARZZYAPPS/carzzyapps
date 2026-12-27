@@ -368,7 +368,7 @@
     // where the full XP card is.
     document.querySelectorAll('[data-cz-xp]').forEach(el => el.addEventListener('click', e => {
         e.stopPropagation();
-        const small = window.matchMedia('(max-width: 1080px)').matches;
+        const small = window.matchMedia('(max-width: 960px)').matches;
         const target = document.querySelector(small ? '.cz-menu-button' : '.cz-account-button');
         if (target) target.click();
     }));

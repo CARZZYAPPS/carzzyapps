@@ -693,7 +693,7 @@
     color: #6bffe6;
 }
 
-@media (min-width: 1400px) {
+@media (min-width: 1240px) {
     .cz-xp-rank {
         display: inline-block;
     }
@@ -778,7 +778,17 @@
 
 /* ---------- Breakpoints ---------- */
 
-@media (max-width: 1080px) {
+/* These widths come from how much room the links take, so measure again after
+   changing the links. 960px is also in nav-bar.js and carzzy-xp.js. */
+
+/* Not enough room for the links and a long username: just the picture. */
+@media (max-width: 1120px) {
+    .cz-account-name {
+        display: none;
+    }
+}
+
+@media (max-width: 960px) {
     .cz-links,
     .cz-nav .cz-when-out {
         display: none;
@@ -790,7 +800,6 @@
 
     /* On small screens the account dropdown lives in the drawer instead;
        keep just the avatar in the bar as a shortcut to it. */
-    .cz-account-name,
     .cz-nav .cz-chevron {
         display: none;
     }
