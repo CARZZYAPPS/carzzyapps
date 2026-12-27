@@ -2,6 +2,7 @@
 // championship win. Purely visual: the match engine plans the dump (Match.gatorade).
 import * as THREE from "three";
 import { PlayerModel } from "./players.js";
+import { stroll } from "./stroll.js";
 import { Outfit } from "./outfit.js";
 import { capGeometry } from "./helmet.js";
 import { SKIN_TONES, lookOf } from "../engine/looks.js";
@@ -35,7 +36,7 @@ export class Coaches {
       blob.rotation.x = -Math.PI / 2;
       blob.position.y = 0.015;
       root.add(blob);
-      const b = { x: (i === 0 ? -1 : 1) * 31.2, z: 0, vx: 0, vz: 0, face: 0, state: "ok", anim: "", pos: "", slot: "", idx: 200 + i, hasBall: false };
+      const b = { x: (i === 0 ? -1 : 1) * 31.2, z: 0, vx: 0, vz: 0, face: 0, state: "ok", anim: "", pos: "", slot: "", idx: 200 + i, hasBall: false, calm: true };
       return { md, look, blob, b };
     });
     // the orange cooler
@@ -85,23 +86,8 @@ export class Coaches {
       let tx = spot.x, tz = spot.z;
       const winner = GT && GT.team === i;
       if (m.phase === "final" && GT) { if (winner) { tx = GT.x; tz = GT.z; } else { tx = b.x; tz = b.z; } }
-      // pace the sideline
-      const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
-      const sp = d > 0.3 ? Math.min(d > 9 ? 4.5 : 2.6, d * 1.5) : 0; // he jogs if the ball is far down the field
-      const k = Math.min(1, dt * 5);
-      b.vx += ((d > 0.3 ? dx / d * sp : 0) - b.vx) * k;
-      b.vz += ((d > 0.3 ? dz / d * sp : 0) - b.vz) * k;
-      b.x += b.vx * dt; b.z += b.vz * dt;
-      // face the field, turned a little toward the ball
-      b.gazeAt = Math.atan2(-spot.side * 3, (B.z - b.z) * 0.15);
-      // while walking, he turns partway the way he's going
-      let along = Math.atan2(b.vx, b.vz) - b.gazeAt;
-      along -= Math.PI * 2 * Math.round(along / (Math.PI * 2));
-      const want = b.gazeAt + Math.max(-0.95, Math.min(0.95, along)) * Math.min(1, Math.hypot(b.vx, b.vz) / 1.2);
-      let diff = want - b.face;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      b.face += diff * Math.min(1, dt * 3);
+      // he walks the sideline level with the ball, facing the field and turned a little toward it
+      stroll(b, dt, tx, tz, Math.atan2(-spot.side * 3, (B.z - b.z) * 0.15));
       if (m.phase === "final" && m.winner >= 0) {
         if (winner && GT.t >= 0.75) b.state = GT.t < 2.3 ? "soaked" : "celebrate";
         else b.state = m.winner === i ? (winner ? "ok" : "celebrate") : "dejected";

@@ -84,6 +84,12 @@
 ## Preseason (football and hockey)
 - Every season starts with 3 preseason games (`L.phase === "preseason"`, `L.preseason`, `PRESEASON_GAMES` in each game's `engine/season.js`), then `week` starts over at 0 for the regular season. They never count in standings, stats or season records, and nobody gets hurt. Seasons saved before this have no `L.preseason` until their next year.
 
+## Trade deadline (football and hockey)
+- In a season and in Be a Pro, trades close for the rest of the season after football's Week 10 (`TRADE_DEADLINE`) and after 80% of hockey's games (`deadlineGame`), in each game's `engine/season.js`. Anything that trades must ask `canTradeNow` (football) or `canTrade` (hockey), and menus say where it stands with `deadlineText`. At the deadline a pro's offers are dropped, but his request stands and clubs answer once trades open again.
+
+## Football sideline
+- Your pro and his teammates (`render/sideline.js`) and the head coaches walk with `stroll` in `games/sports/football/js/render/stroll.js`: turn first, then walk, never slide sideways. A body marked `calm` stands and walks like someone who isn't playing (`REST` poses, shifting his weight) in `animate` in `render/players.js`.
+
 ## Hockey
 - `/games/sports/hockey/` is its own game (`js/engine/` rules, AI and seasons, `js/render/`, `js/ui/`, `js/main.js`), but it imports these from `games/sports/football/js/`, so check both games after changing one: `cloud.js` (`configureCloud`), `booth.js`, `booth-lines.js`, `voice.js`, `online.js` (`setRooms`), `net-buffer.js`, `online-replay.js`, `team-identity.js`, `logo-upload.js`, `audio.js`, `engine/names.js`, `engine/looks.js`, `engine/util.js`, `render/body.js`, `render/crowd.js`, `render/face.js`, `render/logos.js`, `render/mesh.js`, `render/textures.js`, `ui/dom.js`, `ui/fullscreen.js`, `ui/no-zoom.js`, `ui/icons.js`, `ui/team-editor.js`, `ui/look-editor.js`, and the stylesheet (hockey's own is `css/style.css`; when you bump the version of football's, bump it in hockey's `index.html` too).
 - Saves are fields of `hockeySaves/{uid}` (the same names as football's); online rooms are `hockeyRooms`, with the same rules as `footballRooms`. Be a Pro is a second league marked `L.pro`, skaters only, and a trade can change `L.userTeam`.

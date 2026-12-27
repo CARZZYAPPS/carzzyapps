@@ -2,13 +2,12 @@
 // and name tag that mark him while he's on it. Purely visual.
 import * as THREE from "three";
 import { PlayerModel } from "./players.js";
+import { stroll } from "./stroll.js";
 
 const GOLD = 0xffd23f;
 // where a few teammates stand around him: [toward the bench, along the sideline]
 // (the last two pass in front of the coach, not through him)
 const MATES = [[0.9, 2.3], [0.2, 4.2], [0, -4.4], [-0.1, -6.2]];
-
-const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 export class Sideline {
   constructor(root, { look, shadows, blobGeo, blobMat }) {
@@ -18,8 +17,9 @@ export class Sideline {
       const blob = new THREE.Mesh(blobGeo, blobMat);
       blob.rotation.x = -Math.PI / 2;
       root.add(blob);
-      return { md, blob, b: { x: 0, y: 0, z: 0, vx: 0, vz: 0, face: 0, state: "ok", stT: 0, anim: "", pos: "", slot: "", idx: 300 + i, hasBall: false } };
+      return { md, blob, b: { x: 0, y: 0, z: 0, vx: 0, vz: 0, face: 0, state: "ok", stT: 0, anim: "", pos: "", slot: "", idx: 300 + i, hasBall: false, calm: true } };
     });
+    this.all = this.people.map((p) => p.b);
     this.me = this.people[0];
     this.hide();
   }
@@ -45,21 +45,10 @@ export class Sideline {
       const [dx, dz] = i ? MATES[i - 1] : [0, 0];
       // the coach stands near the middle: they line up a few yards down from him
       const tx = spot.x - spot.side * (1.4 - dx), tz = spot.z * 0.9 + 6 + dz;
-      if (!this.on) { b.x = tx; b.z = tz; b.vx = b.vz = 0; b.face = Math.atan2(-spot.side, 0); }
-      // follow the ball up and down the sideline: set off once it's a few yards away (not all at
-      // the same moment), jog if it's far, and stop when level with it
-      const d = tz - b.z, far = Math.abs(d);
-      if (!this.on) p.go = false;
-      p.go = far > (p.go ? 0.5 : 2.2 + (i * 0.7) % 1.5);
-      const sp = p.go ? Math.sign(d) * Math.min(far > 9 ? 4.5 : 2, 0.4 + far * 0.7) : 0;
-      b.vz += (sp - b.vz) * Math.min(1, dt * 3);
-      if (!p.go && Math.abs(b.vz) < 0.05) b.vz = 0;
-      b.x = tx; b.z += b.vz * dt;
-      // he turns the way he's walking and keeps his eyes on the ball
-      b.gazeAt = Math.atan2(B.x - b.x, (B.z - b.z) * 0.6);
-      const along = wrap((b.vz < 0 ? Math.PI : 0) - b.gazeAt) * Math.min(1, Math.abs(b.vz) / 1.2);
-      const want = b.gazeAt + Math.max(-0.95, Math.min(0.95, along));
-      b.face += wrap(want - b.face) * Math.min(1, dt * 4);
+      const watch = Math.atan2(B.x - b.x, (B.z - b.z) * 0.6);
+      if (!this.on) { b.x = tx; b.z = tz; b.vx = b.vz = 0; b.face = watch; b.stroll = null; }
+      // they follow the ball up and down the sideline
+      stroll(b, dt, tx, tz, watch, { others: this.all });
       b.state = m.phase === "final" && m.winner >= 0 ? (m.winner === m.userTeam ? "celebrate" : "dejected") : "ok";
       p.md.root.visible = !!p.rp;
       p.blob.visible = !!p.rp && !shadows;

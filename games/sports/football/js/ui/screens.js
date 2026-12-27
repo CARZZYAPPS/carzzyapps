@@ -351,7 +351,7 @@ export class Screens {
     const err = h("p", { class: "small", role: "alert", style: { color: "var(--red)", minHeight: "1.2em", margin: "8px 0 0" } });
     const el = h("div", { class: "screen full" },
       h("div", { class: "topbar" }, old ? h("button", { class: "back", on: { click: () => { this.audio.ui("back"); this.app.openSeason(old); } } }, icon("left"), " Back to your career") : this.back("Main Menu"), h("h1", null, "Be a Pro")),
-      h("div", { class: "small muted", style: { maxWidth: "760px", marginBottom: "10px" } }, `Play a career as one player: a full ${S.SEASON_GAMES}-game season, the playoffs if you make them, then on to next year, for as many seasons as you like. If you want a new club, ask for a trade. You control only him: a gold ring marks him on the field, and when he's off it you watch from the sideline. The CPU calls the plays (unless he's your quarterback) and plays everyone else.`),
+      h("div", { class: "small muted", style: { maxWidth: "760px", marginBottom: "10px" } }, `Play a career as one player: a full ${S.SEASON_GAMES}-game season, the playoffs if you make them, then on to next year, for as many seasons as you like. If you want a new club, ask for a trade before the Week ${S.TRADE_DEADLINE} trade deadline or between seasons. You control only him: a gold ring marks him on the field, and when he's off it you watch from the sideline. The CPU calls the plays (unless he's your quarterback) and plays everyone else.`),
       pu,
       playerBox,
       h("div", { class: "panel", style: { marginTop: "14px" } },
@@ -683,7 +683,7 @@ export class Screens {
       h("div", { class: "panel", style: { marginTop: "16px" } },
         h("div", { class: "opt" }, h("label", null, "Difficulty"), seg(diffOpts, cfg.difficulty, (v) => { cfg.difficulty = v; }, { audio: this.audio })),
         h("div", { class: "opt" }, h("label", null, "Quarter length"), seg(QTRS, cfg.qtr, (v) => { cfg.qtr = v; }, { audio: this.audio })),
-        h("div", { class: "small muted" }, `Every season is ${S.SEASON_GAMES} games. Top 2 division winners + 2 wildcards make the playoffs. Win games to earn coach points, train your roster, manage your payroll under the salary cap, sign free agents, make trades and rebuild through the draft.`)),
+        h("div", { class: "small muted" }, `Every season is ${S.SEASON_GAMES} games. Top 2 division winners + 2 wildcards make the playoffs. Win games to earn coach points, train your roster, manage your payroll under the salary cap, sign free agents, make trades (the trade deadline is after Week ${S.TRADE_DEADLINE}) and rebuild through the draft.`)),
       h("div", { class: "row", style: { marginTop: "16px" } },
         h("button", { class: "btn primary big", on: { click: async () => {
           if (saved && !(await confirmModal("Start a new season?", "Starting a new season replaces your current save.", { ok: "Start season", danger: true }))) return;
@@ -809,6 +809,7 @@ export class Screens {
           h("button", { class: "btn primary", style: { fontSize: "16px", padding: "12px 28px" }, on: { click: () => this.app.playSeasonGame() } }, resumeLabel(this.app.savedSeasonGame()), icon("play")),
           h("button", { class: "btn", on: { click: async () => { if (await confirmModal("Simulate this game?", this.app.savedSeasonGame() ? "Your saved game in progress will be replaced by the simulated result, and you won't earn coach XP for it." : "You won't earn coach XP for simulated games.", { ok: "Sim game" })) this.app.simSeasonGame(); } } }, "Sim game"),
           L.phase === "preseason" ? h("button", { class: "btn", on: { click: async () => { if (await confirmModal("Skip the preseason?", "The preseason games that are left will be simulated.", { ok: "Skip" })) this.app.skipPreseason(); } } }, "Skip preseason") : null),
+        this.deadlineLine(L),
         L.phase === "preseason" ? h("div", { class: "small muted center", style: { marginTop: "8px" } }, "Preseason games don't count in the standings, stats or records, and nobody gets hurt.") : null,
         S.proPlayer(L)?.inj ? h("div", { class: "small center", style: { marginTop: "8px", color: "#ff8a3c" } }, `${fullName(S.proPlayer(L))} is injured and out ${S.proPlayer(L).inj} week${S.proPlayer(L).inj > 1 ? "s" : ""}. Play the game to watch from the sideline, or sim it.`) : null,
         h("div", { class: "small muted center", style: { marginTop: "8px" } }, `${L.qtrMin}-minute quarters · ${DIFFICULTIES[L.difficulty].name}`),
@@ -817,6 +818,7 @@ export class Screens {
       left.appendChild(h("div", { class: "panel center" },
         h("h3", null, S.weekLabel(L)),
         h("div", { class: "muted" }, "Bye week: your team rests while the rest of the league plays."),
+        this.deadlineLine(L),
         h("button", { class: "btn primary", style: { marginTop: "12px" }, on: { click: () => this.app.simSeasonGame() } }, "Sim the week ", icon("play"))));
     } else if (L.phase === "playoffs") {
       left.appendChild(h("div", { class: "panel center" },
@@ -847,6 +849,15 @@ export class Screens {
     return wrap;
   }
 
+  // The trade deadline, once it's close: this week is the last chance, or a few weeks to go.
+  deadlineLine(L) {
+    const last = S.deadlineWeek(L);
+    if (!last && !(L.phase === "regular" && S.canTradeNow(L) && L.week >= S.TRADE_DEADLINE - 4)) return null;
+    const go = L.pro ? ["player", S.proPlayer(L) && !L.pro.request && !S.tradeRequestBlock(L) ? "Ask for a trade" : ""] : ["trades", "Make a trade"];
+    return h("div", { class: "small center", style: { marginTop: "10px" } }, h("span", { class: last ? "gold" : "muted" }, S.deadlineText(L)),
+      last && go[1] ? h("button", { class: "btn small", style: { marginLeft: "10px" }, on: { click: () => { this.hubTab = go[0]; this.audio.ui("click"); this.show("hub"); } } }, go[1]) : null);
+  }
+
   // Be a Pro: your player and his season so far.
   proPanel(L, rerender) {
     const p = S.proPlayer(L);
@@ -862,7 +873,7 @@ export class Screens {
       h("div", { class: "small", style: { marginTop: "8px" } }, h("b", null, "This season: "), bits.length ? bits.join(" · ") : h("span", { class: "muted" }, "no stats yet")),
       S.tradeOffers(L).length ? h("div", { class: "row", style: { marginTop: "8px", alignItems: "center" } }, h("b", { class: "gold grow" }, S.tradeOffers(L).length > 1 ? `${S.tradeOffers(L).length} trade offers for you` : `The ${S.teamById(L, S.tradeOffers(L)[0].team).name} want to trade for you`),
         h("button", { class: "btn small primary", on: { click: () => { this.hubTab = "player"; this.audio.ui("click"); rerender(); } } }, "See offers"))
-      : L.pro.request ? h("div", { class: "small muted", style: { marginTop: "8px" } }, "Trade requested. Clubs answer after each week.") : null);
+      : L.pro.request ? h("div", { class: "small muted", style: { marginTop: "8px" } }, S.canTradeNow(L) ? "Trade requested. Clubs answer after each week." : "Trade requested. Clubs answer when the season is over.") : null);
   }
 
   // Between seasons: how his year went, and a way to a new club before the next one.
@@ -886,13 +897,15 @@ export class Screens {
     const between = L.phase === "champion";
     if (L.pro.move) { const T = S.teamById(L, L.pro.move.team); return panel(h("div", { class: "row", style: { alignItems: "center" } }, logo(T, 44), h("div", null, h("b", { class: "gold" }, `You join the ${T.city} ${T.name}`), muted(`The trade goes through when Year ${L.year + 1} starts.`)))); }
     const block = S.tradeRequestBlock(L);
-    if (block) return panel(muted(block));
     const redo = () => { this.app.saveLeague(); rerender(); };
     const req = L.pro.request;
+    const cancel = () => h("button", { class: "btn small", style: { marginTop: "12px" }, on: { click: () => { S.cancelTradeRequest(L); this.audio.ui("back"); redo(); } } }, `Cancel request and stay with the ${club.name}`);
+    if (block) return panel(muted(block), req ? [h("div", { class: "small", style: { marginTop: "6px" } }, "You've asked for a trade. Clubs will answer when the season is over."), cancel()] : null);
+    const deadline = S.deadlineText(L), when = deadline ? h("div", { class: S.deadlineWeek(L) ? "small gold" : "small muted", style: { marginTop: "6px" } }, deadline) : null;
     if (!req) {
       const sel = h("select", { "aria-label": "Club you want to join" }, h("option", { value: "" }, "Any club"),
         L.teams.filter((t) => t.id !== L.userTeam).map((t) => h("option", { value: t.id }, `${t.city} ${t.name} (${teamRatings(t).ovr} OVR)`)));
-      return panel(muted(`Want to leave the ${club.name}? Ask for a trade. ${between ? "Clubs answer right away between seasons." : "Clubs that could use you make offers after each week's games."} You choose whether to go, and you can be traded once a season.`),
+      return panel(muted(`Want to leave the ${club.name}? Ask for a trade. ${between ? "Clubs answer right away between seasons." : "Clubs that could use you make offers after each week's games."} You choose whether to go, and you can be traded once a season.`), when,
         h("div", { class: "row", style: { marginTop: "10px", gap: "8px", flexWrap: "wrap", alignItems: "center" } }, sel,
           h("button", { class: "btn primary", on: { click: () => { if (S.requestTrade(L, sel.value || null)) { this.audio.ui("confirm"); redo(); } } } }, "Request a trade")));
     }
@@ -909,7 +922,7 @@ export class Screens {
       this.show("hub");
     };
     return panel(
-      h("div", { class: "small" }, `You asked for a trade to ${req.to ? `the ${S.teamName(L, req.to)}` : "any club"}.`),
+      h("div", { class: "small" }, `You asked for a trade to ${req.to ? `the ${S.teamName(L, req.to)}` : "any club"}.`), when,
       offers.length ? offers.map((o) => {
         const T = S.teamById(L, o.team);
         return h("div", { class: "row", style: { marginTop: "10px", alignItems: "center", gap: "10px", flexWrap: "wrap" } }, logo(T, 44),
@@ -918,8 +931,8 @@ export class Screens {
           h("div", { style: { display: "flex", gap: "8px" } },
             h("button", { class: "btn small primary", on: { click: () => accept(o) } }, "Accept"),
             h("button", { class: "btn small", on: { click: () => { S.declineOffer(L, o.team); this.audio.ui("back"); redo(); } } }, "Decline")));
-      }) : h("div", { class: "small muted", style: { marginTop: "6px" } }, between ? `No offers right now. Clubs will keep answering once Year ${L.year + 1} is underway.` : "No offers this week. Clubs answer again after the next games, and the longer you wait the more likely it gets."),
-      h("button", { class: "btn small", style: { marginTop: "12px" }, on: { click: () => { S.cancelTradeRequest(L); this.audio.ui("back"); redo(); } } }, `Cancel request and stay with the ${club.name}`));
+      }) : h("div", { class: "small muted", style: { marginTop: "6px" } }, between ? `No offers right now. Clubs will keep answering once Year ${L.year + 1} is underway.` : `No offers this week. ${S.deadlineWeek(L) ? "The deadline is here, so clubs answer again when the season is over." : "Clubs answer again after the next games, and the longer you wait the more likely it gets."}`),
+      cancel());
   }
 
   // Be a Pro: his ratings (spend skill points on them) and his game log.
@@ -979,6 +992,7 @@ export class Screens {
 
   hub_schedule(L) {
     const rows = [];
+    const deadlineRow = () => rows.push(h("tr", null, h("td", { class: "small muted center", colspan: 5 }, "Trade deadline")));
     const weeks = [...(L.preseason || []).map((wk, i) => [wk, i, "preseason"]), ...L.schedule.map((wk, i) => [wk, i, "regular"])];
     weeks.forEach(([wk, i, phase]) => {
       const g = wk.find((x) => x.home === L.userTeam || x.away === L.userTeam);
@@ -992,6 +1006,7 @@ export class Screens {
       } else if (L.phase === phase && i === L.week) res = h("span", { class: "tag st" }, "NEXT");
       rows.push(h("tr", { class: L.phase === phase && i === L.week ? "me" : "" }, h("td", { class: phase === "preseason" ? "muted" : "" }, `${phase === "preseason" ? "Preseason" : "Week"} ${i + 1}`), h("td", null, home ? "vs" : "@"),
         h("td", null, `${opp.city} ${opp.name}`), h("td", { class: "small muted" }, S.recordOf(L, opp.id)), h("td", null, res)));
+      if (phase === "regular" && i === S.TRADE_DEADLINE - 1) deadlineRow();
     });
     if (L.playoffs) for (const [ri, round] of L.playoffs.rounds.entries()) for (const g of round) {
       if (g.home !== L.userTeam && g.away !== L.userTeam) continue;
@@ -1232,7 +1247,7 @@ export class Screens {
           }))));
     };
     const pct = ev.getValue > 0 ? Math.min(100, Math.round((ev.giveValue / (ev.getValue * 1.1 + 0.3)) * 100)) : ev.giveValue > 0 ? 100 : 0;
-    const verdict = !open ? "Trades are closed during the playoffs and the draft."
+    const verdict = !open ? ev.why
       : !tr.give.length && !tr.get.length ? `Pick players from both teams. The ${O.name} accept a trade when what they get is worth a little more than what they give.`
       : ev.ok && ev.accept ? `The ${O.name} would accept this trade.` : ev.why;
     const propose = async () => {
@@ -1249,6 +1264,7 @@ export class Screens {
       h("div", { class: "row", style: { gap: "10px", marginBottom: "10px", alignItems: "center", flexWrap: "wrap" } },
         h("label", { class: "small muted" }, "Trade with "), teamSel,
         h("span", { class: "small muted" }, `Your roster ${T.roster.length}/${S.MAX_ROSTER} · cap space ${S.fmtMoney(S.capSpace(L))}`)),
+      S.deadlineText(L) ? h("div", { class: `small ${S.deadlineWeek(L) || !open ? "gold" : "muted"}`, style: { marginBottom: "10px" } }, S.deadlineText(L)) : null,
       h("div", { class: "grid2" }, list(T, tr.give, "You give"), list(O, tr.get, `You get from the ${O.name}`)),
       h("div", { class: "panel", style: { marginTop: "10px" } },
         h("div", { class: "row", style: { gap: "12px", alignItems: "center", flexWrap: "wrap" } },
