@@ -218,10 +218,11 @@ export class Audio {
     this.lastOoh = this.ctx.currentTime;
     this.react("ooh", 0.25, { wide: true });
   }
-  // A little beep for each of the last 10 seconds on the clock. Called every frame of a game (both sports).
-  // Hockey's clock can run many seconds in one real second, so beeps keep a gap between them.
-  countdown(match) {
-    const s = Math.ceil(match.clock), C = this.count;
+  // A little beep for each of the last 10 real seconds. Called every frame of a game (both sports).
+  // rate: how many seconds the game clock runs in one real second (hockey's is fast). The gap between beeps
+  // is for when time is sped up, like while your pro is on the bench.
+  countdown(match, rate = 1) {
+    const s = Math.ceil(match.clock / rate), C = this.count;
     if (C?.match !== match || s > 10) { this.count = { match, s: Math.min(s, 11), at: C?.at ?? -1 }; return; }
     if (s < 1 || s >= C.s) return;
     C.s = s;
