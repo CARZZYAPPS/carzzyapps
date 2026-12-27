@@ -14,6 +14,7 @@ import { Hud } from "./ui/hud.js";
 import { Screens } from "./ui/screens.js";
 import "./ui/season-screens.js";
 import { pointsGameFinished } from "./score.js";
+import { HockeyOpening } from "./opening.js";
 import { Tutorial, LESSONS } from "./tutorial.js";
 import { DELAY, Mirror, Predictor, packState, packStats, diffState, mergeState, packInput, unpackInput } from "./online-game.js";
 import { clubTeam, teamFromPick, cleanOnlineTeam, teamsClash, lookOfPick } from "./custom-teams.js";
@@ -79,7 +80,7 @@ class App {
   }
 
   get settings() { return this.profile.settings; }
-  get playing() { return this.mode === "game" && !this.paused && !this.replay && !this.hud.modal; }
+  get playing() { return this.mode === "game" && !this.paused && !this.replay && !this.opening && !this.hud.modal; }
 
   applySettings() {
     const st = this.settings, open = (list, id) => (isUnlocked(this.profile, list.find((x) => x.id === id)?.unlock) ? id : list[0].id);
@@ -107,6 +108,7 @@ class App {
   // ---------------------------------------------------------------- starting games
   // cfg: { mode: quick|season|online|tutorial, home, away, side, difficulty, periodMin, rules, playoff, pro, game, resume, seed, online, text }
   startMatch(cfg) {
+    this.endOpening();
     this.tutorial?.destroy(); this.tutorial = null;
     const st = this.settings, side = cfg.side;
     this.gameCfg = cfg; this.side = side; this.online = cfg.online || null;
@@ -135,9 +137,9 @@ class App {
     this.audio.ensure();
     this.audio.setCrowdSide(cfg.neutral ? "neutral" : side === 0 ? "home" : "away");
     this.audio.cheer(0.6);
-    this.intro = resumed || this.online || cfg.mode === "tutorial" ? 0 : 3.2;
-    this.renderer.mode = this.intro ? "intro" : null;
-    if (cfg.mode !== "tutorial") {
+    this.renderer.mode = null;
+    if (!resumed && !this.online && cfg.mode !== "tutorial" && st.opening) this.startOpening();
+    else if (cfg.mode !== "tutorial") {
       const T = M.teams;
       this.hud.banner(`${T[1].name} at ${T[0].name}`, resumed ? `Back to the game · ${M.periodName} ${fmtClock(M.clock)}` : cfg.text || "", "", 3);
     }
@@ -145,6 +147,30 @@ class App {
     else this.booth.start(M, { resumed, playoff: !!cfg.playoff, final: !!cfg.playoff && this.league?.playoffs?.round === S.ROUND_NAMES.length - 1 });
     if (cfg.mode === "season") this.saveLive();
     if (resumed && M.phase === "live") this.pause();
+  }
+
+  // The scene before a game (opening.js). The game waits for it.
+  startOpening() {
+    const c = this.gameCfg, M = this.match, L = c.mode === "season" ? this.league : null, T = M.teams;
+    this.opening = new HockeyOpening({
+      M, side: this.side, audio: this.audio, neutral: !!c.neutral, title: c.text || "Carzzy Hockey League", sub: T[0].city ? `Live from ${T[0].city}` : "",
+      records: L && L.phase !== "preseason" ? T.map((t) => S.recordText(t.rec)) : null, pro: c.pro ? this.playerOf(c.pro) : null,
+      skip: this.input.touchMode ? "tap to skip" : this.input.usingPad ? "any button to skip" : "any key to skip",
+    });
+    this.renderer.mode = "opening";
+  }
+  // True if there was one.
+  endOpening() {
+    if (!this.opening) return false;
+    this.opening.destroy(); this.opening = null; this.renderer.mode = null;
+    this.input.clear(); this.presses.clear();
+    return true;
+  }
+  stepOpening(dt) {
+    const f = this.opening.frame(dt, this.renderer.h > this.renderer.w);
+    if (!f) { this.endOpening(); this.openCut = true; return this.match; }
+    this.renderer.film = f.film; this.openCut = f.cut;
+    return f.view;
   }
 
   startTutorial(id) {
@@ -306,7 +332,7 @@ class App {
   // ---------------------------------------------------------------- pausing
   pause() {
     if (this.mode !== "game" || this.paused) return;
-    this.skipReplay(); this.intro = 0;
+    this.endOpening(); this.skipReplay();
     this.paused = true;
     if (!this.online) this.booth.hush();
     this.audio.ui("back");
@@ -400,7 +426,7 @@ class App {
     return true;
   }
   skipReplay() {
-    if (this.intro > 0) { this.intro = 0; this.renderer.mode = null; return true; }
+    if (this.opening) { if (this.opening.canSkip) { this.endOpening(); this.openCut = true; } return true; }
     if (!this.replay) return false;
     this.replay = null; this.renderer.mode = null;
     return true;
@@ -674,12 +700,12 @@ class App {
     this.renderer.pace(rawMs);
     if (this.fps) this.showSpeed(rawMs);
     this.touch.update();
-    const busy = !game || this.paused || this.hud.modal, raw = this.input.poll(this.renderer.basis(), busy, (x, y) => this.steerTo(x, y)), inp = busy || this.replay ? NONE : raw;
-    if (raw.pressed.size && this.input.usingPad && (this.replay ? this.skipReplay() : (raw.pressed.has("shoot") || raw.pressed.has("pass")) && this.skipCelly())) { raw.pressed.clear(); this.presses.clear(); }
+    const busy = !game || this.paused || this.hud.modal, raw = this.input.poll(this.renderer.basis(), busy, (x, y) => this.steerTo(x, y)), inp = busy || this.replay || this.opening ? NONE : raw;
+    if (raw.pressed.size && this.input.usingPad && (this.replay || this.opening ? this.skipReplay() : (raw.pressed.has("shoot") || raw.pressed.has("pass")) && this.skipCelly())) { raw.pressed.clear(); this.presses.clear(); }
     let view = M, still = false;
     const hold = game && this.online && this.shareReplay(now);
     if (!game) this.idle(dt);
-    else if (this.intro > 0) { if ((this.intro -= dt) <= 0) this.renderer.mode = null; }
+    else if (this.opening) view = this.stepOpening(dt);
     else if (this.replay) { if (this.paused && !this.online) still = true; else view = this.stepReplay(dt); }
     else if (this.online?.guest) { this.guestTick(now, dt, inp); this.flow(now); }
     else if (hold) still = true;
@@ -691,8 +717,8 @@ class App {
     back?.();
     const P = this.match?.puck, playing = this.mode === "game" && !this.tutorial && !this.replay && ["live", "shootout"].includes(this.match?.phase), near = playing ? P.z * this.match.att(0) : 0;
     this.audio.buzz = near > RINK.BLUE && (P.owner >= 0 ? P.owner < 6 : P.side === 0) ? 0.45 + 0.55 * Math.min(1, (near - RINK.BLUE) / (RINK.GOAL - RINK.BLUE)) : 0;
-    this.booth.update(dt, { inGame: this.mode === "game", watching: this.mode === "game" && !this.replay && (!this.paused || !!this.online), top: !!this.hud.modal });
-    if (this.mode === "game" && !this.replay && !this.tutorial) this.audio.countdown(this.match, this.match.rate);
+    this.booth.update(dt, { inGame: this.mode === "game", watching: this.mode === "game" && !this.replay && !this.opening && (!this.paused || !!this.online), top: !!this.hud.modal || !!this.opening });
+    if (this.mode === "game" && !this.replay && !this.opening && !this.tutorial) this.audio.countdown(this.match, this.match.rate);
     this.audio.update(dt);
   }
 
@@ -803,7 +829,7 @@ class App {
   }
 
   draw(dt, view, inp, still) {
-    const M = this.match, u = this.side, game = this.mode === "game", c = game && M.ctrl[u] >= 0 ? M.bodies[M.ctrl[u]] : null, live = game && ["live", "shootout"].includes(M.phase) && !this.replay;
+    const M = this.match, u = this.side, game = this.mode === "game", c = game && M.ctrl[u] >= 0 ? M.bodies[M.ctrl[u]] : null, live = game && ["live", "shootout"].includes(M.phase) && !this.replay && !this.opening;
     let passTo = -1, aim = null;
     if (live && c && M.puck.owner === c.i) {
       if (M.phase === "live") passTo = M.passTarget(c, inp.mx, inp.mz)?.b.i ?? -1;
@@ -816,8 +842,9 @@ class App {
     }
     if (!aim) this.aimAt = null;
     this.renderer.dock = !!this.hud.modal;
-    const R = this.replay, cut = !!R?.cut;
+    const R = this.replay, cut = !!R?.cut || !!this.openCut;
     if (R) R.cut = false;
+    this.openCut = false;
     this.renderer.frame(still ? 0 : dt, view, { speed: R ? R.speed : 1, cut: cut || (this.wasReplay && !R),  side: u < 0 ? 0 : u, ctrl: game ? M.ctrl[u] : -1, passTo, aim, still, mark: this.tutorial?.mark });
     this.wasReplay = !!R;
     document.documentElement.classList.toggle("gp-mouse", game && this.input.device === "mouse");

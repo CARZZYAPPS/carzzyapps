@@ -12,6 +12,7 @@ import { ROUTE_LABELS } from "./engine/playbook.js";
 import * as S from "./engine/season.js";
 import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, loadSeason, deleteSeason, setStorage, loadLiveGame, saveLiveGame, clearLiveGame } from "./engine/progress.js";
 import { loadCloudSave, cloudStore, setCloudErrorHandler, setBeforeHide, isSignedIn, shouldShowTutorial, markTutorialShown } from "./cloud.js";
+import { FootballOpening } from "./opening.js";
 import { pointsGameStarted, pointsGameFinished } from "./score.js";
 import { Hud } from "./ui/hud.js";
 import { deleteLogos, uploadedLogoOf } from "./logo-upload.js";
@@ -139,6 +140,7 @@ class App {
   startMatch(cfg) {
     this.tutorial?.destroy();
     this.tutorial = null;
+    this.endOpening();
     this.gameCfg = cfg;
     const st = this.settings;
     this.online = cfg.online || null;
@@ -193,11 +195,34 @@ class App {
     // the tutorial has its own instructions, so the commentators sit it out
     if (cfg.mode === "tutorial") this.booth.stop();
     else this.booth.start(this.match, { resumed: !!cfg.resume, playoff: cfg.mode === "season" && !!cfg.playoff, final: !!cfg.game?.final, weather: cfg.weather });
+    if (!cfg.resume && !this.online && cfg.mode !== "tutorial" && st.opening) this.startOpening();
     const T = this.match.teams;
-    this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) + (this.match.proPlayer() ? ` · Be a Pro: #${this.match.proPlayer().num} ${this.match.proPlayer().last}` : "") : cfg.mode === "tutorial" ? "Tutorial" : cfg.mode === "online" ? `Online vs ${this.room?.opponentName || "Guest"}` : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
+    if (!this.opening) this.hud.banner({ text: `${T[1].def.name} at ${T[0].def.name}`, sub: `${cfg.mode === "season" ? (cfg.playoff ? "Playoffs" : S.weekLabel(this.league)) + (this.match.proPlayer() ? ` · Be a Pro: #${this.match.proPlayer().num} ${this.match.proPlayer().last}` : "") : cfg.mode === "tutorial" ? "Tutorial" : cfg.mode === "online" ? `Online vs ${this.room?.opponentName || "Guest"}` : "Quick Game"} · ${cfg.weather === "clear" ? "Clear skies" : cfg.weather} · ${cfg.time}`, kind: "info", dur: 3 });
     // Picking up in the middle of a play: start paused so the player can get ready.
     if (midPlay) this.pause();
   }
+
+  // ---------------------------------------------------------------- the opening scene (see opening.js); the game waits for it
+  startOpening() {
+    const c = this.gameCfg, L = c.mode === "season" ? this.league : null, neutral = !!c.game?.final;
+    this.opening = new FootballOpening({
+      home: c.home, away: c.away, neutral, renderer: this.renderer, audio: this.audio,
+      title: L ? S.weekLabel(L) : "Carzzy Football League", sub: neutral || !c.home.city ? "" : `Live from ${c.home.city}`,
+      records: L && L.phase !== "preseason" ? [c.home, c.away].map((T) => S.recordOf(L, T.id)) : null,
+      pro: this.match.proPlayer(), proSide: c.pro ? c.user : -1,
+      skip: this.skipText(),
+    });
+  }
+  endOpening() {
+    if (!this.opening) return;
+    this.opening.end();
+    this.opening = this.film = null;
+    this.renderer.lockCamera(this.match, this.match.userTeam);
+    this.replayCut = true;
+    this.input.clear();
+    this.heldPresses.clear(); this.heldClick = false;
+  }
+  skipText() { return this.input.touchMode ? "tap to skip" : this.input.usingPad ? "any button to skip" : "any key to skip"; }
 
   // ---------------------------------------------------------------- tutorial lessons (see tutorial.js)
   startTutorial(id) {
@@ -517,6 +542,7 @@ class App {
   pause() {
     if (this.mode !== "game" || this.paused) return;
     if (this.replay) this.stopReplay();
+    this.endOpening();
     this.paused = true;
     if (!this.online) this.booth.hush();
     this.audio.ui("back");
@@ -655,14 +681,17 @@ class App {
   runReplay(clips) {
     this.replayNext = null;
     this.replay = { clips, c: clips[0], f: clips[0].from, speed: 1, cut: true, at: performance.now() };
-    this.replayEl = h("div", { class: "replaytag" }, h("span", { html: svg("replay") }), " REPLAY", h("small", null, this.input.touchMode ? "tap to skip" : this.input.usingPad ? "any button to skip" : "any key to skip"));
+    this.replayEl = h("div", { class: "replaytag" }, h("span", { html: svg("replay") }), " REPLAY", h("small", null, this.skipText()));
     document.getElementById("hud").appendChild(this.replayEl);
     this.overlayWasHidden = this.hud.overlay.style.display;
     this.hud.overlay.style.display = "none";
   }
 
   // Not in the first moment, so a key still being pressed from the play doesn't end it before it's seen.
-  skipReplay() { if (this.replay && performance.now() - this.replay.at > 400) this.stopReplay(); }
+  skipReplay() {
+    if (this.opening?.canSkip) this.endOpening();
+    if (this.replay && performance.now() - this.replay.at > 400) this.stopReplay();
+  }
 
   stopReplay() {
     this.replay = this.replayFrame = null;
@@ -809,7 +838,7 @@ class App {
   // ---------------------------------------------------------------- keyboard
   onKey(code) {
     if (this.mode === "game") {
-      if (this.replay) { this.skipReplay(); return; }
+      if (this.replay || this.opening) { this.skipReplay(); return; }
       if (this.paused) {
         if (this.hud.modalKey(code)) return;
         if (code === "KeyP") this.resume();
@@ -1215,7 +1244,7 @@ class App {
       inp.mouse = g ? { x: g.x, z: g.z, held: inp.mouse.held, clicked: inp.mouse.clicked, pick: this.pickPlayer(inp.mouse.sx, inp.mouse.sy) } : null;
     }
     // gamepad: navigate menus and overlays
-    if (this.input.usingPad && inp.pressed.size && this.replay) {
+    if (this.input.usingPad && inp.pressed.size && (this.replay || this.opening)) {
       inp.pressed.clear();
       this.skipReplay();
     } else if (this.input.usingPad && inp.pressed.size) {
@@ -1232,7 +1261,8 @@ class App {
     }
     if (this.mode === "game" && m) {
       const hold = this.online && this.shareReplay(now);
-      if (this.replay) this.stepReplay(dt);
+      if (this.opening) { this.film = this.opening.frame(dt); if (!this.film) this.endOpening(); }
+      else if (this.replay) this.stepReplay(dt);
       else if (this.online?.guest) this.guestTick(now, inp, basis);
       else if (hold) { /* the other player is still watching the replay */ }
       else if (!this.paused || this.online) {
@@ -1295,7 +1325,8 @@ class App {
       attract: this.mode === "menu",
       orbit: this.mode === "post",
     };
-    if (this.replay && this.replayFrame) { 
+    if (this.film) Object.assign(view, this.film, { replay: true });
+    else if (this.replay && this.replayFrame) { 
       const R = this.replay;
       Object.assign(view, { replay: true, bodies: this.replayFrame.bodies, ball: this.replayFrame.ball, speed: R.speed, shot: R.c.shot ? R.c : null, cut: R.cut, board: { ...this.replayBoard, clock: this.replayFrame.clock } });
       R.cut = false;
@@ -1304,8 +1335,8 @@ class App {
       this.hud.update(dt, { board: view.board, user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.viewFwd, pad: this.input.usingPad, touch: this.input.touchMode, project: this.replay ? null : (x, y, z) => this.renderer.project(x, y, z) });
     }
     this.renderer.frame(dt, view);
-    this.booth.update(dt, { inGame: this.mode === "game", watching: this.mode === "game" && !this.replay && (!this.paused || !!this.online), top: !!(this.hud.pc || this.hud.modal) });
-    if (this.mode === "game" && !this.replay && !this.tutorial) this.audio.countdown(this.match);
+    this.booth.update(dt, { inGame: this.mode === "game", watching: this.mode === "game" && !this.replay && !this.opening && (!this.paused || !!this.online), top: !!(this.hud.pc || this.hud.modal || this.opening) });
+    if (this.mode === "game" && !this.replay && !this.opening && !this.tutorial) this.audio.countdown(this.match);
     this.audio.update(dt);
   }
 

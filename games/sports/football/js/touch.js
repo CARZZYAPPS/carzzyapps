@@ -45,7 +45,7 @@ export class TouchControls {
   // What the player can do right now.
   context() {
     const app = this.app, m = app.match;
-    if (app.mode !== "game" || !m || app.paused || app.replay || app.hud.pc || app.hud.modal) return "";
+    if (app.mode !== "game" || !m || app.paused || app.replay || app.opening || app.hud.pc || app.hud.modal) return "";
     const P = m.play, u = m.userTeam, c = m.controlled, ball = m.ball;
     if (!P) return "idle";
     const placeKick = P.kind === "fg" || P.kind === "punt";
@@ -146,7 +146,7 @@ export class TouchControls {
   // a touch on the field itself
   fieldDown(e) {
     if (!this.input.enabled) return;
-    if (this.app.replay) { this.app.skipReplay(); return; }
+    if (this.app.replay || this.app.opening) { this.app.skipReplay(); return; }
     if (!this.ctx) return;
     const r = this.input.fieldRect();
     if (!this.stick && e.clientX - r.left < r.width * 0.5) {

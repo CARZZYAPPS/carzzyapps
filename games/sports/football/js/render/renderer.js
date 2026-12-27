@@ -7,6 +7,7 @@ import { makeReflections } from "./outfit.js";
 import { RefCrew } from "./refs.js";
 import { Coaches } from "./coaches.js";
 import { Sideline, ProMarker } from "./sideline.js";
+import { Entrance } from "./entrance.js";
 import { buildCrowd, makeStepsGeometry } from "./crowd.js";
 import { ROUTES, ROUTE_END, OFF_PLAY_BY_ID } from "../engine/playbook.js";
 import { fmtClock, ordinal } from "../engine/util.js";
@@ -63,7 +64,7 @@ export class GameRenderer {
 
   // ------------------------------------------------------------------ world building
   build({ home, away, weather = "clear", time = "day", fieldStyle = "classic", ballFx = "none", shadows = true }) {
-    if (this.root) this.disposeRoot();
+    if (this.root) { this.setEntrances(); this.disposeRoot(); }
     this.home = home; this.away = away;
     this.weather = weather; this.timeOfDay = time; this.ballFx = ballFx;
     const root = new THREE.Group();
@@ -491,7 +492,8 @@ export class GameRenderer {
     const bodies = view.bodies || m.bodies;
     const B = view.ball || m.ball;
     const carrier = B.st === "held" ? B.holder : null;
-    const pdt = dt * (view.speed ?? 1); // slow motion: the players and the ball move slower, not the camera
+    // slow motion: the players and the ball move slower, not the camera. When the opening scene cuts, everyone is in his new pose at once.
+    const pdt = view.film && view.cut ? 0.5 : dt * (view.speed ?? 1);
     const next = this.toPrepare.pop();
     if (next) next[0].prepare(next[1]);
     // players
@@ -514,6 +516,7 @@ export class GameRenderer {
     this.updateBall(pdt, B, m);
     this.updateMarkers(dt, m, view, bodies, B);
     this.updatePro(dt, m, view, bodies, B);
+    for (const e of this.entrances || []) e.update(dt);
     this.updateWeather(dt);
     this.updateConfetti(dt);
     this.updateScoreboard(m, view.board);
@@ -533,7 +536,7 @@ export class GameRenderer {
   // stands on his sideline with a few teammates and the camera watches from behind him.
   updatePro(dt, m, view, bodies, B) {
     this.onSideline = false;
-    if (!m.pro || view.user < 0) {
+    if (!m.pro || view.user < 0 || view.film) {
       if (this.sideline) this.sideline.hide();
       if (this.proMark) this.proMark.hide();
       return;
@@ -798,10 +801,16 @@ export class GameRenderer {
     W.obj.geometry.attributes.position.needsUpdate = true;
   }
 
+  // The tunnels the teams run out of in the opening scene, as [team, which end]; none: takes them away.
+  setEntrances(...list) {
+    for (const e of this.entrances || []) e.dispose();
+    this.entrances = this.root ? list.map(([team, end]) => new Entrance(this.root, team, end, { shadows: this.shadows, night: this.timeOfDay === "night" })) : [];
+  }
+
   // confetti burst over an end zone in the scoring team's colors; fans: whether the crowd is happy about it
   celebrate(team, z, fans = team === 0) {
     if (!this.root) return;
-    const n = 420;
+    const n = 420, T = team ? this.away : this.home;
     if (!this.confetti) {
       const g = new THREE.PlaneGeometry(0.22, 0.12);
       const mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), n);
@@ -811,7 +820,7 @@ export class GameRenderer {
     }
     const C = this.confetti;
     if (C.mesh.parent !== this.root) this.root.add(C.mesh);
-    const cols = [new THREE.Color(team.primary), new THREE.Color(team.secondary), new THREE.Color("#ffffff"), new THREE.Color(team.accent || "#ffd23f")];
+    const cols = [new THREE.Color(T.primary), new THREE.Color(T.secondary), new THREE.Color("#ffffff"), new THREE.Color(T.accent || "#ffd23f")];
     C.parts = [];
     for (let i = 0; i < n; i++) {
       C.parts.push({ x: (Math.random() - 0.5) * 50, y: 18 + Math.random() * 16, z: z + (Math.random() - 0.5) * 22, vx: (Math.random() - 0.5) * 2, vy: -2 - Math.random() * 2, rx: Math.random() * 6, ry: Math.random() * 6, sp: 2 + Math.random() * 6 });
@@ -973,9 +982,11 @@ export class GameRenderer {
     let pos, look;
     const f = C.fwd;
     const z = C.zoom;
-    const side = this.onSideline && !view.shot;
+    const side = this.onSideline && !view.shot && !view.film;
     if (side !== !!C.side) { C.side = side; C.sideCut = true; }
-    if (side) {
+    if (view.film) {
+      pos = V(...view.film.pos); look = V(...view.film.look); // the opening scene moves the camera itself
+    } else if (side) {
       // over his shoulder, watching the ball
       const b = this.sideline.me.b, s = Math.sign(b.x);
       pos = V(b.x + s * 6.2, 3.7, b.z - clampN((B.z - b.z) * 0.12, -2.5, 2.5) - 1.5);
@@ -1047,7 +1058,7 @@ export class GameRenderer {
         pos.y += over * 0.6;
       }
     }
-    if (cut || C.sideCut) { C.sideCut = false; C.pos.copy(pos); C.look.copy(look); }
+    if (cut || C.sideCut || view.film) { C.sideCut = false; C.pos.copy(pos); C.look.copy(look); }
     const k = view.shot ? 9 : live ? 4.2 : 3.2;
     C.pos.x = damp(C.pos.x, pos.x, k, dt); C.pos.y = damp(C.pos.y, pos.y, k, dt); C.pos.z = damp(C.pos.z, pos.z, k * 1.1, dt);
     C.look.x = damp(C.look.x, look.x, k * 1.3, dt); C.look.y = damp(C.look.y, look.y, k, dt); C.look.z = damp(C.look.z, look.z, k * 1.3, dt);

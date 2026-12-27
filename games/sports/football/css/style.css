@@ -659,3 +659,49 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 @media (max-height: 520px) {
   .gp-touch.gp-booth .playcall { padding-top: 56px; }
 }
+
+/* ---- the opening scene before a game (js/ui/opening.js), in Hockey too */
+.gp-opening #hud, .gp-opening #touch { visibility: hidden; }
+#opening { position: absolute; inset: 0; overflow: hidden; }
+.op-dark { position: absolute; inset: 0; background: #000; }
+.op-card { position: absolute; inset: 0; }
+.op-skip { position: absolute; right: 70px; bottom: 26px; font-size: 13px; color: #fff; opacity: 0.75; text-shadow: 0 1px 4px #000; }
+.op-match { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; padding: 26px 16px; text-shadow: 0 3px 14px rgba(0,0,0,0.8);
+  background: linear-gradient(90deg, transparent, rgba(5,8,13,0.72) 22%, rgba(5,8,13,0.72) 78%, transparent); animation: opFade .7s .3s both; }
+.op-title { font-family: var(--head); font-size: 22px; color: var(--gold); }
+.op-sub { font-size: 15px; font-weight: 600; }
+.op-teams { display: flex; justify-content: center; align-items: center; gap: 36px; margin: 14px 0; }
+.op-team { width: 270px; animation: opLeft .7s .55s cubic-bezier(.2,.9,.3,1) both; }
+.op-at ~ .op-team { animation-name: opRight; }
+.op-team img { width: 120px; height: 120px; filter: drop-shadow(0 6px 16px rgba(0,0,0,0.6)); }
+.op-city { font-size: 17px; font-weight: 700; margin-top: 8px; min-height: 1.2em; }
+.op-name { font-family: var(--head); font-size: 32px; line-height: 1.1; overflow-wrap: anywhere; }
+.op-at { font-size: 20px; font-weight: 700; color: var(--dim); }
+.op-low { position: absolute; left: 6%; bottom: 11%; display: flex; align-items: center; gap: 18px; max-width: 88%; padding: 12px 34px 12px 18px; background: var(--c); color: var(--ink); border-bottom: 6px solid var(--c2);
+  box-shadow: 0 10px 34px rgba(0,0,0,0.5); animation: opWipe .5s .15s cubic-bezier(.2,.9,.3,1) both; }
+.op-low img { flex: none; }
+.op-num { flex: none; font-family: var(--head); font-size: 58px; line-height: 1; }
+.op-label { font-size: 14px; font-weight: 700; opacity: 0.85; }
+.op-big { font-family: var(--head); font-size: 32px; line-height: 1.15; }
+.op-info { font-size: 16px; font-weight: 600; margin-top: 2px; }
+@keyframes opFade { from { opacity: 0; } }
+@keyframes opLeft { from { opacity: 0; transform: translateX(-60px); } }
+@keyframes opRight { from { opacity: 0; transform: translateX(60px); } }
+@keyframes opWipe { from { clip-path: inset(0 100% 0 0); transform: translateX(-24px); } to { clip-path: inset(0 0 -10px 0); transform: none; } }
+@media (max-width: 700px), (max-height: 520px) {
+  .op-match { padding: 14px 10px; }
+  .op-title { font-size: 16px; }
+  .op-sub { font-size: 13px; }
+  .op-teams { gap: 12px; margin: 8px 0; }
+  .op-team { width: 40%; max-width: 200px; }
+  .op-team img { width: 72px; height: 72px; }
+  .op-name { font-size: 19px; }
+  .op-city { font-size: 13px; }
+  .op-low { left: 14px; bottom: 52px; max-width: calc(100% - 28px); padding: 8px 18px 8px 12px; gap: 12px; }
+  .op-low img { width: 50px; height: 50px; }
+  .op-num { font-size: 40px; }
+  .op-big { font-size: 20px; }
+  .op-info, .op-label { font-size: 12px; }
+  .op-skip { right: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { #opening * { animation: none !important; } }

@@ -358,7 +358,7 @@ export class Screens {
     return h("div", { class: "panel", style: { maxWidth: "820px" } },
       h("h3", null, "Sound"), this.opt("Volume", range("volume")), this.opt("Organ", range("music")), this.opt("Goal horn", pick("horn", this.lockable(HORNS))),
       this.opt("Commentators", pick("commentary", [{ id: "voice", name: "Voices and captions" }, { id: "text", name: "Captions only" }, { id: "off", name: "Off" }])), this.opt("Commentator volume", range("commentaryVol")),
-      head("Camera"), this.opt("View", pick("camera", CAMERAS)), this.opt("Goal replays with slow motion", yes("replays")), this.opt("Screen shake", yes("shake")),
+      head("Camera"), this.opt("View", pick("camera", CAMERAS)), this.opt("Goal replays with slow motion", yes("replays")), this.opt("Opening scene before games", yes("opening")), this.opt("Screen shake", yes("shake")),
       head("Controls"), this.opt("Steer with the mouse", yes("mouseSteer")), note("He skates to where you point; hold Shift to sprint. Pressing W, A, S, D or an arrow key switches to the keyboard, and moving the mouse switches back."),
       head("Game"), this.opt("Default difficulty", pick("difficulty", this.diffOpts())), this.opt("Default period", pick("periodMin", PERIODS)), this.opt("Automatic line changes", yes("autoChange")), this.opt("Start games as the goalie", yes("playGoalie")), this.opt("Play the goalie in shootouts", yes("shootoutGoalie")), this.opt("Control hints", yes("hints")), this.opt("Minimap", yes("minimap")),
       head("Rules"), this.opt("Penalties", yes("penalties")), this.opt("Offside", yes("offside")), this.opt("Icing", yes("icing")), note("Rules apply from your next quick game or season. Online games always use all of them."),

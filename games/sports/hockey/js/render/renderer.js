@@ -6,6 +6,7 @@ import { Arena, glowTexture } from "./rink.js";
 import { PlayerModel, TeamLook } from "./players.js";
 import { Mirror } from "./mirror.js";
 import { IceWear } from "./ice-wear.js";
+import { LightShow } from "./light-show.js";
 import { Zamboni } from "./zamboni.js";
 import { canvas, texture } from "./textures.js";
 
@@ -39,6 +40,7 @@ export function makeReflections(renderer, neon = false) {
   return rt;
 }
 
+const DARK = [0.17, 0.2, 1.3];   // how much of the main light, the light from all around and the light from behind is left in the opening scene
 export class Renderer {
   constructor(el, settings) {
     this.settings = settings;
@@ -112,13 +114,14 @@ export class Renderer {
     this.env = makeReflections(this.gl, neon); const env = this.env.texture;
     this.scene.background = new THREE.Color(outdoor ? "#31486b" : "#07090e");
     this.scene.fog = outdoor ? new THREE.Fog("#31486b", 50, 130) : new THREE.Fog("#07090e", 60, 140);
-    root.add(new THREE.HemisphereLight(neon ? "#8f8cff" : "#eaf2ff", neon ? "#1b1d4a" : "#b9c6d2", neon ? 1.7 : 0.72));
+    root.add(this.sky = new THREE.HemisphereLight(neon ? "#8f8cff" : "#eaf2ff", neon ? "#1b1d4a" : "#b9c6d2", neon ? 1.7 : 0.72));
     const sun = this.sun = new THREE.DirectionalLight(neon ? "#c9b8ff" : outdoor ? "#ffe3bd" : "#ffffff", neon ? 2.6 : 2.75);
     sun.castShadow = shadows; sun.shadow.mapSize.setScalar(hi ? 2048 : 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
     Object.assign(sun.shadow.camera, { left: -W - 4, right: W + 4, top: 28, bottom: -28, near: 1, far: 66 }); sun.shadow.radius = 3;
     root.add(sun, sun.target);
     // light from the other side of the roof, low and cool, so players stand out from the ice
     const rim = this.rim = new THREE.DirectionalLight(neon ? "#7df9ff" : "#cfe2ff", outdoor ? 0.5 : 0.9); rim.position.set(-14, 9, 20); root.add(rim);
+    this.show = outdoor ? null : new LightShow(root); this.house = 1; this.lamps = [sun, this.sky, rim].map((l) => [l, l.intensity]); // (under the open sky there are no lights to turn off)
     this.teams = [home, away];
     this.arena = new Arena(root, { home, away, style, quality: q, env });
     const o = { hi, env, texW: hi ? 768 : 384, detail: q === "low" ? 0.45 : 0.7 };
@@ -278,7 +281,7 @@ export class Renderer {
     else if (e.t === "final" && M.winner === 0) this.excite = 1;
   }
 
-  // mode: a camera id, or "orbit" (menus), "intro", "replay" (this.shot says from where), "celebrate", "bumps" (the scorers passing their bench).
+  // mode: a camera id, or "orbit" (menus), "opening" (this.film says from where: see opening.js), "replay" (this.shot says from where), "celebrate", "bumps" (the scorers passing their bench).
   setCamera(dt, M, side, ctrl) {
     const p = M.puck, o = this.settings, A = side < 0 ? 1 : M.att(side), c = ctrl >= 0 ? M.bodies[ctrl] : null, portrait = this.h > this.w;
     let mode = this.mode || o.camera, tx, ty, tz, lx, ly = 0.4, lz, fov = 46, snap = false, rate = 4.5;
@@ -293,8 +296,8 @@ export class Renderer {
       lx = z.x - uz / u * off; lz = z.z + ux / u * off; ly = this.dock && portrait ? -1.8 : 1;
     } else if (mode === "orbit") {
       const a = this.time * 0.05; tx = Math.sin(a) * 26; tz = Math.cos(a) * 37; ty = 10.5; lx = p.x * 0.2; lz = p.z * 0.35; fov = 42; rate = 2;
-    } else if (mode === "intro") {
-      const a = this.time * 0.2; tx = Math.sin(a) * 9; tz = Math.cos(a) * 9; ty = 3.2; lx = 0; lz = 0; ly = 1; rate = 3;
+    } else if (mode === "opening") {
+      [tx, ty, tz] = this.film.pos; [lx, ly, lz] = this.film.look; fov = portrait ? 62 : 46;
     } else if (mode === "bumps") {      // from the ice, looking into the bench as they come by
       const dir = M.bodies[M.scorerBody]?.vz < 0 ? -1 : 1, z = (M.scorerBody < 6 ? 1 : -1) * BENCH_Z;
       tx = -W + 3.6; ty = 1.75; tz = z + dir * (3.1 + (M.pt - CELLY) * 0.2); lx = -W; ly = 1.2; lz = z + dir * 0.3; fov = portrait ? 66 : 50; rate = 6;
@@ -340,7 +343,7 @@ export class Renderer {
     if (face) snap = this.faceKey !== `${face.x},${face.z},${face.drop}`;
     this.faceKey = face ? `${face.x},${face.z},${face.drop}` : "";
     this.faceDir = face ? (o.camera === "broadcast" ? { fx: A, fz: 0, rx: 0, rz: A } : { fx: 0, fz: A, rx: -A, rz: 0 }) : null;
-    const k = snap ? 1 : 1 - Math.exp(-dt * rate);
+    const k = snap || mode === "opening" ? 1 : 1 - Math.exp(-dt * rate);
     this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k; this.cam.z += (tz - this.cam.z) * k;
     this.look.x += (lx - this.look.x) * k; this.look.y += (ly - this.look.y) * k; this.look.z += (lz - this.look.z) * k;
     this.shake = Math.max(0, this.shake - dt * 1.2);
@@ -461,8 +464,10 @@ export class Renderer {
     this.setCamera(dt, M, side, ctrl);
     // the fans are the home team's: when the visitors score or win, only a few get up
     const happy = M.phase === "goal" ? M.scorerBody < 6 : M.winner === 0;
-    this.excite += ((M.phase === "goal" || M.phase === "final" ? (happy ? 0.95 : 0.2) : 0.16 + (Math.abs(p.z) > 14 * SCALE ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
+    if (this.mode === "opening") this.excite += (this.film.happy - this.excite) * Math.min(1, dt * 2);
+    else this.excite += ((M.phase === "goal" || M.phase === "final" ? (happy ? 0.95 : 0.2) : 0.16 + (Math.abs(p.z) > 14 * SCALE ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
     this.arena.update(dt, this.time, this.excite, this.camera, { puck: p, close: !!this.mode && this.mode !== "orbit" && this.settings.quality === "high" && this.ease < 2, teams: this.teams, score: M.score, clock: M.so ? "SO" : fmtClock(M.clock), period: M.periodName, msg: o.msg || (M.phase === "goal" ? "GOAL!" : M.onPP?.(0) || M.onPP?.(1) ? "POWER PLAY" : "") });
+    this.lights(real);
     const cz = clamp(this.look.z, -L + 11, L - 11);
     this.sun.position.set(6, 30, cz + 5); this.sun.target.position.set(0, 0, cz);
     const [, , every] = EASE[this.ease], sm = this.gl.shadowMap;
@@ -471,11 +476,21 @@ export class Renderer {
     this.mirror?.draw(this.scene, this.camera, this.ease < 2);
     this.gl.render(this.scene, this.camera);
   }
+  // The house lights go down for the opening scene, and come back up when it's over.
+  lights(dt) {
+    if (!this.show) return;
+    const F = this.mode === "opening" ? this.film : null;
+    this.house = F ? 0 : Math.min(1, this.house + dt / 1.1);
+    if (this.house === 1 && !this.show.group.visible) return;
+    this.lamps.forEach(([l, full], i) => { l.intensity = full * (DARK[i] + (1 - DARK[i]) * this.house); });
+    if (F) this.lit = F;
+    this.show.update(this.time, 1 - this.house, this.lit.at, this.lit.teams);
+  }
   // Which side of the dot the referee stands on: toward the middle of the ice.
   refSide(fo) { return fo.x > 0 ? -1 : 1; }
   moveRef(dt, M, still) {
     const b = this.refB, p = M.puck, fo = M.phase === "faceoff" && M.fo;
-    this.ref.root.visible = M.phase !== "shootout" && !this.mode?.startsWith("r");
+    this.ref.root.visible = M.phase !== "shootout" && this.mode !== "opening" && !this.mode?.startsWith("r");
     if (still || !dt) return;
     let tx, tz;
     if (fo) { tx = M.fo.x + this.refSide(M.fo) * 1.05; tz = M.fo.z; if (M.pt < 0.1) { b.x = tx; b.z = tz; b.vx = b.vz = 0; } }
