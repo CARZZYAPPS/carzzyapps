@@ -18,7 +18,7 @@ const NOW = 0.8, SOON = 1.6;    // seconds a call about the puck can wait before
 
 export class Booth extends Base {
   constructor(audio) {
-    super(audio, { who: BOOTH, lines: { cal: CAL, duke: DUKE }, talk: TALK, players: PLAYERS, clubs: CLUBS, home: HOME, away: AWAY, fill: fillLine, voice: { dir: "/games/sports/hockey/voice/", version: VERSION } });
+    super(audio, { who: BOOTH, lines: { cal: CAL, duke: DUKE }, talk: TALK, players: PLAYERS, clubs: CLUBS, home: HOME, away: AWAY, fill: fillLine, voice: { dir: "/games/sports/hockey/voice/", version: VERSION, names: { game: "hockey", rate: { lo: 1.06, hi: 1.14 } } } });
   }
 
   rosters() { return this.m.teams.map((t) => t.roster); }

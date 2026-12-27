@@ -14,6 +14,7 @@ import { xpRoutes } from "./xp.js";
 import { pictureCheckRoutes } from "./picture-check.js";
 import { footballRoutes } from "./football.js";
 import { contactRoutes } from "./contact.js";
+import { nameRoutes } from "./names.js";
 
 const routes = {
   "GET /api/hello": () => json({ message: "Hello from Cloudflare Workers" }),
@@ -25,6 +26,7 @@ const routes = {
   ...pictureCheckRoutes,
   ...footballRoutes,
   ...contactRoutes,
+  ...nameRoutes,
 };
 
 export default {

@@ -47,7 +47,11 @@ export class Booth {
 
   // The recordings: the phrases, while people are still in the menus, and in a game the names on both rosters.
   load() {
-    if (this.mode === "voice") this.voice.load(this.m ? this.rosters().flat().map((p) => this.spoken(p.last)) : []);
+    if (this.mode !== "voice") return;
+    if (!this.m) { this.voice.load(); return; }
+    const names = this.rosters().flat().map((p) => p.last);
+    this.voice.load(names.map((n) => this.spoken(n)));
+    this.voice.learn(names.filter((n) => n && !this.recorded.has(n)));
   }
 
   // The opening waits for its recording. Later on, a line that isn't here yet is only a caption: it would come too late.
@@ -133,9 +137,9 @@ export class Booth {
   // ---------------------------------------------------------------- wording
   odds(p) { return Math.random() < p; }
 
-  // How a player's name is said: a name that isn't recorded goes by his number.
+  // How a player's name is said: one somebody typed in goes by his number until the voice has learned it.
   spoken(last) {
-    if (!last || this.recorded.has(last)) return last || "";
+    if (!last || this.recorded.has(last) || this.voice.learned.has(last)) return last || "";
     for (const p of this.rosters().flat()) if (p.last === last) return `number ${p.num}`;
     return "";
   }
