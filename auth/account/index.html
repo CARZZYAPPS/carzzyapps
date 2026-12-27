@@ -372,10 +372,10 @@ layout: null
       EmailAuthProvider, GoogleAuthProvider, updateProfile, updateEmail, unlink, linkWithPopup
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, doc, deleteDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-    import { claimUsername, getProfile, setUseGooglePhoto, setUploadedPhoto, publishProfilePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=9";
+    import { claimUsername, getProfile, setUseGooglePhoto, setUploadedPhoto, publishProfilePhoto, validateUsername, USERNAME_MAX } from "/auth/username.js?v=10";
     import { syncLeaderboards } from "/auth/leaderboards.js?v=1";
     import { attachPasswordChecklist, PASSWORD_RULES_MESSAGE } from "/auth/password-rules.js?v=1";
-    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=14";
+    import { scrubGoogleProfile, clearProfileFields, googlePhotoOf, rememberGooglePhotoChoice, rememberUsername, profileChanged, googleErrorMessage, CHOOSE_USERNAME_URL } from "/auth/google.js?v=15";
 
     const app = initializeApp({ apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4", authDomain: "www.carzzyapps.com", projectId: "carzzy-apps" });
     const auth = getAuth(app);

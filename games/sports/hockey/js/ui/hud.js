@@ -3,6 +3,7 @@ import { WRIST_MAX, SLAP_MAX, PASS_TAP, PASS_MAX } from "../engine/match.js";
 import { h, clear, mount, ovrBadge } from "../../../football/js/ui/dom.js";
 import { icon } from "../../../football/js/ui/icons.js";
 import { fmtClock } from "../../../football/js/engine/util.js";
+import { contrastText } from "../../../football/js/render/textures.js";
 import { logo } from "../../../football/js/ui/team-editor.js";
 import { RINK, STARS, fullName, overall } from "../engine/data.js";
 import { FOULS } from "../engine/match.js";
@@ -33,7 +34,7 @@ export class Hud {
     const E = this.els = {};
     const team = (s) => {
       const T = M.teams[s], t = E["t" + s] = { score: h("b", { class: "sc" }, "0"), shots: h("small", null, "0 shots") };
-      return h("div", { class: "hb-team", style: { "--c": T.primary, "--c2": T.secondary } }, logo(T, 34), h("span", { class: "ab" }, T.abbr, t.shots), t.score);
+      return h("div", { class: "hb-team", style: { "--c": T.primary, "--c2": T.secondary, "--on": contrastText(T.primary) } }, logo(T, 40), h("span", { class: "ab" }, T.abbr, t.shots), t.score);
     };
     E.period = h("span", { class: "per" }); E.clock = h("span", { class: "clk" });
     E.pp = h("div", { class: "hb-pp hidden" });
@@ -64,7 +65,7 @@ export class Hud {
   update(dt, o) {
     const { M, side, els: E } = this;
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) clear(E.banner);
-    for (let s = 0; s < 2; s++) { put(E["t" + s].score, M.score[s]); put(E["t" + s].shots, `${M.tstats[s].shots} shot${M.tstats[s].shots === 1 ? "" : "s"}`); }
+    for (let s = 0; s < 2; s++) { const sc = E["t" + s].score, was = sc.textContent; put(sc, M.score[s]); if (M.score[s] > Number(was)) { sc.classList.remove("up"); void sc.offsetWidth; sc.classList.add("up"); } put(E["t" + s].shots, `${M.tstats[s].shots} shot${M.tstats[s].shots === 1 ? "" : "s"}`); }
     put(E.period, M.phase === "final" ? "FINAL" : M.periodName);
     put(E.clock, M.so || M.phase === "final" ? "" : fmtClock(Math.max(0, M.clock)));
     // power plays, delayed penalties and empty nets

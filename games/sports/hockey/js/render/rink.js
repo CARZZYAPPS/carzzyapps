@@ -122,7 +122,7 @@ export class Arena {
     for (const z of [6, -6]) { boxAt(0.6, 0.08, 9, -W - 1.7, 0.62, z, wood); boxAt(3, 0.2, 9.4, -W - 1.7, 0.1, z, dark); }
     for (const z of [3, -3]) { boxAt(0.5, 0.08, 3.4, W + 1.6, 0.62, z, wood); boxAt(2.6, 0.2, 4, W + 1.6, 0.1, z, dark); }
     // ---- scoreboard
-    this.board = canvas(512, 256); this.boardTex = texture(this.board, 4);
+    this.board = canvas(768, 384); this.boardTex = texture(this.board, 4);
     this.jumbo = new THREE.Group();
     const bm = new THREE.MeshBasicMaterial({ map: this.boardTex });
     for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.PlaneGeometry(7, 3.5), bm); f.rotation.y = i * Math.PI / 2; f.position.set(Math.sin(i * Math.PI / 2) * 3.55, 0, Math.cos(i * Math.PI / 2) * 3.55); this.jumbo.add(f); }
@@ -214,7 +214,7 @@ export class Arena {
     for (const n of this.nets) this.shakeNet(n, dt, v?.puck);
     for (const l of this.lamps) { l.t = Math.max(0, l.t - dt); const on = l.t > 0 ? 0.6 + 0.4 * Math.sin(time * 16) : 0; l.m.material.emissiveIntensity = 0.05 + on * 4; l.glow.material.opacity = on * 0.75; l.glow.quaternion.copy(camera.quaternion); l.m.visible = camera.position.distanceTo(l.m.position) > 9; }
     if (this.jumbo.visible) this.jumbo.children.forEach((c) => { c.visible = camera.position.y < 11.5 || Math.hypot(camera.position.x, camera.position.z) > 14; });
-    const key = v && [v.score.join(), v.clock, v.period, v.msg].join("|");
+    const key = v && [v.score.join(), v.shots?.join(), v.clock, v.period, v.msg].join("|");
     // drawing it is slow, so only while it's in the picture, and the clock no more than twice a second
     if (key && key !== this.boardKey && this.jumbo.visible && (time - this.boardAt > 0.5 || time < this.boardAt || this.boardAt === undefined)) {
       seen.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

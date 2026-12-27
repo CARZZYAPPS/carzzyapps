@@ -182,18 +182,28 @@ export function jerseyTexture({ team, num, name, bg, fg, outline, trim, W = 512,
 export const refereeStripes = (g, W, H) => { g.fillStyle = "#15171a"; for (let x = 0; x < W * 0.84; x += W * 0.042) g.fillRect(x, 0, W * 0.021, H); for (let y = 0; y < H; y += H / 9) g.fillRect(W * 0.84, y, W * 0.16, H / 18); };
 
 export function drawScoreboard(c, v) {
-  const g = c.getContext("2d"), { width: w, height: h } = c;
+  const g = c.getContext("2d"), { width: w, height: h } = c, side = w * 0.325, foot = h * 0.2, body = h - foot;
+  const say = (text, x, y, size, color, weight = 900) => { g.font = `${weight} ${size}px ${FONT}`; g.fillStyle = color; g.fillText(text, x, y); };
+  g.textAlign = "center"; g.textBaseline = "middle";
   g.fillStyle = "#070a10"; g.fillRect(0, 0, w, h);
   for (const [i, T] of v.teams.entries()) {
-    const x = i ? w * 0.68 : 0;
-    g.fillStyle = T.primary; g.fillRect(x, 0, w * 0.32, h);
-    drawLogo(g, x + w * 0.16, h * 0.3, h * 0.22, T);
-    g.fillStyle = contrastText(T.primary); g.textAlign = "center"; g.textBaseline = "middle";
-    g.font = `900 ${h * 0.4}px ${FONT}`; g.fillText(v.score[i], x + w * 0.16, h * 0.76);
+    const x = i ? w - side : 0, mid = x + side / 2;
+    g.fillStyle = T.primary; g.fillRect(x, 0, side, body);
+    const shade = g.createLinearGradient(0, 0, 0, body); shade.addColorStop(0, "rgba(255,255,255,.18)"); shade.addColorStop(0.45, "rgba(255,255,255,0)"); shade.addColorStop(1, "rgba(0,0,0,.35)");
+    g.fillStyle = shade; g.fillRect(x, 0, side, body);
+    g.fillStyle = T.secondary; g.fillRect(i ? x : side - w * 0.012, 0, w * 0.012, body);
+    drawLogo(g, mid, h * 0.2, h * 0.17, T);
+    // the score, in a dark box so it reads on any color
+    g.fillStyle = "rgba(5,8,13,.85)"; g.beginPath(); g.roundRect(mid - side * 0.34, h * 0.4, side * 0.68, h * 0.36, h * 0.03); g.fill();
+    say(v.score[i], mid, h * 0.59, h * 0.35, "#ffffff");
   }
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillStyle = "#ffd34d"; g.font = `900 ${h * 0.24}px ${FONT}`; g.fillText(v.clock, w / 2, h * 0.3);
-  g.fillStyle = "#ffffff"; g.font = `800 ${h * 0.15}px ${FONT}`; g.fillText(v.period, w / 2, h * 0.52);
-  g.fillStyle = "#ff5252"; let s = h * 0.15; do { g.font = `900 ${s}px ${FONT}`; s -= 2; } while (g.measureText(v.msg || "").width > w * 0.33 && s > 8);
-  g.fillText(v.msg || "", w / 2, h * 0.78);
+  say(v.period, w / 2, h * 0.17, h * 0.15, "#ffd34d", 800);
+  say(v.clock, w / 2, h * 0.42, h * 0.25, "#ffffff");
+  g.fillStyle = "#26303d"; g.fillRect(w * 0.37, h * 0.58, w * 0.26, h * 0.012);
+  say(v.shots?.[0] ?? 0, w * 0.385, h * 0.69, h * 0.13, "#ffffff"); say("SHOTS", w / 2, h * 0.69, h * 0.062, "#9fb0c4", 800); say(v.shots?.[1] ?? 0, w * 0.615, h * 0.69, h * 0.13, "#ffffff");
+  // what's going on, along the bottom
+  g.fillStyle = v.msg ? "#c4161c" : "#121822"; g.fillRect(0, body, w, foot);
+  const text = v.msg || "CARZZY HOCKEY LEAGUE"; let s = foot * (v.msg ? 0.72 : 0.5);
+  do { g.font = `900 ${s}px ${FONT}`; s -= 2; } while (g.measureText(text).width > w * 0.92 && s > 8);
+  g.fillStyle = v.msg ? "#ffffff" : "#8b97a6"; g.fillText(text, w / 2, body + foot / 2);
 }

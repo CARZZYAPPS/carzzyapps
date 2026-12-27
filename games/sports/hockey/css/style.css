@@ -10,17 +10,19 @@
 .avatar2 img { width: 100%; height: 100%; object-fit: cover; }
 
 /* ---- score bug, top left like a TV broadcast */
-.hbug { position: absolute; left: 18px; top: 16px; font-family: var(--head); filter: drop-shadow(0 6px 16px rgba(0,0,0,.5)); }
-.hb-row { display: flex; height: 46px; border-radius: 6px; overflow: hidden; background: #0b1017; }
-.hb-team { display: flex; align-items: center; gap: 8px; padding: 0 0 0 8px; color: #fff; background: linear-gradient(90deg, rgba(0,0,0,.35), rgba(0,0,0,.1)), var(--c); border-bottom: 3px solid var(--c2); box-sizing: border-box; }
-.hb-team img { width: 34px; height: 34px; }
-.hb-team .ab { font-size: 16px; line-height: 1.05; text-shadow: 0 1px 3px #000; }
-.hb-team .ab small { display: block; font: 600 10px var(--body); opacity: .92; min-width: 46px; }
-.hb-team .sc { display: flex; align-items: center; justify-content: center; min-width: 40px; height: 100%; font-size: 26px; background: rgba(0,0,0,.42); }
-.hb-mid { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 74px; padding: 0 8px; }
-.hb-mid .per { font-size: 11px; color: var(--gold); }
-.hb-mid .clk { font-size: 19px; font-variant-numeric: tabular-nums; }
-.hb-pp { margin-top: 4px; padding: 4px 10px; width: fit-content; border-radius: 4px; background: linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.25)), var(--c); color: #fff; font-size: 12px; letter-spacing: .4px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
+.hbug { position: absolute; left: 18px; top: 16px; font-family: var(--head); filter: drop-shadow(0 6px 16px rgba(0,0,0,.45)); }
+.hb-row { display: flex; height: 54px; border-radius: 8px; overflow: hidden; background: #0b1017; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.hb-team { display: flex; align-items: center; gap: 8px; padding-left: 8px; color: var(--on); background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,0) 48%, rgba(0,0,0,.2)), var(--c); border-left: 5px solid var(--c2); box-sizing: border-box; }
+.hb-team img { width: 40px; height: 40px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.45)); }
+.hb-team .ab { font-size: 19px; font-weight: 800; line-height: 1.1; letter-spacing: .5px; }
+.hb-team .ab small { display: block; font: 700 10px var(--body); letter-spacing: 0; opacity: .88; min-width: 48px; }
+.hb-team .sc { display: flex; align-items: center; justify-content: center; min-width: 46px; height: 100%; font-size: 31px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; background: rgba(6,9,14,.82); }
+.hb-team .sc.up { animation: hbGoal 1.6s ease-out; }
+@keyframes hbGoal { 0%, 30% { background: var(--gold); color: #111; } 12% { font-size: 38px; } 100% { background: rgba(6,9,14,.82); } }
+.hb-mid { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 82px; padding: 0 10px; background: linear-gradient(180deg, #1a2330, #0b1017); }
+.hb-mid .per { font-size: 12px; font-weight: 700; letter-spacing: .5px; color: var(--gold); }
+.hb-mid .clk { font-size: 23px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.hb-pp { margin: 4px 0 0 0; padding: 5px 12px; width: fit-content; border-radius: 6px; border-left: 5px solid var(--gold); background: linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.25)), var(--c); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .4px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
 
 /* ---- the player you control */
 .pcard2 { position: absolute; left: 18px; bottom: 16px; display: flex; align-items: center; gap: 10px; min-width: 220px; padding: 8px 14px 8px 8px; border-radius: 6px; background: rgba(8,12,18,.8); border-left: 5px solid var(--c); }
@@ -135,13 +137,16 @@ tr.cutoff td { border-top: 2px dashed rgba(255,255,255,.25); }
 
 /* ---- phones */
 .gp-touch .hbug { left: calc(8px + env(safe-area-inset-left, 0px)); top: 8px; }
-.gp-touch .hb-row { height: 34px; }
-.gp-touch .hb-team img { width: 24px; height: 24px; }
-.gp-touch .hb-team .ab { font-size: 12px; }
+.gp-touch .hb-row { height: 38px; border-radius: 6px; }
+.gp-touch .hb-team { gap: 5px; padding-left: 5px; border-left-width: 3px; }
+.gp-touch .hb-team img { width: 27px; height: 27px; }
+.gp-touch .hb-team .ab { font-size: 13px; }
 .gp-touch .hb-team .ab small { font-size: 9px; min-width: 40px; }
-.gp-touch .hb-team .sc { font-size: 19px; min-width: 28px; }
-.gp-touch .hb-mid { min-width: 52px; }
-.gp-touch .hb-mid .clk { font-size: 14px; }
+.gp-touch .hb-team .sc { font-size: 21px; min-width: 30px; }
+.gp-touch .hb-team .sc.up { animation-name: hbGoalS; }
+@keyframes hbGoalS { 0%, 30% { background: var(--gold); color: #111; } 100% { background: rgba(6,9,14,.82); } }
+.gp-touch .hb-mid { min-width: 56px; padding: 0 6px; }
+.gp-touch .hb-mid .clk { font-size: 16px; }
 .gp-touch .hb-mid .per { font-size: 9px; }
 .gp-touch .hb-pp { font-size: 10px; }
 .gp-touch .pcard2 { left: 50%; bottom: 8px; transform: translateX(-50%); min-width: 0; padding: 4px 10px 4px 4px; font-size: 12px; }

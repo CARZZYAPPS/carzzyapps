@@ -2,7 +2,7 @@
 // so nothing rude, hateful or adult shows up on the field or in the league.
 // The word filter itself is shared with usernames (/auth/name-filter.js).
 
-import { isInappropriate } from "/auth/name-filter.js?v=1";
+import { isInappropriate } from "/auth/name-filter.js?v=2";
 
 export { isInappropriate };
 

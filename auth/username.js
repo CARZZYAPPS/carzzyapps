@@ -9,7 +9,7 @@ import {
   getFirestore, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, limit, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { syncLeaderboards } from "/auth/leaderboards.js?v=1";
-import { isInappropriate } from "/auth/name-filter.js?v=1";
+import { isInappropriate } from "/auth/name-filter.js?v=2";
 
 export const USERNAME_MAX = 20;
 

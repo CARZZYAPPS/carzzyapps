@@ -466,7 +466,7 @@ export class Renderer {
     const happy = M.phase === "goal" ? M.scorerBody < 6 : M.winner === 0;
     if (this.mode === "opening") this.excite += (this.film.happy - this.excite) * Math.min(1, dt * 2);
     else this.excite += ((M.phase === "goal" || M.phase === "final" ? (happy ? 0.95 : 0.2) : 0.16 + (Math.abs(p.z) > 14 * SCALE ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
-    this.arena.update(dt, this.time, this.excite, this.camera, { puck: p, close: !!this.mode && this.mode !== "orbit" && this.settings.quality === "high" && this.ease < 2, teams: this.teams, score: M.score, clock: M.so ? "SO" : fmtClock(M.clock), period: M.periodName, msg: o.msg || (M.phase === "goal" ? "GOAL!" : M.onPP?.(0) || M.onPP?.(1) ? "POWER PLAY" : "") });
+    this.arena.update(dt, this.time, this.excite, this.camera, { puck: p, close: !!this.mode && this.mode !== "orbit" && this.settings.quality === "high" && this.ease < 2, teams: this.teams, score: M.score, shots: M.tstats?.map((t) => t.shots), clock: M.so ? "SO" : fmtClock(M.clock), period: M.periodName, msg: o.msg || (M.phase === "goal" ? "GOAL!" : M.onPP?.(0) || M.onPP?.(1) ? "POWER PLAY" : "") });
     this.lights(real);
     const cz = clamp(this.look.z, -L + 11, L - 11);
     this.sun.position.set(6, 30, cz + 5); this.sun.target.position.set(0, 0, cz);

@@ -6,7 +6,7 @@ import {
   ensureAttrs, positionsOf, freeNumber, STARTERS, SIDE_OF, sameSide, fixedStarters, makeFixedPlayer,
 } from "./data.js";
 import { setLook } from "./looks.js";
-import { isInappropriate, tidyName } from "./names.js";
+import { validatePlayerName, tidyName } from "./names.js";
 import { mulberry32, gauss, clamp, pick, shuffle, randInt, weightedPick } from "./util.js";
 
 // Every season is a full 17-game regular season.
@@ -1023,9 +1023,8 @@ export const PLAYER_NAME_MAX = 14;
 
 function cleanPlayerFields(T, f, pid) {
   const first = tidyName(f.first), last = tidyName(f.last);
-  const okName = (n) => n.length >= 1 && n.length <= PLAYER_NAME_MAX && /^[A-Za-z][A-Za-z' .-]*$/.test(n);
-  if (!okName(first) || !okName(last)) return { error: `Names use letters only (up to ${PLAYER_NAME_MAX} each).` };
-  if (isInappropriate(first, last) || isInappropriate(first + last)) return { error: "Please pick a different name." };
+  const bad = validatePlayerName(first, last);
+  if (bad) return { error: bad };
   if (!POSITIONS.includes(f.pos)) return { error: "Pick a position." };
   const num = Number(f.num);
   if (!Number.isInteger(num) || num < 0 || num > 99) return { error: "Jersey numbers go from 0 to 99." };

@@ -109,20 +109,39 @@ export function gearGeometry(g, goalie, detail, bare = false) {
 }
 
 // Head shapes, around the middle of the face (0, 0, 0). Colors: shell, trim, dark (vents).
+// The lower edge going around (degrees from the front, height): straight over the brow, down past the temples and over
+// the ears, up a little behind them, and down to the back of his head.
+const BRIM = [[0, 0.06], [26, 0.059], [42, 0.054], [52, 0.036], [61, 0.006], [70, -0.02], [82, -0.031], [98, -0.029], [112, -0.014], [128, -0.013], [146, -0.028], [164, -0.038], [180, -0.041]];
+const HAT = { cy: 0.044, up: 0.131, down: 0.185, w: 0.121, front: 0.15, back: 0.155 };
+const brim = (a) => {
+  const d = Math.abs(((a * 180 / Math.PI + 540) % 360) - 180), k = Math.max(1, BRIM.findIndex(([x]) => x >= d)), [x0, y0] = BRIM[k - 1], [x1, y1] = BRIM[k];
+  return y0 + (y1 - y0) * ss(d, x0, x1);
+};
+// A spot on the shell: rounded, tucked in under the back of his head, with a raised crown and a front half that laps over the back.
+function onHat(a, y, k = 1) {
+  const { cy, up, down, w, front, back } = HAT, t = Math.max(-1, Math.min(1, (y - cy) / (y > cy ? up : down))), s = Math.sqrt(1 - t * t) ** (t > 0 ? 0.8 : 1.25), sn = Math.sin(a), c = Math.cos(a), e = 0.93;
+  const x = Math.sign(sn) * Math.abs(sn) ** e * w * s, high = ss(y, 0.05, 0.1), turn = Math.abs(Math.atan2(sn, c));
+  const out = k + 0.036 * high * (1 - ss(Math.abs(x), 0.036, 0.05)) + 0.026 * (1 - ss(turn - (y - cy) * 2.2, 1.6, 1.68)) + 0.02 * (1 - ss(Math.abs(y - 0.03), 0.004, 0.02)) * ss(turn, 1.9, 2.1);
+  return [x * out, cy + (y - cy) * (1 + (out - 1) * 0.7), (Math.sign(c) * Math.abs(c) ** e * (c > 0 ? front : back) * s) * out - 0.006];
+}
 export function helmetGeometry(colors) {
-  const M = new MeshBuilder(), C = colors.map((c) => new THREE.Color(c));
-  // a shell down to the ears and the back of the neck, open at the face
-  const rows = 14, cols = 32;
-  M.grid(rows, cols, (i, j) => {
-    const a = (j / cols) * TAU, f = Math.max(0, Math.cos(a)), low = 0.052 - 0.1 * (1 - ss(f, 0.0, 0.62)) - 0.018 * Math.max(0, -Math.cos(a));
-    const t = i / rows * Math.PI * 0.5, y = 0.172 - (1 - Math.cos(t)) * (0.172 - low), r = Math.sin(t) ** 0.72;
-    const flat = 1 + 0.03 * Math.sin(a * 2) ** 2;
-    return [Math.sin(a) * 0.118 * r * flat, y, Math.cos(a) * 0.142 * r * flat - 0.006];
-  }, { color: (i, j, p) => (i === rows ? C[1] : Math.abs(p[0]) < 0.014 && p[1] > 0.1 ? C[1] : (i === 7 || i === 9) && j % 4 === 2 ? C[2] : C[0]) });
-  // ear guards, and the strap under his chin
+  const M = new MeshBuilder(), C = colors.map((c) => new THREE.Color(c)), rows = 20, cols = 60, at = (j) => (j / cols) * TAU;
+  const high = (i, e) => { const t = Math.acos(Math.max(-1, Math.min(1, e > HAT.cy ? (e - HAT.cy) / HAT.up : (e - HAT.cy) / HAT.down))) * i / rows, c = Math.cos(t); return HAT.cy + c * (c > 0 ? HAT.up : HAT.down); };
+  // the shell, its rounded edge, and the foam inside
+  M.grid(rows, cols, (i, j) => onHat(at(j), high(i, brim(at(j)))), { color: C[0] });
+  M.grid(3, cols, (i, j) => onHat(at(j), brim(at(j)) - (i === 1 ? 0.003 : 0), [1, 0.985, 0.95, 0.9][i]), { color: (i) => (i < 2 ? C[0] : C[2]) });
+  M.grid(6, cols, (i, j) => onHat(at(j), high(rows * (1 - i / 6), brim(at(j))), 0.9), { color: C[2] });
+  // air holes: long ones over the crown, slanted ones on the sides and at the back
+  const hole = (a, y, da, dy, lean = 0) => M.grid(4, 6, (i, j) => { const v = 1 - i / 2, u = (j / 3 - 1) * Math.sqrt(Math.max(0, 1 - v * v)); return onHat(a + u * da + v * lean, y + v * dy, 1.006); }, { color: C[2] });
   for (const s of [1, -1]) {
-    M.ball(s * 0.112, -0.006, 0.0, 0.007, 0.031, 0.026, { color: C[2], rows: 6, cols: 10 });
-    M.bar([[s * 0.113, -0.03, 0.012], [s * 0.1, -0.082, 0.045], [s * 0.052, -0.13, 0.088], [0, -0.137, 0.1]], 0.0042, { rows: 10, cols: 5, color: C[2] });
+    hole(s * 0.52, 0.122, 0.05, 0.015, s * -0.1); hole(s * 0.84, 0.112, 0.045, 0.017, s * -0.12);
+    hole(s * 1.2, 0.098, 0.1, 0.0065, s * 0.06); hole(s * 1.98, 0.1, 0.1, 0.0065, s * -0.06); hole(s * 2.02, 0.074, 0.11, 0.0065, s * -0.06); hole(s * 2.62, 0.1, 0.05, 0.015, s * 0.1);
+    // the seam where the front half laps over the back
+    M.bar([0.014, 0.05, 0.09, 0.125, 0.15].map((y) => onHat(s * (1.66 + (y - HAT.cy) * 2.2), y, 1.001)), 0.0022, { rows: 14, cols: 5, color: C[0].clone().multiplyScalar(0.35) });
+    // screws, the loop of plastic around his ear, and the strap under his chin
+    for (const [a, y] of [[1.02, 0.05], [1.36, 0.018], [2.2, 0.012]]) { const p = onHat(s * a, y, 1.004); M.ball(...p, 0.0045, 0.0045, 0.0045, { rows: 4, cols: 6, color: "#8b9097" }); }
+    M.bar([onHat(s * 1.16, -0.012, 0.985), [s * 0.115, -0.05, 0.03], [s * 0.112, -0.064, 0.008], [s * 0.113, -0.05, -0.014], onHat(s * 1.82, -0.014, 0.985)], 0.005, { rows: 12, cols: 6, color: C[0] });
+    M.bar([[s * 0.113, -0.055, 0.022], [s * 0.099, -0.09, 0.048], [s * 0.054, -0.131, 0.088], [0, -0.137, 0.1]], 0.0042, { rows: 10, cols: 5, color: C[2] });
   }
   return M.build();
 }
@@ -189,7 +208,8 @@ export function maskGeometry(detail = 1) {
 
 export function visorGeometry() {
   const M = new MeshBuilder();
-  M.grid(5, 18, (i, j) => { const a = (j / 18 - 0.5) * 2.5, y = 0.062 - (i / 5) * 0.075; return [Math.sin(a) * (0.12 + i * 0.001), y, Math.cos(a) * (0.146 + i * 0.002) - 0.006]; });
+  // deepest over his eyes, sweeping up toward the temples
+  M.grid(6, 24, (i, j) => { const u = j / 12 - 1, a = u * 1.16, t = i / 6, y = 0.071 - t * 0.09 * (1 - 0.42 * ss(Math.abs(u), 0.45, 1)); return [Math.sin(a) * (0.128 + t * 0.001), y, Math.cos(a) * (0.159 + t * 0.004) - 0.006]; });
   return M.build();
 }
 
