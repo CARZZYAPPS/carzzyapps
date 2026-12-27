@@ -233,6 +233,8 @@ export class PlayerModel {
     const run = Math.max(0, Math.min(1, (sp - 2.5) / 6.5));
     if (b.state !== this.lastState) { this.lastState = b.state; this.stateT = 0; }
     this.stateT += dt;
+    if (b.anim !== this.lastAnim) { this.lastAnim = b.anim; this.animT = 0; }
+    this.animT += dt;
     const st = b.state;
     // steps per second, and the share of each step cycle a foot spends on the ground
     const pace = sp / this.root.scale.x; // measured in his own size: tall players take longer steps
@@ -277,6 +279,22 @@ export class PlayerModel {
         bodyY = 0.92; pitch = 0.25; lLeg = rLeg = -0.25; lKnee = rKnee = 0.45; lSh = rSh = -0.7; lEl = rEl = -0.8;
       } else {
         bodyY = 0.84; pitch = 0.5; lLeg = -0.6; rLeg = 0.1; lKnee = 0.9; rKnee = 0.5; lSh = -0.4; rSh = 0.3; lEl = rEl = -0.9;
+      }
+    } else if (/^(swim|rushSpin|bull)/.test(b.anim)) {
+      // a pass-rush move (engine/line.js): one arm over the blocker's shoulder, a full turn, or a low hard push
+      const t = Math.min(1, this.animT / 0.36), right = b.anim.endsWith("R");
+      bodyY = 0.92; lLeg = -0.5; rLeg = -0.1; lKnee = 0.8; rKnee = 0.6; pitch = 0.3;
+      if (b.anim === "bull") {
+        const drive = Math.sin(this.animT * 16) * 0.35;
+        pitch = 0.72; bodyY = 0.82; lSh = rSh = -1.5; lEl = rEl = -0.1; lShZ = 0.12; rShZ = -0.12;
+        lLeg = -0.55 + drive; rLeg = -0.55 - drive; lKnee = 1 - drive * 0.6; rKnee = 1 + drive * 0.6;
+      } else if (b.anim.startsWith("swim")) {
+        const over = -1.2 - Math.sin(t * Math.PI) * 1.8, club = -1.25 + t * 0.9;
+        roll = (right ? 1 : -1) * 0.3 * Math.sin(t * Math.PI);
+        if (right) { lSh = over; lEl = -0.25; rSh = club; rEl = -0.7; } else { rSh = over; rEl = -0.25; lSh = club; lEl = -0.7; }
+      } else {
+        yawExtra = Math.min(1, this.animT / 0.42) * Math.PI * 2 * (right ? -1 : 1);
+        lSh = rSh = -0.8; lEl = rEl = -1.4;
       }
     } else if (b.anim === "block" || b.engaged) {
       pitch = 0.5; bodyY = 0.9; lSh = rSh = -1.35; lEl = rEl = -0.35; lShZ = 0.25; rShZ = -0.25;
@@ -417,6 +435,9 @@ export class PlayerModel {
     this.rootY = L(this.rootY || 0, rootY);
     this.rootPitch = L(this.rootPitch || 0, rootPitch);
     this.rootRoll = rootRoll;
-    this.yawExtra = st === "spin" ? yawExtra : L(this.yawExtra || 0, yawExtra);
+    const turning = st === "spin" || /^rushSpin/.test(b.anim);
+    if (this.turning && !turning) this.yawExtra = 0; // a full turn ends where it began
+    this.turning = turning && st !== "spin";
+    this.yawExtra = turning ? yawExtra : L(this.yawExtra || 0, yawExtra);
   }
 }

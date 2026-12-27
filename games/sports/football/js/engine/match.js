@@ -9,6 +9,7 @@ import {
 } from "./playbook.js";
 import { SIM } from "./sim.js";
 import { AI } from "./ai.js";
+import { LINE } from "./line.js";
 
 export const FIELD = { halfW: 26.67, goal: 50, end: 60, hash: 3.08 };
 export const G = 10.7;
@@ -371,6 +372,7 @@ export class Match {
     b.leftField = false; b.anim = ""; b.desX = 0; b.desZ = 0; b.sprinting = false;
     b.userDriven = false; b.autoRun = false; b.inputThisFrame = false; b.hitStick = false; b.tackleLog = []; b.shed = 0;
     b.blockTarget = null; b.jukeSide = 0; b.downOn = null; b.stuckT = 0; b.fall = 1; b.pumpBite = null;
+    b.move = null; b.rushCd = 0; b.lastMove = null; b.moveAt = null; b.slip = 0;
   }
 
   place(b, lat, depth) {
@@ -1241,6 +1243,7 @@ export class Match {
       this.defenseRolesNonPlay();
       return;
     }
+    this.planStunt(this.teamBodies(P.def));
     const isRun = op.type === "run";
     const runSide = isRun ? Math.sign((op.run.path[op.run.path.length - 1][0]) * flip || flip) : 0;
     for (const b of O) {
@@ -2393,4 +2396,4 @@ export class Match {
 
 export const DL_SLOTS = new Set(["DE1", "DE2", "DT1", "DT2", "NT"]);
 
-Object.assign(Match.prototype, SIM, AI);
+Object.assign(Match.prototype, SIM, AI, LINE);

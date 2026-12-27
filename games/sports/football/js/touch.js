@@ -64,6 +64,8 @@ export class TouchControls {
     if (ball.st === "air" && ball.pass?.kind === "pass") return "air";
     if (placeKick && P.def === u && !P.kicked && !P.blocked) return "block";
     if ((P.kind === "punt" || P.kind === "kickoff") && ball.st === "air" && P.def === u) return "return";
+    // a blocker in the way, or a lineman after the quarterback: pass-rush moves
+    if (P.def === u && P.kind === "scrimmage" && ball.holder && ball.holder.team !== u && (c.engaged || (c.pos === "DL" && ball.holder === P.passer))) return "rush";
     // chasing the runner; on defense the buttons also stay up while nobody holds the ball
     if (ball.holder ? ball.holder.team !== u : P.def === u && P.kind === "scrimmage") return "tackle";
     // auto-switch off: a loose ball or a kick of your own is yours to switch for
@@ -87,6 +89,7 @@ export class TouchControls {
       case "free": return sw;
       case "return": return [B("giveup", "Fair catch", "main")];
       case "tackle": return [B("action", "Tackle", "main"), ...sw, B("stiff", "Big hit", "s3")];
+      case "rush": return [B("action", "Tackle", "main"), B("jukeL", "Swim", "s4", { icon: "left", aria: "Swim move left" }), B("jukeR", "Swim", "s1", { icon: "right", aria: "Swim move right" }), B("spin", "Spin", "s2"), B("stiff", "Bull rush", "s3"), m?.pro ? null : B("switch", "Switch", "s5")];
       default: return [];
     }
   }
@@ -167,7 +170,7 @@ export class TouchControls {
       if (this.ctx === "snap") { this.press(act); return; }
       this.input.pressedQ.add(act);
       if (id != null) { this.holds.set(id, act); this.sync(); }
-    } else if (["predef", "tackle", "air", "block"].includes(this.ctx) && m.play?.def === m.userTeam) {
+    } else if (["predef", "tackle", "rush", "air", "block"].includes(this.ctx) && m.play?.def === m.userTeam) {
       Object.assign(this.input.mouse, { sx, sy, clicked: true, down: false });
     }
   }

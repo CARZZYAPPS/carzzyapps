@@ -635,6 +635,16 @@ export const AI = {
     if (!b.ctrl && !b.engaged && this.qbRunning()) { b.role = { type: "pursue", react: P.t, prev: r }; return; }
     const tgt = qb || this.ball;
     let tx = tgt.x, tz = tgt.z;
+    const run = this.readRun(b, r);
+    if (run) { this.seek(b, run.x, run.z, 1, 0.2); b.look = { x: tgt.x, z: tgt.z }; return; }
+    // a stunt: get to his spot in it before turning to the quarterback
+    const way = r.path;
+    if (way && P.t < way.until) {
+      if (P.t < (way.from || 0)) { b.desX = 0; b.desZ = 0; return; }
+      const p = this.rel(way.lat, way.depth);
+      if (dist(b.x, b.z, p.x, p.z) > 0.6) { this.seek(b, p.x, p.z, 1, 0); return; }
+      way.until = 0;
+    }
     const dq = dist(b.x, b.z, tgt.x, tgt.z);
     if (r.contain && dq > 3) tx += -this.origin.f * r.contain * 1.6;
     if (r.aggressive && P.t < 0.5) tz = this.origin.z + this.origin.f * 1.5;

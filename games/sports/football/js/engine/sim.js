@@ -47,6 +47,7 @@ export const SIM = {
       if (b.immuneT > 0) b.immuneT -= dt;
       if (b.tackleCd > 0) b.tackleCd -= dt;
       if (b.moveCd > 0) b.moveCd -= dt;
+      if (b.rushCd > 0) b.rushCd -= dt;
       b.pushHist();
     }
     if (P.t > 40) {
@@ -186,7 +187,7 @@ export const SIM = {
     }
     if (!c) return;
     // auto-switch: your defender is stuck on a blocker
-    if (this.autoSwitch && defending && c.engaged && this.ball.holder && !this.pro) {
+    if (this.autoSwitch && defending && c.engaged && this.ball.holder && !this.pro && !this.stillRushing(c)) {
       c.stuckT = (c.stuckT || 0) + dt;
       if (c.stuckT > 0.8) { c.stuckT = 0; this.switchToBall(); return; }
     } else c.stuckT = 0;
@@ -257,6 +258,7 @@ export const SIM = {
     }
     // receiving a kick: fair catch (signaled while the kick is in the air)
     if (pr.has("giveup") && c.role?.type === "returner" && P.kicked && this.ball.st === "air") { c.role.fair = true; this.emit({ t: "fair" }); }
+    if (this.userRush(c, pr, inp)) return;
     // defense or receiver without the ball
     // SPACE does the obvious thing: jump for a pass in the air, dive at a
     // runner who's close, or switch to the defender nearest the ball
@@ -400,7 +402,8 @@ export const SIM = {
   // ============================================================ movement
   moveBodies(dt) {
     for (const b of this.bodies) {
-      if (b.engaged) { b.anim = "block"; continue; }
+      if (b.engaged) { b.anim = b.move ? b.move.anim : "block"; continue; }
+      b.move = null;
       b.anim = "";
       if (b.state === "down") { const k = Math.max(0, 1 - dt * 6); b.vx *= k; b.vz *= k; b.x += b.vx * dt; b.z += b.vz * dt; continue; }
       let max = b.maxSpd;
@@ -528,6 +531,8 @@ export const SIM = {
       const defPow = mode === "pass"
         ? d.r("str") * 0.2 + d.r("pwm") * 0.27 + d.r("fnm") * 0.23 + d.r("awr") * 0.15 + d.r("agi") * 0.05 + d.r("tak") * 0.1
         : d.r("str") * 0.3 + d.r("shd") * 0.35 + d.r("tak") * 0.15 + d.r("awr") * 0.2;
+      // rushers pick their moment to make a move on the man in front of them
+      this.chooseRushMove(d);
       const wob = Math.sin(this.time * 1.7 + d.idx) * 3;
       const net = clamp((defPow + wob - blkPow) / 25, -1.2, 1.2);
       let gx = d.desX, gz = d.desZ;
@@ -538,7 +543,8 @@ export const SIM = {
       if (mode === "pass") {
         // pass pro absorbs the rush; it never drives a rusher far backward
         const s = clamp(0.7 + net * 1.0, -0.15, 2.0);
-        vx = gx * s; vz = gz * s;
+        const bull = d.move?.kind === "bull" ? (d.move.win ? 1.5 : 0.35) * (es.length > 1 ? 0.5 : 1) : 0;
+        vx = gx * (s + bull); vz = gz * (s + bull);
       } else {
         let ddx = d.x - o.x, ddz = d.z - o.z;
         const dl = Math.hypot(ddx, ddz) || 1;
@@ -546,6 +552,8 @@ export const SIM = {
         const s = clamp(0.25 - net * 1.5, -1.4, 2.0);
         vx = ddx * s + gx * Math.max(0, net) * 0.9;
         vz = ddz * s + gz * Math.max(0, net) * 0.9;
+        // a lineman slides along the line with the run, taking his blocker with him
+        if (d.pos === "DL" && P.kind === "scrimmage" && d.team === P.def) vx += gx * clamp(0.6 + net * 1.2, 0.2, 1.8) * (es.length > 1 ? 0.5 : 1);
       }
       d.vx = vx; d.vz = vz;
       d.x += vx * dt; d.z += vz * dt;
@@ -561,7 +569,7 @@ export const SIM = {
       }
       d.face = Math.atan2(o.x - d.x, o.z - d.z);
       // shedding
-      let rate = (mode === "pass" ? 1 / 2.25 : 1 / 1.75) * clamp(1 + (defPow - blkPow) / 26, 0.25, 2.4);
+      let rate = (mode === "pass" ? (P.kind === "scrimmage" ? 1 / 2.9 : 1 / 2.25) : 1 / 1.75) * clamp(1 + (defPow - blkPow) / 26, 0.25, 2.4);
       if (es.length > 1) rate *= 0.45;
       // pass protection wears down the longer the QB holds the ball
       if (mode === "pass") rate *= 1 + Math.max(0, es[0].t - 1.6) * 0.8;
@@ -583,12 +591,15 @@ export const SIM = {
       if (P.kind === "scrimmage" && !P.isTwoPt && !P.penalties.some((p) => !p.pre) && defPow - blkPow > 6 && this.rng() < dt * 0.006 * (1 + (defPow - blkPow) / 10)) {
         P.penalties.push({ type: "holding", team: o.team, yards: 10, text: o.team === P.off ? "Offensive Holding" : "Defensive Holding", num: o.num, autoFirst: o.team !== P.off });
       }
-      if (d.shed >= 1) {
-        d.shed = 0;
+      const slipped = this.stepRushMove(d, dt);
+      if (d.shed >= 1 || slipped) {
+        const side = slipped ? d.slip : d.slip = this.rushSide(d, o);
+        d.shed = 0; d.move = null;
         d.beatBy = o; // if he gets the sack, it's on this blocker
         for (const e of [...es]) { e.o.beatT = mode === "pass" ? 1.05 : 0.75; this.breakEng(e); }
         d.immuneT = mode === "pass" ? 1.0 : 0.7;
         d.vx += gx * 2.5; d.vz += gz * 2.5;
+        if (P.kind === "scrimmage" && d.team === P.def) d.vx += this.latX() * side * (slipped ? 3.4 : 1.8);
         this.emit({ t: "shed" });
       }
     }
@@ -1478,7 +1489,9 @@ export const SIM = {
       if (d.state === "down" || d.tackleCd > 0 || d.state === "stumble") continue;
       const dd = dist(c.x, c.z, d.x, d.z);
       if (d.engaged) {
-        if (dd < 0.95 && this.rng() < dt * 4) this.tryTackle(d, c, 0.4);
+        // linemen reach out of a block for a runner going by
+        const arm = d.pos === "DL" && P.kind === "scrimmage";
+        if (dd < (arm ? 1.05 : 0.95) && this.rng() < dt * (arm ? 5 : 4)) this.tryTackle(d, c, arm ? 0.45 : 0.4);
         if (P.ended || B.holder !== c) return;
         continue;
       }

@@ -253,6 +253,9 @@ export class Hud {
           lines.push(`${K("SPACE")} jump to block the kick`);
         } else if ((P.kind === "punt" || P.kind === "kickoff") && B.st === "air" && P.def === u) {
           lines.push(`Your returner moves under the ball on his own · ${K("X")} fair catch`);
+        } else if (P.def === u && P.kind === "scrimmage" && B.holder && B.holder.team !== u && (c.engaged || (c.pos === "DL" && B.holder === P.passer))) {
+          lines.push(`Get off the block: ${K("Q")}/${K("E")} swim move left or right · ${K("R")} spin · ${K("F")} bull rush`);
+          lines.push(`${K("WASD")} or hold the mouse to steer · ${K("SPACE")} tackle${m.pro ? "" : ` · ${K("TAB")} switch`}`);
         } else if (B.holder && B.holder.team !== u) {
           lines.push(`Your defender plays on his own until you move him · ${K("SPACE")} tackle${m.pro || m.autoSwitch === false ? "" : " (switches player if you're far away)"}`);
           lines.push(`${K("WASD")} or hold the mouse to run at the pointer${m.pro ? "" : " · click a player to switch"} · ${K("SHIFT")} sprint`);
@@ -585,7 +588,7 @@ const PAD_KEYS = { N: "LB", SPACE: "A", X: "X", SHIFT: "RT", TAB: "RB", C: "LB",
 function padLabels(line) {
   return line
     .replace(/ or click the field/g, "").replace(/Mouse: click a receiver to throw \(quick click = bullet, hold = lob\) · /g, "").replace(/Hold the mouse to run at the pointer · /g, "").replace(/ or right-click/g, "")
-    .replace(/ or click a player to switch/g, " to switch").replace(/ or hold the mouse to (move him|run at the pointer)/g, " to $1").replace(/ · click a player to switch/g, "")
+    .replace(/ or click a player to switch/g, " to switch").replace(/ or hold the mouse to (move him|run at the pointer|steer)/g, " to $1").replace(/ · click a player to switch/g, "")
     // on a gamepad the face buttons pick receivers, so there's no "throw to the open man" button
     .replace(/<kbd>SPACE<\/kbd> throw to the open man \(pulsing number\) · /g, "")
     .replace(/<kbd>1<\/kbd>-<kbd>5<\/kbd> (throw|pick a receiver)/g, "<kbd>A</kbd><kbd>B</kbd><kbd>X</kbd><kbd>Y</kbd><kbd>RB</kbd> $1")
