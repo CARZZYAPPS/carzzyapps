@@ -409,7 +409,7 @@ class App {
         case "block": A.thud?.(); if (mine(e)) B("SHOT BLOCKED", "", "", 1); break;
         case "deke": A.skate(1); break;
         case "save": A.save(e.v); if (home(e) && crowd && !e.great && e.v > 26) A.cheer(0.45); if (e.great) { A.ooh(); B(e.glove ? "GLOVE SAVE!" : "WHAT A SAVE!", shortName(this.playerOf(e.id)), mine(e) ? "good" : "", 1.4); } break;
-        case "post": A.post(); A.ooh(); B("OFF THE POST!", "", "", 1.3); break;
+        case "post": A.post(e.v); setTimeout(() => A.ooh(), 220); B("OFF THE POST!", "", "", 1.3); break;
         case "boards": A.boards(e.v); break;
         case "goal": this.onGoal(e); break;
         case "whistle":

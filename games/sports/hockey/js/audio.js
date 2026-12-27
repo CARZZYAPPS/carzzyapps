@@ -6,8 +6,9 @@ import { Audio as Base } from "../../football/js/audio.js";
 // cheer-1 268938, cheer-2 and ooh-3 398258 (New York's Madison Square Garden), ooh-1 and ooh-2 268932. As they were:
 // cheer-3 and cheer-4 706732, horn 702099 (SEF7, Vancouver), groan and boo 577098 (TRP, a Toronto game),
 // horn-3 580524 (the_toilet_guy, a New York Islanders goal). horn-ship 420716 is a real ship (tierrafilm).
-// The sticks (wav, so they start the instant they're played) are made by audio/make-sticks.py from CC0 recordings by rubberduck.
-const STICKS = ["slap", "shot", "pass", "catch"].flatMap((k) => [1, 2, 3].map((n) => `${k}-${n}`));
+// The sticks (wav, so they start the instant they're played) are made by audio/make-sticks.py from CC0 recordings by rubberduck,
+// and the puck off the post by audio/make-post.py from a real metal post being hit.
+const STICKS = ["slap", "shot", "pass", "catch", "post"].flatMap((k) => [1, 2, 3].map((n) => `${k}-${n}`));
 const CLIPS = [...STICKS, "murmur", "cheering", "cheer-1", "cheer-2", "cheer-3", "cheer-4", "groan", "ooh-1", "ooh-2", "ooh-3", "boo", "horn", "horn-3", "horn-ship"];
 const HORN_CLIPS = { arena: "horn", triple: "horn-3", deep: "horn-ship" };
 const HORN_VOL = 1.5;            // the loudest thing in the building
@@ -142,7 +143,11 @@ export class Audio extends Base {
     for (const [f, g, d] of [[410, 0.8, 0.06], [905, 0.5, 0.045], [1630, 0.26, 0.03]]) this.tone({ freq: f * pitch, type: "sine", peak: peak * g, a: 0.001, dec: d, slide: 0.92 });
   }
   boards(v) { const k = Math.min(1, v / 26); this.noiseBurst({ freq: 260, q: 0.8, type: "lowpass", peak: 0.2 + k * 0.5, dec: 0.16 }); this.tone({ freq: 110, peak: 0.12 + k * 0.25, dec: 0.14, slide: 0.7 }); }
-  post() { for (const [f, p, d] of [[1240, 0.35, 0.9], [2480, 0.16, 0.6], [3310, 0.1, 0.4]]) this.tone({ freq: f, type: "sine", peak: p, a: 0.002, dec: d, slide: 0.995 }); }
+  // off the post or crossbar: louder the harder it was shot, and it rings around the building
+  post(v = 30) {
+    if (this.stick("post", 0.75 + Math.min(1, v / 40) * 0.4, 0.5)) return;
+    for (const [f, p, d] of [[1240, 0.35, 0.9], [2480, 0.16, 0.6], [3310, 0.1, 0.4]]) this.tone({ freq: f, type: "sine", peak: p, a: 0.002, dec: d, slide: 0.995 });
+  }
   save(v) { this.noiseBurst({ freq: 420, q: 0.8, type: "lowpass", peak: 0.35 + Math.min(0.3, v / 120), dec: 0.12, rate: 0.8 }); }
   skate(k) { this.noiseBurst({ freq: 3400 + Math.random() * 900, q: 0.8, peak: 0.018 + k * 0.03, a: 0.03, dec: 0.12, rate: 1.3 }); }
   stop() { this.noiseBurst({ freq: 2800, q: 0.6, peak: 0.12, a: 0.02, dec: 0.25, rate: 1.1 }); }
