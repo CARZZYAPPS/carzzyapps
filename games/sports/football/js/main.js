@@ -7,6 +7,7 @@ import { Booth } from "./commentary.js";
 import { Match, STEP, EMPTY_INPUT } from "./engine/match.js";
 import { TEAMS, makeTeam, setPlayerSerial } from "./engine/data.js";
 import { fmtClock } from "./engine/util.js";
+import { pickWeather, isWinter } from "./engine/weather.js";
 import { ROUTE_LABELS } from "./engine/playbook.js";
 import * as S from "./engine/season.js";
 import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, loadSeason, deleteSeason, setStorage, loadLiveGame, saveLiveGame, clearLiveGame } from "./engine/progress.js";
@@ -302,9 +303,8 @@ class App {
       });
       return;
     }
-    const r = Math.random();
-    const late = L.phase === "playoffs" || L.week >= (L.schedule.length * 0.6);
-    const weather = r < 0.5 ? "clear" : r < 0.68 ? "cloudy" : r < 0.83 ? "rain" : r < (late ? 0.95 : 0.88) ? "snow" : "wind";
+    // the Carzzy Cup is at a neutral stadium, somewhere warm
+    const weather = pickWeather(home, { winter: isWinter(L) && !g.final });
     const time = g.final ? "night" : ["day", "day", "dusk", "night"][Math.floor(Math.random() * 4)];
     this.startMatch({
       mode: "season", home, away, user: g.home === L.userTeam ? 0 : 1, difficulty: L.difficulty, qtrMin: L.qtrMin,
@@ -875,8 +875,7 @@ class App {
     const home = teamFromPick(room.myPick, "CUS", room.myLooks), away = teamFromPick(room.opponentPick, "CU2", room.opponentLooks);
     if (!home || !away) return;
     this.starting = true;
-    const r = Math.random();
-    const weather = r < 0.55 ? "clear" : r < 0.72 ? "cloudy" : r < 0.85 ? "rain" : r < 0.94 ? "snow" : "wind";
+    const weather = pickWeather(home);
     const time = ["day", "day", "dusk", "night"][Math.floor(Math.random() * 4)];
     const seed = Math.floor(Math.random() * 1e9);
     const qtrMin = room.qtrMin;
