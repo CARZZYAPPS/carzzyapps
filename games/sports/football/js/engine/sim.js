@@ -1001,8 +1001,8 @@ export const SIM = {
       P.fgResult = good ? "good" : "miss";
       P.endAt = P.t + 1.1;
       P.pendingRes = { kind: good ? "fg_good" : "fg_miss", team: good ? P.off : P.def };
-      this.emit({ t: "fg", good });
-      this.emit({ t: "crowd", level: good ? 0.9 : 0.4 });
+      this.emit({ t: "fg", good, team: this.play.off });
+      this.emit({ t: "crowd", level: good ? 0.9 : 0.4, team: this.play.off });
     }
   },
 
@@ -1068,7 +1068,7 @@ export const SIM = {
         B.st = "loose"; B.vx *= 0.3; B.vz *= 0.3; B.vy = 1.5;
         P.looseT = P.t; P.muffed = true; P.touchedByRecv = true;
         this.banner("MUFFED!", "", "turnover", 1.4);
-        this.emit({ t: "fumble" });
+        this.emit({ t: "fumble", team: 1 - b.team });
         this.onLooseBall();
       }
       return;
@@ -1198,8 +1198,8 @@ export const SIM = {
     this.ps(b.rp).ints++;
     if (this.yfog(b.team, b.z) <= 0) P.gainedInEndzone = true;
     this.banner("INTERCEPTED!", `${shortName(b.rp)}${this.ball.pass?.tipped ? " picks off the tip" : ""}`, "turnover", 2);
-    this.emit({ t: "int" });
-    this.emit({ t: "crowd", level: 1 });
+    this.emit({ t: "int", team: b.team });
+    this.emit({ t: "crowd", level: 1, team: b.team });
     this.onNewCarrier(b, "int");
   },
 
@@ -1249,7 +1249,7 @@ export const SIM = {
         P.fgResult = "miss";
         P.endAt = P.t + 0.6;
         P.pendingRes = { kind: "fg_miss", team: P.def };
-        this.emit({ t: "fg", good: false });
+        this.emit({ t: "fg", good: false, team: this.play.off });
       }
       B.st = "loose"; B.vy = Math.abs(B.vy) * 0.3;
       return;
@@ -1428,8 +1428,8 @@ export const SIM = {
     this.ps(c.rp).fum++;
     if (by) this.ps(by.rp).ff++;
     this.banner("FUMBLE!", "", "turnover", 1.6);
-    this.emit({ t: "fumble" });
-    this.emit({ t: "crowd", level: 1 });
+    this.emit({ t: "fumble", team: 1 - c.team });   // the team it's good for
+    this.emit({ t: "crowd", level: 1, team: 1 - c.team });
     this.onLooseBall();
   },
 

@@ -54,9 +54,9 @@ export class TeamLook {
   }
   jerseyGeo(g) { const k = "j" + g; if (!this.geos.has(k)) this.geos.set(k, shape(k + this.detail, () => jerseyGeometry(g, this.detail)).clone()); return this.geos.get(k); }
   gearGeo(g, goalie, skin) {
-    const k = `g${g}${goalie}`, id = k + skin;
+    const k = `g${g}${goalie}${this.ref}`, id = k + skin;
     if (!this.geos.has(id)) {
-      const base = shape(k + this.detail, () => gearGeometry(g, goalie, this.detail));
+      const base = shape(k + this.detail, () => gearGeometry(g, goalie, this.detail, this.ref));
       this.geos.set(id, recolor(shareAttributes(base), base, PARTS.map((p) => (p === "skin" ? skin : this.colors[p]))));
     }
     return this.geos.get(id);
@@ -79,7 +79,7 @@ const buildOf = (p, look) => (p.pos === "G" ? 1.2 : Math.round(Math.min(1.25, Ma
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ankle = V(), t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
-const UPPER = 0.33, FORE = 0.36;
+const UPPER = 0.33, FORE = 0.36, FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const THIGH = 0.45, SHIN = 0.49 - ANKLE;
 
 // Hip and knee angles that put the left ankle at (x, -h, z) from the hip, with the leg turned out by `turn`.
@@ -367,6 +367,14 @@ export class PlayerModel {
     out.set(this.blade.x + f3.x * 0.17 - s * f3.z * 0.075, 0, this.blade.z + f3.z * 0.17 + s * f3.x * 0.075);
     this.root.updateMatrixWorld();
     return this.root.localToWorld(out);
+  }
+
+  // Where a puck held in the right hand is, and how it's turned (the referee's, before a face-off).
+  palm(out, turn) {
+    this.root.updateMatrixWorld();
+    const el = this.arms[1].el;
+    el.getWorldQuaternion(turn).multiply(FLAT);
+    return el.localToWorld(out.set(0, -0.425, 0.001));
   }
 
   // Bends one arm so the hand gets to a point (in the player's own space). side: 1 left, -1 right.

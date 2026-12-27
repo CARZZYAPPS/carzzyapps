@@ -12,6 +12,7 @@ import {
 } from "../engine/progress.js";
 import * as S from "../engine/season.js";
 import { fmtClock } from "../engine/util.js";
+import { pickWeather, canSnow } from "../engine/weather.js";
 import { icon } from "./icons.js";
 import { openLookEditor, lookEditorOpen } from "./look-editor.js";
 import { lookOf, setLook, heightLabel } from "../engine/looks.js";
@@ -171,6 +172,7 @@ export class Screens {
         this.audio.ui("move");
         render();
         renderCustom();
+        renderWeather();
       };
       render();
       box.cycle = cycle;
@@ -216,6 +218,15 @@ export class Screens {
           : "Make your own team with its own name, colors and logo. You can also use it online."));
     };
     renderCustom();
+    // snow can only be picked when the home team's city is cold enough for it
+    const weatherBox = h("div", { class: "opt" });
+    const renderWeather = () => {
+      const snow = canSnow(team(q.home ? q.user : q.opp));
+      if (!snow && q.weather === "snow") q.weather = "random";
+      const opts = [{ id: "random", name: "Random" }, ...WEATHERS].map((w) => (w.id === "snow" && !snow ? { ...w, disabled: true, title: "It doesn't snow in the home team's city" } : w));
+      mount(weatherBox, h("label", null, "Weather"), seg(opts, q.weather, (v) => { q.weather = v; }, { audio: this.audio }));
+    };
+    renderWeather();
     const diffOpts = DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, disabled: d.id === 3 && !isUnlocked(this.profile, "legend"), title: d.id === 3 && !isUnlocked(this.profile, "legend") ? "Unlocks at coach level 4" : d.desc }));
     const diffDesc = h("div", { class: "small muted" }, DIFFICULTIES[q.difficulty].desc);
     const el = h("div", { class: "screen full" },
@@ -223,11 +234,11 @@ export class Screens {
       h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } }, pu, h("div", { class: "vs" }, "VS"), po),
       customBox,
       h("div", { class: "panel", style: { marginTop: "16px" } },
-        h("div", { class: "opt" }, h("label", null, "Venue"), seg([{ id: true, name: "Home" }, { id: false, name: "Away" }], q.home, (v) => { q.home = v; }, { audio: this.audio })),
+        h("div", { class: "opt" }, h("label", null, "Venue"), seg([{ id: true, name: "Home" }, { id: false, name: "Away" }], q.home, (v) => { q.home = v; renderWeather(); }, { audio: this.audio })),
         h("div", { class: "opt" }, h("label", null, "Difficulty"), seg(diffOpts, q.difficulty, (v) => { q.difficulty = v; diffDesc.textContent = DIFFICULTIES[v].desc; }, { audio: this.audio })),
         h("div", { class: "opt" }, h("label", null, ""), diffDesc),
         h("div", { class: "opt" }, h("label", null, "Quarter length"), seg(QTRS, q.qtr, (v) => { q.qtr = v; }, { audio: this.audio })),
-        h("div", { class: "opt" }, h("label", null, "Weather"), seg([{ id: "random", name: "Random" }, ...WEATHERS], q.weather, (v) => { q.weather = v; }, { audio: this.audio })),
+        weatherBox,
         h("div", { class: "opt" }, h("label", null, "Kickoff time"), seg([{ id: "random", name: "Random" }, ...TIMES], q.time, (v) => { q.time = v; }, { audio: this.audio }))),
       h("div", { class: "row", style: { marginTop: "18px" } },
         h("button", { class: "btn primary big", on: { click: go } }, "Kick off ", icon("play")),
@@ -235,7 +246,7 @@ export class Screens {
     const self = this;
     function go() {
       self.audio.ui("confirm");
-      const weather = q.weather === "random" ? pickWeather() : q.weather;
+      const weather = q.weather === "random" ? pickWeather(team(q.home ? q.user : q.opp)) : q.weather;
       const time = q.time === "random" ? ["day", "day", "dusk", "night"][Math.floor(Math.random() * 4)] : q.time;
       // each side gets its own team copy; two custom teams get different ids
       // clubs play with their season rosters when there's a season
@@ -1748,11 +1759,6 @@ function starBox(team, p, proId) {
 function nextUnlock(profile) {
   const u = UNLOCKS.find((x) => x.level > profile.level);
   return u ? `${u.name} (Lv ${u.level})` : null;
-}
-
-function pickWeather() {
-  const r = Math.random();
-  return r < 0.45 ? "clear" : r < 0.65 ? "cloudy" : r < 0.8 ? "rain" : r < 0.9 ? "snow" : "wind";
 }
 
 export { xpForLevel };

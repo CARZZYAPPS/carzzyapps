@@ -798,8 +798,8 @@ export class GameRenderer {
     W.obj.geometry.attributes.position.needsUpdate = true;
   }
 
-  // confetti burst over an end zone in the scoring team's colors
-  celebrate(team, z) {
+  // confetti burst over an end zone in the scoring team's colors; fans: whether the crowd is happy about it
+  celebrate(team, z, fans = team === 0) {
     if (!this.root) return;
     const n = 420;
     if (!this.confetti) {
@@ -819,7 +819,7 @@ export class GameRenderer {
     }
     C.mesh.instanceColor.needsUpdate = true;
     C.t = 0;
-    this.excite = 1;
+    if (fans) this.cheer(1); else this.calm();
   }
 
   updateConfetti(dt) {
@@ -1074,6 +1074,8 @@ export class GameRenderer {
 
   shake(a = 0.6) { this.cam.shake = Math.max(this.cam.shake, a); }
   cheer(level = 1) { this.excite = Math.max(this.excite, level); }
+  // good for the visitors: only their own few fans get up
+  calm() { this.excite = Math.min(Math.max(this.excite, 0.25), 0.3); }
 
   // screen -> spot on the field (y = 0), or null if the pointer is above the horizon
   groundPoint(clientX, clientY) {

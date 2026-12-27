@@ -7,6 +7,7 @@ import { Booth } from "./commentary.js";
 import { Match, STEP, EMPTY_INPUT } from "./engine/match.js";
 import { TEAMS, makeTeam, setPlayerSerial } from "./engine/data.js";
 import { fmtClock } from "./engine/util.js";
+import { pickWeather, isWinter } from "./engine/weather.js";
 import { ROUTE_LABELS } from "./engine/playbook.js";
 import * as S from "./engine/season.js";
 import { loadProfile, saveProfile, recordGame, recordSeasonEvent, saveSeason, loadSeason, deleteSeason, setStorage, loadLiveGame, saveLiveGame, clearLiveGame } from "./engine/progress.js";
@@ -302,9 +303,8 @@ class App {
       });
       return;
     }
-    const r = Math.random();
-    const late = L.phase === "playoffs" || L.week >= (L.schedule.length * 0.6);
-    const weather = r < 0.5 ? "clear" : r < 0.68 ? "cloudy" : r < 0.83 ? "rain" : r < (late ? 0.95 : 0.88) ? "snow" : "wind";
+    // the Carzzy Cup is at a neutral stadium, somewhere warm
+    const weather = pickWeather(home, { winter: isWinter(L) && !g.final });
     const time = g.final ? "night" : ["day", "day", "dusk", "night"][Math.floor(Math.random() * 4)];
     this.startMatch({
       mode: "season", home, away, user: g.home === L.userTeam ? 0 : 1, difficulty: L.difficulty, qtrMin: L.qtrMin,
@@ -692,6 +692,9 @@ class App {
   }
 
   // ---------------------------------------------------------------- engine events -> sound, camera, HUD
+  // The crowd is the home team's, except at the Carzzy Cup, where both teams have fans.
+  fansOf(team) { return team === 0 || !!this.gameCfg?.game?.final; }
+
   handleEvents(events) {
     const m = this.match;
     const user = this.mode === "game" ? m.userTeam : -1;
@@ -727,17 +730,24 @@ class App {
         case "block": case "shed": case "rushmove": if (Math.random() < 0.25) A.thud(); break;
         case "drop": case "deflect": A.thud(); A.crowd(0.4); break;
         case "td": {
-          A.cheer(1); A.horn(); R.cheer(1);
+          const fans = this.fansOf(e.team);
+          if (fans) { A.cheer(1); A.horn(); } else A.groan();
           const c = m.ball.holder || m.ball;
-          R.celebrate(e.team, c.z);
+          R.celebrate(e.team, c.z, fans);
           R.setScoreboardMessage("TOUCHDOWN!", 4);
           break;
         }
-        case "score": if (e.kind !== "td") { A.cheer(0.7); R.cheer(0.6); } break;
-        case "fg": if (e.good) { A.cheer(0.8); R.cheer(0.7); R.setScoreboardMessage("IT'S GOOD!", 3); } else A.groan(); break;
-        case "int": case "fumble": A.cheer(0.6); R.cheer(0.8); R.shake(0.3); break;
+        case "score": if (e.kind === "td") break;
+          if (this.fansOf(e.team)) { A.cheer(0.7); R.cheer(0.6); }
+          else { R.calm(); if (e.kind !== "fg" && e.kind !== "pat") A.groan(); }   // a kick was groaned at as it went through
+          break;
+        case "fg": if (e.good) R.setScoreboardMessage("IT'S GOOD!", 3);
+          if (!this.fansOf(e.team)) { if (e.good) { A.groan(); R.calm(); } else { A.cheer(0.5); R.cheer(0.5); } }
+          else if (e.good) { A.cheer(0.8); R.cheer(0.7); } else A.groan();
+          break;
+        case "int": case "fumble": if (this.fansOf(e.team)) { A.cheer(0.6); R.cheer(0.8); } else { A.groan(); R.calm(); } R.shake(0.3); break;
         case "firstdown": A.crowd(0.45); R.setScoreboardMessage("FIRST DOWN", 2.5); break;
-        case "crowd": A.crowd(e.level); break;
+        case "crowd": A.crowd(e.team == null || this.fansOf(e.team) ? e.level : Math.min(e.level, 0.4)); break;
         case "quarter": A.horn(); break;
         case "injury": if (loud) toast(`Injury: ${m.teams[e.team].abbr} ${e.pos} ${e.name} is down.`, "bad"); break;
         case "hot": if (loud) { A.ui("confirm"); toast(`Receiver ${e.key} hot route: ${ROUTE_LABELS[e.route] || e.route}`); } break;
@@ -785,7 +795,7 @@ class App {
     if (m.phase !== "final") return;
     if (this.endAt == null) {
       this.endAt = now + 3800;
-      if (m.winner >= 0) { this.renderer.celebrate(m.winner, 0); this.audio.cheer(1); }
+      if (m.winner >= 0) { const fans = this.fansOf(m.winner); this.renderer.celebrate(m.winner, 0, fans); if (fans) this.audio.cheer(1); else this.audio.groan(); }
     } else if (now >= this.endAt) {
       // a playoff win: let the Gatorade shower finish first (but not forever)
       const g = m.gatorade;
@@ -865,8 +875,7 @@ class App {
     const home = teamFromPick(room.myPick, "CUS", room.myLooks), away = teamFromPick(room.opponentPick, "CU2", room.opponentLooks);
     if (!home || !away) return;
     this.starting = true;
-    const r = Math.random();
-    const weather = r < 0.55 ? "clear" : r < 0.72 ? "cloudy" : r < 0.85 ? "rain" : r < 0.94 ? "snow" : "wind";
+    const weather = pickWeather(home);
     const time = ["day", "day", "dusk", "night"][Math.floor(Math.random() * 4)];
     const seed = Math.floor(Math.random() * 1e9);
     const qtrMin = room.qtrMin;

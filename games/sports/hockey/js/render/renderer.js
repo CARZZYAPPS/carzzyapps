@@ -241,7 +241,7 @@ export class Renderer {
   // Effects for something that happened (an event from the match).
   event(e, M) {
     const p = M.puck;
-    if (e.t === "goal") { const A = M.att(e.side); this.arena.goal(A); this.shake = 0.5; this.excite = 1; this.spray(p.x, A * GOAL, 0, 0, 24, 5); }
+    if (e.t === "goal") { const A = M.att(e.side); this.arena.goal(A); this.shake = 0.5; this.excite = e.side === 0 ? 1 : Math.min(this.excite, 0.3); this.spray(p.x, A * GOAL, 0, 0, 24, 5); }
     else if (e.t === "hit") { this.shake = Math.max(this.shake, e.big ? 0.4 : 0.18); this.spray(e.x, e.z, 0, 0, e.big ? 34 : 16, 3); this.excite = Math.max(this.excite, e.big ? 0.75 : 0.5); }
     else if (e.t === "save") { this.excite = Math.max(this.excite, e.great ? 0.8 : 0.5); this.spray(p.x, p.z, 0, 0, 8); }
     else if (e.t === "post") { this.excite = Math.max(this.excite, 0.8); this.shake = Math.max(this.shake, 0.15); }
@@ -376,10 +376,14 @@ export class Renderer {
       m1.bladePoint(this.held); this.held.x -= p.x; this.held.y = 0; this.held.z -= p.z;
       if (this.held.length() > 0.8) this.held.setLength(0.8);
       this.off.lerp(this.held, still ? 1 : 1 - Math.exp(-dt * 30));
-    } else this.off.multiplyScalar(Math.exp(-dt * 14));
-    const px = p.x + this.off.x, pz = p.z + this.off.z, far = this.camera.position.distanceTo(this.puck.position), big = clamp(0.95 + far * 0.045, 1.05, 2);      // bigger from far away, or it would be a dot
+    } else if (fo && this.ref.hold && this.refHolds) {     // in the referee's fingers until he lets go
+      this.ref.palm(this.off, this.puck.quaternion); this.off.x -= p.x; this.off.y -= p.y; this.off.z -= p.z;
+    } else this.off.multiplyScalar(Math.exp(-dt * (fo ? 22 : 14)));
+    const px = p.x + this.off.x, pz = p.z + this.off.z, far = this.camera.position.distanceTo(this.puck.position), big = fo ? 0.75 : clamp(0.62 + far * 0.03, 0.75, 1.25);      // bigger from far away, or it would be a dot
     this.puck.scale.set(big, big * 1.15, big);
-    this.puck.position.set(px, p.y + 0.027 * big, pz); this.puck.rotation.y += dt * sp * 0.4; this.puck.rotation.z = p.y > 0.15 ? Math.sin(this.time * 18) * 0.3 : 0;
+    this.puck.position.set(px, p.y + this.off.y + (fo && this.refHolds ? 0 : 0.027 * big), pz);
+    if (!fo) { this.puck.rotation.x = 0; this.puck.rotation.y += dt * sp * 0.4; this.puck.rotation.z = p.y > 0.15 ? Math.sin(this.time * 18) * 0.3 : 0; }
+    else if (!this.refHolds) this.puck.rotation.set(0, this.puck.rotation.y, 0);      // it drops flat
     this.halo.visible = !p.hide;
     if (fo) { this.halo.position.copy(this.puck.position); this.halo.quaternion.copy(this.camera.quaternion); }   // around the puck itself, so it shows against a dark logo
     else { this.halo.position.set(px, 0.015, pz); this.halo.rotation.set(-Math.PI / 2, 0, 0); }
@@ -406,7 +410,9 @@ export class Renderer {
     this.stepPool(this.bits, dt, 7, 0.8); this.stepPool(this.paper, dt, 2.2, 1.4);
     dt = real;
     this.setCamera(dt, M, side, ctrl);
-    this.excite += ((M.phase === "goal" || M.phase === "final" ? 0.95 : 0.16 + (Math.abs(p.z) > 14 * SCALE ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
+    // the fans are the home team's: when the visitors score or win, only a few get up
+    const happy = M.phase === "goal" ? M.scorerBody < 6 : M.winner === 0;
+    this.excite += ((M.phase === "goal" || M.phase === "final" ? (happy ? 0.95 : 0.2) : 0.16 + (Math.abs(p.z) > 14 * SCALE ? 0.12 : 0)) - this.excite) * Math.min(1, dt * (M.phase === "goal" ? 3 : 0.7));
     this.arena.update(dt, this.time, this.excite, this.camera, { puck: p, close: !!this.mode && this.mode !== "orbit" && this.settings.quality === "high" && this.ease < 2, teams: this.teams, score: M.score, clock: M.so ? "SO" : fmtClock(M.clock), period: M.periodName, msg: o.msg || (M.phase === "goal" ? "GOAL!" : M.onPP?.(0) || M.onPP?.(1) ? "POWER PLAY" : "") });
     const cz = clamp(this.look.z, -L + 11, L - 11);
     this.sun.position.set(6, 30, cz + 5); this.sun.target.position.set(0, 0, cz);
@@ -432,7 +438,7 @@ export class Renderer {
     b.x += b.vx * dt; b.z += b.vz * dt;
     const want = Math.atan2(p.x - b.x, p.z - b.z); let a = want - b.face; a = Math.atan2(Math.sin(a), Math.cos(a)); b.face += a * Math.min(1, dt * 6);
     // He holds the puck out over the dot, throws it down with a bend of his back, lets go halfway and pulls his hand up out of the way.
-    const s = this.ref.tall || 1, t = fo ? M.pt - fo.drop : 0, holding = t < DROP_FALL * 0.6;
+    const s = this.ref.tall || 1, t = fo ? M.pt - fo.drop : 0, holding = this.refHolds = !!fo && t < DROP_FALL * 0.6;
     this.ref.hold = !fo ? null : holding ? [0.02, (p.y + 0.07) / s, 0.98 / s] : [-0.16, 1.12 / s, 0.42 / s];
     this.ref.bend = t < -0.3 ? 0.62 : t < 0 ? 0.5 : t < DROP_FALL ? 1.15 : 0.45;
     this.ref.quick = t < -0.3 ? 14 : holding ? 70 : 12;
