@@ -5,15 +5,21 @@
 const QUIET = 0.0015;      // anything softer at a piece's edges is silence the MP3 added
 const JOIN = 0.09;        // seconds between two pieces of a sentence: a short breath
 const PAUSE = 0.2;        // and after a sentence
+const NEW_NAMES = 40;     // the most typed-in names learned for one game
+const LOUD = { lo: 0.115, hi: 0.16 };   // how loud the recordings are, as in voice-src/make-voices.py
 
 export class Voice {
   // dir: the folder of the recordings. version: a number that changes when they do.
-  constructor(audio, { dir, version }) {
+  // names: how typed-in names are said: { game, rate: { lo, hi } } (faster is also higher, to meet his voice).
+  constructor(audio, { dir, version, names }) {
+    this.names = names;
     this.url = (f) => `${dir}${f}?v=${version}`;
     this.audio = audio;
     this.index = null;
     this.files = new Map();   // file name -> its bytes, or a promise of them
     this.clips = new Map();   // key -> decoded piece
+    this.asked = new Set();   // typed-in names asked for so far,
+    this.learned = new Set(); // and the ones that can be said
     this.playing = [];
     this.token = 0;
     this.gain = 1;
@@ -66,6 +72,45 @@ export class Voice {
   // Is every one of these recorded and already here? (A call that has to load is too late.)
   has(keys) { return !!this.index && keys.every((k) => this.index[k] && this.files.get(this.index[k][0]) instanceof ArrayBuffer); }
 
+  // Names somebody typed in aren't recorded, so the Worker (worker/names.js) says them, in a voice close to this
+  // one. Until one is here, or if it can't be said, he goes by his number. Only for signed-in players.
+  async learn(names) {
+    const list = [...new Set(names)].filter((n) => n && !this.asked.has(n)).slice(0, NEW_NAMES);
+    if (!list.length) return;
+    try {
+      const { signedInUser } = await import("./cloud.js"), user = signedInUser();
+      if (!user) return;
+      await this.contents();
+      const next = async () => { while (list.length) await this.teach(list.shift(), user); };
+      await Promise.all([next(), next(), next()]);
+    } catch (err) { console.warn("Some names can't be said.", err); }
+  }
+
+  async teach(name, user) {
+    this.asked.add(name);
+    try {
+      const got = await Promise.all(["lo", "hi"].map((tone) => this.fetchName(name, tone, user)));
+      ["lo", "hi"].forEach((tone, i) => {
+        const f = `said:${name}:${tone}`;
+        this.files.set(f, got[i]);
+        this.index[`name:${name}:${tone}`] = [f, 0, got[i].byteLength];
+      });
+      this.learned.add(name);
+    } catch (err) { if (err.again) this.asked.delete(name); }
+  }
+
+  // Kept on this device, so a name is only asked for once.
+  async fetchName(name, tone, user) {
+    const at = `/api/voice/name?v=1&game=${this.names.game}&tone=${tone}&name=${encodeURIComponent(name)}`;
+    const store = await globalThis.caches?.open("cz-names").catch(() => null), have = await store?.match(at);
+    if (have) return have.arrayBuffer();
+    const again = (m) => Object.assign(new Error(m), { again: true });      // worth another try next game
+    const r = await fetch("/api/voice/name", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: await user.getIdToken(), name, game: this.names.game, tone }) }).catch(() => { throw again("offline"); });
+    if (!r.ok) throw r.status === 429 || r.status >= 500 ? again(`HTTP ${r.status}`) : new Error(`HTTP ${r.status}`);
+    store?.put(at, r.clone()).catch(() => {});
+    return r.arrayBuffer();
+  }
+
   // Recorded (as far as we know), but still on its way?
   loading(keys) { return this.index ? keys.every((k) => this.index[k]) && !this.has(keys) : !!this.coming; }
 
@@ -81,7 +126,15 @@ export class Voice {
     let a = 0, b = d.length - 1;
     while (a < b && Math.abs(d[a]) < QUIET) a++;
     while (b > a && Math.abs(d[b]) < QUIET) b--;
-    const c = { buf, from: a / buf.sampleRate, dur: (b - a + 1) / buf.sampleRate };
+    const c = { buf, from: a / buf.sampleRate, dur: (b - a + 1) / buf.sampleRate, vol: 1, rate: 1 };
+    if (f.startsWith("said:")) {      // as loud and as high as his own recordings
+      const hi = f.endsWith(":hi");
+      let sum = 0, n = 0;
+      for (let i = a; i <= b; i++) if (Math.abs(d[i]) > 0.02) { sum += d[i] * d[i]; n++; }
+      if (n) c.vol = Math.min(4, (hi ? LOUD.hi : LOUD.lo) / Math.sqrt(sum / n));
+      c.rate = this.names.rate[hi ? "hi" : "lo"];
+      c.len = c.dur / c.rate;
+    }
     if (this.clips.size > 150) this.clips.delete(this.clips.keys().next().value);
     this.clips.set(key, c);
     return c;
@@ -98,11 +151,11 @@ export class Voice {
     let t = t0;
     clips.forEach((c, i) => {
       const src = ctx.createBufferSource(), g = ctx.createGain();
-      src.buffer = c.buf;
+      src.buffer = c.buf; src.playbackRate.value = c.rate; g.gain.value = c.vol;
       src.connect(g); g.connect(out);
       src.start(t, c.from, c.dur);
       this.playing.push({ src, g });
-      t += c.dur + (pieces[i].end ? PAUSE : JOIN);
+      t += (c.len || c.dur) + (pieces[i].end ? PAUSE : JOIN);
     });
     return t - t0;
   }

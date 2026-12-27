@@ -21,8 +21,12 @@
   // Allow carzzyapps.carzzyapps.workers.dev to work for those who can't access the .com version
   "workers_dev": true,
 
-  // Workers AI, used to check uploaded Football logos and profile pictures (worker/picture-check.js).
+  // Workers AI, used to check uploaded Football logos and profile pictures (worker/picture-check.js)
+  // and to say names people type in (worker/names.js).
   "ai": { "binding": "AI" },
+
+  // New names one player can have said in a minute (worker/names.js).
+  "ratelimits": [{ "name": "NAME_LIMIT", "namespace_id": "4101", "simple": { "limit": 60, "period": 60 } }],
 
   // Serves the site at www.carzzyapps.com. carzzyapps.com (no www) is
   // redirected to www by a Redirect Rule in the Cloudflare dashboard.
