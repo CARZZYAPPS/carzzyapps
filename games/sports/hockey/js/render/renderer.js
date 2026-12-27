@@ -294,7 +294,10 @@ export class Renderer {
     }
     // Playing in net: from behind it, looking up the ice.
     const net = !this.mode && c && M.isG(c) && M.phase !== "shootout" && M.phase !== "faceoff";
-    if (net) { const far = clamp((Math.abs(p.z - c.z) - 12) / 40, 0, 1); tx = c.x * 0.55; ty = 4.1; tz = inNet(c.z, -A) - A * 6; lx = c.x * 0.7 + clamp(p.x - c.x, -9, 9) * 0.3; ly = 0.2 + far * 1.1; lz = inNet(c.z, -A) + A * 3; fov = portrait ? 70 : 54; rate = 7; }
+    if (net) { const far = clamp((Math.abs(p.z - c.z) - 12) / 40, 0, 1); 
+      // near his net the camera follows only part of the way, and further out all the way. Behind the net it rises to look over the boards.
+      const side = clamp(c.x, -3, 3), out = GOAL + c.z * A, z = -A * (GOAL - (out > 7 ? out - 2.9 : out > 1.2 ? 1.2 + (out - 1.2) * 0.5 : out)), back = clamp(-out / 4.6, 0, 1);
+      tx = c.x - side * 0.45; ty = 4.1 + back * 2.6; tz = z - A * (6 - back * 4); lx = c.x - side * 0.3 + clamp(p.x - c.x, -9, 9) * 0.3; ly = 0.2 + far * 1.1; lz = z + A * 3; fov = portrait ? 70 : 54; rate = 7; }
     // A face-off: close in and off to the side, so the referee's hand and the dot aren't hidden behind your center.
     const face = !this.mode && side >= 0 && M.phase === "faceoff" && M.fo;
     if (face) { const r = this.refSide(face); tx = face.x - r * 5.2; ty = 3.5; tz = face.z - A * 2.9; lx = face.x + r * 0.3; ly = 0.7; lz = face.z; fov = portrait ? 62 : 44; }
@@ -369,7 +372,7 @@ export class Renderer {
     this.puck.visible = true;
     // On a stick, it's drawn against the blade itself. When it leaves, it slides over to where the game has it.
     const o1 = p.owner >= 0 ? M.bodies[p.owner] : null, m1 = o1 && this.players[p.owner];
-    if (o1?.on && !m1.goalie && !(o1.wind >= 0 && o1.slap) && !(Math.abs(p.z) > GOAL - 0.6 && Math.abs(p.x) < NET_W + 0.7) && !(p.y > 0.2)) {
+    if (o1?.on && (!m1.goalie || o1.play) && !(o1.wind >= 0 && o1.slap) && !(Math.abs(p.z) > GOAL - 0.6 && Math.abs(p.x) < NET_W + 0.7) && !(p.y > 0.2)) {
       m1.bladePoint(this.held); this.held.x -= p.x; this.held.y = 0; this.held.z -= p.z;
       if (this.held.length() > 0.8) this.held.setLength(0.8);
       this.off.lerp(this.held, still ? 1 : 1 - Math.exp(-dt * 30));

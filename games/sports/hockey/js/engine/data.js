@@ -7,6 +7,9 @@ import { mulberry32, gauss, pick, clamp, hashString } from "../../../football/js
 export const SCALE = 1.4;
 // face-offs, in seconds: how long the puck falls, and how long after the drop a draw still counts
 export const DROP_FALL = 0.36, DRAW_WINDOW = 0.8;
+// Behind the goal line a goalie may only play the puck inside the trapezoid: half its width there, at this distance from center.
+export const TRAP = [3.67, 4.67];
+export const trapWidth = (z) => TRAP[0] + (TRAP[1] - TRAP[0]) * (Math.abs(z) - RINK.GOAL) / (RINK.L - RINK.GOAL);
 export const DEKE_TIME = 0.6;   // seconds a deke takes
 // how far over the stick is: 0 to 1 and back to 0, positive to his left
 export const dekeCut = (b) => (b.dekeT > 0 ? Math.sin((1 - b.dekeT / DEKE_TIME) * Math.PI) * b.dekeDir : 0);

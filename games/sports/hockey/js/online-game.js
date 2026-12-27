@@ -20,7 +20,7 @@ export function packState(M, guest, events, ack) {
     fo: M.phase === "faceoff" ? { x: r2(M.fo.x), z: r2(M.fo.z), drop: r2(M.fo.drop), dropped: M.fo.dropped, press: M.fo.press.map((t) => (t === null ? null : r2(t))), early: M.fo.early || [0, 0] } : null,
     b: M.bodies.map((b) => [b.on && b.p ? M.teams[b.side].roster.indexOf(b.p) : -1, r2(b.x), r2(b.z), r2(b.vx), r2(b.vz), r2(b.face),
       ACTS.indexOf(b.act?.k || ""), b.act ? r2(b.act.t) : 0, b.act?.off ? r2(b.act.off) : 0, b.act?.hi ? 1 : 0, r2(b.wind), r2(b.down), r2(b.dekeT), b.dekeDir, r2(b.blockT), b.holdHigh ? 1 : 0, r2(b.fell || 0),
-      b.sprint ? 1 : 0, b.p ? Math.round((M.energy[b.p.id] ?? 1) * 50) / 50 : 0, b.ot ? 1 : 0, b.slap ? 1 : 0, r2(b.swing || 0), b.act?.v || 0, b.fly ? 1 : 0, r2(b.passT)]),
+      b.sprint ? 1 : 0, b.p ? Math.round((M.energy[b.p.id] ?? 1) * 50) / 50 : 0, b.ot ? 1 : 0, b.slap ? 1 : 0, r2(b.swing || 0), b.act?.v || 0, b.fly ? 1 : 0, r2(b.passT), b.play ? 1 : 0]),
     p: [r2(p.x), r2(p.y), r2(p.z), r2(p.vx), r2(p.vy), r2(p.vz), p.owner, p.side, p.pass ? p.pass.to : -2],
     ev: events,
   };
@@ -41,7 +41,7 @@ export class Mirror extends SnapshotBuffer {
       [, b.x, b.z, b.vx, b.vz, b.face] = a;
       b.act = a[6] ? { k: ACTS[a[6]], t: a[7], off: a[8], hi: !!a[9], v: a[22] || 0 } : null;
       [b.wind, b.down, b.dekeT, b.dekeDir, b.blockT] = a.slice(10, 15);
-      b.holdHigh = !!a[15]; b.fell = a[16]; b.sprint = !!a[17]; b.ot = a[19] ? {} : null; b.slap = !!a[20]; b.swing = a[21] || 0; b.fly = !!a[23]; b.passT = a[24] ?? -1;
+      b.holdHigh = !!a[15]; b.fell = a[16]; b.sprint = !!a[17]; b.ot = a[19] ? {} : null; b.slap = !!a[20]; b.swing = a[21] || 0; b.fly = !!a[23]; b.passT = a[24] ?? -1; b.play = !!a[25];
       if (b.on) M.energy[b.p.id] = a[18];
     });
     this.puck(s.p);

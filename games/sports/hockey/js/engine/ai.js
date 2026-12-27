@@ -28,7 +28,7 @@ function shotQuality(M, b) {
   const lane = M.laneOpen(b, 0, A * GOAL, b.side);
   q *= 0.5 + 0.5 * lane;
   const g = M.goalie(1 - b.side);
-  if (M.pulled[1 - b.side]) q = lane > 0.3 ? 1.5 : 0.2;
+  if (M.pulled[1 - b.side] || !M.atNet(g, 5)) q = lane > 0.3 ? 1.5 : 0.2;
   else q += clamp(Math.abs(g.x - (b.x * 0.25)) - 0.6, 0, 1) * 0.5; // he's still coming across
   return q;
 }
@@ -172,8 +172,8 @@ export function receive(M, b, dt) {
 }
 
 // ---------------------------------------------------------------- nobody has it
-function meet(M, b) {
-  const p = M.puck, v = M.topSpeed(b);
+function meet(M, b, v = M.topSpeed(b)) {
+  const p = M.puck;
   let x = p.x, z = p.z;
   for (let t = 0; t < 2.4; t += 0.15) {
     const k = (1 - Math.exp(-0.25 * t)) / 0.25;
@@ -266,7 +266,7 @@ function support(M, b, o, dt) {
 function defend(M, b, o, dt) {
   const A = M.att(b.side), D = M.diff(b.side), T = M.teams[b.side], ou = o.z * A;
   if (offsideNow(M, b, A) && !M.off[b.side] && ou < BLUE && b.k > 2) { /* a defenseman caught up ice still has to get back */ }
-  if (M.isG(o)) { const s = spot(M, b, A, o.x, o.z, false); return M.skateTo(b, s.x, s.z, false, dt, 0.8); }
+  if (M.isG(o) && !o.play) { const s = spot(M, b, A, o.x, o.z, false); return M.skateTo(b, s.x, s.z, false, dt, 0.8); }
   const mine = M.skaters(b.side).filter((q) => q.down <= 0 && !q.change);
   const net = { x: 0, z: -A * GOAL };
   const cost = (q) => {
@@ -314,6 +314,7 @@ function pressurePuck(M, b, o, D, T, dt, net, A) {
   ai.t = 0.14 + M.rng() * 0.12;
   const r = M.rng();
   const behind = (o.x - b.x) * Math.sin(o.face) + (o.z - b.z) * Math.cos(o.face) > 0.6;
+  if (M.isG(o)) { if (dp < 1.75 && r < 0.4 * D.poke) M.poke(b); return; }     // nobody hits a goalie
   if (o.wind > 0.25 && d < 5 && nd > 8 && M.rng() < 0.2) return M.block(b);
   if (d < 2.3 && !behind && r < 0.14 + T.style.hit * 0.24 + (b.p.r.chk - 70) * 0.003) return M.check(b);
   if (dp < 1.75 && r < (behind ? 0.16 : 0.4) * D.poke) return M.poke(b);
@@ -349,16 +350,19 @@ export function thinkGoalie(M, g, dt) {
   const p = M.puck, A = M.att(g.side), gs = -A, D = M.diff(g.side), r = g.p.r;
   g.wind = -1; g.fly = false;
   if (p.owner === g.i) return hold(M, g, dt, A);
+  if (g.ai.go = M.phase === "live" && p.owner < 0 && fetch(M, g, dt, gs)) return;
   // where the puck is about to be, in front of his goal line
   const o = M.owner(), lead = 0.06;
   const px = p.x + p.vx * lead, pz = p.z + p.vz * lead, ahead = GOAL - pz * gs;
   let x, z;
+  if (ahead < 0.3 && !M.atNet(g, 4.5)) return toSpot(M, g, Math.sign(px || 1) * 0.8, gs * (GOAL - 0.8), dt);
   if (ahead < 0.3) { x = clamp(px, -1, 1) * 0.82; z = gs * (GOAL - 0.5); } // behind the net: hug the post
   else {
     const d = Math.hypot(px, ahead);
     let out = clamp(0.7 + d * 0.075, 0.7, 2.1);
     if (M.phase === "shootout") out = clamp(0.8 + (d - 4) * 0.28, 0.7, 4.2);
     else if (o && o.side !== g.side && d < 20 && d > 5 && breakaway(M, o, A)) out = clamp(d * 0.2, 1, 3);
+    if (!M.atNet(g, 4.5)) return toSpot(M, g, 0, gs * (GOAL - 1.2), dt);      // hurry back
     x = px / d * out; z = gs * (GOAL - Math.max(0.5, ahead / d * out));
   }
   // slides across on a cross-ice pass, but only so fast
@@ -374,8 +378,55 @@ export function thinkGoalie(M, g, dt) {
 }
 const breakaway = (M, o, A) => !M.skaters(1 - o.side).some((b) => (o.z - b.z) * A > 0.5 && Math.abs(b.x - o.x) < 7);
 
+// Skates there, around the net if it's in the way.
+function toSpot(M, g, x, z, dt) {
+  const s = g.z < 0 ? -1 : 1, behind = (q) => q * s > GOAL - 0.3;
+  if (behind(z) !== behind(g.z) && Math.abs(g.x) < NET_W + 0.75 || (behind(z) !== behind(g.z) && Math.abs(x) < NET_W + 0.75 && Math.abs(Math.abs(g.z) - GOAL - 0.4) > 1.6)) {
+    x = Math.sign(Math.abs(g.x) > 0.3 ? g.x : x || 1) * (NET_W + 0.95); z = behind(g.z) ? s * Math.max(GOAL + 1.5, Math.abs(g.z)) : s * (GOAL - 0.6);
+    if (Math.abs(g.x) > NET_W + 0.5) z = s * (GOAL + 0.4);
+  }
+  const dx = x - g.x, dz = z - g.z, d = Math.hypot(dx, dz) || 1, k = Math.min(1, d / 0.7) / d;
+  M.moveGoalie(g, dx * k, dz * k, 6.4, dt);
+}
+// A loose puck he can get to well before anyone on the other team, like a dump-in behind his net: he goes out for it.
+function fetch(M, g, dt, gs) {
+  const p = M.puck, sp = Math.hypot(p.vx, p.vz);
+  if (p.z * gs < GOAL - 15 || (p.shot && sp > 9) || p.y > 0.8 || g.noTake > 0) return false;
+  const m = meet(M, g, 5.6), was = g.ai.go;
+  if (m.t > 2.4 || m.z * gs < GOAL - 9 || !M.canPlay(g.side, m.x, m.z) || (M.atNet({ x: m.x, z: m.z }) && !was)) return false;
+  const first = (side) => Math.min(9, ...M.skaters(side).filter((b) => b.down <= 0 && !b.change).map((b) => meet(M, b).t));
+  if (first(1 - g.side) < m.t + (was ? 0.5 : 1.1) || first(g.side) < m.t - 0.3) return false;
+  toSpot(M, g, m.x, m.z, dt);
+  return true;
+}
+// The puck is on his stick: he finds a teammate, or sends it around the boards when somebody is coming.
+function playPuck(M, g, dt, A) {
+  const gs = -A, p = M.puck;
+  let near = 99, foe = null;
+  for (const o of M.skaters(1 - g.side)) { const d = dist(o.x, o.z, g.x, g.z); if (d < near) { near = d; foe = o; } }
+  const out = g.ai.outlet, clear = () => { g.play = false; g.ai.outlet = null; g.noTake = 0.6; };
+  if (M.atNet(g) && near < 4) { g.play = false; g.holdT = 0.2; return; }        // too close: he covers it
+  if (g.holdT > 0.4 || out) {
+    let best = null, bs = near < 6 ? 0.2 : 0.4;
+    for (const b of M.skaters(g.side)) {
+      if (b.down > 0 || b.change) continue;
+      const t = M.leadPass(g, b), d = dist(g.x, g.z, t.x, t.z);
+      // not off the back of his own net
+      const k = (gs * GOAL - g.z) / (t.z - g.z), cross = g.x + (t.x - g.x) * k;
+      if (d > 26 || d < 2 || (Math.abs(g.z) > GOAL && k > 0 && k < 1 && Math.abs(cross) < NET_W + 0.6)) continue;
+      const s = M.laneOpen(g, t.x, t.z, g.side) - M.pressure(b) * 0.6 - d * 0.01;
+      if (s > bs) { bs = s; best = { b, ...t }; }
+    }
+    if (best) { clear(); return M.pass(g, best); }
+    if (near < 5 || g.holdT > 2.2) { const sx = Math.abs(g.x) > 1 ? Math.sign(g.x) : foe && foe.x > 0 ? -1 : 1; clear(); return M.dump(g, sx * W, gs * (GOAL - 9), 23); }
+  }
+  M.moveGoalie(g, 0, 0, 0, dt);
+  g.face = turnToward(g.face, Math.atan2(-g.x * 0.2 + Math.sign(g.x || 1) * (Math.abs(p.z) > GOAL ? 1 : 0), A), dt * 5);
+}
+
 function hold(M, g, dt, A) {
   g.holdT += dt;
+  if (g.play) return playPuck(M, g, dt, A);
   g.vx *= 0.8; g.vz *= 0.8;
   let near = 99;
   for (const o of M.skaters(1 - g.side)) near = Math.min(near, dist(o.x, o.z, g.x, g.z));

@@ -1,7 +1,7 @@
 // Canvas pictures for the hockey game: ice, boards, jerseys, the scoreboard.
 import * as THREE from "three";
 import { contrastText, drawLogo } from "../../../football/js/render/textures.js";
-import { RINK } from "../engine/data.js";
+import { RINK, TRAP } from "../engine/data.js";
 
 export function canvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
 export function texture(c, aniso = 8) {
@@ -66,7 +66,7 @@ export function iceTexture(home, style = "classic", big = true) {
   for (const s of [-1, 1]) {      // creases and the trapezoid
     g.shadowColor = S.crease; g.fillStyle = S.crease; g.beginPath(); g.arc(X(0), Z(s * GOAL), RINK.CREASE * k, s > 0 ? Math.PI : 0, s > 0 ? 0 : Math.PI); g.fill();
     g.strokeStyle = S.red; g.shadowColor = S.red; g.lineWidth = 0.06 * k; g.stroke();
-    g.beginPath(); for (const a of [-1, 1]) { g.moveTo(X(a * 3.67), Z(s * GOAL)); g.lineTo(X(a * 4.67), Z(s * L)); } g.stroke();
+    g.beginPath(); for (const a of [-1, 1]) { g.moveTo(X(a * TRAP[0]), Z(s * GOAL)); g.lineTo(X(a * TRAP[1]), Z(s * L)); } g.stroke();
   }
   g.strokeStyle = S.red; g.beginPath(); g.arc(X(W), Z(0), 3.33 * k, Math.PI / 2, Math.PI * 1.5); g.stroke();
   return texture(c, 16);

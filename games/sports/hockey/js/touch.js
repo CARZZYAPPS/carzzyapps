@@ -12,6 +12,9 @@ const SETS = {
   face: [B("shoot", "Draw", "main")],
   goalie: [B("shoot", "Poke", "main"), B("deke", "Dive", "s2"), B("check", "Cover", "s3"), B("fly", "Down", "s5", "hold"), B("goalie", "Skaters", "s4")],
   hold: [B("pass", "Pass", "main", "hold: fast"), B("saucer", "Saucer", "s1"), B("check", "Cover", "s3"), B("goalie", "Skaters", "s4")],
+  // out of his net, with the puck and without it
+  carry: [B("pass", "Pass", "main", "hold: fast"), B("saucer", "Saucer", "s1"), B("check", "Clear", "s3"), B("goalie", "Skaters", "s4")],
+  roam: [B("shoot", "Poke", "main"), B("goalie", "Skaters", "s4")],
   crease: [B("shoot", "Poke", "main"), B("deke", "Dive", "s2"), B("fly", "Down", "s5", "hold")],
   solo: [B("shoot", "Shoot", "main", "2x: slap"), B("deke", "Deke", "s2")],
 };
@@ -38,7 +41,7 @@ export class TouchControls {
     if (M.phase === "faceoff") return M.ctrl[side] === side * 6 ? "face" : "none";
     const c = M.ctrl[side] >= 0 ? M.bodies[M.ctrl[side]] : null;
     if (!c || !["live", "shootout"].includes(M.phase)) return "none";
-    if (M.isG(c)) return M.phase === "shootout" ? "crease" : M.owner() === c ? "hold" : "goalie";
+    if (M.isG(c)) return M.phase === "shootout" ? "crease" : M.owner() === c ? (c.play && !M.atNet(c) ? "carry" : "hold") : M.atNet(c, 4.2) ? "goalie" : "roam";
     if (M.phase === "shootout") return "solo";
     const o = M.owner();
     if (o === c) return "puck";

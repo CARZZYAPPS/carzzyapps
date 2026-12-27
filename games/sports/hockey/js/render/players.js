@@ -255,7 +255,9 @@ export class PlayerModel {
       if ((a?.k === "cheer" && k > 0) || celebrate > 0) { blade.set(-0.6, 2.5, 0.3); butt.set(-0.4, 1.7, 0.3); P.glove = [0.45, 2.1 + Math.sin(time * 9) * 0.1, 0.15]; P.pitch = 0.1; P.headX = -0.2; P.hop = 0; P.kneel = null; }
       P.grip = 0.6;
       const shuffle = Math.sin(time * 14) * Math.min(1, Math.abs(side) / 3) * 0.16;
-      L = { x: -0.75, z: 0.2 + shuffle, kn: 0.86 }; R = { x: -0.75, z: 0.2 - shuffle, kn: 0.86 };
+      // skating somewhere instead of shuffling in his net
+      this.away = fwd > 2.6 && !b.fly || (this.away && fwd > 1.6);
+      if (!this.away) { L = { x: -0.75, z: 0.2 + shuffle, kn: 0.86 }; R = { x: -0.75, z: 0.2 - shuffle, kn: 0.86 }; }
       if (a?.k === "save") {
         const u = Math.min(1, k / 0.1) * (k > 0.55 ? Math.max(0.3, 1 - (k - 0.55) / 0.2) : 1), off = THREE.MathUtils.clamp(a.off || 0, -1, 1);
         quick = 32;
@@ -271,7 +273,8 @@ export class PlayerModel {
         if (d > 0) { P.glove = [1.0, 0.62, 0.3]; blade.set(-0.1, 0, 0.8); butt.set(-0.2, 0.85, 0.4); } else { blade.set(-1.35, 0, 0.35); butt.set(-0.5, 0.7, 0.3); P.glove = [0.3, 0.95, 0.45]; }
       }
       if (a?.k === "poke") { blade.z = 1.5; blade.y = 0; butt.z = 0.75; P.pitch = 0.85; quick = 26; }
-      if (has) { P.glove = [0.2, 1.05, 0.42]; P.fly = b.holdHigh ? 0 : 0.8; }
+      if (has && b.play) { P.single = false; if (!a) { blade.set(-0.3, 0, 0.95); butt.set(0.1, 1.0, 0.36); } }     // both hands on the stick
+      else if (has) { P.glove = [0.2, 1.05, 0.42]; P.fly = b.holdHigh ? 0 : 0.8; }
     }
     if (b.down > 0) {               // knocked over
       if (!this.wasDown) { this.wasDown = true; this.fallT = 0; const rel = (b.fell ?? 0) - b.face; this.fallDir = [Math.cos(rel), Math.sin(rel)]; }

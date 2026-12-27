@@ -151,7 +151,8 @@ export class Hud {
       mate: pro ? [["SPACE", "one-timer as the pass arrives"], ["RIGHT CLICK", "call for the pass"], ["C", "change lines"]] : [["SPACE", "one-timer as the pass arrives"], ["C", "change lines"]],
       defend: [["SPACE", "poke check"], ["F", "body check"], ["Q", "block a shot"], pro ? null : ["RIGHT CLICK", "switch player"], ["SHIFT", "sprint"], ["C", "change lines"], pro ? null : ["X", "play in net"]],
       face: [["SPACE", "win the draw, as soon as the puck drops"]], goalie: [["SHIFT", "hold: butterfly"], ["Q", "dive left"], ["E", "dive right"], ["SPACE", "poke check"], ["F", "cover the puck"], ["X", "back to the skaters"]],
-      hold: [["RIGHT CLICK", "pass it out"], ["CTRL + RIGHT CLICK", "saucer pass"], ["F", "hold on for a face-off"], ["X", "back to the skaters"]], crease: [["SHIFT", "hold: butterfly"], ["Q", "dive left"], ["E", "dive right"], ["SPACE", "poke check"]], solo: [["SPACE", "shoot (twice fast: slap shot)"], ["Q", "deke left"], ["E", "deke right"]],
+      hold: [["RIGHT CLICK", "pass it out"], ["CTRL + RIGHT CLICK", "saucer pass"], ["F", "hold on for a face-off"], ["X", "back to the skaters"]],
+      carry: [["RIGHT CLICK", "pass"], ["CTRL + RIGHT CLICK", "saucer pass"], ["F", "clear it down the ice"], ["SHIFT", "sprint"]], roam: [["SHIFT", "sprint"], ["SPACE", "poke check"], ["X", "back to the skaters"]], crease: [["SHIFT", "hold: butterfly"], ["Q", "dive left"], ["E", "dive right"], ["SPACE", "poke check"]], solo: [["SPACE", "shoot (twice fast: slap shot)"], ["Q", "deke left"], ["E", "deke right"]],
     }[ctx];
     show(E.hint, L);
     if (L) mount(E.hint, L.filter(Boolean).map(([k, t]) => h("div", null, kbd((mouse && MOUSE_KEYS[k]) || k), " ", t)));
