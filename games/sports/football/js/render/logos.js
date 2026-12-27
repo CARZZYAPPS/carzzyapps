@@ -670,6 +670,23 @@ export const EMBLEMS = [
     line(g, "M26 -4L38 -3M28 0L36 0", C.b, 1.8);
     poly(g, [[-14, -6], [2, 2], [-6, 6], [4, 14], [-8, 14], [-2, 24], [-16, 14]], C.b);
   } },
+  { id: "wave", name: "Wave", draw(g, C) {
+    // a breaking wave: the back, the hollow under the lip, streaks up its face, foam on the crest
+    const body = "M-50 40C-44 4 -28 -40 8 -44C32 -46 47 -30 45 -8C40 -20 30 -25 20 -22C6 -18 0 -4 6 10C13 26 32 30 50 24L50 40C30 52 -28 52 -50 40Z";
+    path(g, body, C.a);
+    g.save(); g.clip(new Path2D(body));
+    path(g, "M20 -22C2 -24 -14 -6 -10 16C-7 32 8 42 30 42L52 38L50 24C32 30 13 26 6 10C0 -4 6 -18 20 -22Z", C.b);
+    line(g, "M-40 38C-36 8 -20 -26 8 -34M-28 42C-28 14 -14 -14 6 -26M-14 44C-20 24 -14 4 -6 -8", C.l, 3.4);
+    line(g, "M-2 18C2 32 18 38 40 34", C.l, 3);
+    g.restore();
+    // foam: fingers curling off the lip
+    path(g, "M-14 -36C-8 -48 6 -53 18 -50C32 -50 44 -42 48 -29C53 -22 53 -12 47 -4C48 -10 46 -14 43 -16C43 -8 39 -2 33 1C36 -6 35 -12 32 -16C29 -10 24 -7 18 -7C23 -11 25 -16 24 -21C18 -20 13 -18 9 -14C11 -22 16 -28 22 -30C10 -36 -2 -38 -14 -36Z", C.w);
+    line(g, "M20 -42C30 -40 37 -34 40 -25", C.l, 2.6);
+    // spray and the sea in front
+    for (const [x, y, r] of [[30, 9, 2.6], [41, 6, 2], [23, 2, 1.8], [-24, -38, 2.6], [-32, -28, 1.8]]) circle(g, x, y, r, C.w);
+    path(g, "M-54 34C-46 26 -36 28 -30 35C-22 42 -14 40 -8 34C0 28 10 30 16 36C24 42 32 38 38 33C44 29 50 30 54 33C50 46 28 53 0 53C-28 53 -50 46 -54 34Z", C.w);
+    path(g, "M-49 42C-42 36 -36 38 -30 43C-20 49 -12 46 -6 42C2 37 8 40 14 44C24 49 34 45 48 40C40 49 20 53 0 53C-22 53 -40 50 -49 42Z", C.a);
+  } },
   { id: "letters", name: "Letters", draw: null },
 ];
 
@@ -689,7 +706,7 @@ export const DEFAULT_LOGOS = {
   SA: { shape: "none", emblem: "snake" },
   SEA: { shape: "seal", emblem: "orca" },
   PHX: { shape: "none", emblem: "scorpion" },
-  // a picture logo that ships with the game (see BUILTIN_PREFIX)
+  // a picture logo that ships with the game (see isBuiltinLogoUrl)
   TWI: { shape: "none", emblem: "upload", url: "/games/sports/football/img/boca-twisters.png" },
   ATL: { shape: "shield", emblem: "flame" },
   KC: { shape: "circle", emblem: "bolt" },
@@ -703,8 +720,7 @@ export function isUploadedLogoUrl(url) {
   return typeof url === "string" && url.length < 400 && url.startsWith(UPLOAD_PREFIX) && !/[\s"'<>\\]/.test(url);
 }
 // Clubs' own picture logos, served with the game.
-const BUILTIN_PREFIX = "/games/sports/football/img/";
-export const isBuiltinLogoUrl = (url) => typeof url === "string" && url.startsWith(BUILTIN_PREFIX) && /^[\w/.-]+\.png$/.test(url);
+export const isBuiltinLogoUrl = (url) => typeof url === "string" && /^\/games\/sports\/(football|hockey)\/img\/[\w-]+\.png$/.test(url);
 export const BUILTIN_LOGO_URLS = Object.values(DEFAULT_LOGOS).filter((l) => isBuiltinLogoUrl(l.url)).map((l) => l.url);
 
 const images = new Map(); // url -> { img, ready, promise }
@@ -730,7 +746,7 @@ export const logoImageReady = (url) => !!images.get(url)?.ready;
 export function logoOf(team) {
   const l = team.logo || DEFAULT_LOGOS[team.id] || {};
   const shape = SHAPES.some((s) => s.id === l.shape) ? l.shape : "circle";
-  if (l.emblem === "upload" && (isUploadedLogoUrl(l.url) || (!team.logo && isBuiltinLogoUrl(l.url)))) return { shape, emblem: "upload", url: l.url };
+  if (l.emblem === "upload" && (isUploadedLogoUrl(l.url) || isBuiltinLogoUrl(l.url))) return { shape, emblem: "upload", url: l.url };
   return { shape, emblem: EMBLEM_BY_ID[l.emblem] ? l.emblem : "letters" };
 }
 

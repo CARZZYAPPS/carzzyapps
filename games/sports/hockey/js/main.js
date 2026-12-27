@@ -65,6 +65,12 @@ class App {
     document.addEventListener("visibilitychange", () => { if (document.hidden) this.booth.hush(); if (document.hidden && this.mode === "game" && !this.online) this.pause(); });
     addEventListener("pagehide", () => { this.booth.hush(); if (!this.room) return; if (this.online) this.room.send({ t: "bye" }); this.leaveOnline(); });
     setupFullscreen(); stopZoom();
+    // clubs' picture logos: what already shows them is drawn again once they've loaded
+    for (const { id, logo } of TEAMS) if (logo.url) loadLogoImage(logo.url).then((ok) => {
+      if (!ok) return;
+      if (["quick", "seasonNew", "hub"].includes(this.screens.cur)) this.screens.show(this.screens.cur);
+      if (this.mode === "menu" && this.match?.teams.some((t) => t.id === id)) this.startAttract();
+    });
     this.startAttract();
     this.screens.show("main");
     this.tick = this.tick.bind(this);
