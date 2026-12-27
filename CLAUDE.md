@@ -123,6 +123,7 @@
 
 ## Rhythm Runner track
 - Every 16 beats the track changes its bend, walls and scenery at random (`BENDS`, `sectionAt`, `updateTrack` in `games/Rhythm-Runner/game.js`). Bends are only drawn, in the vertex shaders: any new material in the tunnel must go through `bendable`/`bendAll`, or it won't follow the track.
+- Power-ups (`PICKUPS`, `placePickup`) appear at random, about one per 64-beat zone; more would make scores easier on the shared leaderboard. Each is drawn as a picture with its name under it (`iconTexture`), so a new one needs both.
 
 ## Realtime Database
 - Rules live in `database.rules.json` and are deployed by `.github/workflows/staff-roles.yml` (with `firestore.rules`). Deploying replaces every Realtime Database rule, so any new path must be added there. `lobbies` is Mastermind multiplayer; `footballRooms` is Football online multiplayer (`games/sports/football/js/online.js`).
