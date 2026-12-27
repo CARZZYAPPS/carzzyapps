@@ -30,7 +30,7 @@ var PROJECTS = [
     {
         id: 'rhythm-runner', img: '/images/rhythm-runner.jpg?v=2',
         title: 'Rhythm Runner', url: '/games/Rhythm-Runner/',
-        cats: ['games'], kind: 'Endless runner', isNew: true,
+        cats: ['games'], kind: 'Endless runner',
         desc: 'Ride a pulse of light through a 3D tunnel and play the soundtrack as you go: switch colors to pass gates and collect the melody note by note.',
         tags: ['3D', 'Built-in music', 'Mobile friendly']
     },
@@ -51,7 +51,7 @@ var PROJECTS = [
     {
         id: 'football', img: '/images/football.jpg?v=2',
         title: 'Football', url: '/games/sports/football/',
-        cats: ['games'], group: 'sports', kind: 'Sports', featured: true, isNew: true,
+        cats: ['games'], group: 'sports', kind: 'Sports', featured: true,
         desc: 'A 3D football game. Call plays, then lead your team through a season of the CFL, the Carzzy Football League.',
         featureDesc: 'Call plays, run, pass and kick in 3D. Play a quick game, play online with a friend, become a pro as one player, or lead your own team through a CFL season and try to win the Carzzy Cup.',
         tags: ['3D', 'Sports']
