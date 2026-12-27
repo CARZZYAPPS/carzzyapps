@@ -148,22 +148,25 @@ export function helmetGeometry(colors) {
 
 // ---- A goalie's mask: a shell around an open face, a steel cage over the opening and a plate at the back held on by straps.
 // Spots on it are said by how far around from straight ahead they are (out, 0 to PI) and which way (turn, 0 up, + his left).
-const MASK = { w: 0.127, up: 0.176, down: 0.158, front: 0.166, back: 0.15 };
-function onMask(out, turn, k = 1) {
+const MASK = { w: 0.125, up: 0.168, down: 0.166, front: 0.164, back: 0.152 };
+function onMask(out, turn, k = 1, plain = false) {      // plain: without the ridges
   const s = Math.sin(out), dx = s * Math.sin(turn), dy = s * Math.cos(turn), dz = Math.cos(out), low = Math.max(0, -dy);
-  // the jaw is narrower and the chin sticks out
-  const jaw = 1 - 0.3 * low ** 1.6, chin = 0.05 * ss(low, 0.3, 0.8) * Math.max(0, dz + 0.35);
-  return [dx * MASK.w * jaw * k, 0.012 + dy * (dy > 0 ? MASK.up : MASK.down) * k, (dz * (dz > 0 ? MASK.front : MASK.back) + chin) * k - 0.004];
+  const high = Math.max(0, dy), front = Math.max(0, dz), side = Math.sign(dx) * Math.abs(dx) ** 0.88;      // flat sides, not a ball
+  // the jaw is narrower and the chin sticks out; the forehead leans back
+  const jaw = (1 - 0.4 * low ** 1.5) * (1 - 0.1 * high ** 2), chin = 0.064 * ss(low, 0.25, 0.85) * Math.max(0, dz + 0.35) - 0.02 * ss(high, 0.4, 0.9) * front;
+  // a brow over the opening, a raised band over the top, and a front that stands out from the sides
+  if (!plain) k += 0.045 * Math.exp(-(((dy - 0.45) / 0.09) ** 2)) * ss(dz, 0.45, 0.8) + 0.045 * (1 - ss(Math.abs(dx), 0.15, 0.19)) * ss(high, 0.5, 0.7) + 0.05 * (1 - ss(out + 0.22 * dy, 1.12, 1.19)) * (1 - ss(high, 0.5, 0.75));
+  return [side * MASK.w * jaw * k, 0.012 + dy * (dy > 0 ? MASK.up : MASK.down) * k, (dz * (dz > 0 ? MASK.front : MASK.back) + chin) * k - 0.004];
 }
 // where the opening for his face ends, and where the front of the mask ends
-const opening = (turn) => { const c = Math.cos(turn), s = Math.abs(Math.sin(turn)); return 1 / ((s / 0.79) ** 2.6 + (Math.abs(c) / (c > 0 ? 0.36 : 0.56)) ** 2.6) ** (1 / 2.6); };
+const opening = (turn) => { const c = Math.cos(turn), s = Math.abs(Math.sin(turn)); return 1 / ((s / (0.78 - 0.12 * Math.max(0, -c))) ** 3 + (Math.abs(c) / (c > 0 ? 0.35 : 0.57)) ** 3) ** (1 / 3); };
 const rimOf = (turn) => 1.72 + 0.5 * ss(Math.cos(turn), -0.1, 0.8) - 0.12 * ss(-Math.cos(turn), 0.3, 1);
 // where a spot is on the painted picture (maskTexture); the corners of the picture are left white for everything that isn't painted
 export const MASK_R = 0.47;
 const PLAIN = [0.03, 0.03];
 
 export function maskGeometry(detail = 1) {
-  const M = new MeshBuilder(), fine = detail < 0.6 ? 0.6 : 1, n = Math.round(60 * fine), rows = Math.round(14 * fine), plain = () => PLAIN;
+  const M = new MeshBuilder(), fine = detail < 0.6 ? 0.6 : 1, n = Math.round(76 * fine), rows = Math.round(24 * fine), plain = () => PLAIN;
   const paint = (out, turn) => [0.5 + Math.sin(turn) * out / Math.PI * MASK_R, 0.5 + Math.cos(turn) * out / Math.PI * MASK_R];
   const turnOf = (j) => -(j / n) * TAU, white = "#ffffff", dark = "#0d0e11", steel = "#d3d9e0";
   // the shell; a rounded lip around the opening and at the back
@@ -184,13 +187,18 @@ export function maskGeometry(detail = 1) {
   }
   // holes to breathe through: over his forehead and beside his chin; and the clips that hold the cage
   const dot = (o, t, r, color, k = 1.0) => { const p = onMask(o, t, k); M.ball(p[0], p[1], p[2], r, r, r, { rows: 4, cols: 8, color, uv: plain }); };
+  const slot = (o, t, long, wide, lean = 0) => M.grid(4, 6, (i, j) => { const v = 1 - i / 2, u = (j / 3 - 1) * Math.sqrt(Math.max(0, 1 - v * v)); return onMask(o + v * long, t + u * wide + v * lean, 1.016); }, { color: dark, uv: plain });
   for (const s of [1, -1]) {
-    for (const [o, t] of [[1.02, 0.17], [1.18, 0.2], [1.02, 0.42], [1.18, 0.45]]) dot(o, s * t, 0.0052, dark, 0.985);
-    for (const o of [0.98, 1.12]) dot(o, s * 2.55, 0.005, dark, 0.985);
+    slot(1.06, s * 0.36, 0.1, 0.034, s * 0.03); slot(1.12, s * 0.56, 0.09, 0.034, s * 0.05);
+    slot(0.93, s * 2.62, 0.05, 0.026); slot(0.95, s * 2.8, 0.045, 0.024);
     for (const t of [0.55, 1.35, 2.3]) dot(opening(t) + 0.055, s * t, 0.0066, "#9aa1aa", 1.004);
   }
   // the cage stands off the opening. Two gaps for his eyes, closer bars below them.
-  const at = ([x, y]) => { const u = x / MASK.w, v = (y - 0.012) / (y > 0.012 ? MASK.up : MASK.down), low = Math.max(0, -v); return [x, y, MASK.front * Math.sqrt(Math.max(0.05, 1 - u * u - v * v)) + 0.05 * ss(low, 0.3, 0.8) + 0.009]; };
+  const at = ([x, y]) => {      // the spot on the shell's curve straight behind (x, y), by getting closer to it step by step
+    let u = x / MASK.w, v = (y - 0.012) / MASK.up, p;
+    for (let i = 0; i < 14; i++) { const d = Math.min(0.98, Math.hypot(u, v)); p = onMask(Math.asin(d), Math.atan2(u, v), 1, true); u += (x - p[0]) / MASK.w * 0.8; v += (y - p[1]) / MASK.up * 0.8; }
+    return [x, y, p[2] + 0.015];
+  };
   const bar = (pts, r = 0.0027) => { const list = []; for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 4; k++) list.push(at([0, 1].map((c) => pts[i][c] + (pts[i + 1][c] - pts[i][c]) * k / 4))); list.push(at(pts.at(-1))); M.bar(list, r, { rows: list.length * 2, cols: 6, color: steel, uv: plain }); };
   const edge = (t) => { const p = onMask(opening(t) + 0.035, t); return [p[0], p[1]]; };
   bar([...Array(25)].map((_, i) => edge(i / 24 * TAU)), 0.0038);
