@@ -9,7 +9,7 @@
 import { Booth as Base, CHAT, LIVE, RESULT, BIG } from "./booth.js";
 import { CAL, DUKE, TALK, PLAYERS, CLUBS, HOME, AWAY, fillLine } from "./commentary-lines.js";
 
-const VERSION = 4; // change it when the recordings change
+const VERSION = 5; // change it when the recordings change
 export const BOOTH = { cal: "Chip Gallagher", duke: "Tank Kowalski" };
 
 export class Booth extends Base {
@@ -24,6 +24,7 @@ export class Booth extends Base {
     this.touch = { p: "", n: 0 }; // who has had the ball, how many plays in a row
     this.misses = [0, 0];   // each team's incomplete passes in a row
     this.sacks = 0; this.turnovers = 0; this.down = 0;
+    this.time = { q: 0, max: 0 };   // this quarter, the most time they've seen on its clock, and what they've said about it
   }
 
   // the yard line the ball is on, as people say it (1 to 50)
@@ -43,6 +44,28 @@ export class Booth extends Base {
   // ---------------------------------------------------------------- the events
   on_coin(e) { this.say(RESULT, this.cal({ t: e.winner }, "coin")); }
 
+  // How much is left, said as they line up: once it's getting late, in the last minute, and before what may be the
+  // last play. Null most of the time. A quarter that starts with less than that isn't "getting late" yet.
+  late(P) {
+    const m = this.m, q = m.quarter, c = m.clock, T = this.time;
+    if (P.isPAT || P.isTwoPt || m.patPending || c <= 0) return null;
+    const mark = (k, at) => { if (c > at || T[k] || T.max <= at * 1.2) return false; T[k] = true; return true; };
+    const by = m.teams[P.off].score - m.teams[1 - P.off].score;
+    if (q === 1 || q === 3) {
+      const o = q === 1 ? "first" : "third";
+      if (mark("last", 8)) return [this.cal({}, "quarterLast")];
+      return c > 15 && mark("minute", 60) ? [this.cal({ o }, "quarterLate")] : null;
+    }
+    const half = q === 2;
+    if (mark("last", 9)) return half ? [this.cal({}, "!halfLast")] : Math.abs(by) <= 8 && by <= 0 ? [this.cal({}, "!gameLast")] : null;
+    if (c > 12 && mark("minute", 60)) {
+      T.two = true;
+      if (half) return [this.cal({}, "halfMinute"), this.odds(0.5) && this.duke("halfMinute")];
+      return Math.abs(by) <= 8 ? [this.cal({}, "!gameMinute"), this.odds(0.6) && this.duke("gameMinute")] : [this.cal({}, "gameMinuteFar")];
+    }
+    return c > 75 && mark("two", 119.5) ? [this.cal({}, half ? "halfTwo" : "gameTwo")] : null;     // short quarters have no two-minute warning
+  }
+
   // Lined up: the down and distance, or the kick coming up.
   on_setup(e) {
     const m = this.m, P = m.play;
@@ -50,6 +73,12 @@ export class Booth extends Base {
     this.dropped = false; this.breakaway = null; this.fgSaid = false;
     const t = P.off;
     this.down = 0;
+    const late = e.kind === "punt" || e.kind === "fg" ? null : this.late(P);
+    if (late) {
+      if (e.kind !== "kickoff") this.down = m.down;
+      this.say(RESULT, { ...late[0], soon: 6, clock: true }, late[1]);
+      return;
+    }
     if (e.kind === "kickoff") { if (this.odds(0.5)) this.say(LIVE, this.cal({ t }, "kickoff")); return; }
     if (e.kind === "punt") { this.say(LIVE, this.cal({ t }, "punting")); return; }
     if (e.kind === "fg") {
@@ -72,7 +101,7 @@ export class Booth extends Base {
     // the play is on: whatever is left about the last one can be cut off, but they do finish
     // what they were chatting about
     if (this.cur && this.cur.pri < BIG) this.cur.pri = CHAT;
-    this.queue = this.queue.filter((l) => l.pri === BIG || l.talk);
+    this.queue = this.queue.filter((l) => l.pri === BIG || l.talk || l.clock);
   }
 
   on_throw(e) {
@@ -118,7 +147,7 @@ export class Booth extends Base {
   }
 
   on_timeout(e) { this.say(RESULT, this.cal({ t: e.team }, "timeout")); }
-  on_twomin() { this.say(RESULT, this.cal({}, "twoMin"), this.duke("twoMin")); }
+  on_twomin() { this.time.two = true; this.say(RESULT, this.cal({}, "twoMin"), this.duke("twoMin")); }
   on_injury(e) { this.injury = e.name.replace(/^\S+\s/, ""); }
   on_xf(e) {
     if (e.on) this.say(CHAT, this.cal({ p: e.who }, "zoneIn"), this.odds(0.5) && this.duke("zone"));
@@ -126,6 +155,7 @@ export class Booth extends Base {
   }
 
   on_quarter(e) {
+    this.queue = this.queue.filter((l) => !l.clock);   // too late to say it's ending
     if (this.m.phase === "final") return;
     if (e.q === 2) this.say(RESULT, this.cal({}, "half"), this.score(), this.halfTalk());
     else if (e.q >= 4) this.say(BIG, this.cal({}, "!overtime"));
@@ -244,6 +274,8 @@ export class Booth extends Base {
   // A runner in the open with nobody ahead of him: once per play.
   watch() {
     const m = this.m, P = m.play, r = m.ball.holder;
+    if (m.quarter !== this.time.q) this.time = { q: m.quarter, max: 0 };
+    this.time.max = Math.max(this.time.max, m.clock);
     if (m.phase !== "live" || !P || !r || this.breakaway === P.losZ || r === P.passer && !P.crossedLOS) return;
     const y = m.yfog(r.team, r.z), dir = m.dir[r.team];
     if (y < 45 || y > 88 || r.vz * dir < 4) return;

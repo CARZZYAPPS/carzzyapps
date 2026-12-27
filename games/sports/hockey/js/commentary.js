@@ -11,7 +11,7 @@ import { CAL, DUKE, TALK, PLAYERS, CLUBS, HOME, AWAY, fillLine } from "./comment
 import { RINK } from "./engine/data.js";
 import { FOULS } from "./engine/match.js";
 
-const VERSION = 6; // change it when the recordings change
+const VERSION = 7; // change it when the recordings change
 export const BOOTH = { cal: "Sully Donovan", duke: "Frankie Monroe" };
 
 const NOW = 0.8, SOON = 1.6;    // seconds a call about the puck can wait before it's old news
@@ -105,11 +105,26 @@ export class Booth extends Base {
     else if (back === 1 && u > 0 && u < RINK.BLUE + 3 && this.now - this.oddAt > 60 && m.skaters(o.side).some((b) => b !== o && b.z * A > u - 4)) { this.oddAt = this.now; this.result(this.cal({}, "!odd")); }
   }
 
+  // The game clock runs fast, so what's left is also counted in real seconds: that's how long they have to say it.
+  real(clock = this.m.clock) { return clock / (this.m.rate || 1); }
+
+  // Every period: when it's getting late, the last minute, and the last few seconds.
   watchClock() {
     const m = this.m, was = this.clock, now = this.clock = m.clock, close = Math.abs(m.score[0] - m.score[1]) <= 1;
-    if (m.period !== 3) return;
+    const passed = (at) => was > at && now <= at, o = ["", "first", "second"][m.period], end = 4.5 * (m.rate || 1);
+    if (passed(end) && (m.period !== 3 || close)) {
+      const line = this.zone && this.zone === m.att(m.puck.owner >= 0 ? m.bodies[m.puck.owner].side : m.puck.side) ? this.cal({}, "!hurry") : m.period < 3 && this.cal({}, "runsOut");
+      if (line) this.say(RESULT, { ...line, soon: 1.2 });
+    }
+    if (o) {
+      if (passed(120)) this.say(RESULT, { ...this.cal({ o }, "periodLate"), soon: 4 }, this.real() > 14 && this.odds(0.5) && this.duke("periodLate"));
+      if (passed(60) && this.real() > 7) this.say(RESULT, { ...this.cal({ o }, "periodMinute"), soon: 2.5 });
+      return;
+    }
+    if (m.period > 3) { if (!m.cfg?.playoff && passed(60)) this.say(BIG, this.cal({}, "!minuteOT")); return; }
     for (const n of [5, 2]) if (was > n * 60 && now <= n * 60) this.result(this.cal({ n }, "under"));
     if (was > 60 && now <= 60 && close) this.say(BIG, this.cal({}, "!lastMinute"), this.odds(0.5) && this.duke("lastMinute"));
+    else if (passed(60)) this.say(RESULT, { ...this.cal({}, "minuteFar"), soon: 4 });
   }
 
   on_catch(e) {
@@ -175,6 +190,9 @@ export class Booth extends Base {
     if (e.first) return;
     if (this.pp >= 0 && this.m.onPP(this.pp)) { const t = this.pp; this.pp = -1; if (!this.cur) { this.say(RESULT, this.cal({ t }, "powerPlay"), this.adds("powerPlay")); return; } }
     if (this.cur || this.queue.length) return;
+    // a draw with next to nothing on the clock: that's all that matters
+    const n = [5, 10, 20, 30].find((x) => this.m.clock <= x);
+    if (n) { this.say(RESULT, this.cal({ n }, "seconds")); return; }
     const chat = this.chat();
     if (chat.length) this.say(RESULT, ...chat); else if (this.odds(0.6)) this.call({}, "faceoff");
   }
@@ -209,7 +227,7 @@ export class Booth extends Base {
   // Something to talk about at a whistle: a number worth knowing, or the two of them just talking.
   chat() {
     const m = this.m;
-    if (this.now < this.talkAt || !this.odds(0.7)) return [];
+    if (this.now < this.talkAt || this.real() < 12 || !this.odds(0.7)) return [];      // no stories as time runs out
     this.talkAt = this.now + 20;
     const saves = [0, 1].map((s) => { const g = !m.pulled[s] && m.goalie(s).p; return [g, g ? m.stats[g.id]?.sv || 0 : 0]; });
     const fact = (id, n, list, line) => { const k = list.find((x) => n >= x && n < x + 3); if (!k || this.told.has(id + k)) return null; this.told.add(id + k); return [line(k)]; };
