@@ -34,8 +34,8 @@ RATE = 24000
 TRIES = 4
 # names the model gets wrong: how to spell them so it says them right
 SAY = {"football": {}, "hockey": {
-    "Bauer": "Bower", "Beaulieu": "Bolyoo", "Belanger": "Belonjay", "Cote": "Cotay", "Delisle": "Duhleel", "Desjardins": "Dayjardan",
-    "Dubois": "Doobwah", "Gagne": "Gahnyay", "Lachance": "Lashonss", "Lafleche": "Laflesh", "Lavoie": "Lavwah", "Makela": "Mackella",
+    "Bauer": "Bower", "Beaulieu": "Boleyoo", "Belanger": "Belonjay", "Cote": "Cotay", "Delisle": "Duhleel", "Desjardins": "Dayjardan",
+    "Dubois": "Doobwah", "Gagne": "Gahnyay", "Lafleche": "Laflesh", "Lavoie": "Lavwah", "Makela": "Mackella",
     "Moreau": "Morrow", "Pelletier": "Peltyay", "Thibault": "Teebo", "Tremblay": "Tromblay",
 }}[GAME]
 
