@@ -140,7 +140,7 @@ export function refreshLeagueTeams(L) {
     if (twisters) updateTwisters(L, twisters, players);
     L.rosterRatingsVersion = ROSTER_RATINGS_VERSION;
   }
-  if (!L.twistersNumbers) { fixTwistersNumbers(L); L.twistersNumbers = 1; }
+  if (L.twistersNumbers !== 2) { fixTwistersNumbers(L); L.twistersNumbers = 2; }
   keepBaharSix(L);
   for (const p of L.fa || []) ensureAttrs(p);
   for (const p of L.draft?.prospects || []) ensureAttrs(p);
@@ -179,16 +179,14 @@ function updateTwisters(L, T, players) {
   T.starters = { ...fixedStarters(def.fixed, T.roster), ...T.starters };
 }
 
-// Once per saved season: David Wishnivetski wears 10 (Judah Frieden takes his 8).
-// A number the player has changed himself, or that someone else on the team wears, is left alone.
+// Once per saved season: for a short while David Wishnivetski wore 10 and Judah Frieden 8. This
+// gives them back 8 and 10, unless the player picked their numbers himself.
 function fixTwistersNumbers(L) {
   const R = teamById(L, "TWI")?.roster || [];
-  const real = (last) => R.find((p) => p.real && !p.custom && p.last === last);
-  const free = (n) => !R.some((p) => p.num === n);
+  const real = (last) => R.find((p) => p.real && !p.myNum && p.last === last);
   const david = real("Wishnivetski"), judah = real("Frieden");
-  if (david?.num === 8) {
-    if (judah?.num === 10) { judah.num = 8; david.num = 10; } else if (free(10)) david.num = 10;
-  }
+  if (david?.num !== 10) return;
+  if (judah?.num === 8) { judah.num = 10; david.num = 8; } else if (L.twistersNumbers === 1 && !R.some((p) => p.num === 8)) david.num = 8;
 }
 
 // Shlomo Bahar wears 6 on whatever team he's on, and anyone the game gave 6 there gets another
