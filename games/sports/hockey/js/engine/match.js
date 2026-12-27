@@ -23,6 +23,7 @@ const newLine = () => ({ g: 0, a: 0, sog: 0, hit: 0, blk: 0, pim: 0, toi: 0, fow
 const newTeamStats = () => ({ shots: 0, hits: 0, blocks: 0, fow: 0, pp: 0, ppo: 0, pim: 0, passes: 0, passOk: 0, takeaways: 0, posT: 0, breakaways: 0 });
 
 // Keeps a circle of radius r inside the boards. Returns the wall's normal if it touched.
+const LYING = 1.75;      // how far his head is from his skates when he's down
 export function insideRink(o, r = 0) {
   const w = W - r, l = L - r, c = R - r;
   const ax = Math.abs(o.x), az = Math.abs(o.z), sx = o.x < 0 ? -1 : 1, sz = o.z < 0 ? -1 : 1;
@@ -523,7 +524,13 @@ export class Match {
         const wide = b.diveT > 0 || b.act?.k === "dive" ? 0.3 : b.fly || b.smother || (b.act?.k === "save" && !b.act.hi) || this.puck.owner === b.i && !b.play ? 0.17 : 0;
         b.wide = (b.wide || 0) + clamp(wide - (b.wide || 0), -dt * 1.5, dt * 2.5);
       }
-      if (b.down > 0) { this.skate(b, 0, 0, false, dt); continue; }
+      if (b.down > 0) {
+        this.skate(b, 0, 0, false, dt);
+        // the rest of him stays inside the boards too
+        const q = { x: b.x + Math.sin(b.fell || 0) * LYING, z: b.z + Math.cos(b.fell || 0) * LYING }, x = q.x, z = q.z;
+        if (insideRink(q, 0.3)) { const ex = q.x - x, ez = q.z - z, k = Math.min(1, 6 * dt / (Math.hypot(ex, ez) || 1)); b.x += ex * k; b.z += ez * k; }
+        continue;
+      }
       if (dead) {
         if (b.act?.k === "cheer" && this.scorerBody >= 0 && !this.isG(b)) this.celebrate(b, dt);
         else if (b.act?.k === "bump") b.z += b.vz * dt;
@@ -846,8 +853,17 @@ export class Match {
     if (!had) { if (this.rng() < 0.4) this.foul(a, "interfere"); }
     else if (behind && this.rng() < 0.32) this.foul(a, wall ? "board" : "charge");
   }
+  // Which way he falls: the way he was hit, unless that would put him through the boards. Then he goes down along them.
+  fallWay(b, vx, vz) {
+    const h = Math.hypot(vx, vz) || 1, q = { x: b.x + vx / h * (LYING + 1), z: b.z + vz / h * (LYING + 1) }, n = insideRink(q, 0.3);
+    if (!n) return Math.atan2(vx, vz);
+    let s = -n.nz * vx + n.nx * vz;
+    if (Math.abs(s) < 0.5) s = -n.nz * Math.sin(b.face) + n.nx * Math.cos(b.face);
+    s = s < 0 ? -1 : 1;
+    return Math.atan2(-n.nz * s + n.nx * 0.2, n.nx * s + n.nz * 0.2);
+  }
   knock(b, vx, vz, t) {
-    b.down = t; b.vx = b.vx * 0.4 + vx; b.vz = b.vz * 0.4 + vz; b.wind = -1; b.act = null; b.ot = null; b.dekeT = 0; b.fell = Math.atan2(vx, vz);
+    b.down = t; b.vx = b.vx * 0.4 + vx; b.vz = b.vz * 0.4 + vz; b.wind = -1; b.act = null; b.ot = null; b.dekeT = 0; b.fell = this.fallWay(b, vx, vz);
     if (this.puck.owner === b.i) this.loose(b.vx * 0.6, b.vz * 0.6);
   }
   deke(b, dir) {

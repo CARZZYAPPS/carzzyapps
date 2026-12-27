@@ -20,6 +20,8 @@ import { clubTeam, teamFromPick, cleanOnlineTeam, teamsClash, lookOfPick } from 
 import { h, toast } from "../../football/js/ui/dom.js";
 import { fmtClock } from "../../football/js/engine/util.js";
 import { setupFullscreen } from "../../football/js/ui/fullscreen.js";
+import { stopZoom } from "../../football/js/ui/no-zoom.js";
+import { SharedReplay } from "../../football/js/online-replay.js";
 import { cloudStore, configureCloud, setCloudErrorHandler, isSignedIn, loadCloudSave, setBeforeHide, shouldShowTutorial, markTutorialShown } from "../../football/js/cloud.js";
 import { cleanCode, quickMatch, createPrivate, joinCode, setRooms } from "../../football/js/online.js";
 import { loadLogoImage } from "../../football/js/render/logos.js";
@@ -61,7 +63,7 @@ class App {
     if (window.ResizeObserver) new ResizeObserver(() => this.renderer.resize()).observe(this.box);
     document.addEventListener("visibilitychange", () => { if (document.hidden) this.booth.hush(); if (document.hidden && this.mode === "game" && !this.online) this.pause(); });
     addEventListener("pagehide", () => { this.booth.hush(); if (!this.room) return; if (this.online) this.room.send({ t: "bye" }); this.leaveOnline(); });
-    setupFullscreen();
+    setupFullscreen(); stopZoom();
     this.startAttract();
     this.screens.show("main");
     this.tick = this.tick.bind(this);
@@ -122,7 +124,7 @@ class App {
     M.autoChange = this.autoChange();
     if (!resumed && !this.online && cfg.mode !== "tutorial" && st.playGoalie) { M.playGoalie(side, true); M.drain(); }
     if (this.online) {
-      Object.assign(this.online, { presses: new Set(), sentAt: 0, sentKey: "", sendAt: 0, ev: [], statsKey: "", statsAt: 0, remote: null, remoteAt: 0, remotePresses: new Set(), remoteN: 0, n: 0, relBase: null, keyAt: 0, rtt: null, pingAt: 0, lagQ: [] });
+      Object.assign(this.online, { presses: new Set(), sentAt: 0, sentKey: "", sendAt: 0, ev: [], statsKey: "", statsAt: 0, remote: null, remoteAt: 0, remotePresses: new Set(), remoteN: 0, n: 0, relBase: null, keyAt: 0, rtt: null, pingAt: 0, lagQ: [], share: new SharedReplay(), tapeT: 0 });
       if (cfg.online.guest) { const m = this.online.mirror = new Mirror(M, DELAY[this.room?.linkKind || "relay"]); m.side = side; this.online.predictor = new Predictor(); }
     }
     this.renderer.build({ home: cfg.home, away: cfg.away, style: cfg.style || st.iceStyle });
@@ -330,7 +332,7 @@ class App {
 
   // ---------------------------------------------------------------- replays
   record() {
-    if (this.online || ++this.tapeN % 2) return;
+    if (++this.tapeN % 2 && !this.online?.guest) return;
     const M = this.match, goal = M.phase === "goal" || M.so?.done === true;
     if (goal && this.tape.length > 24 && this.tape[this.tape.length - 24].goal) return;     // the celebration isn't part of the replay
     this.tape.push({ goal, bodies: M.bodies.map((b) => ({ ...b, act: b.act && { ...b.act } })), puck: { ...M.puck }, phase: M.phase, pt: M.pt });
@@ -338,7 +340,7 @@ class App {
   }
   startReplay(auto) {
     let to = this.tape.length - 1;
-    if (this.online || to < 20) { if (!auto) toast(this.online ? "Replays aren't available in online games." : "No replay available right now."); return; }
+    if ((this.online && !auto) || to < 20) { if (!auto) toast(this.online ? "In online games, goals are replayed by themselves." : "No replay available right now."); return; }
     const at = this.tape.findIndex((f) => f.goal), goal = at > 0, end = Math.sign(this.tape[goal ? at : to].puck.z || 1);
     if (goal) to = Math.min(to, at + 14);
     // the play at full speed, then the shot again in slow motion from somewhere closer
@@ -363,6 +365,27 @@ class App {
     Object.assign(R, c, { slow: !!c.slow, cut: true });
     this.renderer.shot = { from: c.from, end: c.end, by: c.by ?? -1, n: this.clipN = (this.clipN || 0) + 1 };
     return true;
+  }
+  // A goal's replay. Online the game waits until both players have seen it (online-replay.js).
+  replayGoal() {
+    this.goalReplay = false;
+    if (this.online) this.online.share.begin(this.room, performance.now());
+    if (!this.online || (this.settings.replays && !document.hidden)) this.startReplay(true);
+  }
+  // Online, every frame: replays in step with the other player. True while the host's game has to stand still.
+  shareReplay(now) {
+    const o = this.online, S = o.share;
+    if (o.guest) {
+      if (S.due(o.mirror, now) && this.settings.replays && !document.hidden) this.startReplay(true);
+      if (!this.replay) S.done(this.room);
+      return false;
+    }
+    if (!S.on) return false;
+    if (S.wait(this.room, now, !!this.replay)) return true;
+    // what was pressed meanwhile isn't for the game
+    if (this.replay) this.skipReplay();
+    o.lagQ = []; o.lagLast = null; o.remotePresses.clear(); this.presses.clear(); this.acc = 0;
+    return false;
   }
   // The celebration can be cut short: straight to the replay, or the next face-off.
   get canSkipCelly() { const M = this.match; return this.mode === "game" && !this.paused && !this.replay && !this.online && !this.tutorial && M.phase === "goal" && M.pt > 1.5 && M.pt < M.goalTime - 0.3; }
@@ -435,7 +458,7 @@ class App {
         case "periodStart": B(M.isOT ? "OVERTIME" : `${M.periodName.toUpperCase()} PERIOD`, M.isOT ? "Next goal wins" : ""); break;
         case "shootout": B("SHOOTOUT", "Best of 3, then sudden death", "", 2.6); break;
         case "attempt": B(shortName(this.playerOf(e.id)), `${T[e.side].abbr} shoots`, "", 1.8); break;
-        case "soResult": if (e.good) { this.goalReplay = !this.online && this.settings.replays; B("GOAL!", "", mine(e) ? "good" : "bad", 1.4); if (home(e)) { A.goalHorn(); A.cheer(1); } else A.groan(); } else { A.ooh(); B("NO GOAL", "", mine(e) ? "bad" : "good", 1.4); } break;
+        case "soResult": if (e.good) { this.goalReplay = this.online ? !!this.online.host : this.settings.replays; B("GOAL!", "", mine(e) ? "good" : "bad", 1.4); if (home(e)) { A.goalHorn(); A.cheer(1); } else A.groan(); } else { A.ooh(); B("NO GOAL", "", mine(e) ? "bad" : "good", 1.4); } break;
         case "pull": if (mine(e)) B(e.out ? "GOALIE PULLED" : "GOALIE IS BACK", e.out ? "Six skaters. The net is empty!" : "", "", 1.6); break;
         case "tend": if (mine(e)) B(e.on ? "YOU'RE IN NET" : "BACK ON THE SKATERS", "", "", 1.4); break;
         case "change": if (mine(e)) A.skate(0.6); break;
@@ -458,7 +481,7 @@ class App {
     if (mine) this.renderer.confetti(T);
     const as = (e.as || []).map((id) => shortName(this.playerOf(id))), kind = e.en ? "Empty net" : e.sh ? "Shorthanded" : e.pp ? "Power play" : e.oneTimer ? "One-timer" : "";
     this.hud.banner(`${T.abbr} GOAL!`, `${shortName(s)}${e.n ? ` (${e.n})` : ""}${as.length ? " from " + as.join(" and ") : ", unassisted"}${kind ? " · " + kind : ""}${e.mph ? ` · ${Math.round(e.mph)} mph` : ""}`, mine ? "td" : "bad", 2.2);
-    this.goalReplay = !this.online && this.settings.replays && !this.tutorial;
+    this.goalReplay = this.online ? !!this.online.host : this.settings.replays && !this.tutorial;
   }
 
   // ---------------------------------------------------------------- keys
@@ -530,6 +553,7 @@ class App {
     const o = this.online;
     if (m.t === "start") { if (!this.room?.isHost && this.mode !== "game") this.startOnline({ ...m, home: cleanOnlineTeam(m.home, "HOM"), away: cleanOnlineTeam(m.away, "AWY") }, false); }
     else if (m.t === "bye") { if (o && this.mode === "game" && this.match.phase !== "final") this.opponentLeft(`${o.oppName} left the game.`); }
+    else if (o && ["rp", "rpd", "rpe"].includes(m.t)) { if (o.share.heard(m, o.host, o.mirror, performance.now()) === "end" && this.replay) this.skipReplay(); }
     else if (o?.guest) {
       if (m.t === "s") {
         let full = m;
@@ -608,6 +632,8 @@ class App {
     }
     o.predictor.record(sent ? o.n : o.n + 1, inp, dt);
     o.predictor.apply(this.match, o.mirror, dt);
+    if (ev.some((e) => e.t === "faceoff" || e.t === "attempt")) this.tape = [];
+    if ((o.tapeT += dt * REPLAY_FPS) >= 1) { o.tapeT %= 1; if (!o.share.on && ["live", "goal", "shootout", "whistle"].includes(this.match.phase)) this.record(); }
     this.handleEvents(ev);
   }
   opponentLeft(text) {
@@ -627,6 +653,7 @@ class App {
   hostBackground() {
     if (!this.online?.host || this.mode !== "game" || !document.hidden) return;
     const now = performance.now(), M = this.match;
+    if (this.online.share.on) { if (this.replay) this.skipReplay(); this.last = now; this.shareReplay(now); if (this.room) this.watchConnection(now); return; }
     this.acc += Math.min((now - this.last) / 1000, 1.5); this.last = now;
     for (let i = 0; this.acc >= STEP && i < 90; i++, this.acc -= STEP) M.step(STEP, [NONE, this.remoteInput(i === 0)]);
     this.acc = Math.min(this.acc, STEP);
@@ -647,10 +674,12 @@ class App {
     const busy = !game || this.paused || this.hud.modal, raw = this.input.poll(this.renderer.basis(), busy, (x, y) => this.steerTo(x, y)), inp = busy || this.replay ? NONE : raw;
     if (raw.pressed.size && this.input.usingPad && (this.replay ? this.skipReplay() : (raw.pressed.has("shoot") || raw.pressed.has("pass")) && this.skipCelly())) { raw.pressed.clear(); this.presses.clear(); }
     let view = M, still = false;
+    const hold = game && this.online && this.shareReplay(now);
     if (!game) this.idle(dt);
     else if (this.intro > 0) { if ((this.intro -= dt) <= 0) this.renderer.mode = null; }
-    else if (this.replay) { if (this.paused) still = true; else view = this.stepReplay(dt); }
+    else if (this.replay) { if (this.paused && !this.online) still = true; else view = this.stepReplay(dt); }
     else if (this.online?.guest) { this.guestTick(now, dt, inp); this.flow(now); }
+    else if (hold) still = true;
     else if (!this.paused || this.online) this.play(dt, inp, now);
     else still = true;
     if (this.online && this.room && game) this.watchConnection(now);
@@ -660,6 +689,7 @@ class App {
     const P = this.match?.puck, playing = this.mode === "game" && !this.tutorial && !this.replay && ["live", "shootout"].includes(this.match?.phase), near = playing ? P.z * this.match.att(0) : 0;
     this.audio.buzz = near > RINK.BLUE && (P.owner >= 0 ? P.owner < 6 : P.side === 0) ? 0.45 + 0.55 * Math.min(1, (near - RINK.BLUE) / (RINK.GOAL - RINK.BLUE)) : 0;
     this.booth.update(dt, { inGame: this.mode === "game", watching: this.mode === "game" && !this.replay && (!this.paused || !!this.online), top: !!this.hud.modal });
+    if (this.mode === "game" && !this.replay && !this.tutorial) this.audio.countdown(this.match, this.match.rate);
     this.audio.update(dt);
   }
 
@@ -739,10 +769,10 @@ class App {
     if (this.mode !== "game") return;
     if (M.phase === "goal") {
       if (M.pt > 0.7 && !this.replay) this.renderer.mode = M.pt > CELLY && M.bodies[M.scorerBody]?.act?.k === "bump" ? "bumps" : "celebrate";
-      if (this.goalReplay && M.pt > M.goalTime - 0.1) { this.goalReplay = false; this.startReplay(true); }
+      if (this.goalReplay && M.pt > M.goalTime - 0.1) this.replayGoal();
     } else if (M.so?.done === true && M.phase === "shootout") {
       if (!this.replay) this.renderer.mode = "celebrate";
-      if (this.goalReplay && M.so.wait < 0.1) { this.goalReplay = false; this.startReplay(true); }
+      if (this.goalReplay && M.so.wait < 0.1) this.replayGoal();
     } else if (["celebrate", "bumps"].includes(this.renderer.mode)) this.renderer.mode = null;
     if (M.phase === "intermission") {
       if (!this.betweenAt) {
@@ -751,7 +781,7 @@ class App {
         else {
           this.saveLive();
           const go = () => { this.hud.closeOverlay(); this.input.clear(); M.nextPeriod(); };
-          this.hud.showModal(`END OF ${M.periodName.toUpperCase()}${M.isOT ? "" : " PERIOD"}`, this.screens.boxScore(M), [{ label: M.period >= 3 ? "Start overtime" : `Start ${["2nd", "3rd"][M.period - 1]} period`, fn: go }], { wide: 820 });
+          this.hud.showModal(`END OF ${M.periodName.toUpperCase()}${M.isOT ? "" : " PERIOD"}`, this.screens.boxScore(M), [{ label: M.period >= 3 ? "Start overtime" : `Start ${["2nd", "3rd"][M.period - 1]} period`, fn: go }], { wide: 820, cls: "between" });
         }
       } else if (this.online?.host && now - this.betweenAt > 5000) M.nextPeriod();
       else if (!this.online && !this.hud.modal && !this.paused) this.betweenAt = 0; // back from the pause menu
@@ -782,6 +812,7 @@ class App {
       }
     }
     if (!aim) this.aimAt = null;
+    this.renderer.dock = !!this.hud.modal;
     const R = this.replay, cut = !!R?.cut;
     if (R) R.cut = false;
     this.renderer.frame(still ? 0 : dt, view, { speed: R ? R.speed : 1, cut: cut || (this.wasReplay && !R),  side: u < 0 ? 0 : u, ctrl: game ? M.ctrl[u] : -1, passTo, aim, still, mark: this.tutorial?.mark });
@@ -789,7 +820,7 @@ class App {
     document.documentElement.classList.toggle("gp-mouse", game && this.input.device === "mouse");
     if (!game) return;
     const st = this.settings, skip = this.input.touchMode ? "tap to skip" : "any key to skip";
-    const tag = R ? ["replay", R.slow ? "SLOW MOTION" : "REPLAY", skip] : this.canSkipCelly && this.hud.bannerT <= 0 ? ["replay", "GOAL", this.input.touchMode ? "tap to skip" : "click or press Space to skip"] : this.fast && !this.paused ? ["clock", M.boxed(u).some((q) => q.id === M.cfg.pro.id) ? "SERVING YOUR PENALTY" : "ON THE BENCH", `${FAST}x speed`] : null;
+    const tag = R ? ["replay", R.slow ? "SLOW MOTION" : "REPLAY", skip] : this.online?.share.on && !this.online.share.next ? ["replay", "REPLAY", `waiting for ${this.online.oppName}`] : this.canSkipCelly && this.hud.bannerT <= 0 ? ["replay", "GOAL", this.input.touchMode ? "tap to skip" : "click or press Space to skip"] : this.fast && !this.paused ? ["clock", M.boxed(u).some((q) => q.id === M.cfg.pro.id) ? "SERVING YOUR PENALTY" : "ON THE BENCH", `${FAST}x speed`] : null;
     this.hud.update(dt, {
       touch: this.input.touchMode, pad: this.input.usingPad, hints: st.hints && !this.tutorial, minimap: st.minimap && !this.tutorial && !this.renderer.mode, tag, project: (x, y, z) => this.renderer.project(x, y, z),
       goals: M.cfg.pro && this.league?.pro ? S.checkProGoals(this.league, M.stats[M.cfg.pro.id]) : null,

@@ -21,6 +21,8 @@ import { Screens } from "./ui/screens.js";
 import { h, toast } from "./ui/dom.js";
 import { svg } from "./ui/icons.js";
 import { setupFullscreen } from "./ui/fullscreen.js";
+import { stopZoom } from "./ui/no-zoom.js";
+import { SharedReplay } from "./online-replay.js";
 import { Tutorial, LESSONS } from "./tutorial.js";
 import { goodPlay, clipsFor, speedAt, between } from "./replay.js";
 import { quickMatch, createPrivate, joinCode, cleanCode } from "./online.js";
@@ -94,7 +96,7 @@ class App {
     });
     // a click ends a replay (touches: touch.js)
     this.renderer.canvas.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") this.skipReplay(); });
-    setupFullscreen();
+    setupFullscreen(); stopZoom();
     this.startAttract();
     this.screens.show("main");
     this.tick = this.tick.bind(this);
@@ -151,7 +153,7 @@ class App {
       pro: cfg.pro || null,
     });
     if (this.online) {
-      Object.assign(this.online, { presses: new Set(), click: false, sentAt: 0, sentKey: "", sendAt: 0, pendingEv: [], statsKey: "", statsAt: 0, remote: null, remoteAt: 0, remotePresses: new Set(), remoteClick: false, rtt: null, pingAt: 0, lagQ: [], lagLast: null, remoteN: 0, guestDelay: null, n: 0, lastMsg: null, frameAt: 0 });
+      Object.assign(this.online, { presses: new Set(), click: false, sentAt: 0, sentKey: "", sendAt: 0, pendingEv: [], statsKey: "", statsAt: 0, remote: null, remoteAt: 0, remotePresses: new Set(), remoteClick: false, share: new SharedReplay(), rtt: null, pingAt: 0, lagQ: [], lagLast: null, remoteN: 0, guestDelay: null, n: 0, lastMsg: null, frameAt: 0 });
       if (this.online.guest) {
         this.online.mirror = new Mirror(this.match, DELAY[this.room?.linkKind || "relay"]);
         this.online.predictor = new Predictor();
@@ -566,10 +568,14 @@ class App {
   }
 
   // ---------------------------------------------------------------- instant replay
-  recordReplayFrame() {
+  recordReplayFrame(fill = 1) {
     const m = this.match;
-    if (this.online) return;
-    if (m.play !== this.replayPlay) { this.replayBuf = []; this.replayPlay = m.play; }
+    // (an online guest's play is a new object with every packet, so there a new one is when it goes live)
+    const guest = this.online?.guest, fresh = guest ? m.phase === "live" && this.replayPlay !== "live" : m.play !== this.replayPlay;
+    if (fresh) this.replayBuf = [];
+    this.replayPlay = guest ? m.phase : m.play;
+    // the score, down and timeouts as they were when the play started
+    if (!this.replayBuf.length) this.replayBoard = this.hud.boardOf(m);
     const bodies = m.bodies.map((b) => ({
       idx: b.idx, team: b.team, rp: b.rp, slot: b.slot, pos: b.pos, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, face: b.face,
       state: b.state, stT: b.stT, anim: b.anim, engaged: b.engaged, hasBall: b.hasBall, jukeSide: b.jukeSide, fall: b.fall, key: 0, ctrl: false, sprinting: b.sprinting,
@@ -579,8 +585,11 @@ class App {
       st: B.st, x: B.x, y: B.y, z: B.z, vx: B.vx, vy: B.vy, vz: B.vz, spin: B.spin,
       pass: B.pass ? { kind: B.pass.kind, lateral: B.pass.lateral } : null, holder: B.holder ? bodies[B.holder.idx] : null,
     };
-    this.replayBuf.push({ bodies, ball });
-    if (this.replayBuf.length > REPLAY_MAX) this.replayBuf.shift();
+    const f = { bodies, ball, clock: m.clock }, last = this.replayBuf[this.replayBuf.length - 1];
+    // the moments that passed since the last one, when the screen is slower than the recording
+    if (last) for (let i = 1; i < fill; i++) this.replayBuf.push(between(last, f, i / fill));
+    this.replayBuf.push(f);
+    while (this.replayBuf.length > REPLAY_MAX) this.replayBuf.shift();
   }
 
   // Names what just happened on the recorded moment it happened at.
@@ -593,7 +602,7 @@ class App {
   // The last play, asked for: all of it, slowed down a little.
   startReplay() {
     const m = this.match;
-    if (this.online) { toast("Replays aren't available in online games."); return; }
+    if (this.online) { toast("In online games, good plays are replayed by themselves."); return; }
     if (this.replayBuf.length < 2 || !["playcall", "whistle", "break", "pat", "halftime"].includes(m.phase)) { toast("No replay available right now."); return; }
     this.audio.ui("click");
     this.runReplay([{ from: 0, to: this.replayBuf.length - 1, keys: null }]);
@@ -604,12 +613,41 @@ class App {
     const m = this.match, what = this.replayNext;
     if (!what || m.phase !== "whistle" || m.phaseT < m.whistleDur - 0.25) return;
     this.replayNext = null;
+    if (this.online) { this.online.share.begin(this.room, performance.now(), what); if (document.hidden) return; }
+    this.showReplay(what);
+  }
+
+  showReplay(what) {
+    const m = this.match;
     if (!this.settings.replays || this.replayBuf.length < 30) return;
     const clips = clipsFor(this.replayBuf, what, m.dir[m.play.off] || 1, this.lastShot);
     this.lastShot = clips[clips.length - 1].shot;
     this.audio.noiseBurst({ freq: 900, q: 0.6, peak: 0.1, dec: 0.3 });
     this.runReplay(clips);
   }
+
+  // Online, every frame: replays in step with the other player (online-replay.js). True while the host's game has to stand still.
+  shareReplay(now) {
+    const o = this.online, S = o.share;
+    let hold = false;
+    if (o.guest) {
+      const r = S.due(o.mirror, now);
+      if (r && !document.hidden) this.showReplay(r.what);
+      if (!this.replay) S.done(this.room);
+    } else if (S.on) {
+      hold = S.wait(this.room, now, !!this.replay);
+      if (!hold) {
+        if (this.replay) this.stopReplay();
+        // what was pressed meanwhile isn't for the game
+        o.lagQ = []; o.lagLast = null; o.remotePresses.clear(); o.remoteClick = false; this.heldPresses.clear(); this.heldClick = false; this.acc = 0;
+      }
+    }
+    const waiting = S.on && !S.next && !this.replay;
+    if (waiting && !this.waitEl) document.getElementById("hud").appendChild(this.waitEl = h("div", { class: "replaytag" }, h("span", { html: svg("replay") }), " REPLAY", h("small", null, `waiting for ${o.oppName || "your opponent"}`)));
+    else if (!waiting) this.dropWait();
+    return hold;
+  }
+  dropWait() { this.waitEl?.remove(); this.waitEl = null; }
 
   // clips: [{ from, to, keys, shot, ... }] (see replay.js)
   runReplay(clips) {
@@ -715,7 +753,7 @@ class App {
       switch (e.t) {
         case "banner": if (loud) this.hud.banner(e); break;
         case "setup": R.lockCamera(m, user); this.replayNext = null; if (e.kind !== "kickoff") this.replayBuf = []; break;
-        case "call": this.replayNext = this.online || this.tutorial ? null : goodPlay(e, m.ot || (m.quarter % 2 === 0 && m.clock <= 120)); break;
+        case "call": this.replayNext = this.online?.guest || this.tutorial ? null : goodPlay(e, m.ot || (m.quarter % 2 === 0 && m.clock <= 120)); break;
         case "snap": A.snap(); break;
         case "throw": A.noiseBurst({ freq: 1500, q: 0.7, peak: 0.12, dec: 0.18 }); break;
         case "catch": A.catch(); R.catchFlash(e.b, e.b && e.b.team === user); if (loud && user >= 0 && m.play && m.play.def === user && this.settings.autoSwitch) this.pendingSwitch = true; break;
@@ -943,6 +981,9 @@ class App {
           if (typeof msg.d === "number") o.guestDelay = Math.min(0.4, Math.max(0, msg.d));
         }
         break;
+      case "rp": case "rpd": case "rpe":
+        if (o && o.share.heard(msg, o.host, o.mirror, performance.now()) === "end" && this.replay) this.stopReplay();
+        break;
       case "bye":
         if (this.mode === "game" && o) this.opponentLeft(`${o.oppName || "Your opponent"} left the game.`);
         break;
@@ -1080,6 +1121,11 @@ class App {
     if (o.lastMsg) o.predictor.record(o.sentNow ? o.n : o.n + 1, o.lastMsg, dt);
     o.sentNow = false;
     o.predictor.apply(m, o.mirror, dt);
+    if (!o.share.on && (m.phase === "live" || (m.phase === "whistle" && m.phaseT < 1.2))) {
+      const n = Math.floor(o.tapeT = (o.tapeT || 0) + dt * 60);
+      if (n) { o.tapeT -= n; this.recordReplayFrame(n); }
+    }
+    this.markReplay(events);
     this.handleEvents(events);
     this.managePrompts();
     this.checkFinal(now);
@@ -1088,6 +1134,7 @@ class App {
   // The opponent left or the connection dropped during a game.
   opponentLeft(text) {
     if (!this.online || this.mode !== "game") return;
+    if (this.replay) this.stopReplay();
     this.leaveOnline();
     this.booth.stop();
     this.paused = true;
@@ -1124,6 +1171,7 @@ class App {
     const m = this.match, o = this.online;
     if (!o?.host || this.mode !== "game" || !document.hidden || !m) return;
     const now = performance.now();
+    if (o.share.on) { if (this.replay) this.stopReplay(); this.last = now; this.shareReplay(now); this.watchConnection(now); return; }
     this.acc += Math.min((now - this.last) / 1000, 1.5);
     this.last = now;
     let steps = 0;
@@ -1142,6 +1190,7 @@ class App {
     const room = this.room;
     this.room = null;
     this.online = null;
+    this.dropWait();
     this.starting = false;
     room?.leave();
   }
@@ -1180,8 +1229,10 @@ class App {
       }
     }
     if (this.mode === "game" && m) {
+      const hold = this.online && this.shareReplay(now);
       if (this.replay) this.stepReplay(dt);
       else if (this.online?.guest) this.guestTick(now, inp, basis);
+      else if (hold) { /* the other player is still watching the replay */ }
       else if (!this.paused || this.online) {
         // overlays own the keyboard while open (online, the game goes on behind the pause menu)
         const blocked = this.hud.pc || this.hud.modal || this.paused;
@@ -1244,14 +1295,15 @@ class App {
     };
     if (this.replay && this.replayFrame) { 
       const R = this.replay;
-      Object.assign(view, { replay: true, bodies: this.replayFrame.bodies, ball: this.replayFrame.ball, speed: R.speed, shot: R.c.shot ? R.c : null, cut: R.cut });
+      Object.assign(view, { replay: true, bodies: this.replayFrame.bodies, ball: this.replayFrame.ball, speed: R.speed, shot: R.c.shot ? R.c : null, cut: R.cut, board: { ...this.replayBoard, clock: this.replayFrame.clock } });
       R.cut = false;
     } else if (this.replayCut) { view.cut = true; this.replayCut = false; }
     if (this.mode === "game") {
-      this.hud.update(dt, { user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.viewFwd, pad: this.input.usingPad, touch: this.input.touchMode, project: this.replay ? null : (x, y, z) => this.renderer.project(x, y, z) });
+      this.hud.update(dt, { board: view.board, user: this.match.userTeam, basis, hints: this.settings.hints, minimap: this.settings.minimap && !this.replay, fwd: this.renderer.cam.viewFwd, pad: this.input.usingPad, touch: this.input.touchMode, project: this.replay ? null : (x, y, z) => this.renderer.project(x, y, z) });
     }
     this.renderer.frame(dt, view);
     this.booth.update(dt, { inGame: this.mode === "game", watching: this.mode === "game" && !this.replay && (!this.paused || !!this.online), top: !!(this.hud.pc || this.hud.modal) });
+    if (this.mode === "game" && !this.replay && !this.tutorial) this.audio.countdown(this.match);
     this.audio.update(dt);
   }
 

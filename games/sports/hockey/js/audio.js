@@ -27,7 +27,7 @@ export class Audio extends Base {
     super();
     this.music = 0.4; this.hornStyle = "arena"; this.tune = 0;
     this.clipNames = CLIPS;
-    this.clipUrl = (name) => `/games/sports/hockey/audio/${name}.${STICKS.includes(name) ? "wav?v=1" : "mp3?v=3"}`;
+    this.clipUrl = (name) => `/games/sports/hockey/audio/${name}.${STICKS.includes(name) ? "wav?v=2" : "mp3?v=3"}`;
     this.loops = { murmur: 16, cheering: 14 };
     this.buzz = 0;                 // how close the home team is to scoring, 0 to 1
   }
@@ -145,7 +145,7 @@ export class Audio extends Base {
   boards(v) { const k = Math.min(1, v / 26); this.noiseBurst({ freq: 260, q: 0.8, type: "lowpass", peak: 0.2 + k * 0.5, dec: 0.16 }); this.tone({ freq: 110, peak: 0.12 + k * 0.25, dec: 0.14, slide: 0.7 }); }
   // off the post or crossbar: louder the harder it was shot, and it rings around the building
   post(v = 30) {
-    if (this.stick("post", 0.75 + Math.min(1, v / 40) * 0.4, 0.5)) return;
+    if (this.stick("post", 0.22 + Math.min(1, Math.max(0, (v - 8) / 32)) ** 1.6 * 1.15, 0.5)) return;
     for (const [f, p, d] of [[1240, 0.35, 0.9], [2480, 0.16, 0.6], [3310, 0.1, 0.4]]) this.tone({ freq: f, type: "sine", peak: p, a: 0.002, dec: d, slide: 0.995 });
   }
   save(v) { this.noiseBurst({ freq: 420, q: 0.8, type: "lowpass", peak: 0.35 + Math.min(0.3, v / 120), dec: 0.12, rate: 0.8 }); }

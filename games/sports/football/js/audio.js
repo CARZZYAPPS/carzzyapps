@@ -218,6 +218,18 @@ export class Audio {
     this.lastOoh = this.ctx.currentTime;
     this.react("ooh", 0.25, { wide: true });
   }
+  // A little beep for each of the last 10 real seconds. Called every frame of a game (both sports).
+  // rate: how many seconds the game clock runs in one real second (hockey's is fast). The gap between beeps
+  // is for when time is sped up, like while your pro is on the bench.
+  countdown(match, rate = 1) {
+    const s = Math.ceil(match.clock / rate), C = this.count;
+    if (C?.match !== match || s > 10) { this.count = { match, s: Math.min(s, 11), at: C?.at ?? -1 }; return; }
+    if (s < 1 || s >= C.s) return;
+    C.s = s;
+    if (!this.ready() || this.ctx.currentTime - C.at < 0.18) return;
+    C.at = this.ctx.currentTime;
+    this.tone({ freq: 1000, type: "triangle", peak: 0.22, a: 0.005, dec: 0.12 });
+  }
   flag() { this.tone({ freq: 880, type: "square", peak: 0.06, dec: 0.08 }); this.tone({ freq: 660, type: "square", peak: 0.06, dec: 0.12, delay: 0.1 }); }
   ui(kind = "click") {
     if (kind === "click") this.tone({ freq: 660, type: "triangle", peak: 0.08, dec: 0.05 });
