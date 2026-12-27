@@ -16,6 +16,7 @@ import { Screens } from "./ui/screens.js";
 import "./ui/season-screens.js";
 import { pointsGameFinished } from "./score.js";
 import { HockeyOpening } from "./opening.js";
+import { findShots, showShots, closeUpFrom, closeUpSpeed } from "./replay-shots.js";
 import { Tutorial, LESSONS } from "./tutorial.js";
 import { DELAY, Mirror, Predictor, packState, packStats, diffState, mergeState, packInput, unpackInput } from "./online-game.js";
 import { clubTeam, teamFromPick, cleanOnlineTeam, teamsClash, lookOfPick } from "./custom-teams.js";
@@ -381,16 +382,19 @@ class App {
     if ((this.online && !auto) || to < 20) { if (!auto) toast(this.online ? "In online games, goals are replayed by themselves." : "No replay available right now."); return; }
     const at = this.tape.findIndex((f) => f.goal), goal = at > 0, end = Math.sign(this.tape[goal ? at : to].puck.z || 1);
     if (goal) to = Math.min(to, at + 14);
-    // the play at full speed, then the shot again in slow motion from somewhere closer
+    // the play at full speed, then a close-up of the stick bending and hitting the puck, then the shot again in slow motion
+    const shots = findShots(this.tape), scorer = goal ? this.tape[at - 1].puck.shot?.i ?? this.tape[at].puck.shot?.i : -1;
+    const hit = shots.filter((s) => s.i <= (goal ? at : to) && (goal ? s.n === scorer && at - s.i < 60 : to - s.i < 4 * REPLAY_FPS)).pop();
     const clips = [{ f: Math.max(0, to - (goal ? 3.2 : 5) * REPLAY_FPS), to, speed: 1, from: "wide", end }];
+    if (hit) clips.push({ f: Math.max(0, hit.f - 0.44 * REPLAY_FPS), to: Math.min(to, hit.f + 0.22 * REPLAY_FPS), closeUp: hit.f, speed: 0.3, from: "stick", end, by: hit.n, cam: closeUpFrom(hit, this.tape), slow: true });
     if (goal) {
       let shot = at - 1;
       while (shot > 0 && at - shot < 45 && this.tape[shot].puck.shot) shot--;
-      const f = Math.max(0, shot - 10), by = this.tape[at - 1].puck.shot?.i ?? -1, froms = SLOWMO_FROM.filter((x) => x !== this.lastFrom && (x !== "shooter" || by >= 0));
+      const f = Math.max(0, shot - (hit ? 4 : 10)), by = this.tape[at - 1].puck.shot?.i ?? -1, froms = SLOWMO_FROM.filter((x) => x !== this.lastFrom && (x !== "shooter" || by >= 0));
       const from = this.lastFrom = froms[Math.floor(Math.random() * froms.length)];
-      clips.push({ f, to: Math.min(to, at + 9), speed: Math.min(0.35, Math.max(0.16, (at + 9 - f) / REPLAY_FPS / 5)), from, end, by, slow: true });
+      clips.push({ f, to: Math.min(to, at + 9), speed: Math.min(0.35, Math.max(0.16, (at + 9 - f) / REPLAY_FPS / (hit ? 4 : 5))), from, end, by, slow: true });
     } else clips.push({ f: Math.max(0, to - 1.6 * REPLAY_FPS), to, speed: 0.35, from: "ice", end, slow: true });
-    this.replay = { clips, auto };
+    this.replay = { clips, auto, shots };
     if (auto) this.booth.replay();
     this.renderer.mode = "replay";
     this.replayM = Object.create(this.match);
@@ -400,8 +404,8 @@ class App {
   nextClip() {
     const R = this.replay, c = R.clips.shift();
     if (!c) return false;
-    Object.assign(R, c, { slow: !!c.slow, cut: true });
-    this.renderer.shot = { from: c.from, end: c.end, by: c.by ?? -1, n: this.clipN = (this.clipN || 0) + 1 };
+    Object.assign(R, c, { slow: !!c.slow, cut: true, closeUp: c.closeUp });
+    this.renderer.shot = { from: c.from, end: c.end, by: c.by ?? -1, cam: c.cam, n: this.clipN = (this.clipN || 0) + 1 };
     return true;
   }
   // A goal's replay. Online the game waits until both players have seen it (online-replay.js).
@@ -442,14 +446,16 @@ class App {
   }
   stepReplay(dt) {
     const R = this.replay;
+    if (R.closeUp !== undefined) R.speed = closeUpSpeed((R.f - R.closeUp) / REPLAY_FPS);
     if (!R.cut) R.f += dt * REPLAY_FPS * R.speed;
     if (R.f >= R.to && !this.nextClip()) { this.skipReplay(); return this.match; }
     const i = Math.floor(R.f), k = R.f - i, a = this.tape[i], b = this.tape[i + 1] || a, V = this.replayM, mix = (x, y) => x + (y - x) * k;
     const jump = Math.hypot(b.puck.x - a.puck.x, b.puck.z - a.puck.z) > 4;
     const own = (key, value) => Object.defineProperty(V, key, { value, configurable: true, writable: true });
     own("phase", a.phase); own("pt", a.pt);
-    own("bodies", a.bodies.map((p, n) => { const q = b.bodies[n]; return q.p !== p.p || jump ? p : { ...p, x: mix(p.x, q.x), z: mix(p.z, q.z), wind: p.wind >= 0 && q.wind >= 0 ? mix(p.wind, q.wind) : p.wind, swing: mix(p.swing || 0, q.swing || 0), dekeT: mix(p.dekeT, q.dekeT), act: p.act && q.act?.k === p.act.k && q.act.t > p.act.t ? { ...p.act, t: mix(p.act.t, q.act.t) } : p.act, face: p.face + Math.atan2(Math.sin(q.face - p.face), Math.cos(q.face - p.face)) * k }; }));
-    own("puck", jump ? a.puck : { ...a.puck, x: mix(a.puck.x, b.puck.x), y: mix(a.puck.y, b.puck.y), z: mix(a.puck.z, b.puck.z) });
+    own("bodies", a.bodies.map((p, n) => { const q = b.bodies[n]; return q.p !== p.p || jump ? { ...p } : { ...p, x: mix(p.x, q.x), z: mix(p.z, q.z), wind: p.wind >= 0 && q.wind >= 0 ? mix(p.wind, q.wind) : p.wind, swing: mix(p.swing || 0, q.swing || 0), dekeT: mix(p.dekeT, q.dekeT), act: p.act && q.act?.k === p.act.k && q.act.t > p.act.t ? { ...p.act, t: mix(p.act.t, q.act.t) } : p.act, face: p.face + Math.atan2(Math.sin(q.face - p.face), Math.cos(q.face - p.face)) * k }; }));
+    own("puck", jump ? { ...a.puck } : { ...a.puck, x: mix(a.puck.x, b.puck.x), y: mix(a.puck.y, b.puck.y), z: mix(a.puck.z, b.puck.z) });
+    showShots(V, R.shots, R.f, a);
     return V;
   }
 
