@@ -13,6 +13,9 @@ const CLIPS = [...STICKS, "murmur", "cheering", "cheer-1", "cheer-2", "cheer-3",
 const HORN_CLIPS = { arena: "horn", triple: "horn-3", deep: "horn-ship" };
 const HORN_VOL = 1.5;            // the loudest thing in the building, except while the commentators talk (HORN_TALK)
 const HORN_TALK = { vol: 0.45, cut: -15 };   // then it's turned down, most of all (dB) above its boom, where words are heard
+// A home goal: how much louder the crowd gets, for how long (seconds, then it dies down), and what's taken out of it (dB)
+// around 2 kHz while the commentators talk. That leaves room for their words without turning the whole roar down.
+const ROAR = { vol: 1.7, hold: 7, fade: 3, talk: 0.7, cut: -18 };
 
 const N = (s) => ({ C: 261.6, D: 293.7, E: 329.6, F: 349.2, G: 392, A: 440, B: 493.9, c: 523.3, d: 587.3, e: 659.3, f: 698.5, g: 784 }[s]);
 // short organ tunes: [note, beats]
@@ -31,6 +34,7 @@ export class Audio extends Base {
     this.clipUrl = (name) => `/games/sports/hockey/audio/${name}.${STICKS.includes(name) ? "wav?v=2" : "mp3?v=3"}`;
     this.loops = { murmur: 16, cheering: 14 };
     this.talk = 0;                 // how far the horn and the roar have made way for the commentators, 0 to 1
+    this.roar = 0;                 // seconds left of the roar after a home goal
     this.buzz = 0;                 // how close the home team is to scoring, 0 to 1
   }
   ensure() {
@@ -42,11 +46,14 @@ export class Audio extends Base {
       this.hornBus = this.ctx.createGain(); this.hornTone = this.ctx.createBiquadFilter();
       this.hornTone.type = "highshelf"; this.hornTone.frequency.value = 450; this.hornTone.gain.value = 0;
       this.hornBus.connect(this.hornTone); this.hornTone.connect(this.master);
+      this.crowdTone = this.ctx.createBiquadFilter();
+      this.crowdTone.type = "peaking"; this.crowdTone.frequency.value = 2000; this.crowdTone.Q.value = 0.5; this.crowdTone.gain.value = 0;
+      this.crowdBus.disconnect(); this.crowdBus.connect(this.crowdTone); this.crowdTone.connect(this.master);
     }
     return ok;
   }
   // The building is full whichever team you are, and only a little louder when it's yours.
-  setCrowdSide(side) { this.crowdVol = side === "home" ? 1.25 : side === "away" ? 1.05 : 0.8; }
+  setCrowdSide(side) { this.roar = 0; this.crowdVol = side === "home" ? 1.25 : side === "away" ? 1.05 : 0.8; }
   // The crowd is always there, gets louder as the home team closes in on the net, and roars when something happens.
   update(dt) {
     super.update(dt);
@@ -57,7 +64,12 @@ export class Audio extends Base {
     const to = this.duckTo < 1 ? 1 : 0;
     this.talk += (to - this.talk) * Math.min(1, dt * (to ? 14 : 1.6));
     this.hornBus.gain.value = 1 - this.talk * (1 - HORN_TALK.vol); this.hornTone.gain.value = this.talk * HORN_TALK.cut;
-    this.crowdBus.gain.value *= 1 - this.talk * Math.min(0.72, up * 1.1);       // only a roar, not the everyday crowd
+    const everyday = this.crowdBus.gain.value * (1 - this.talk * Math.min(0.72, up * 1.1));     // only a loud crowd makes way, not the everyday one
+    this.roar = Math.max(0, this.roar - dt);
+    const goal = Math.min(1, this.roar / ROAR.fade);
+    this.crowdBus.gain.value = everyday + (this.crowdVol * ROAR.vol * (1 - this.talk * (1 - ROAR.talk)) - everyday) * goal;
+    this.crowdTone.gain.value = this.talk * goal * ROAR.cut;
+    if (goal) this.crowdTarget = Math.max(this.crowdTarget, 1.4 * goal);
     this.murmurGain.gain.value = 0.85 + Math.min(0.6, up * 0.9);
     this.cheeringGain.gain.value = 0.12 + Math.min(0.9, up * 0.95);
   }
@@ -65,6 +77,7 @@ export class Audio extends Base {
     this.crowd(Math.min(1.4, 0.6 + level));
     if (!this.ready() || this.ctx.currentTime - this.lastCheer < 2.5) return;
     this.lastCheer = this.ctx.currentTime;
+    if (level >= 1) this.roar = ROAR.hold + ROAR.fade;
     // a goal: the roar itself, with applause under it
     if (level >= 1) { this.react("cheer-1", 0.6, { wide: true }); this.react(this.cheerN++ % 2 ? "cheer-3" : "cheer-4", 0.6); }
     else this.react(["cheer-2", "cheer-3", "cheer-4"][this.cheerN++ % 3], 0.75 * level);
