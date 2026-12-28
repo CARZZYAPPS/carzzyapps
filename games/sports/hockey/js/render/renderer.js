@@ -395,7 +395,7 @@ export class Renderer {
       m.root.visible = b.on && !!b.p && !between;
       if (this.shot?.cam && this.mode === "replay" && i !== this.shot.by && Math.hypot(b.x - this.cam.x, b.z - this.cam.z) < 1.5) m.root.visible = false;      // nobody blocks the close-up of a shot
       if (!m.root.visible) return;
-      m.setPlayer(b.p, b.k === 5 && !M.pulled[b.side]);
+      m.setPlayer(b.p);      // goalie gear goes by who he is, so a replay is right even across a goalie change
       if (!still) m.animate(b, dt, { has: M.puck.owner === i, hit: M.puck.owner === i || M.puck.fromX === undefined ? M.puck : { x: M.puck.fromX, z: M.puck.from }, eta: b.ot ? Math.max(0, Math.hypot(M.puck.x - b.x, M.puck.z - b.z) - 0.9) / Math.max(4, Math.hypot(M.puck.vx, M.puck.vz)) : 9, time: this.time, pre: pre && b.k === 0, celebrate: M.phase === "final" && b.side === M.winner ? M.pt - (i % 3) * 0.3 : -1, sad: scored === 1 - b.side,
         reach: m.bumping ? Math.max(...[-2, -1, 0, 1, 2].map((n) => Math.exp(-((b.z - bz - n * BENCH_GAP) ** 2) * 9))) : 0 });
       const slide = m.goalie ? m.inner || 0 : 0;

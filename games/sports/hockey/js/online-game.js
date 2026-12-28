@@ -13,7 +13,7 @@ const ACTIONS = new Set(["shoot", "slap", "pass", "check", "deke", "dekeL", "dek
 export function packState(M, guest, events, ack) {
   const p = M.puck, so = M.so;
   return {
-    t: "s", T: r3(M.time), ph: M.phase, pt: r2(M.pt), per: M.period, ck: r2(M.clock), sc: M.score, bp: M.byPeriod, pu: M.pulled, off: M.off,
+    t: "s", T: r3(M.time), ph: M.phase, pt: r2(M.pt), per: M.period, ck: r2(M.clock), sc: M.score, bp: M.byPeriod, pu: M.pulled, gc: [0, 1].map((s) => M.goalie(s).change?.to || 0), off: M.off,
     box: M.box.map((q) => ({ ...q, left: Math.ceil(q.left) })), dl: M.delayed, win: M.winner ?? null, vso: !!M.viaSO, over: M.over, sb: M.scorerBody ?? -1, ctl: M.ctrl[guest], ack,
     sh: M.tstats.map((s) => s.shots),
     so: so && { goals: so.goals, turn: so.turn, done: so.done, list: [], wait: 0, t: 0 },
@@ -44,6 +44,7 @@ export class Mirror extends SnapshotBuffer {
       b.holdHigh = !!a[15]; b.fell = a[16]; b.sprint = !!a[17]; b.ot = a[19] ? {} : null; b.slap = !!a[20]; b.swing = a[21] || 0; b.fly = !!a[23]; b.passT = a[24] ?? -1; b.play = !!a[25];
       if (b.on) M.energy[b.p.id] = a[18];
     });
+    [0, 1].forEach((i) => { M.goalie(i).change = s.gc?.[i] ? { to: s.gc[i] } : null; });      // on his way to the bench or back
     this.puck(s.p);
     M.ctrl = [-1, -1]; M.ctrl[this.side] = s.ctl;
   }

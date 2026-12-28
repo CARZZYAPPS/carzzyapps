@@ -28,7 +28,7 @@ function shotQuality(M, b) {
   const lane = M.laneOpen(b, 0, A * GOAL, b.side);
   q *= 0.5 + 0.5 * lane;
   const g = M.goalie(1 - b.side);
-  if (M.pulled[1 - b.side] || !M.atNet(g, 5)) q = lane > 0.3 ? 1.5 : 0.2;
+  if (M.emptyNet(1 - b.side) || !M.atNet(g, 5)) q = lane > 0.3 ? 1.5 : 0.2;
   else q += clamp(Math.abs(g.x - (b.x * 0.25)) - 0.6, 0, 1) * 0.5; // he's still coming across
   return q;
 }
@@ -57,7 +57,7 @@ function carry(M, b, dt) {
     ai.t = D.think * (0.8 + M.rng() * 0.5);
     const pr = M.pressure(b), held = M.time - (ai.got || 0);
     // a one-timer or a chance too good to pass up
-    if (u > BLUE - 2 || M.pulled[1 - b.side] && u > -4) {
+    if (u > BLUE - 2 || M.emptyNet(1 - b.side) && u > -4) {
       if (M.cfg.easy) {      // the tutorial: he just carries it, unless you're in net to face his shot
         if (M.tend[1 - b.side] && dist(b.x, b.z, 0, A * GOAL) < 13) return M.shoot(b, { power: 0.15, ...aimSpot(M, b) });
         return steer(M, b, A, u), M.skate(b, ai.mx, ai.mz, false, dt);
@@ -343,15 +343,15 @@ export function chooseChanges(M, side) {
   const p = M.puck, A = M.att(side), o = M.owner(), u = p.z * A;
   if (!M.human[side] || M.cfg.pro?.side === side) {
     const down = M.score[1 - side] - M.score[side];
-    if (!M.pulled[side] && M.period === 3 && down > 0 && down < 3 && M.clock < 40 + down * 35 && o?.side === side && u > 0) M.pull(side, true);
-    else if (M.pulled[side] && down <= 0) M.pull(side, false);
+    if (!M.wantsOut(side) && M.period === 3 && down > 0 && down < 3 && M.clock < 40 + down * 35 + 5 * M.rate && o?.side === side && u > 0) M.pull(side, true);
+    else if (M.wantsOut(side) && down <= 0) M.pull(side, false);
   }
   if (M.autoChange?.[side] === false) return;
   // only while it's safe: we have the puck out of our own end, or it's loose deep in theirs
   const ours = o ? o.side === side : p.side === side, human = M.human[side] && !M.cfg.pro;
   if (!ours || u < (o ? -4 : 5) || (o && u > BLUE + (human ? 8 : 2))) return;
   const team = M.team(side);
-  if (team.some((b) => b.change)) return;
+  if (team.some((b) => b.change && b.k < 5)) return;      // the goalie coming off doesn't hold up the lines
   // The player you're on changes too when he's away from the puck, and you go on with someone else. A pass on its way to him comes first.
   const free = (b) => b.on && M.puck.owner !== b.i && p.pass?.to !== b.i && (M.ctrl[side] !== b.i || M.cfg.pro || dist(b.x, b.z, p.x, p.z) > 5);
   const tired = (b, e) => M.energy[b.p.id] < e, line = 0.5 + (human ? 0.08 : 0);
@@ -397,7 +397,7 @@ export function thinkGoalie(M, g, dt) {
 const breakaway = (M, o, A) => !M.skaters(1 - o.side).some((b) => (o.z - b.z) * A > 0.5 && Math.abs(b.x - o.x) < 7);
 
 // Skates there, around the net if it's in the way.
-function toSpot(M, g, x, z, dt) {
+export function toSpot(M, g, x, z, dt) {
   const s = g.z < 0 ? -1 : 1, behind = (q) => q * s > GOAL - 0.3;
   if (behind(z) !== behind(g.z) && Math.abs(g.x) < NET_W + 0.75 || (behind(z) !== behind(g.z) && Math.abs(x) < NET_W + 0.75 && Math.abs(Math.abs(g.z) - GOAL - 0.4) > 1.6)) {
     x = Math.sign(Math.abs(g.x) > 0.3 ? g.x : x || 1) * (NET_W + 0.95); z = behind(g.z) ? s * Math.max(GOAL + 1.5, Math.abs(g.z)) : s * (GOAL - 0.6);

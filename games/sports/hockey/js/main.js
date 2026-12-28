@@ -503,7 +503,7 @@ class App {
         case "shootout": B("SHOOTOUT", "Best of 3, then sudden death", "", 2.6); break;
         case "attempt": B(shortName(this.playerOf(e.id)), `${T[e.side].abbr} shoots`, "", 1.8); break;
         case "soResult": if (e.good) { this.goalReplay = this.online ? !!this.online.host : this.settings.replays; B("GOAL!", "", mine(e) ? "good" : "bad", 1.4); if (home(e)) { A.goalHorn(); A.cheer(1); } else A.groan(); } else { A.ooh(); B("NO GOAL", "", mine(e) ? "bad" : "good", 1.4); } break;
-        case "pull": if (mine(e)) B(e.out ? "GOALIE PULLED" : "GOALIE IS BACK", e.out ? "Six skaters. The net is empty!" : "", "", 1.6); break;
+        case "pull": if (mine(e)) B(e.out ? "GOALIE PULLED" : "GOALIE GOING BACK IN", e.out ? "An extra skater comes on when he gets to the bench" : "The net is empty until he gets there", "", 1.6); break;
         case "tend": if (mine(e)) B(e.on ? "YOU'RE IN NET" : "BACK ON THE SKATERS", "", "", 1.4); break;
         case "change": if (mine(e)) A.skate(0.6); break;
         case "final": {
