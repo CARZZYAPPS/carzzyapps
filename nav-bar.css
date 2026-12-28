@@ -840,6 +840,29 @@
     }
 }
 
+/* Small phones: a smaller logo and tighter gaps, so a long XP number
+   still fits. */
+@media (max-width: 389px) {
+    .cz-nav {
+        gap: 8px;
+        padding: 0 10px 0 6px;
+    }
+
+    .cz-logo {
+        margin-left: 2px;
+    }
+
+    .cz-logo img {
+        width: 107px;
+        height: 32px;
+    }
+
+    .cz-menu-button {
+        width: 48px;
+        height: 48px;
+    }
+}
+
 /* Phones held sideways: fit everything in the slimmer bar. */
 @media (orientation: landscape) and (max-height: 500px) {
     .cz-logo img {
