@@ -172,7 +172,7 @@ export class Renderer {
     // ---- snow from the skates, and confetti
     this.bits = this.pool(q === "low" ? 220 : 900, 0.1, "#ffffff", 0.95, flake()); this.mist = this.pool(q === "low" ? 60 : 260, 0.95, "#ffffff", 0.7); this.paper = this.pool(q === "low" ? 150 : 700, 0.17, null, 1);
     this.seen = {}; this.lastPhase = null;
-    for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) this.prep.push([s, p]);
+    for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) this.prep.push([s, p, true], [s, p]);
     if (q !== "low") {
       const m = this.mirror = new Mirror(this.gl, this.arena.ice, this.mirrorK = outdoor ? 0.55 : neon ? 1 : 0.85);
       m.show(...this.arena.mirrored, ...this.players.map((p) => p.root), this.ref.root, this.puck, this.arena.jumbo);
@@ -308,7 +308,8 @@ export class Renderer {
     } else if (mode === "replay" || mode === "celebrate") {
       const { from = "wide", end = Math.sign(p.z || 1), by = -1 } = this.shot || {}, s = by >= 0 ? M.bodies[by] : null;
       lx = p.x; lz = p.z; ly = 0.5; rate = 9;
-      if (from === "net") { tx = p.x * 0.25; ty = 2.5; tz = end * (GOAL + 3.6); fov = 52; }
+      if (from === "stick" && s) { const c = this.shot.cam; tx = s.x + c.x; tz = s.z + c.z; ty = 0.95; lx = s.x + c.lx; lz = s.z + c.lz; ly = 0.62; fov = portrait ? 62 : 44; }      // close up on the stick (closeUpFrom in replay-shots.js)
+      else if (from === "net") { tx = p.x * 0.25; ty = 2.5; tz = end * (GOAL + 3.6); fov = 52; }
       else if (from === "post") { tx = (p.x > 0 ? -1 : 1) * 4.5; ty = 1.5; tz = end * (GOAL + 1.6); fov = 50; }
       else if (from === "above") { const q = Math.abs(end * GOAL - p.z); tx = lx = p.x * 0.5; ty = 7 + q * 0.95; lz = (end * GOAL + p.z) / 2; tz = lz - end * 2.5; fov = 46; }
       else if (from === "shooter" && s) { tx = s.x * 1.06 + 0.7; ty = 1.9; tz = s.z - end * 3.6; lx = p.x * 0.4; ly = 0.8; lz = end * GOAL; fov = 46; }
@@ -377,8 +378,9 @@ export class Renderer {
     const side = o.side ?? -1, ctrl = o.ctrl ?? -1, still = o.still;
     // players still on the bench are made ready one at a time, mostly while the puck isn't in play
     if (this.prep.length && (this.mode || M.phase !== "live" || this.time - this.prepAt > 0.4)) {
-      const [s, p] = this.prep.pop(); this.prepAt = this.time;
-      if (this.teams[s].roster.includes(p)) { this.looks[s].prepare(p); this.gl.initTexture(this.looks[s].shirt(p).map); }
+      const [s, p, face] = this.prep.pop(); this.prepAt = this.time;
+      if (!this.teams[s].roster.includes(p)) { /* he left the team */ } else if (face) this.looks[s].prepareFace(p);
+      else { this.looks[s].prepare(p); this.gl.initTexture(this.looks[s].shirt(p).map); }
     }
     const pre = M.phase === "faceoff";
     // Between periods the teams are in their dressing rooms, the nets are off, and the Zamboni comes out.
@@ -391,9 +393,10 @@ export class Renderer {
       if (o.cut || (b.act?.k === "bump" && !m.bumping)) m.cut();
       m.bumping = b.act?.k === "bump";
       m.root.visible = b.on && !!b.p && !between;
+      if (this.shot?.cam && this.mode === "replay" && i !== this.shot.by && Math.hypot(b.x - this.cam.x, b.z - this.cam.z) < 1.5) m.root.visible = false;      // nobody blocks the close-up of a shot
       if (!m.root.visible) return;
-      m.setPlayer(b.p, b.k === 5 && !M.pulled[b.side]);
-      if (!still) m.animate(b, dt, { has: M.puck.owner === i, time: this.time, pre: pre && b.k === 0, celebrate: M.phase === "final" && b.side === M.winner ? M.pt - (i % 3) * 0.3 : -1, sad: scored === 1 - b.side,
+      m.setPlayer(b.p);      // goalie gear goes by who he is, so a replay is right even across a goalie change
+      if (!still) m.animate(b, dt, { has: M.puck.owner === i, hit: M.puck.owner === i || M.puck.fromX === undefined ? M.puck : { x: M.puck.fromX, z: M.puck.from }, eta: b.ot ? Math.max(0, Math.hypot(M.puck.x - b.x, M.puck.z - b.z) - 0.9) / Math.max(4, Math.hypot(M.puck.vx, M.puck.vz)) : 9, time: this.time, pre: pre && b.k === 0, celebrate: M.phase === "final" && b.side === M.winner ? M.pt - (i % 3) * 0.3 : -1, sad: scored === 1 - b.side,
         reach: m.bumping ? Math.max(...[-2, -1, 0, 1, 2].map((n) => Math.exp(-((b.z - bz - n * BENCH_GAP) ** 2) * 9))) : 0 });
       const slide = m.goalie ? m.inner || 0 : 0;
       m.root.position.x = b.x + Math.cos(b.face) * slide; m.root.position.z = b.z - Math.sin(b.face) * slide;
@@ -421,10 +424,10 @@ export class Renderer {
     this.puck.visible = !(p.y < 1.7 && Math.abs(p.x) > W + 0.3);      // gone into the seats
     // On a stick, it's drawn against the blade itself. When it leaves, it slides over to where the game has it.
     const o1 = p.owner >= 0 ? M.bodies[p.owner] : null, m1 = o1 && this.players[p.owner];
-    if (o1?.on && (!m1.goalie || o1.play) && !(o1.wind >= 0 && o1.slap) && !(Math.abs(p.z) > GOAL - 0.6 && Math.abs(p.x) < NET_W + 0.7) && !(p.y > 0.2)) {
+    if (o1?.on && (!m1.goalie || o1.play) && m1.strike?.k !== "slap" && !(Math.abs(p.z) > GOAL - 0.6 && Math.abs(p.x) < NET_W + 0.7) && !(p.y > 0.2)) {
       m1.bladePoint(this.held); this.held.x -= p.x; this.held.y = 0; this.held.z -= p.z;
       if (this.held.length() > 0.8) this.held.setLength(0.8);
-      this.off.lerp(this.held, still ? 1 : 1 - Math.exp(-dt * 30));
+      this.off.lerp(this.held, still || m1.strike?.d > 0 ? 1 : 1 - Math.exp(-dt * 30));
     } else if (fo && this.ref.hold && this.refHolds) {     // in the referee's fingers until he lets go
       this.ref.palm(this.off, this.puck.quaternion); this.off.x -= p.x; this.off.y -= p.y; this.off.z -= p.z;
     } else this.off.multiplyScalar(Math.exp(-dt * (fo ? 22 : 14)));
@@ -433,7 +436,7 @@ export class Renderer {
     this.puck.position.set(px, p.y + this.off.y + (fo && this.refHolds ? 0 : 0.027 * big), pz);
     if (!fo) { this.puck.rotation.x = 0; this.puck.rotation.y += dt * sp * 0.4; this.puck.rotation.z = p.y > 0.15 ? Math.sin(this.time * 18) * 0.3 : 0; }
     else if (!this.refHolds) this.puck.rotation.set(0, this.puck.rotation.y, 0);      // it drops flat
-    this.halo.visible = !p.hide;
+    this.halo.visible = !p.hide && !(this.mode === "replay" && this.shot?.cam);      // not in a close-up, where it would hide the blade meeting the puck
     if (fo) { this.halo.position.copy(this.puck.position); this.halo.quaternion.copy(this.camera.quaternion); }   // around the puck itself, so it shows against a dark logo
     else { this.halo.position.set(px, 0.015, pz); this.halo.rotation.set(-Math.PI / 2, 0, 0); }
     this.halo.material.opacity = p.owner >= 0 || (fo && M.pt < fo.drop) ? 0.3 : 0.65; this.halo.scale.setScalar(fo ? 0.6 : 1 + (p.owner < 0 ? 0.35 : 0) + Math.sin(this.time * 6) * 0.06);

@@ -13,7 +13,7 @@ const ACTIONS = new Set(["shoot", "slap", "pass", "check", "deke", "dekeL", "dek
 export function packState(M, guest, events, ack) {
   const p = M.puck, so = M.so;
   return {
-    t: "s", T: r3(M.time), ph: M.phase, pt: r2(M.pt), per: M.period, ck: r2(M.clock), sc: M.score, bp: M.byPeriod, pu: M.pulled, off: M.off,
+    t: "s", T: r3(M.time), ph: M.phase, pt: r2(M.pt), per: M.period, ck: r2(M.clock), sc: M.score, bp: M.byPeriod, pu: M.pulled, gc: [0, 1].map((s) => M.goalie(s).change?.to || 0), off: M.off,
     box: M.box.map((q) => ({ ...q, left: Math.ceil(q.left) })), dl: M.delayed, win: M.winner ?? null, vso: !!M.viaSO, over: M.over, sb: M.scorerBody ?? -1, ctl: M.ctrl[guest], ack,
     sh: M.tstats.map((s) => s.shots),
     so: so && { goals: so.goals, turn: so.turn, done: so.done, list: [], wait: 0, t: 0 },
@@ -21,7 +21,7 @@ export function packState(M, guest, events, ack) {
     b: M.bodies.map((b) => [b.on && b.p ? M.teams[b.side].roster.indexOf(b.p) : -1, r2(b.x), r2(b.z), r2(b.vx), r2(b.vz), r2(b.face),
       ACTS.indexOf(b.act?.k || ""), b.act ? r2(b.act.t) : 0, b.act?.off ? r2(b.act.off) : 0, b.act?.hi ? 1 : 0, r2(b.wind), r2(b.down), r2(b.dekeT), b.dekeDir, r2(b.blockT), b.holdHigh ? 1 : 0, r2(b.fell || 0),
       b.sprint ? 1 : 0, b.p ? Math.round((M.energy[b.p.id] ?? 1) * 50) / 50 : 0, b.ot ? 1 : 0, b.slap ? 1 : 0, r2(b.swing || 0), b.act?.v || 0, b.fly ? 1 : 0, r2(b.passT), b.play ? 1 : 0]),
-    p: [r2(p.x), r2(p.y), r2(p.z), r2(p.vx), r2(p.vy), r2(p.vz), p.owner, p.side, p.pass ? p.pass.to : -2, p.shot?.i ?? -1],
+    p: [r2(p.x), r2(p.y), r2(p.z), r2(p.vx), r2(p.vy), r2(p.vz), p.owner, p.side, p.pass ? p.pass.to : -2, p.shot?.i ?? -1, r2(p.fromX ?? 0), r2(p.from ?? 0)],      // the last two: where it was shot from, for replays
     ev: events,
   };
 }
@@ -44,10 +44,11 @@ export class Mirror extends SnapshotBuffer {
       b.holdHigh = !!a[15]; b.fell = a[16]; b.sprint = !!a[17]; b.ot = a[19] ? {} : null; b.slap = !!a[20]; b.swing = a[21] || 0; b.fly = !!a[23]; b.passT = a[24] ?? -1; b.play = !!a[25];
       if (b.on) M.energy[b.p.id] = a[18];
     });
+    [0, 1].forEach((i) => { M.goalie(i).change = s.gc?.[i] ? { to: s.gc[i] } : null; });      // on his way to the bench or back
     this.puck(s.p);
     M.ctrl = [-1, -1]; M.ctrl[this.side] = s.ctl;
   }
-  puck(a) { const p = this.m.puck; [p.x, p.y, p.z, p.vx, p.vy, p.vz, p.owner, p.side] = a; p.pass = a[8] > -2 ? { to: a[8] } : null; p.shot = a[9] >= 0 ? { i: a[9] } : null; }
+  puck(a) { const p = this.m.puck; [p.x, p.y, p.z, p.vx, p.vy, p.vz, p.owner, p.side] = a; p.pass = a[8] > -2 ? { to: a[8] } : null; p.shot = a[9] >= 0 ? { i: a[9] } : null; p.fromX = a[10]; p.from = a[11]; }
   blend(a, b, k) {
     const M = this.m, mix = (x, y) => x + (y - x) * k;
     M.bodies.forEach((o, i) => {

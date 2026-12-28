@@ -286,11 +286,18 @@ if (CZ_ON_MAIN_SITE) {
 
     function markCurrentPage() {
         const here = normalisePath(location.pathname);
-        document.querySelectorAll('.cz-link, .cz-drawer-link').forEach(link => {
-            if (new URL(link.href).origin !== location.origin) return;
-            const target = normalisePath(new URL(link.href).pathname);
-            const isCurrent = target === '/' ? here === '/' : here.startsWith(target);
-            if (isCurrent) link.setAttribute('aria-current', 'page');
+        // Only the closest match in each menu: on /games/Leaderboards/ that's
+        // Leaderboards, not Games as well.
+        ['.cz-link', '.cz-drawer-link'].forEach(selector => {
+            let best = null;
+            let bestLength = 0;
+            document.querySelectorAll(selector).forEach(link => {
+                if (new URL(link.href).origin !== location.origin) return;
+                const target = normalisePath(new URL(link.href).pathname);
+                const isCurrent = target === '/' ? here === '/' : here.startsWith(target);
+                if (isCurrent && target.length > bestLength) { best = link; bestLength = target.length; }
+            });
+            if (best) best.setAttribute('aria-current', 'page');
         });
     }
 
@@ -471,7 +478,7 @@ if (CZ_ON_MAIN_SITE) {
         if (user && CZ_ON_MAIN_SITE && !xpScriptAdded) {
             xpScriptAdded = true;
             const script = document.createElement('script');
-            script.src = '/carzzy-xp.js?v=12';
+            script.src = '/carzzy-xp.js?v=13';
             document.head.appendChild(script);
         }
     }
@@ -508,7 +515,7 @@ if (CZ_ON_MAIN_SITE) {
         // Account dropdown (desktop) — on small screens the avatar opens the drawer.
         const accountButton = nav.querySelector('.cz-account-button');
         const accountMenu = nav.querySelector('.cz-account-menu');
-        const smallScreen = window.matchMedia('(max-width: 1080px)');
+        const smallScreen = window.matchMedia('(max-width: 960px)');
 
         let accountCloseTimer = null;
 

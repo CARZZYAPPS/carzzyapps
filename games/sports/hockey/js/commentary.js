@@ -11,7 +11,7 @@ import { CAL, DUKE, TALK, PLAYERS, CLUBS, HOME, AWAY, fillLine } from "./comment
 import { RINK } from "./engine/data.js";
 import { FOULS } from "./engine/match.js";
 
-const VERSION = 8; // change it when the recordings change
+const VERSION = 9; // change it when the recordings change
 export const BOOTH = { cal: "Sully Donovan", duke: "Frankie Monroe" };
 
 const NOW = 0.8, SOON = 1.6;    // seconds a call about the puck can wait before it's old news
@@ -99,7 +99,7 @@ export class Booth extends Base {
   // Going in on goal with nobody back, or with only one man back and a teammate along.
   rush(o, A) {
     const m = this.m, u = o.z * A;
-    if (u < -RINK.BLUE || u > RINK.GOAL - 5 || o.vz * A < 4 || m.pulled[1 - o.side]) return;
+    if (u < -RINK.BLUE || u > RINK.GOAL - 5 || o.vz * A < 4 || m.emptyNet(1 - o.side)) return;
     const back = m.skaters(1 - o.side).filter((b) => b.z * A > u - 1.2).length;
     if (!back && u > 0 && this.now - this.aloneAt > 8) { this.aloneAt = this.now; this.say(BIG, this.cal({ p: this.at(o.i) }, "!alone")); }
     else if (back === 1 && u > 0 && u < RINK.BLUE + 3 && this.now - this.oddAt > 60 && m.skaters(o.side).some((b) => b !== o && b.z * A > u - 4)) { this.oddAt = this.now; this.result(this.cal({}, "!odd")); }

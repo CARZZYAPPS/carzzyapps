@@ -144,46 +144,6 @@
     color: var(--cz-accent);
 }
 
-.cz-lzr,
-.cz-lzr:visited,
-.cz-lzr[aria-current="page"] {
-    background-image: linear-gradient(90deg, #a78bfa, #22d3ee);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    font-weight: 800;
-}
-
-.cz-link.cz-lzr:hover {
-    color: transparent;
-    background-color: transparent;
-}
-
-/* The gradient text clips its own background to the letters, so Lazer
-   Arcade's hover tint is drawn on a separate layer behind the text. */
-.cz-lzr {
-    isolation: isolate;
-}
-
-.cz-lzr::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background: rgba(167, 139, 250, 0.18);
-    opacity: 0;
-    transition: opacity 0.2s;
-}
-
-.cz-lzr:hover::before {
-    opacity: 1;
-}
-
-.cz-link.cz-lzr::after {
-    background: linear-gradient(90deg, #a78bfa, #22d3ee);
-}
-
 /* ---------- Right side ---------- */
 
 .cz-actions {
@@ -584,18 +544,6 @@
     background-color: var(--cz-accent-soft);
 }
 
-.cz-drawer-link.cz-lzr,
-.cz-drawer-link.cz-lzr:visited,
-.cz-drawer-link.cz-lzr:hover,
-.cz-drawer-link.cz-lzr[aria-current="page"] {
-    color: transparent;
-}
-
-.cz-drawer-link.cz-lzr:hover {
-    background-color: transparent;
-    box-shadow: inset 3px 0 0 #a78bfa;
-}
-
 @keyframes cz-fade {
     from { opacity: 0; }
 }
@@ -745,7 +693,7 @@
     color: #6bffe6;
 }
 
-@media (min-width: 1400px) {
+@media (min-width: 1240px) {
     .cz-xp-rank {
         display: inline-block;
     }
@@ -830,7 +778,17 @@
 
 /* ---------- Breakpoints ---------- */
 
-@media (max-width: 1080px) {
+/* These widths come from how much room the links take, so measure again after
+   changing the links. 960px is also in nav-bar.js and carzzy-xp.js. */
+
+/* Not enough room for the links and a long username: just the picture. */
+@media (max-width: 1120px) {
+    .cz-account-name {
+        display: none;
+    }
+}
+
+@media (max-width: 960px) {
     .cz-links,
     .cz-nav .cz-when-out {
         display: none;
@@ -842,7 +800,6 @@
 
     /* On small screens the account dropdown lives in the drawer instead;
        keep just the avatar in the bar as a shortcut to it. */
-    .cz-account-name,
     .cz-nav .cz-chevron {
         display: none;
     }
@@ -880,6 +837,29 @@
     .cz-logo img {
         width: 130px;
         height: 39px;
+    }
+}
+
+/* Small phones: a smaller logo and tighter gaps, so a long XP number
+   still fits. */
+@media (max-width: 389px) {
+    .cz-nav {
+        gap: 8px;
+        padding: 0 10px 0 6px;
+    }
+
+    .cz-logo {
+        margin-left: 2px;
+    }
+
+    .cz-logo img {
+        width: 107px;
+        height: 32px;
+    }
+
+    .cz-menu-button {
+        width: 48px;
+        height: 48px;
     }
 }
 

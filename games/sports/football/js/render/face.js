@@ -33,7 +33,8 @@ function profile(y, S) {
   return [r[0] * S.w * jaw, r[1], r[2]];
 }
 
-export function buildFace(look, helmet, hi = false) {
+// hi: finest everywhere, for close-ups in menus. fine: the plain head with a finer mouth, jaw and beard, quick enough to make during a game.
+export function buildFace(look, helmet, hi = false, fine = false) {
   const M = new MeshBuilder();
   const S = SHAPES[look.face];
   const skin = new THREE.Color(SKIN_TONES[look.skin]), hair = new THREE.Color(HAIR_COLORS[look.hairC]);
@@ -88,13 +89,16 @@ export function buildFace(look, helmet, hi = false) {
   const front = (x, y) => { const [rx, rf] = profile(y, S); return rf * Math.max(0.14, curve(Math.min(1, Math.abs(x / rx)), y)) + relief(x, y); };
 
   // ---- the head as a grid, finer at the front
-  const nTop = hi ? 16 : 7, nMid = hi ? 62 : 22, nLow = hi ? 8 : 3, rows = nTop + nMid + nLow, cols = hi ? 96 : 38;
-  const rowY = (i) => (i <= nTop ? MID + (TOP - MID) * Math.cos((i / nTop) * Math.PI / 2) : i <= nTop + nMid ? MID + (LOW - MID) * ((i - nTop) / nMid) : LOW + (CHIN - LOW) * Math.sin(((i - nTop - nMid) / nLow) * Math.PI / 2));
+  const nTop = hi ? 16 : 7, nMid = hi ? 62 : fine ? 42 : 22, nLow = hi ? 8 : fine ? 5 : 3, rows = nTop + nMid + nLow, cols = hi ? 96 : fine ? 72 : 38;
+  const down = (t) => (fine && !hi ? (t < 0.24 ? t * 1.75 : 0.42 + (t - 0.24) * (0.58 / 0.76)) : t); // fine: most rows go from the nose down
+  const rowY = (i) => (i <= nTop ? MID + (TOP - MID) * Math.cos((i / nTop) * Math.PI / 2) : i <= nTop + nMid ? MID + (LOW - MID) * down((i - nTop) / nMid) : LOW + (CHIN - LOW) * Math.sin(((i - nTop - nMid) / nLow) * Math.PI / 2));
   const colA = (j) => { let t = j / cols; if (t > 0.5) t -= 1; return Math.PI * 2 * (0.5 * t + 2 * t * t * t); };
-  const at = (i, j) => {
+  const spots = [];
+  const at = (i, j) => (spots[i * (cols + 1) + j] ||= spot(i, j)).slice(); // hair and beards go over the same spots again
+  const spot = (i, j) => {
     const y = rowY(i), a = colA(j), [rx, rf, rb] = profile(y, S), s = Math.sin(a), c = Math.cos(a);
     const x = rx * s;
-    const z = c > 0 ? curve(s, y) * rf + relief(x, y) * ss(c, 0.12, 0.45) : c * rb;
+    const z = c > 0 ? curve(s, y) * rf + (c > 0.12 ? relief(x, y) * ss(c, 0.12, 0.45) : 0) : c * rb;
     return [x, y + 0.03 * ss(-y, 0.07, 0.14) * (1 - ss(z, -0.03, 0.062)), z]; // the jaw rises toward the ears
   };
   // which way the skin faces at a spot, so the pieces below meet without a seam
@@ -110,7 +114,14 @@ export function buildFace(look, helmet, hi = false) {
     return y - h;
   };
   const jaw = (x, y, z) => Math.min(-0.045 - 0.032 * ss(z, 0.03, 0.075) + 0.018 * (1 - ss(z, -0.005, 0.03)) - y, z + 0.004);
-  const warm = mix(skin, "#a33a26", 0.16), deep = mix(skin, "#2a0f0a", 0.28), stubble = mix(skin, hair.clone().multiplyScalar(0.55), 0.36), scalp = mix(skin, hair, 0.72);
+  const warm = mix(skin, "#a33a26", 0.16), deep = mix(skin, "#2a0f0a", 0.28), scalp = mix(skin, hair, 0.72);
+  // Stubble and a short beard are only color on the skin: how thickly the hair grows at a spot (0 to 1)
+  const close = look.beard === 1 || look.beard === 6, short = look.beard === 6, whisker = hair.clone().multiplyScalar(short ? 0.8 : 0.5);
+  const grown = (x, y, z) => {
+    const X = Math.abs(x), lip = z > 0.03 ? Math.min(0.037 - X, -0.0605 - 0.12 * Math.max(0, X - 0.01) - 14 * Math.max(0, X - 0.014) ** 2 - y) : -1; // over the lip and down past the mouth
+    return ss(Math.max(jaw(x, y, z), lip), short ? -0.003 : -0.007, short ? 0.004 : 0.008);
+  };
+  const speck = (x, y, z) => { const n = Math.sin(x * 9127 + y * 7411 + z * 5303) * 4375.5; return n - Math.floor(n); };
   const skinAt = (x, y, z) => {
     const X = Math.abs(x), c = skin.clone();
     if (z > 0) {
@@ -119,24 +130,26 @@ export function buildFace(look, helmet, hi = false) {
     }
     if (z > 0) c.multiplyScalar(1 + 0.75 * G(X, 0.017 * nw) * G(y / nh + 0.0575, 0.0052)); // light bounced up under the nose
     c.lerp(deep, 0.6 * ss(-y, 0.118, 0.14));
-    if (look.beard === 1 || look.beard === 6) c.lerp(stubble, ss(jaw(x, y, z), -0.012, 0.012) * 0.9);
-    if (look.beard === 1 && z > 0) c.lerp(stubble, 0.8 * G(X, 0.026) * G(y + 0.067, 0.006));
+    if (close) {
+      const n = hi ? speck(x, y, z) : 0.5; // single hairs only show up close
+      c.lerp(whisker.clone().multiplyScalar(0.75 + 0.5 * n), grown(x, y, z) * (short ? 0.98 - 0.12 * n : 0.7 - 0.26 * n));
+    }
     if (look.hair && !helmet) c.lerp(scalp, ss(line(x, y, z), -0.004, 0.006));
     return c.multiplyScalar(1 + noise(x, y, z) * 0.02);
   };
   M.grid(rows, cols, (i, j) => { const p = at(i, j); if (p[2] > 0) p[2] -= under(p[0], p[1]); return p; }, { m: up, normal: (i, j, [x, y, z]) => (z > 0.062 && Math.abs(x) < 0.066 && y > -0.106 && y < 0.03 ? facing(x, y) : null), color: (i, j, [x, y, z]) => skinAt(x, y, z) });
 
   // ---- lips: the same skin, tinted, with soft edges
-  const pale = look.skin === 6 || look.skin === 0, lip = mix(skin, "#a5423c", pale ? 0.42 : 0.3), inner = mix(lip, "#1c0605", 0.72);
-  const mr = hi ? 34 : 14, mc = hi ? 42 : 18, lift = hi ? 0.0004 : 0.0011;
+  const pale = look.skin === 6 || look.skin === 0, lip = mix(skin, "#a5423c", pale ? 0.42 : 0.3), inner = mix(lip, "#1c0605", 0.72), upper = mix(lip, deep, 0.3);
+  const mr = hi ? 34 : fine ? 28 : 14, mc = hi ? 42 : fine ? 36 : 18, lift = hi ? 0.0004 : 0.0011;
   M.grid(mr, mc, (i, j) => {
     const x = -MX + (2 * MX * j) / mc, y = my + MU - ((MU + MD) * i) / mr;
     return [x, y, front(x, y) + (i && j && i < mr && j < mc ? lift : -0.0009)];
   }, { m: up, normal: (i, j, [x, y]) => (i < 5 || j < 5 || i > mr - 5 || j > mc - 5 ? facing(x, y) : null), color: (i, j, [x, y, z]) => {
     const [u, t, up2, open] = lipAt(x, y), side = 1 - ss(Math.abs(x), w * 0.93, w * 1.02);
     if (open) return mix("#e9e2d6", "#4a1f1a", 0.12 + 0.8 * ss(Math.abs(u), 0.55, 0.9));
-    const c = skinAt(x, y, z).lerp(up2 > 0 ? mix(lip, deep, 0.3) : lip, side * (1 - ss(t, up2 > 0 ? 0.8 : 0.62, up2 > 0 ? 1.12 : 1.15)));
-    return c.lerp(inner, side * (gape(0) ? 0.8 * G(t, 0.12) : 0.95 * G(y - seam(u), hi ? 0.0009 : 0.0016)) + 0.35 * G(Math.abs(x) - w, 0.002) * G(y - seam(u), 0.0016));
+    const c = skinAt(x, y, z).lerp(up2 > 0 ? upper : lip, side * (1 - ss(t, up2 > 0 ? 0.8 : 0.62, up2 > 0 ? 1.12 : 1.15)));
+    return c.lerp(inner, side * (gape(0) ? 0.8 * G(t, 0.12) : 0.95 * G(y - seam(u), hi || fine ? 0.0009 : 0.0016)) + 0.35 * G(Math.abs(x) - w, 0.002) * G(y - seam(u), 0.0016));
   } });
 
   // ---- eyes with lids
@@ -213,8 +226,9 @@ export function buildFace(look, helmet, hi = false) {
     const inside = (i, j) => { const q = at(i, j); return edge(q[0], q[1], q[2]); };
     for (let i = 0; i <= rows; i++) { E.push([]); for (let j = 0; j <= cols; j++) E[i].push(inside(i, j)); }
     M.grid(rows, cols, (i, j) => {
-      const p = at(i, j), t = typeof thick === "function" ? thick(p[0], p[1], p[2]) : thick;
-      const f = ss(E[i][j], -0.004, fade), d = -0.0025 + (t + 0.0025) * f + rough * f * noise(p[0], p[1], p[2]);
+      const p = at(i, j);
+      const f = ss(E[i][j], -0.004, fade), t = f && typeof thick === "function" ? thick(p[0], p[1], p[2]) : f && thick; // outside the hair it's just under the skin
+      const d = -0.0025 + (t + 0.0025) * f + rough * f * noise(p[0], p[1], p[2]);
       const v = [p[0], p[1] - 0.012, p[2]], l = Math.hypot(...v) || 1;
       return [p[0] + (v[0] / l) * d, p[1] + (v[1] / l) * d, p[2] + (v[2] / l) * d];
     }, { m: up, color: (i, j, p) => color.clone().multiplyScalar(1 + tint * noise(p[0] * 1.7, p[1] * 1.7, p[2] * 1.7) - 0.25 * (1 - ss(E[i][j], 0, 0.02))),
@@ -222,7 +236,7 @@ export function buildFace(look, helmet, hi = false) {
   };
   const mouthGap = (x, y) => (Math.hypot(x / (w + 0.004), (y - my) / 0.013) - 1) * 0.013;
   const stache = (x, y) => Math.min(0.0066 * (1 - 0.6 * Math.min(1, Math.abs(x) / 0.031) ** 2) - Math.abs(y + 0.0672 + 0.32 * Math.max(0, Math.abs(x) - 0.012)), 0.031 - Math.abs(x));
-  if (look.beard >= 5 && look.beard <= 7) shell((x, y, z) => Math.max(z > 0 ? Math.min(jaw(x, y, z), mouthGap(x, y)) : jaw(x, y, z), z > 0 ? stache(x, y) : -1), (x, y, z) => (look.beard === 6 ? 0.0036 : 0.006 + 0.009 * ss(-y, 0.08, 0.13) + (look.beard === 7 ? 0.045 * ss(-y, 0.1, 0.136) * ss(z, 0, 0.05) * (1 - 0.6 * ss(Math.abs(x), 0.01, 0.05)) : 0)), hair, { rough: 0.0022, tint: 0.3, fade: 0.008 });
+  if (look.beard === 5 || look.beard === 7) shell((x, y, z) => Math.max(z > 0 ? Math.min(jaw(x, y, z), mouthGap(x, y)) : jaw(x, y, z), z > 0 ? stache(x, y) : -1), (x, y, z) => 0.006 + 0.009 * ss(-y, 0.08, 0.13) + (look.beard === 7 ? 0.045 * ss(-y, 0.1, 0.136) * ss(z, 0, 0.05) * (1 - 0.6 * ss(Math.abs(x), 0.01, 0.05)) : 0), hair, { rough: 0.0022, tint: 0.3, fade: 0.008 });
   if (look.beard === 4) shell((x, y, z) => Math.min(jaw(x, y, z), z > 0.02 ? Math.max(-0.114 - y, Math.abs(x) - 0.05 - 0.4 * (0.114 + y)) : 1), 0.0045, hair, { rough: 0.0012, tint: 0.3, fade: 0.007 });
   if (look.beard === 3) shell((x, y, z) => (z < 0 ? -1 : Math.max(stache(x, y), Math.min(0.022 - Math.abs(x), -0.097 - y), Math.min(0.0048 - Math.abs(Math.hypot(x, (y + 0.086) * 0.95) - 0.0305), -0.062 - y))), 0.006, hair, { rough: 0.0014, tint: 0.3, fade: 0.006 });
   if (look.beard === 8) shell((x, y, z) => (z < 0 ? -1 : 0.0085 * (1 - Math.hypot(x / 0.0085, (y + 0.1) / 0.0105))), 0.005, hair, { rough: 0.0012, tint: 0.3, fade: 0.005 });

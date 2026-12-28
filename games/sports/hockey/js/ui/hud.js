@@ -74,7 +74,7 @@ export class Hud {
     if (M.delayed) pp = `DELAYED PENALTY · ${M.teams[M.delayed.side].abbr} ${FOULS[M.delayed.kind]}`;
     else if (up >= 0 && !M.so) pp = `${M.teams[up].abbr} POWER PLAY · ${M.strength(up)} on ${M.strength(1 - up)}${left.length ? " · " + fmtClock(Math.min(...left)) : ""}`;
     else if (M.box.length && !M.so) pp = `${M.strength(0)} on ${M.strength(1)} · ${fmtClock(Math.min(...M.box.map((q) => q.left)))}`;
-    else if (M.pulled[0] || M.pulled[1]) pp = `${M.teams[M.pulled[0] ? 0 : 1].abbr} EMPTY NET`;
+    else if (M.emptyNet(0) || M.emptyNet(1)) pp = `${M.teams[M.emptyNet(0) ? 0 : 1].abbr} EMPTY NET`;
     else if (M.off[0] || M.off[1]) pp = "DELAYED OFFSIDE: clear the zone";
     put(E.pp, pp); show(E.pp, pp);
     E.pp.style.setProperty("--c", M.delayed ? "#c8891b" : up >= 0 ? M.teams[up].primary : "#26303d");

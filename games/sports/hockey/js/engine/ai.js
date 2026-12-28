@@ -28,7 +28,7 @@ function shotQuality(M, b) {
   const lane = M.laneOpen(b, 0, A * GOAL, b.side);
   q *= 0.5 + 0.5 * lane;
   const g = M.goalie(1 - b.side);
-  if (M.pulled[1 - b.side] || !M.atNet(g, 5)) q = lane > 0.3 ? 1.5 : 0.2;
+  if (M.emptyNet(1 - b.side) || !M.atNet(g, 5)) q = lane > 0.3 ? 1.5 : 0.2;
   else q += clamp(Math.abs(g.x - (b.x * 0.25)) - 0.6, 0, 1) * 0.5; // he's still coming across
   return q;
 }
@@ -43,13 +43,17 @@ function aimSpot(M, b) {
   return { ax, ay: r < 0.42 ? 0.08 : r < 0.6 ? 0.4 : 0.84 };
 }
 
+// pow: how long he winds up, in 0.8 seconds.
+function windUp(b, slap, pow) { b.wind = 0; b.slap = slap; b.swing = 0; Object.assign(b.ai, { pow, turn: 0, quick: false }); }
 function carry(M, b, dt) {
   const D = M.diff(b.side), A = M.att(b.side), u = b.z * A, ai = b.ai, T = M.teams[b.side];
   if (b.wind >= 0) {              // winding up
-    b.wind += dt / 0.8;
+    // He turns to the net before he swings: the puck goes where he's facing.
+    const look = M.shotLook(b), off = Math.abs(Math.atan2(Math.sin(look - b.face), Math.cos(look - b.face))), hold = (ai.pow || 0.3) - 0.17;
+    if (b.wind < hold || off < 0.2 || (ai.turn = (ai.turn || 0) + dt) > 0.45) b.wind += dt / 0.8;
     b.swing = clamp((b.wind - (ai.pow || 0.3)) / 0.16 + 1, 0, 1);       // coming down on the puck
-    M.skate(b, 0, A * 0.4, false, dt, Math.atan2(-b.x, A * GOAL - b.z));
-    if (b.wind >= (ai.pow || 0.3)) M.shoot(b, { power: Math.min(1, b.wind), ...aimSpot(M, b) });
+    M.skate(b, 0, A * 0.4, false, dt, look);
+    if (b.wind >= (ai.pow || 0.3)) M.shoot(b, { power: ai.quick ? 0.6 : b.slap ? Math.min(1, b.wind) : ai.wrist, oneTimer: !!ai.quick, ...aimSpot(M, b) });
     return;
   }
   ai.t -= dt;
@@ -57,7 +61,7 @@ function carry(M, b, dt) {
     ai.t = D.think * (0.8 + M.rng() * 0.5);
     const pr = M.pressure(b), held = M.time - (ai.got || 0);
     // a one-timer or a chance too good to pass up
-    if (u > BLUE - 2 || M.pulled[1 - b.side] && u > -4) {
+    if (u > BLUE - 2 || M.emptyNet(1 - b.side) && u > -4) {
       if (M.cfg.easy) {      // the tutorial: he just carries it, unless you're in net to face his shot
         if (M.tend[1 - b.side] && dist(b.x, b.z, 0, A * GOAL) < 13) return M.shoot(b, { power: 0.15, ...aimSpot(M, b) });
         return steer(M, b, A, u), M.skate(b, ai.mx, ai.mz, false, dt);
@@ -68,12 +72,13 @@ function carry(M, b, dt) {
       const want = 0.35 - T.style.shoot * 0.1 - Math.min(0.2, held * 0.035 * (1 - far)) + (M.onPP(b.side) ? 0.05 : 0) + far * (0.34 + room * 0.3 - pr * 0.12);
       const quick = held < 0.3 && d < 16 / NEAR;
       if (q > want && M.rng() < (quick ? 0.85 : 0.6)) {
-        if (quick && q > 0.3) return M.shoot(b, { power: 0.6, oneTimer: true, ...aimSpot(M, b) });
-        if (d > 12 && pr < 0.4) { b.wind = 0; b.slap = true; b.swing = 0; ai.pow = 0.5 + M.rng() * 0.4; return; }
-        return M.shoot(b, { power: 0.12 + M.rng() * 0.28, ...aimSpot(M, b) });
+        if (quick && q > 0.3) { windUp(b, true, 0.2); ai.quick = true; return; }
+        if (d > 12 && pr < 0.4) { windUp(b, true, 0.5 + M.rng() * 0.4); return; }
+        windUp(b, false, 0.18); ai.wrist = 0.12 + M.rng() * 0.28;      // a quick wrist shot: the puck drawn back and swept forward
+        return;
       }
       // point shots through traffic
-      if (b.k > 2 && b.k < 5 && u > BLUE && d < 27 / NEAR && held > 1.2 && M.laneOpen(b, 0, A * GOAL, b.side) > 0.6 && M.rng() < 0.045) { b.wind = 0; b.slap = true; b.swing = 0; ai.pow = 0.7; return; }
+      if (b.k > 2 && b.k < 5 && u > BLUE && d < 27 / NEAR && held > 1.2 && M.laneOpen(b, 0, A * GOAL, b.side) > 0.6 && M.rng() < 0.045) { windUp(b, true, 0.7); return; }
     }
     if (M.time - (ai.call || -9) < 1.2) {     // the pro wants it
       const pro = M.bodies[M.ctrl[b.side]];
@@ -178,12 +183,12 @@ export function receive(M, b, dt) {
   // meet it where it's going
   const ux = p.vx / sp, uz = p.vz / sp;
   const along = Math.max(0, (b.x - p.x) * ux + (b.z - p.z) * uz);
-  const x = p.x + ux * along, z = p.z + uz * along, off = dist(b.x, b.z, x, z), look = Math.atan2(p.x - b.x, p.z - b.z);
-  if (sp < 9 || along < 0.5) return M.skateTo(b, p.x + p.vx * 0.25, p.z + p.vz * 0.25, true, dt, 0.1);
-  if (off > 0.5) return M.skateTo(b, x, z, true, dt, 0.1);
+  const x = p.x + ux * along, z = p.z + uz * along, off = dist(b.x, b.z, x, z), look = b.ot ? M.shotLook(b) : Math.atan2(p.x - b.x, p.z - b.z), face = b.ot ? look : null;      // waiting to shoot it first touch, he faces the net
+  if (sp < 9 || along < 0.5) return M.skateTo(b, p.x + p.vx * 0.25, p.z + p.vz * 0.25, true, dt, 0.1, face);
+  if (off > 0.5) return M.skateTo(b, x, z, true, dt, 0.1, face);
   const v = Math.hypot(b.vx, b.vz) || 1, k = v > 2 ? 0.7 : 0;
   // keep his feet moving, with his body open to the puck
-  M.skate(b, b.vx / v * k, b.vz / v * k, false, dt, v > 5 ? null : look);
+  M.skate(b, b.vx / v * k, b.vz / v * k, false, dt, v > 5 ? face : look);
 }
 
 // ---------------------------------------------------------------- nobody has it
@@ -342,15 +347,15 @@ export function chooseChanges(M, side) {
   const p = M.puck, A = M.att(side), o = M.owner(), u = p.z * A;
   if (!M.human[side] || M.cfg.pro?.side === side) {
     const down = M.score[1 - side] - M.score[side];
-    if (!M.pulled[side] && M.period === 3 && down > 0 && down < 3 && M.clock < 40 + down * 35 && o?.side === side && u > 0) M.pull(side, true);
-    else if (M.pulled[side] && down <= 0) M.pull(side, false);
+    if (!M.wantsOut(side) && M.period === 3 && down > 0 && down < 3 && M.clock < 40 + down * 35 + 5 * M.rate && o?.side === side && u > 0) M.pull(side, true);
+    else if (M.wantsOut(side) && down <= 0) M.pull(side, false);
   }
   if (M.autoChange?.[side] === false) return;
   // only while it's safe: we have the puck out of our own end, or it's loose deep in theirs
   const ours = o ? o.side === side : p.side === side, human = M.human[side] && !M.cfg.pro;
   if (!ours || u < (o ? -4 : 5) || (o && u > BLUE + (human ? 8 : 2))) return;
   const team = M.team(side);
-  if (team.some((b) => b.change)) return;
+  if (team.some((b) => b.change && b.k < 5)) return;      // the goalie coming off doesn't hold up the lines
   // The player you're on changes too when he's away from the puck, and you go on with someone else. A pass on its way to him comes first.
   const free = (b) => b.on && M.puck.owner !== b.i && p.pass?.to !== b.i && (M.ctrl[side] !== b.i || M.cfg.pro || dist(b.x, b.z, p.x, p.z) > 5);
   const tired = (b, e) => M.energy[b.p.id] < e, line = 0.5 + (human ? 0.08 : 0);
@@ -363,6 +368,7 @@ export function chooseChanges(M, side) {
 }
 
 // ---------------------------------------------------------------- goalies
+const SET = 0.1;      // how much a goalie still slides while a one-timer is on its way down
 export function thinkGoalie(M, g, dt) {
   const p = M.puck, A = M.att(g.side), gs = -A, D = M.diff(g.side), r = g.p.r;
   g.wind = -1; g.fly = false;
@@ -384,7 +390,7 @@ export function thinkGoalie(M, g, dt) {
   }
   // slides across on a cross-ice pass, but only so fast
   const dx = x - g.x, dz = z - g.z, d = Math.hypot(dx, dz);
-  const v = Math.min(d / dt * 0.35, (3.6 + (r.agi - 70) * 0.045) * D.spd * (p.pass ? 0.92 : 1));
+  const v = Math.min(d / dt * 0.35, (3.6 + (r.agi - 70) * 0.045) * D.spd * (p.pass ? 0.92 : 1) * (o && o.side !== g.side && o.wind >= 0 && o.ai.quick ? SET : 1));      // he plants his feet for a one-timer
   const k = 1 - Math.exp(-dt * 11);
   g.vx += ((d > 0.02 ? dx / d * v : 0) - g.vx) * k; g.vz += ((d > 0.02 ? dz / d * v : 0) - g.vz) * k;
   g.x += g.vx * dt; g.z += g.vz * dt;
@@ -396,7 +402,7 @@ export function thinkGoalie(M, g, dt) {
 const breakaway = (M, o, A) => !M.skaters(1 - o.side).some((b) => (o.z - b.z) * A > 0.5 && Math.abs(b.x - o.x) < 7);
 
 // Skates there, around the net if it's in the way.
-function toSpot(M, g, x, z, dt) {
+export function toSpot(M, g, x, z, dt) {
   const s = g.z < 0 ? -1 : 1, behind = (q) => q * s > GOAL - 0.3;
   if (behind(z) !== behind(g.z) && Math.abs(g.x) < NET_W + 0.75 || (behind(z) !== behind(g.z) && Math.abs(x) < NET_W + 0.75 && Math.abs(Math.abs(g.z) - GOAL - 0.4) > 1.6)) {
     x = Math.sign(Math.abs(g.x) > 0.3 ? g.x : x || 1) * (NET_W + 0.95); z = behind(g.z) ? s * Math.max(GOAL + 1.5, Math.abs(g.z)) : s * (GOAL - 0.6);

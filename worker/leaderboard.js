@@ -292,7 +292,8 @@ function reply(data, status = 200) {
 // to delete it. Rhythm Runner's is carzzyPlayers/{uid}.RRBest and deleting
 // removes the document; Football's and Hockey's are footballScores/{uid}.best and
 // hockeyScores/{uid}.best and deleting
-// sets it to 0, keeping the player's other totals. Only accounts allowlisted in
+// sets it to 0, keeping the player's other totals (a player with no record
+// doesn't get one). Only accounts allowlisted in
 // adminUsers/{uid} ({ enabled: true }) may call it. The board document is
 // updated straight after, like a player's own sync.
 
@@ -346,9 +347,11 @@ async function adminSetScore(request, env, collection, field, deleteDoc) {
   }
 
   const url = `${DOCS}/${collection}/${uid}`;
+  // Deleting a score never creates a record: with this, Firestore answers 404 if there is none.
+  const mustExist = score === null ? "&currentDocument.exists=true" : "";
   const res = score === null && deleteDoc
     ? await fetch(url, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })
-    : await fetch(`${url}?updateMask.fieldPaths=${field}`, {
+    : await fetch(`${url}?updateMask.fieldPaths=${field}${mustExist}`, {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ fields: { [field]: { integerValue: String(score || 0) } } }),

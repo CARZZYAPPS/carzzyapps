@@ -396,6 +396,53 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
 }
 .cz-card:hover .cz-play, .feature:hover .cz-play { background: var(--accent); color: var(--bg); }
 
+/* A card with its favorite heart (catalog.js) */
+.cz-item { position: relative; display: grid; min-width: 0; }
+.cz-item > * { min-width: 0; }
+.cz-heart {
+    position: absolute;
+    top: 8px; right: 8px;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: 44px; height: 44px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 50%;
+    background: rgba(10, 10, 10, 0.75);
+    color: var(--text);
+    font-size: 1.25rem;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    transition: transform 0.25s, color 0.2s, border-color 0.2s;
+}
+.cz-heart:focus-visible { border-radius: 50%; }
+.cz-heart[aria-pressed="true"] { color: #ff5c8a; border-color: rgba(255, 92, 138, 0.6); }
+.cz-heart[aria-pressed="true"] svg { fill: currentColor; }
+.cz-heart:active svg { transform: scale(0.85); }
+@media (hover: hover) {
+    .cz-heart:hover { color: #ff5c8a; border-color: #ff5c8a; }
+}
+.cz-item:hover > .cz-card, .cz-item:hover > .cz-heart { transform: translateY(-5px); }
+
+.cz-note {
+    position: fixed;
+    left: 50%; bottom: 24px;
+    z-index: 50;
+    max-width: calc(100% - 32px);
+    padding: 12px 20px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 0.92rem;
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, 12px);
+    transition: opacity 0.25s, transform 0.25s, visibility 0.25s;
+}
+.cz-note.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
 /* Grid (category pages) */
 .cz-grid {
     display: grid;
@@ -608,7 +655,7 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; }
     html { scroll-behavior: auto; }
     .reveal { opacity: 1; transform: none; transition: none; }
     .ad-banner.kka, .kka .kka-cta { transition: none; }
-    .cz-card, .cz-cat, .feature, .cz-cover::before, .cz-shot { transition: none; }
+    .cz-card, .cz-cat, .feature, .cz-cover::before, .cz-shot, .cz-heart, .cz-note { transition: none; }
 }
 
 /* ---------- Sub-category pages (Mastermind, Leaderboards, Jeopardy…) ---------- */

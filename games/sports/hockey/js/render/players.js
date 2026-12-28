@@ -7,8 +7,9 @@ import { joints } from "../../../football/js/render/body.js";
 import { buildFace } from "../../../football/js/render/face.js";
 import { recolor, shareAttributes } from "../../../football/js/render/mesh.js";
 import { contrastText } from "../../../football/js/render/textures.js";
-import { jerseyGeometry, gearGeometry, helmetGeometry, maskGeometry, visorGeometry, collarGeometry, cageGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE } from "./body.js";
+import { jerseyGeometry, gearGeometry, helmetGeometry, maskGeometry, visorGeometry, collarGeometry, cageGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE, bow } from "./body.js";
 import { cheerPose } from "./cellies.js";
+import { strikeOf, bladeAt, gripAt, bendAt, squareOf, LOWER } from "./strike.js";
 import { jerseyTexture, maskTexture, refereeStripes, clothTexture } from "./textures.js";
 
 const lum = (a) => new THREE.Color(a).getHSL({}).l;
@@ -101,11 +102,12 @@ export class TeamLook {
   }
   faceGeo(look, bare = false) {
     const k = [bare, look.skin, look.face, look.hair, look.beard, look.hairC, look.eyeC, look.nose, look.mouth, look.brow, look.eyes, look.ears, look.marks].join();
-    if (!this.faces.has(k)) this.faces.set(k, buildFace({ ...look, eyeblack: 0 }, !bare));   // the plainer head: the detailed one takes too long to make during a game
+    if (!this.faces.has(k)) this.faces.set(k, buildFace({ ...look, eyeblack: 0 }, !bare, this.hi, true));   // the most detailed head (hi) takes too long to make during a game
     return this.faces.get(k);
   }
-  // Makes what a player needs before he comes on, so the game doesn't stutter then.
-  prepare(p) { const l = lookOf(p), g = buildOf(p, l); this.faceGeo(l); this.shirt(p); this.jerseyGeo(g); this.gearGeo(g, p.pos === "G", l); this.helmetGeo(p.pos === "G", l); this.hatMat(p.pos === "G", l); this.stickGeo(p.pos === "G", l); this.shield(l); }
+  // Makes what a player needs before he comes on, so the game doesn't stutter then. His head takes the longest, so it has a turn of its own.
+  prepareFace(p) { this.faceGeo(lookOf(p)); }
+  prepare(p) { const l = lookOf(p), g = buildOf(p, l); this.shirt(p); this.jerseyGeo(g); this.gearGeo(g, p.pos === "G", l); this.helmetGeo(p.pos === "G", l); this.hatMat(p.pos === "G", l); this.stickGeo(p.pos === "G", l); this.shield(l); }
   dispose() {
     for (const o of [...Object.values(this).flat(), ...this.shirts.values(), ...this.geos.values(), ...this.faces.values(), ...this.hats.values(), ...this.masks.values(), ...this.sticks.values()]) {
       if (o?.isMaterial) { o.map?.dispose(); o.roughnessMap?.dispose(); o.dispose(); }
@@ -116,8 +118,9 @@ export class TeamLook {
 const buildOf = (p, look) => (p.pos === "G" ? 1.2 : Math.round(Math.min(1.25, Math.max(0.95, bodyScale(look).girth + 0.05)) / 0.05) * 0.05).toFixed(2) * 1;
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const ankle = V(), t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
+const ankle = V(), t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), front = V(), heel = V(), aimed = V(), grip = V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
 const UPPER = 0.33, FORE = 0.36, FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+const ON_BLADE = 0.17, AHEAD = 0.075;      // where the puck sits on the blade: from the heel, and in front of it
 const GET_UP = 0.95;      // seconds it takes to get back up, at the end of being down
 const THIGH = 0.45, SHIN = 0.49 - ANKLE;
 
@@ -187,7 +190,8 @@ export class PlayerModel {
     const shield = goalie ? null : this.look.shield(look);
     this.visor.visible = !!shield && !this.bare; this.collar.visible = goalie && !this.bare;
     if (shield) { this.visor.geometry = shield.geo; this.visor.material = shield.mat; }
-    this.stick.geometry = this.look.stickGeo(goalie, look);
+    this.stick.geometry = this.look.stickGeo(goalie, look); this.stick.updateMorphTargets();
+    this.stick.scale.x = !goalie && p.hand !== "R" ? -1 : 1;      // the blade curves toward the puck whichever way he shoots
     this.stick.visible = !this.look.ref;
   }
   // The look editor shows him with and without a helmet.
@@ -198,8 +202,9 @@ export class PlayerModel {
   cut() { this.pose = {}; this.jump = true; this.lastFace = undefined; this.lastSp = undefined; this.brake = this.lean = 0; }
 
   // b: a body from the match (or a snapshot of one); has: he has the puck; celebrate: seconds he's been celebrating a win;
-  // reach: how far his fist is out (0 to 1) on the way past the bench; sad: the other team just scored.
-  animate(b, dt, { has = false, time = 0, pre = false, celebrate = -1, reach = 0, sad = false } = {}) {
+  // reach: how far his fist is out (0 to 1) on the way past the bench; sad: the other team just scored;
+  // hit: where the puck is, or was when he shot it; eta: seconds until a pass he's waiting to shoot gets to him.
+  animate(b, dt, { has = false, time = 0, pre = false, celebrate = -1, reach = 0, sad = false, hit = null, eta = 9 } = {}) {
     const cos = Math.cos(b.face), sin = Math.sin(b.face);
     const fwd = b.vx * sin + b.vz * cos, side = b.vx * cos - b.vz * sin, sp = Math.hypot(b.vx, b.vz);
     const P = { bodyY: 0, pitch: 0.42, roll: 0, twist: 0, headX: -0.32, headY: 0, rx: 0, ry: 0 };
@@ -251,31 +256,36 @@ export class PlayerModel {
       P.twist -= hand * 0.7 * c; P.roll -= hand * 0.34 * c; P.sway += hand * 0.12 * c; P.pitch -= 0.12 * c;
     }
     // flat out without the puck, he lets go with his lower hand and pumps that arm
-    P.free = !has && !b.act && b.wind < 0 && !b.ot && !cut && w > 0.55 && sp > 4.5 && this.brake < 0.2 ? 1 : 0; P.pump = -0.3 + hand * s * w * 0.95;
+    const S = this.strike = this.goalie || this.look.ref ? null : strikeOf(b, has, eta);
+    P.free = !has && !S && !b.act && b.wind < 0 && !b.ot && !cut && w > 0.55 && sp > 4.5 && this.brake < 0.2 ? 1 : 0; P.pump = -0.3 + hand * s * w * 0.95;
     if (cut) { blade.x += cut * DEKE_REACH; butt.x += cut * 0.22; P.twist += cut * 0.15; }      // a deke is all stick: he keeps skating as he was
     const a = b.act, k = a ? a.t : 0;
     let quick = 14;
     const foot = (blade, L1) => { if ((hand > 0) === blade) L = L1; else R = L1; };      // the leg on the blade's side, or the other
-    if ((b.wind >= 0 && b.slap) || (b.ot && !has && b.wind < 0 && !(b.act?.t < 0.3))) {
+    if (!S) this.struck = undefined;
+    else {
+      // Where the puck is next to him. It's kept from the moment it leaves: that's where the stick goes through.
+      const left = S.t >= 0, first = this.struck === undefined || S.t < this.struck;
+      if (S.hit) this.puckAt = { x: S.hit.x / this.tall, z: S.hit.z / this.tall };
+      else if (hit && (left ? first || this.struck < 0 : has)) {
+        const f = b.face + this.turn, c = Math.cos(f), n = Math.sin(f), dx = hit.x - b.x, dz = hit.z - b.z;
+        this.puckAt = { x: THREE.MathUtils.clamp(dx * c - dz * n, -1.3, 1.3) / this.tall, z: THREE.MathUtils.clamp(dx * n + dz * c, 0.3, 1.2) / this.tall };
+      } else if (first || !this.puckAt) this.puckAt = { x: hand * 0.6, z: 0.7 };
+      this.struck = S.t; P.strike = S;
+    }
+    if (S?.k === "slap") {
       // A slap shot (or waiting to hit a pass): the stick goes high behind him as he turns and loads his back leg, then
-      // he steps into it and it comes down through the puck.
-      const u = b.wind >= 0 ? THREE.MathUtils.smoothstep(b.wind, 0, 0.5) : 0.75, d = b.wind >= 0 ? b.swing || 0 : 0, c = u * (1 - d);
-      blade.set(hand * (0.48 + 0.52 * u * (1 - d ** 1.5)), 1.85 * u * (1 - d) ** 2, 0.8 - 1.5 * c);
-      butt.set(-hand * (0.16 - 0.12 * c), 1.08 + 0.24 * c, 0.34);
-      P.twist = hand * (0.95 * c - 0.3 * d); P.roll = hand * 0.12 * c; P.pitch += 0.1 * d; P.headX = -0.3;
-      foot(true, legTo(0.15, 0.58 + 0.02 * d, -0.22 * u - 0.08 * d, 0.35)); foot(false, legTo(0.13, 0.58 - 0.09 * c, 0.1 + 0.24 * u, 0.1));
-      P.legs = 18; quick = d ? 48 : 16;
-    } else if (b.wind >= 0) {       // a wrist shot: he draws the puck back along the ice
-      const u = Math.min(1, b.wind * 3);
-      blade.set(hand * (0.5 + 0.08 * u), 0, 0.8 - 0.26 * u); butt.set(-hand * 0.12, 1.06, 0.36); P.twist = hand * 0.4 * u;
-    } else if (a?.k === "slap") {   // the follow-through, high across his body
-      const f = THREE.MathUtils.smoothstep(k, 0, 0.2);
-      blade.set(hand * (0.48 - 1.2 * f), 0.05 + 1.4 * f * f, 0.95 + 0.25 * Math.sin(f * Math.PI)); butt.set(-hand * 0.2, 1.1 + 0.1 * f, 0.36);
-      P.twist = -hand * (0.3 + 0.45 * f); P.pitch += 0.14; quick = 32;
-      foot(true, legTo(0.17, 0.6 - 0.07 * f, -0.3 - 0.12 * f, 0.45)); foot(false, legTo(0.12, 0.57, 0.26, 0.1)); P.legs = 18;
-    } else if (a?.k === "wrist") {
-      const f = Math.max(0, Math.min(1, (k - 0.04) / 0.18));
-      blade.set(hand * (0.55 - 0.85 * f), 0.05 + 0.6 * f, 0.7 + 0.5 * Math.min(1, k / 0.1)); butt.set(-hand * 0.15, 1.08, 0.35); P.twist = -hand * 0.3 * f; P.pitch += 0.1; quick = 30;
+      // he steps into it, it comes down through the puck, and follows through high across his body.
+      const { u, d } = S, c = u * (1 - d), f = THREE.MathUtils.smoothstep(S.t, 0, 0.2);
+      gripAt(butt, S, hand);
+      P.twist = hand * (1.2 * c - 0.3 * d - 0.45 * f); P.roll = hand * (0.12 * c - 0.36 * d * (1 - 0.8 * f)); P.pitch += 0.4 * d * (1 - 0.7 * f); P.headX = -0.3 - 0.25 * d * (1 - f);      // his lower shoulder drops into it
+      foot(true, legTo(0.15 + 0.02 * f, 0.58 + 0.02 * d - 0.07 * f, -0.22 * u - 0.08 * d - 0.12 * f, 0.35 + 0.1 * f)); foot(false, legTo(0.13, 0.58 - 0.09 * c, 0.1 + 0.24 * u - 0.08 * f, 0.1));
+      P.legs = 18; quick = S.t >= 0 ? 36 : d ? 60 : 16;
+    } else if (S) {                 // a wrist shot: he draws the puck back along the ice, leans on the stick and sweeps it forward
+      const { u, d } = S, c = u * (1 - d), f = THREE.MathUtils.smoothstep(S.t, 0, 0.18);
+      gripAt(butt, S, hand);
+      P.twist = hand * (0.6 * c - 0.32 * d - 0.15 * f); P.pitch += (0.3 + 0.1 * d) * u * (1 - 0.5 * f); P.roll = -hand * 0.34 * u * (1 - 0.6 * f); P.headX -= 0.18 * u; quick = d ? 45 : 18;
+      foot(true, legTo(0.16, 0.56, -0.16 * u - 0.1 * f, 0.35)); foot(false, legTo(0.12, 0.54, 0.12 + 0.12 * u, 0.1)); P.legs = 14;
     } else if (a?.k === "pass") { const u = Math.sin(Math.min(1, k / 0.35) * Math.PI); blade.z += 0.3 * u; blade.x -= hand * 0.35 * u; blade.y += 0.18 * u; quick = 25; }
     else if (a?.k === "poke") { const u = Math.sin(Math.min(1, k / 0.4) * Math.PI); blade.z += 0.6 * u; blade.x *= 1 - u * 0.6; butt.z += 0.42 * u; butt.y -= 0.12 * u; P.pitch += 0.28 * u; quick = 25; }
     else if (a?.k === "check") { const u = Math.sin(Math.min(1, k / 0.4) * Math.PI); P.pitch += 0.3 * u; P.roll += 0.35 * u * hand; P.twist = hand * 0.5 * u; blade.set(hand * 0.7, 0.35, 0.65); butt.set(-hand * 0.3, 1.15, 0.45); }
@@ -418,22 +428,40 @@ export class PlayerModel {
       r.position.y += (ANKLE - low) * this.tall;
     }
     this.inner = go("slide", P.slide || 0, kq);
-    this.blade.lerp(blade, this.jump ? 1 : kq); this.butt.lerp(butt, this.jump ? 1 : kq); this.jump = false;
-    if (this.blade.y < 0) this.blade.y = 0;
+    this.butt.lerp(butt, this.jump ? 1 : kq);
+    const shot = P.strike, held = grip.copy(this.butt), clear = !P.single && !P.noStick && !this.goalie;
+    this.body.updateMatrix(); this.chest.updateMatrix();
+    inv.multiplyMatrices(this.body.matrix, this.chest.matrix).invert();
+    let square = 0;      // how far the blade is turned to face the net, whichever way the shaft points
+    if (shot) {
+      // The puck in his own space, however he's leaning. From there, where the heel of the blade is when it's right behind the puck.
+      aimed.set(this.puckAt.x * this.tall, -r.position.y, this.puckAt.z * this.tall).applyQuaternion(q1.setFromEuler(e4.set(r.rotation.x, 0, r.rotation.z, "YXZ")).invert()).divideScalar(this.tall);
+      heel.copy(aimed); square = squareOf(shot);
+      for (let i = 0; i < 8; i++) {
+        if (i % 3 === 2) this.keepOff(held.copy(this.butt), bladeAt(blade, shot, hand, heel));
+        const l = Math.hypot(heel.x - held.x, heel.z - held.z) || 1, x = THREE.MathUtils.lerp((heel.x - held.x) / l, hand, square), z = (heel.z - held.z) / l * (1 - square), d = Math.hypot(x, z) || 1, s = x < 0 ? -1 : 1;
+        heel.x = aimed.x - x / d * ON_BLADE + s * z / d * AHEAD; heel.z = aimed.z - z / d * ON_BLADE - s * x / d * AHEAD;
+      }
+      bladeAt(blade, shot, hand, heel);
+    }
+    // it eases into a shot, but is exactly where it should be by the time it's at the puck
+    this.blade.lerp(blade, this.jump ? 1 : shot ? Math.max(kq, shot.t >= 0 ? 1 : THREE.MathUtils.smoothstep(shot.d, 0, 0.55)) : kq); this.jump = false;
+    if (this.blade.y < 0 && !shot) this.blade.y = 0;
+    if (clear) this.keepOff(held.copy(this.butt), this.blade);
     // the stick
-    const dir = e1.copy(this.blade).sub(this.butt), len = dir.length();
+    const dir = e1.copy(this.blade).sub(held), len = dir.length();
     dir.divideScalar(len || 1);
-    f3.set(dir.x, 0, dir.z); if (f3.lengthSq() < 0.01) f3.set(0, 0, 1);
+    f3.set(dir.x, 0, dir.z).normalize(); f3.set(THREE.MathUtils.lerp(f3.x, hand, square), 0, f3.z * (1 - square)); if (f3.lengthSq() < 0.01) f3.set(0, 0, 1);
     f3.addScaledVector(dir, -f3.dot(dir)).normalize();
     f2.copy(dir).negate(); f1.crossVectors(f2, f3);
     m1.makeBasis(f1, f2, f3);
     this.stick.quaternion.setFromRotationMatrix(m1);
+    const bend = shot ? bendAt(shot) : 0, flex = front.copy(f1).multiplyScalar(this.stick.scale.x * bend);      // the hands go with the shaft as it bends
+    if (this.stick.morphTargetInfluences) this.stick.morphTargetInfluences[0] = bend;
     // the blade end sits right on its spot; the butt slides through the top hand
     this.stick.position.copy(this.blade).addScaledVector(dir, -STICK * 0.985);
     // arms reach for it (or swing, for the referee)
-    this.body.updateMatrix(); this.chest.updateMatrix();
-    inv.multiplyMatrices(this.body.matrix, this.chest.matrix).invert();
-    const top = t1.copy(this.stick.position).addScaledVector(dir, 0.1);
+    const top = t1.copy(this.stick.position).addScaledVector(dir, 0.1).addScaledVector(flex, bow(0.1));
     // top hand on the side away from the blade
     const [la, ra] = this.arms;
     if (P.noStick) { la.sh.rotation.set(-0.2 + P.twist, 0, 0.12); ra.sh.rotation.set(-0.2 - P.twist, 0, -0.12); la.el.rotation.set(-0.5, 0, 0); ra.el.rotation.set(-0.5, 0, 0); if (this.hold) this.reach(ra, t3.set(go("gx", this.hold[0], kq), go("gy", this.hold[1], kq), go("gz", this.hold[2], kq)), -1); return; }
@@ -448,18 +476,37 @@ export class PlayerModel {
       const lower = hand > 0 ? la : ra, free = go("free", P.free || 0, 1 - Math.exp(-dt * 9)), pump = go("pump", P.pump || 0, kq);
       // his lower hand takes the shaft wherever it's within reach
       const sh = f1.copy(lower.sh.position).applyMatrix4(m2.copy(inv).invert());
-      const low = t2.copy(this.stick.position).addScaledVector(dir, THREE.MathUtils.clamp(sh.sub(this.stick.position).dot(dir) + 0.12, 0.38, 0.72));
+      const near = sh.sub(this.stick.position).dot(dir), far = Math.sqrt(Math.max(0, (UPPER + FORE - 0.02) ** 2 - sh.lengthSq() + near * near));
+      const at = THREE.MathUtils.clamp(THREE.MathUtils.clamp(shot ? LOWER[shot.k] : THREE.MathUtils.clamp(near + 0.12, 0.38, 0.72), near - far, near + far), 0.24, 0.75);
+      const low = t2.copy(this.stick.position).addScaledVector(dir, at).addScaledVector(flex, bow(at));
       this.reach(lower, low, hand);
       this.reach(hand > 0 ? ra : la, top, -hand);
       if (free > 0.01) { lower.sh.quaternion.slerp(q2.setFromEuler(e4.set(pump, 0, hand * 0.28)), free); lower.el.rotation.x += (-1.25 + Math.max(0, pump + 0.3) * 0.5 - lower.el.rotation.x) * free; }
     }
   }
 
+  // Moves the end of the stick he holds forward until no part of the shaft goes through his chest or stomach.
+  keepOff(end, blade) {
+    const g = this.girth, wide = 0.3 * g, deep = 0.18 * g + 0.045;
+    for (let n = 0; n < 4; n++) {
+      const dir = f1.copy(blade).sub(end).normalize();
+      let most = 0;
+      for (let s = 0; s < 1; s += 0.1) {
+        const c = f2.copy(blade).addScaledVector(dir, s - STICK * 0.985).applyMatrix4(inv), x = Math.abs(c.x) / (c.y > 0.4 ? wide * 1.2 : wide);
+        if (x >= 1 || c.y < -0.2 || c.y > 0.66 || c.z < -deep) continue;
+        most = Math.max(most, (deep * (1 - x ** 2.4) ** (1 / 2.4) - c.z) / (1 - s / STICK));
+      }
+      if (most < 0.004) return end;
+      end.add(f2.set(0, 0, most).applyQuaternion(q2.setFromEuler(this.chest.rotation)).applyQuaternion(this.body.quaternion));
+    }
+    return end;
+  }
+
   // Where the puck is on his blade, on the ice: against the front of it, halfway along.
   bladePoint(out) {
     f3.set(0, 0, 1).applyQuaternion(this.stick.quaternion).setY(0).normalize();
     const s = f3.x < 0 ? -1 : 1;
-    out.set(this.blade.x + f3.x * 0.17 - s * f3.z * 0.075, 0, this.blade.z + f3.z * 0.17 + s * f3.x * 0.075);
+    out.set(this.blade.x + f3.x * ON_BLADE - s * f3.z * AHEAD, 0, this.blade.z + f3.z * ON_BLADE + s * f3.x * AHEAD);
     this.root.updateMatrixWorld();
     return this.root.localToWorld(out);
   }
