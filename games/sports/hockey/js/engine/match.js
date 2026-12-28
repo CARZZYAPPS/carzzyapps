@@ -619,7 +619,7 @@ export class Match {
     if (b.down <= 0) {
       const sp = Math.hypot(b.vx, b.vz);
       const want = look !== null ? look : m > 0.15 ? Math.atan2(mx, mz) : sp > 1.2 ? Math.atan2(b.vx, b.vz) : b.face;
-      b.face = turnToward(b.face, want, dt * (sp > 6 ? 6 : 9));
+      b.face = turnToward(b.face, want, dt * (b.wind >= 0 ? 15 : sp > 6 ? 6 : 9));      // he snaps around to shoot
     }
   }
   skateTo(b, x, z, sprint, dt, slop = 0.4, look = null) {
@@ -678,16 +678,20 @@ export class Match {
   }
 
   // ---------------------------------------------------------------- things players do
-  stickPoint(b, out = {}) {
+  // Shooting, the puck is further out to the side, where he can lean on the stick.
+  stickPoint(b, shooting = b.wind >= 0) {
+    const out = {};
     const deke = dekeCut(b) * DEKE_REACH;
     const hand = (b.p?.hand === "R" ? -1 : 1) * carrySide(dekeCut(b));
     const fx = Math.sin(b.face), fz = Math.cos(b.face);
     // his left is (fz, -fx) with z forward
-    const s = hand + deke, reach = b.wind >= 0 ? 0.7 : 0.95;
+    const s = hand * (shooting ? 1.35 : 1) + deke, reach = shooting ? 0.72 : 0.95;
     out.x = b.x + fx * reach + fz * s;
     out.z = b.z + fz * reach - fx * s;
     return out;
   }
+  // Which way he has to face to shoot at a spot in the net (ax: -1 to 1 across it), from where the puck is on his stick.
+  shotLook(b, ax = 0) { const s = this.stickPoint(b, true); return Math.atan2(ax * (NET_W - 0.14) - s.x, this.att(b.side) * GOAL - s.z); }
   // How open the shooter is: 0 alone, 1 somebody is all over him.
   pressure(b) {
     let m = 9;
@@ -698,7 +702,7 @@ export class Match {
   shoot(b, { power = 0.3, ax = 0, ay = 0.4, oneTimer = false } = {}) {
     if (this.puck.owner !== b.i) return;
     const p = this.puck, A = this.att(b.side), r = b.p.r, star = this.star(b);
-    const s = this.stickPoint(b);
+    const s = this.stickPoint(b, true);
     const gz = A * GOAL, d = dist(s.x, s.z, 0, gz);
     const slap = power > 0.45 || oneTimer;
     let v = 24 + r.shp * 0.075 + power * (6 + r.shp * 0.05) + (oneTimer ? 4 : 0);
@@ -729,7 +733,7 @@ export class Match {
     const open = this.emptyNet(1 - b.side) || !g.on;
     p.shot = { id: b.p.id, side: b.side, i: b.i, v, at: this.time, d, power, oneTimer, screen: Math.min(2, screen), open, tx, ty };
     b.wind = -1; b.noTake = 0.4; b.ot = null;
-    b.act = { k: slap ? "slap" : "wrist", t: 0 };
+    b.act = { k: slap ? "slap" : "wrist", t: 0, hi: ty > 0.55 };      // hi: a high one, so the stick finishes high
     b.face = Math.atan2(dx, dz);
     this.emit("shot", { side: b.side, i: b.i, id: b.p.id, v, power, oneTimer, d });
   }
@@ -994,7 +998,7 @@ export class Match {
       // he skates to a pass by himself while you aim: always with the mouse, and once you've called for a one-timer
       if (this.puck.pass?.to === b.i && (inp.mouse || b.ot || Math.hypot(mx, mz) < 0.2)) return receive(this, b, dt);
     }
-    this.skate(b, mx, mz, inp.sprint && this.energy[b.p.id] > 0.08, dt, b.wind >= 0 ? Math.atan2(-b.x * 0.8, A * GOAL - b.z) : null);
+    this.skate(b, mx, mz, inp.sprint && this.energy[b.p.id] > 0.08, dt, b.wind >= 0 ? this.shotLook(b, b.swing > 0 ? this.userAim(b, inp, A)[0] : 0) : null);
   }
   // Stick left or right picks the corner, forward goes high and back goes low. With no stick it finds the open side.
   // The mouse points at the spot itself (inp.aim), or anywhere else for the open side.

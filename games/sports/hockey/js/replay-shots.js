@@ -3,7 +3,7 @@
 // where they were (render/strike.js draws the swing itself).
 import { RINK } from "./engine/data.js";
 import { insideRink } from "./engine/match.js";
-import { smooth } from "./render/strike.js";
+import { smooth, rideOf } from "./render/strike.js";
 
 const FPS = 30, BEFORE = 0.5, AFTER = 0.45, { GOAL, NET_W } = RINK;
 const mix = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -21,7 +21,7 @@ export function findShots(tape) {
     const x = known ? P.fromX : P.x - P.vx * q.act.t, z = known ? P.from : P.z - P.vz * q.act.t;      // or worked back from where it is now
     const at = { x: mix(p.x, q.x, f - i + 1), z: mix(p.z, q.z, f - i + 1) }, dx = x - at.x, dz = z - at.z, c = Math.cos(q.face), s = Math.sin(q.face);
     const hit = { x: clamp(dx * c - dz * s, -1.3, 1.3), z: clamp(dx * s + dz * c, 0.3, 1.2) };
-    out.push({ n, i, f, k, face: q.face, hit, puck: spot(at, q.face, hit), to: { x: P.x, y: P.y, z: P.z }, p: q.p });
+    out.push({ n, i, f, k, face: q.face, hit, hi: !!q.act.hi, puck: spot(at, q.face, hit), to: { x: P.x, y: P.y, z: P.z }, p: q.p });
   });
   return out;
 }
@@ -33,11 +33,11 @@ export function showShots(V, shots, F, a) {
     if (t < -BEFORE || t > AFTER || b.p !== s.p || b.down > 0) continue;
     const now = F > s.i - 1 && F < s.i, slap = s.k === "slap", drawn = slap ? smooth(t, -0.46, -0.2) : smooth(t, -0.3, -0.12);
     if (t < 0) b.face = turnTo(now ? a.bodies[s.n].face : b.face, s.face, smooth(t, -0.16, 0)); else if (now) b.face = s.face;
-    b.sh = { k: s.k, t, hit: s.hit, u: Math.max(drawn, b.wind >= 0 && b.slap === slap ? smooth(b.wind, 0, slap ? 0.5 : 0.22) : 0) };
+    b.sh = { k: s.k, t, hit: s.hit, hi: s.hi, u: Math.max(drawn, b.wind >= 0 && b.slap === slap ? smooth(b.wind, 0, slap ? 0.5 : 0.22) : 0) };
     b.act = null; b.wind = -1;
     if (t >= 0 && now) { const k = (F - s.f) / (s.i - s.f), P = V.puck, to = s.to; Object.assign(P, { x: mix(s.puck.x, to.x, k), y: mix(0, to.y, k), z: mix(s.puck.z, to.z, k), owner: -1 }); }
     else if (t < 0 && (now || (V.puck.owner === s.n && t > -0.14))) {
-      const at = spot(b, b.face, s.hit), P = V.puck, mine = a.puck.owner === s.n, w = mine ? smooth(t, -0.14, -0.034) : (F - s.i + 1) / (s.f - s.i + 1), from = now ? a.puck : P;
+      const at = spot(b, b.face, slap ? { x: s.hit.x, z: s.hit.z - rideOf(t) } : s.hit), P = V.puck, mine = a.puck.owner === s.n, w = mine ? smooth(t, -0.14, -0.034) : (F - s.i + 1) / (s.f - s.i + 1), from = now ? a.puck : P;
       Object.assign(P, { x: mix(from.x, at.x, w), y: mix(from.y, 0, w), z: mix(from.z, at.z, w) });
     }
   }

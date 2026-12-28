@@ -9,7 +9,7 @@ import { recolor, shareAttributes } from "../../../football/js/render/mesh.js";
 import { contrastText } from "../../../football/js/render/textures.js";
 import { jerseyGeometry, gearGeometry, helmetGeometry, maskGeometry, visorGeometry, collarGeometry, cageGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE, bow } from "./body.js";
 import { cheerPose } from "./cellies.js";
-import { strikeOf, bladeAt, gripAt, bendAt, LOWER } from "./strike.js";
+import { strikeOf, bladeAt, gripAt, bendAt, squareOf, LOWER } from "./strike.js";
 import { jerseyTexture, maskTexture, refereeStripes, clothTexture } from "./textures.js";
 
 const lum = (a) => new THREE.Color(a).getHSL({}).l;
@@ -278,13 +278,14 @@ export class PlayerModel {
       // he steps into it, it comes down through the puck, and follows through high across his body.
       const { u, d } = S, c = u * (1 - d), f = THREE.MathUtils.smoothstep(S.t, 0, 0.2);
       gripAt(butt, S, hand);
-      P.twist = hand * (1.2 * c - 0.3 * d - 0.45 * f); P.roll = hand * 0.12 * c; P.pitch += 0.12 * d; P.headX = -0.3;
+      P.twist = hand * (1.2 * c - 0.3 * d - 0.45 * f); P.roll = hand * (0.12 * c - 0.36 * d * (1 - 0.8 * f)); P.pitch += 0.4 * d * (1 - 0.7 * f); P.headX = -0.3 - 0.25 * d * (1 - f);      // his lower shoulder drops into it
       foot(true, legTo(0.15 + 0.02 * f, 0.58 + 0.02 * d - 0.07 * f, -0.22 * u - 0.08 * d - 0.12 * f, 0.35 + 0.1 * f)); foot(false, legTo(0.13, 0.58 - 0.09 * c, 0.1 + 0.24 * u - 0.08 * f, 0.1));
       P.legs = 18; quick = S.t >= 0 ? 36 : d ? 60 : 16;
     } else if (S) {                 // a wrist shot: he draws the puck back along the ice, leans on the stick and sweeps it forward
       const { u, d } = S, c = u * (1 - d), f = THREE.MathUtils.smoothstep(S.t, 0, 0.18);
       gripAt(butt, S, hand);
-      P.twist = hand * (0.42 * c - 0.1 * d - 0.25 * f); P.pitch += 0.12 * d; quick = d ? 45 : 18;
+      P.twist = hand * (0.6 * c - 0.32 * d - 0.15 * f); P.pitch += (0.3 + 0.1 * d) * u * (1 - 0.5 * f); P.roll = -hand * 0.34 * u * (1 - 0.6 * f); P.headX -= 0.18 * u; quick = d ? 45 : 18;
+      foot(true, legTo(0.16, 0.56, -0.16 * u - 0.1 * f, 0.35)); foot(false, legTo(0.12, 0.54, 0.12 + 0.12 * u, 0.1)); P.legs = 14;
     } else if (a?.k === "pass") { const u = Math.sin(Math.min(1, k / 0.35) * Math.PI); blade.z += 0.3 * u; blade.x -= hand * 0.35 * u; blade.y += 0.18 * u; quick = 25; }
     else if (a?.k === "poke") { const u = Math.sin(Math.min(1, k / 0.4) * Math.PI); blade.z += 0.6 * u; blade.x *= 1 - u * 0.6; butt.z += 0.42 * u; butt.y -= 0.12 * u; P.pitch += 0.28 * u; quick = 25; }
     else if (a?.k === "check") { const u = Math.sin(Math.min(1, k / 0.4) * Math.PI); P.pitch += 0.3 * u; P.roll += 0.35 * u * hand; P.twist = hand * 0.5 * u; blade.set(hand * 0.7, 0.35, 0.65); butt.set(-hand * 0.3, 1.15, 0.45); }
@@ -431,13 +432,14 @@ export class PlayerModel {
     const shot = P.strike, held = grip.copy(this.butt), clear = !P.single && !P.noStick && !this.goalie;
     this.body.updateMatrix(); this.chest.updateMatrix();
     inv.multiplyMatrices(this.body.matrix, this.chest.matrix).invert();
+    let square = 0;      // how far the blade is turned to face the net, whichever way the shaft points
     if (shot) {
       // The puck in his own space, however he's leaning. From there, where the heel of the blade is when it's right behind the puck.
       aimed.set(this.puckAt.x * this.tall, -r.position.y, this.puckAt.z * this.tall).applyQuaternion(q1.setFromEuler(e4.set(r.rotation.x, 0, r.rotation.z, "YXZ")).invert()).divideScalar(this.tall);
-      heel.copy(aimed);
+      heel.copy(aimed); square = squareOf(shot);
       for (let i = 0; i < 8; i++) {
         if (i % 3 === 2) this.keepOff(held.copy(this.butt), bladeAt(blade, shot, hand, heel));
-        const x = heel.x - held.x, z = heel.z - held.z, d = Math.hypot(x, z) || 1, s = x < 0 ? -1 : 1;
+        const l = Math.hypot(heel.x - held.x, heel.z - held.z) || 1, x = THREE.MathUtils.lerp((heel.x - held.x) / l, hand, square), z = (heel.z - held.z) / l * (1 - square), d = Math.hypot(x, z) || 1, s = x < 0 ? -1 : 1;
         heel.x = aimed.x - x / d * ON_BLADE + s * z / d * AHEAD; heel.z = aimed.z - z / d * ON_BLADE - s * x / d * AHEAD;
       }
       bladeAt(blade, shot, hand, heel);
@@ -449,7 +451,7 @@ export class PlayerModel {
     // the stick
     const dir = e1.copy(this.blade).sub(held), len = dir.length();
     dir.divideScalar(len || 1);
-    f3.set(dir.x, 0, dir.z); if (f3.lengthSq() < 0.01) f3.set(0, 0, 1);
+    f3.set(dir.x, 0, dir.z).normalize(); f3.set(THREE.MathUtils.lerp(f3.x, hand, square), 0, f3.z * (1 - square)); if (f3.lengthSq() < 0.01) f3.set(0, 0, 1);
     f3.addScaledVector(dir, -f3.dot(dir)).normalize();
     f2.copy(dir).negate(); f1.crossVectors(f2, f3);
     m1.makeBasis(f1, f2, f3);

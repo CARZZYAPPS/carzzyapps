@@ -43,13 +43,17 @@ function aimSpot(M, b) {
   return { ax, ay: r < 0.42 ? 0.08 : r < 0.6 ? 0.4 : 0.84 };
 }
 
+// pow: how long he winds up, in 0.8 seconds.
+function windUp(b, slap, pow) { b.wind = 0; b.slap = slap; b.swing = 0; Object.assign(b.ai, { pow, turn: 0, quick: false }); }
 function carry(M, b, dt) {
   const D = M.diff(b.side), A = M.att(b.side), u = b.z * A, ai = b.ai, T = M.teams[b.side];
   if (b.wind >= 0) {              // winding up
-    b.wind += dt / 0.8;
+    // He turns to the net before he swings: the puck goes where he's facing.
+    const look = M.shotLook(b), off = Math.abs(Math.atan2(Math.sin(look - b.face), Math.cos(look - b.face))), hold = (ai.pow || 0.3) - 0.17;
+    if (b.wind < hold || off < 0.2 || (ai.turn = (ai.turn || 0) + dt) > 0.45) b.wind += dt / 0.8;
     b.swing = clamp((b.wind - (ai.pow || 0.3)) / 0.16 + 1, 0, 1);       // coming down on the puck
-    M.skate(b, 0, A * 0.4, false, dt, Math.atan2(-b.x, A * GOAL - b.z));
-    if (b.wind >= (ai.pow || 0.3)) M.shoot(b, { power: b.slap ? Math.min(1, b.wind) : ai.wrist, ...aimSpot(M, b) });
+    M.skate(b, 0, A * 0.4, false, dt, look);
+    if (b.wind >= (ai.pow || 0.3)) M.shoot(b, { power: ai.quick ? 0.6 : b.slap ? Math.min(1, b.wind) : ai.wrist, oneTimer: !!ai.quick, ...aimSpot(M, b) });
     return;
   }
   ai.t -= dt;
@@ -68,13 +72,13 @@ function carry(M, b, dt) {
       const want = 0.35 - T.style.shoot * 0.1 - Math.min(0.2, held * 0.035 * (1 - far)) + (M.onPP(b.side) ? 0.05 : 0) + far * (0.34 + room * 0.3 - pr * 0.12);
       const quick = held < 0.3 && d < 16 / NEAR;
       if (q > want && M.rng() < (quick ? 0.85 : 0.6)) {
-        if (quick && q > 0.3) return M.shoot(b, { power: 0.6, oneTimer: true, ...aimSpot(M, b) });
-        if (d > 12 && pr < 0.4) { b.wind = 0; b.slap = true; b.swing = 0; ai.pow = 0.5 + M.rng() * 0.4; return; }
-        b.wind = 0; b.slap = false; b.swing = 0; ai.pow = 0.18; ai.wrist = 0.12 + M.rng() * 0.28;      // a quick wrist shot: the puck drawn back and swept forward
+        if (quick && q > 0.3) { windUp(b, true, 0.2); ai.quick = true; return; }
+        if (d > 12 && pr < 0.4) { windUp(b, true, 0.5 + M.rng() * 0.4); return; }
+        windUp(b, false, 0.18); ai.wrist = 0.12 + M.rng() * 0.28;      // a quick wrist shot: the puck drawn back and swept forward
         return;
       }
       // point shots through traffic
-      if (b.k > 2 && b.k < 5 && u > BLUE && d < 27 / NEAR && held > 1.2 && M.laneOpen(b, 0, A * GOAL, b.side) > 0.6 && M.rng() < 0.045) { b.wind = 0; b.slap = true; b.swing = 0; ai.pow = 0.7; return; }
+      if (b.k > 2 && b.k < 5 && u > BLUE && d < 27 / NEAR && held > 1.2 && M.laneOpen(b, 0, A * GOAL, b.side) > 0.6 && M.rng() < 0.045) { windUp(b, true, 0.7); return; }
     }
     if (M.time - (ai.call || -9) < 1.2) {     // the pro wants it
       const pro = M.bodies[M.ctrl[b.side]];
@@ -179,12 +183,12 @@ export function receive(M, b, dt) {
   // meet it where it's going
   const ux = p.vx / sp, uz = p.vz / sp;
   const along = Math.max(0, (b.x - p.x) * ux + (b.z - p.z) * uz);
-  const x = p.x + ux * along, z = p.z + uz * along, off = dist(b.x, b.z, x, z), look = Math.atan2(p.x - b.x, p.z - b.z);
-  if (sp < 9 || along < 0.5) return M.skateTo(b, p.x + p.vx * 0.25, p.z + p.vz * 0.25, true, dt, 0.1);
-  if (off > 0.5) return M.skateTo(b, x, z, true, dt, 0.1);
+  const x = p.x + ux * along, z = p.z + uz * along, off = dist(b.x, b.z, x, z), look = b.ot ? M.shotLook(b) : Math.atan2(p.x - b.x, p.z - b.z), face = b.ot ? look : null;      // waiting to shoot it first touch, he faces the net
+  if (sp < 9 || along < 0.5) return M.skateTo(b, p.x + p.vx * 0.25, p.z + p.vz * 0.25, true, dt, 0.1, face);
+  if (off > 0.5) return M.skateTo(b, x, z, true, dt, 0.1, face);
   const v = Math.hypot(b.vx, b.vz) || 1, k = v > 2 ? 0.7 : 0;
   // keep his feet moving, with his body open to the puck
-  M.skate(b, b.vx / v * k, b.vz / v * k, false, dt, v > 5 ? null : look);
+  M.skate(b, b.vx / v * k, b.vz / v * k, false, dt, v > 5 ? face : look);
 }
 
 // ---------------------------------------------------------------- nobody has it
@@ -364,6 +368,7 @@ export function chooseChanges(M, side) {
 }
 
 // ---------------------------------------------------------------- goalies
+const SET = 0.1;      // how much a goalie still slides while a one-timer is on its way down
 export function thinkGoalie(M, g, dt) {
   const p = M.puck, A = M.att(g.side), gs = -A, D = M.diff(g.side), r = g.p.r;
   g.wind = -1; g.fly = false;
@@ -385,7 +390,7 @@ export function thinkGoalie(M, g, dt) {
   }
   // slides across on a cross-ice pass, but only so fast
   const dx = x - g.x, dz = z - g.z, d = Math.hypot(dx, dz);
-  const v = Math.min(d / dt * 0.35, (3.6 + (r.agi - 70) * 0.045) * D.spd * (p.pass ? 0.92 : 1));
+  const v = Math.min(d / dt * 0.35, (3.6 + (r.agi - 70) * 0.045) * D.spd * (p.pass ? 0.92 : 1) * (o && o.side !== g.side && o.wind >= 0 && o.ai.quick ? SET : 1));      // he plants his feet for a one-timer
   const k = 1 - Math.exp(-dt * 11);
   g.vx += ((d > 0.02 ? dx / d * v : 0) - g.vx) * k; g.vz += ((d > 0.02 ? dz / d * v : 0) - g.vz) * k;
   g.x += g.vx * dt; g.z += g.vz * dt;
