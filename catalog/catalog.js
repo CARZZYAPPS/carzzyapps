@@ -56,7 +56,7 @@ var PROJECTS = [
         tags: ['3D', 'Sports', 'Multiplayer', 'Mobile friendly']
     },
     {
-        id: 'hockey', img: '/images/hockey.jpg',
+        id: 'hockey', img: '/images/hockey.jpg?v=2',
         title: 'Hockey', url: '/games/sports/hockey/',
         cats: ['games'], group: 'sports', kind: 'Sports', isNew: true, featured: true,
         desc: 'A 3D hockey game. Skate, deke, check and score, play a friend online, become a pro as one player, or chase the Carzzy Cup in the CHL, the Carzzy Hockey League.',
