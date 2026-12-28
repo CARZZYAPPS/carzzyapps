@@ -51,16 +51,15 @@ var PROJECTS = [
     {
         id: 'football', img: '/images/football.jpg?v=2',
         title: 'Football', url: '/games/sports/football/',
-        cats: ['games'], group: 'sports', kind: 'Sports', featured: true,
+        cats: ['games'], group: 'sports', kind: 'Sports',
         desc: 'A 3D football game. Call plays, then lead your team through a season of the CFL, the Carzzy Football League.',
-        featureDesc: 'Call plays, run, pass and kick in 3D. Play a quick game, play online with a friend, become a pro as one player, or lead your own team through a CFL season and try to win the Carzzy Cup.',
         tags: ['3D', 'Sports']
     },
     {
         id: 'hockey', img: '/images/hockey.jpg',
         title: 'Hockey', url: '/games/sports/hockey/',
-        cats: ['games'], group: 'sports', kind: 'Sports', soon: true,
-        desc: 'A 3D hockey game. Skate, deke, check and score, play a friend online, or chase the Carzzy Cup in the CHL, the Carzzy Hockey League.',
+        cats: ['games'], group: 'sports', kind: 'Sports', soon: true, featured: true,
+        desc: 'A 3D hockey game. Skate, deke, check and score, play a friend online, become a pro as one player, or chase the Carzzy Cup in the CHL, the Carzzy Hockey League.',
         tags: ['3D', 'Sports', 'Multiplayer', 'Mobile friendly']
     },
     {
