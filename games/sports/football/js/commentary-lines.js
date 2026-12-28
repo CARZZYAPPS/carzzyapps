@@ -11,8 +11,10 @@
 import { TEAMS, LAST_NAMES } from "./engine/data.js";
 import { FIXED_ROSTERS } from "./engine/rosters.js";
 import { fill, slotValues, range } from "./booth-lines.js";
+import { MORE_NAMES } from "./more-names.js";
 
-export const PLAYERS = [...new Set([...LAST_NAMES, ...Object.values(FIXED_ROSTERS).flatMap((r) => r.players.map((p) => p.last))])].sort();
+const OWN = [...new Set([...LAST_NAMES, ...Object.values(FIXED_ROSTERS).flatMap((r) => r.players.map((p) => p.last))])].sort();
+export const PLAYERS = [...new Set([...OWN, ...MORE_NAMES])];
 // custom teams are "the home team" and "the visitors" out loud (their captions have the real name)
 export const HOME = "home team", AWAY = "visitors";
 export const CLUBS = [...TEAMS.map((t) => t.name), HOME, AWAY];

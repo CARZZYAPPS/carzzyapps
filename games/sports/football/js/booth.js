@@ -18,6 +18,9 @@ const lengthOf = (text) => 0.9 + text.split(/\s+/).length * 0.33;
 // A typed-in name matches a recorded one however it's written: "o'brien" and "OBRIEN" are both Obrien.
 const plain = (name) => String(name || "").normalize("NFKD").replace(/[^A-Za-z]/g, "").toLowerCase();
 
+// Out loud these sound like swearing, however they're recorded, so these players go by their number.
+const NEVER = new Set(["falk", "falke"]);
+
 export class Booth {
   // who: the two names. lines: what each can say. players, clubs: whose names are recorded, with home
   // and away for a club that isn't. fill: the game's fillLine. voice: { dir, version } of the recordings.
@@ -54,7 +57,7 @@ export class Booth {
     if (!this.m) { this.voice.load(); return; }
     const names = this.rosters().flat().map((p) => p.last);
     this.voice.load(names.map((n) => this.spoken(n)));
-    this.voice.learn(names.filter((n) => n && !this.recorded.has(plain(n))));
+    this.voice.learn(names.filter((n) => n && !this.recorded.has(plain(n)) && !NEVER.has(plain(n))));
   }
 
   // The opening waits for its recording. Later on, a line that isn't here yet is only a caption: it would come too late.

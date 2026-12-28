@@ -90,7 +90,7 @@ const FIRST = [
 ];
 export const LAST_NAMES = [
   "Adair", "Ahlberg", "Allard", "Andersson", "Archer", "Bauer", "Beaulieu", "Belanger", "Berg", "Bishop", "Blackburn", "Bouchard", "Boyd", "Brandt", "Brennan", "Burke", "Callahan", "Cameron", "Carlsen", "Carver",
-  "Chartier", "Clarke", "Cooper", "Cote", "Crawford", "Cross", "Dahl", "Dalton", "Davies", "Delisle", "Desjardins", "Donnelly", "Doyle", "Dubois", "Dvorak", "Ekman", "Ellis", "Eriksen", "Falk", "Fedorenko",
+  "Chartier", "Clarke", "Cooper", "Cote", "Crawford", "Cross", "Dahl", "Dalton", "Davies", "Delisle", "Desjardins", "Donnelly", "Doyle", "Dubois", "Dvorak", "Ekman", "Ellis", "Eriksen", "Fletcher", "Fedorenko",
   "Fisher", "Fontaine", "Forsyth", "Fraser", "Gagne", "Gallagher", "Gibson", "Granger", "Grant", "Hagen", "Halvorsen", "Harper", "Hawkins", "Hayes", "Hedberg", "Holm", "Horvath", "Hughes", "Ivanenko", "Jansen",
   "Johansen", "Karlsson", "Keller", "Kelly", "Kovar", "Kowalski", "Kozlov", "Lachance", "Lafleche", "Lambert", "Larsen", "Lavoie", "Leclair", "Lehtinen", "Lindgren", "Lund", "Lyons", "MacLean", "Maddox", "Makela",
   "Marchuk", "Martel", "McBride", "McCall", "McGrath", "McKay", "Mercier", "Miller", "Moreau", "Morgan", "Murphy", "Nash", "Nielsen", "Nordin", "Novak", "Nyberg", "Okafor", "Olsen", "Orlov", "Paquette",
