@@ -25,18 +25,28 @@ const curve = (out, a, bx, by, bz, cx, cy, cz, e) => {
   return out.set(a.x * p + bx * q + cx * r, a.y * p + by * q + cy * r, a.z * p + bz * q + cz * r);
 };
 const from = { x: 0, y: 0, z: 0 };
-// Where the blade is. H: where it is when it hits the puck. hand: 1 if he shoots left, -1 right.
+// Where the blade is, always about a stick's length from where he holds the butt (gripAt), or the butt would end up inside him. H: where it is when it hits the puck. hand: 1 if he shoots left, -1 right.
 export function bladeAt(out, { k, u, d, t }, hand, H) {
   if (t >= 0) {            // through the puck, low toward the net first, then up
     const e = 1 - (1 - clamp(t / (k === "slap" ? 0.25 : 0.21), 0, 1)) ** 1.8;
-    return k === "slap" ? curve(out, H, H.x - hand * 0.05, H.y, H.z + 0.75, -hand * 0.55, 1.5, 1.05, e) : curve(out, H, H.x, H.y, H.z + 0.6, hand * 0.05, 0.72, 1.35, e);
+    return k === "slap" ? curve(out, H, H.x - hand * 0.05, H.y, H.z + 1.1, -hand * 0.7, 1.5, 1.8, e) : curve(out, H, H.x, H.y, H.z + 0.7, 0, 0.62, 1.85, e);
   }
   if (k === "wrist") { const back = u * (1 - d ** 1.6); return out.set(H.x + hand * 0.06 * back, H.y, H.z - 0.46 * back); }      // along the ice, the puck on it all the way
   const x = H.x + hand * 0.05, z = H.z - BEHIND;
   if (d >= TOUCH) { const e = (d - TOUCH) / (1 - TOUCH); return out.set(x + (H.x - x) * e, H.y, z + BEHIND * e); }
-  from.x = H.x + (hand - H.x) * u; from.y = 1.85 * u; from.z = H.z + (-0.7 - H.z) * u;
-  return curve(out, from, hand * (0.5 + 0.55 * u), 0.15 * u + H.y, z - 1.1 * u, x, H.y, z, (d / TOUCH) ** 1.15);
+  curve(out, H, hand * 1.5, 0.3, 0, hand, 1.7, -0.72, u);      // up and around behind him
+  from.x = out.x; from.y = out.y; from.z = out.z;
+  return curve(out, from, hand * (0.5 + 0.75 * u), 0.1 * u + H.y, z - 1.05 * u, x, H.y, z, (d / TOUCH) ** 1.15);
 }
+// Where the end of the stick in his top hand is: out in front of his chest, which turns with the swing.
+export function gripAt(out, { k, u, d, t }, hand) {
+  const f = smooth(t, 0, k === "slap" ? 0.2 : 0.18);
+  if (k === "wrist") { const c = u * (1 - d); return out.set(-hand * (0.24 - 0.1 * c - 0.1 * f), 1.17 - 0.04 * f, 0.6 - 0.08 * c + 0.04 * f); }
+  const c = u * (1 - smooth(d, 0, 0.95));
+  return out.set(hand * (-0.24 + 0.52 * c + 0.26 * f), 1.17 + 0.1 * c + 0.03 * f, 0.6 - 0.24 * c + 0.08 * f);
+}
+// How far down the stick his lower hand is.
+export const LOWER = { slap: 0.52, wrist: 0.44 };
 // How far the shaft bows toward the net, in meters. It loads as the blade drags on the ice and digs in behind the puck,
 // whips straight as the puck goes, and shivers a little.
 export function bendAt({ k, d, t }) {
