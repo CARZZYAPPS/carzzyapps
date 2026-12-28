@@ -17,7 +17,9 @@ With "changed" after the cache folder, only lines and names that have no recordi
 recorded, and every other recording stays as it is. Names after that are recorded again too
 (after adding one to SAY below, say).
 
-A take in takes/, like takes/kamienny-lo.wav, is used as it is instead of recording that name.
+A take in takes/, like takes/kamienny-lo.wav, is used as it is instead of recording that name
+(a player's or a team's). Speech recognition can miss a name said wrong, like "my-noot men" for
+Minutemen: a model that hears sounds (facebook/wav2vec2-lv-60-espeak-cv-ft) finds those.
 """
 import difflib, hashlib, json, os, re, shutil, subprocess, sys
 
@@ -36,7 +38,7 @@ TRIES = 4
 SAY = {
     "Bauer": "Bower", "Beaulieu": "Boleyoo", "Cote": "Cotay", "Delisle": "Deleel", "Desjardins": "Dayjardan",
     "Dubois": "Doobwah", "Gagne": "Gahnyay", "Lafleche": "Laflesh", "Lavoie": "Lavwah", "Makela": "Mackella",
-    "Moreau": "Morrow", "Pelletier": "Peltyay", "Thibault": "Teebo", "Tremblay": "Tromblay",
+    "Minutemen": "Minute Men", "Moreau": "Morrow", "Pelletier": "Peltyay", "Thibault": "Teebo", "Tremblay": "Tromblay",
     "Obrien": "O'Brien", "Oconnell": "O'Connell", "Oconnor": "O'Connor", "Odonnell": "O'Donnell", "Oneal": "O'Neal", "Oneill": "O'Neill",
     "Nguyen": "Win", "Pena": "Penya", "Nunez": "Noonyez", "Munoz": "Moonyoze", "Hebert": "Ay-bear", "Trevino": "Treveenyo", "Koch": "Coke", "Leblanc": "Luhblonk",
 }
@@ -52,7 +54,7 @@ if "changed" in sys.argv[3:4]:
             old[key] = h.read(length)
     for name in sys.argv[4:]:
         for tone in ("lo", "hi"):
-            del old[f"name:{name}:{tone}"]
+            del old[f"name:{name}:{tone}" if f"name:{name}:{tone}" in old else f"team:{name}:{tone}"]
 
 
 def slug(key):
@@ -60,8 +62,8 @@ def slug(key):
 
 
 def picked(key):
-    """The hand-picked take of a name, if there is one."""
-    f = os.path.join(HERE, "takes", f"{slug(key)}-{key.split(':')[-1]}.wav") if key.startswith("name:") else ""
+    """The hand-picked take of a player's or team's name, if there is one."""
+    f = os.path.join(HERE, "takes", f"{slug(key)}-{key.split(':')[-1]}.wav") if key.startswith(("name:", "team:")) else ""
     return f if os.path.exists(f) else None
 
 
