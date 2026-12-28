@@ -227,9 +227,8 @@ export function buildFace(look, helmet, hi = false, fine = false) {
     for (let i = 0; i <= rows; i++) { E.push([]); for (let j = 0; j <= cols; j++) E[i].push(inside(i, j)); }
     M.grid(rows, cols, (i, j) => {
       const p = at(i, j);
-      if (E[i][j] < -0.03) return p; // nowhere near the hair: never drawn
-      const t = typeof thick === "function" ? thick(p[0], p[1], p[2]) : thick;
-      const f = ss(E[i][j], -0.004, fade), d = -0.0025 + (t + 0.0025) * f + rough * f * noise(p[0], p[1], p[2]);
+      const f = ss(E[i][j], -0.004, fade), t = f && typeof thick === "function" ? thick(p[0], p[1], p[2]) : f && thick; // outside the hair it's just under the skin
+      const d = -0.0025 + (t + 0.0025) * f + rough * f * noise(p[0], p[1], p[2]);
       const v = [p[0], p[1] - 0.012, p[2]], l = Math.hypot(...v) || 1;
       return [p[0] + (v[0] / l) * d, p[1] + (v[1] / l) * d, p[2] + (v[2] / l) * d];
     }, { m: up, color: (i, j, p) => color.clone().multiplyScalar(1 + tint * noise(p[0] * 1.7, p[1] * 1.7, p[2] * 1.7) - 0.25 * (1 - ss(E[i][j], 0, 0.02))),

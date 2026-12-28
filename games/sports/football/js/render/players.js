@@ -40,10 +40,11 @@ export class TeamLook extends Outfit {
     this.visors = [["#dfe9f2", 0.16], ["#0b0d10", 0.78], ["#d99a2b", 0.8], ["#2d6fd0", 0.75]].map(([color, opacity]) => new THREE.MeshStandardMaterial({ color, opacity, transparent: true, roughness: 0.06, metalness: 0.55, envMap: env, envMapIntensity: 1.5, side: THREE.DoubleSide, depthWrite: false }));
   }
 
-  // Makes what a player needs before he comes in, so the game doesn't stutter then.
+  // Makes what a player needs before he comes in, so the game doesn't stutter then. His head takes the longest, so it has a turn of its own.
+  prepareFace(rp) { this.faceGeo(lookOf(rp), true); }
   prepare(rp) {
     const face = lookOf(rp), girth = buildOf(bodyScale(face).girth);
-    this.faceGeo(face, true); this.jerseyGeo(girth); this.gearGeo(girth, this.kitOf(rp)); this.jerseyMat(rp.num, rp.last);
+    this.jerseyGeo(girth); this.gearGeo(girth, this.kitOf(rp)); this.jerseyMat(rp.num, rp.last);
   }
 
   // What a player wears: gloves, sleeves, wristbands and cleats go by his position, and otherwise differ from player to player.

@@ -133,7 +133,7 @@ export class GameRenderer {
     const kit = { env, texW: light ? 512 : 768, detail: light ? 0.5 : 1 };
     this.looks = [new TeamLook(home, true, kit), new TeamLook(away, false, kit)];
     // players get their meshes one at a time over the first frames (see frame())
-    this.toPrepare = this.looks.flatMap((l) => (l.team.roster || []).map((rp) => [l, rp]));
+    this.toPrepare = this.looks.flatMap((l) => (l.team.roster || []).flatMap((rp) => [[l, rp, true], [l, rp]]));
     this.models = [];
     for (let i = 0; i < 22; i++) {
       const m = new PlayerModel(this.looks[i < 11 ? 0 : 1], shadows);
@@ -495,7 +495,7 @@ export class GameRenderer {
     // slow motion: the players and the ball move slower, not the camera. When the opening scene cuts, everyone is in his new pose at once.
     const pdt = view.film && view.cut ? 0.5 : dt * (view.speed ?? 1);
     const next = this.toPrepare.pop();
-    if (next) next[0].prepare(next[1]);
+    if (next) next[0][next[2] ? "prepareFace" : "prepare"](next[1]);
     // players
     for (let i = 0; i < 22; i++) {
       const b = bodies[i];
