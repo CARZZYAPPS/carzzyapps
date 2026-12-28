@@ -37,7 +37,7 @@ export class Outfit {
   // Heads are kept too, so players can swap in and out without a stutter.
   faceGeo(face, helmet) {
     const k = JSON.stringify([face, helmet], (n, v) => (BODY_KEYS.has(n) ? undefined : v));
-    if (!this.faces.has(k)) this.faces.set(k, buildFace(face, helmet, this.hi));
+    if (!this.faces.has(k)) this.faces.set(k, buildFace(face, helmet, this.hi, true));
     return this.faces.get(k);
   }
   jerseyMat(num, name) {
