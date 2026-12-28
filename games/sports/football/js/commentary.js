@@ -9,7 +9,7 @@
 import { Booth as Base, CHAT, LIVE, RESULT, BIG } from "./booth.js";
 import { CAL, DUKE, TALK, PLAYERS, CLUBS, HOME, AWAY, fillLine } from "./commentary-lines.js";
 
-const VERSION = 6; // change it when the recordings change
+const VERSION = 7; // change it when the recordings change
 export const BOOTH = { cal: "Chip Gallagher", duke: "Tank Kowalski" };
 
 export class Booth extends Base {
