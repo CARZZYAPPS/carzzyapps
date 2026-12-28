@@ -7,6 +7,7 @@ import { Opening, matchupCard, teamCard, playerCard, route, ease, mix, own, wand
 
 const POS_NAMES = { QB: "Quarterback", RB: "Running back", WR: "Wide receiver", TE: "Tight end", OL: "Offensive line", DL: "Defensive line", LB: "Linebacker", CB: "Cornerback", S: "Safety", K: "Kicker", P: "Punter" };
 const SPEED = 7.4, ROW = 2.1;      // yards a second they run, and between two rows
+const HYPE = ["pump", "leap", "lift", "point", "leap", "clap", "pump"];   // what they do for the crowd on the run (render/players.js)
 const FACES = ["QB", "WR", "RB", "LB", "CB", "S", "DL", "TE"];   // who's most often the face of a team, when two are as good
 
 // Eleven to run out: the star in front, then the best at each spot.
@@ -66,22 +67,32 @@ export class FootballOpening {
     return { pos: [Math.sin(a) * r, 74 - 60 * k, Math.cos(a) * r], look: [0, 4 - 2 * k, 0] };
   }
 
-  // Out of the tunnel in a loose pack behind their star, each at his own pace, some of them leaping; the camera runs backward ahead of them.
+  // Out of the tunnel in a loose pack behind their star, each at his own pace, most of them firing up the crowd at some point; the camera runs backward ahead of them.
   run(t, { side, len }, upright, speed = SPEED) {
     const e = side ? -1 : 1, way = this.ways[side], from = side ? 6 : 2.5;     // the visitors are already on their way
     for (let i = 0; i < 11; i++) {
       const b = this.bodies[side * 11 + i], row = Math.ceil(i / 2), s = i ? (i % 2 ? 1 : -1) : 0;
       const n = i + side * 11, at = (t1) => {
-        const d = from + t1 * SPEED - row * ROW - (i ? own(n, 1) * 1.2 : 0) + wander(t1 * 0.8, n) * 0.4, p = way(d), wide = ease(d, 3, 16), out = s * (0.75 + own(n, 2) * 0.35 + wide * (0.35 + own(n, 3) * 1.3)) + wander(t1 * 0.7, n + 0.5) * 0.3 * wide;     // they spread out once they're through the tunnel
+        const d = from + t1 * SPEED - row * ROW - (i ? own(n, 1) * 0.8 : 0) + wander(t1 * 0.8, n) * 0.35 + (i ? (own(n, 6) - 0.5) * 0.2 * t1 : 0), p = way(d), wide = ease(d, 3, 16), out = s * (0.8 + own(n, 2) * 0.3 + wide * (0.35 + own(n, 3) * 1.3)) + wander(t1 * 0.7, n + 0.5) * 0.3 * wide;     // they spread out once they're through the tunnel
         return [p.x + p.dz * out, p.z - p.dx * out, d];
       };
       const [x, z, d] = at(t), [x0, z0] = at(t - 0.05);
       if (d < 0.5 || !b.who) continue;     // still inside
-      const vx = speed ? (x - x0) / 0.05 : 0, vz = speed ? (z - z0) / 0.05 : 0, p = way(d), face = speed ? Math.atan2(vx, vz) : Math.atan2(p.dx, p.dz), look = wander(t * 0.9, n * 3.1), leap = i && own(n, 4) > 0.55 ? t - 0.9 - own(n, 5) * (len - 2) : -1;
-      Object.assign(b, { rp: b.who, x, z, vx, vz, face, state: speed && leap > 0 && leap < 0.55 ? "jump" : "ok", calm: false, gazeAt: Math.abs(look) > 0.3 ? face + Math.sign(look) * 0.8 : face });
+      const vx = speed ? (x - x0) / 0.05 : 0, vz = speed ? (z - z0) / 0.05 : 0, p = way(d), face = speed ? Math.atan2(vx, vz) : Math.atan2(p.dx, p.dz), look = wander(t * 0.9, n * 3.1);
+      const jog = speed ? { like: [own(n, 7), own(n, 8), own(n, 9)], act: this.hype(n, i, t, len) } : null, act = jog?.act;
+      const gaze = act?.kind === "point" ? (act.left ? 0.6 : -0.6) : Math.abs(look) > 0.3 ? Math.sign(look) * 0.8 : 0;
+      Object.assign(b, { rp: b.who, x, z, vx, vz, face, state: "ok", calm: false, jog, gazeAt: face + gaze });
     }
     const L = way(from + t * SPEED), k = t / len, far = (upright ? 9.5 : 6.8) - ease(k, 0.2, 1) * 2, off = e * (2.6 - k * 4.2);
     return handheld({ pos: [L.x + L.dx * far + L.dz * off, 1.25 + k * 0.5, L.z + L.dz * far - L.dx * off], look: [L.x - L.dx * 1.5, 1.7, L.z - L.dz * 1.5] }, t, 1.7);
+  }
+
+  // What player n is doing for the crowd right now, or null while he just runs. The star waits until the camera is close.
+  hype(n, i, t, len) {
+    if (i && own(n, 4) < 0.25) return null;
+    const kind = i ? HYPE[(n * 3) % HYPE.length] : own(n, 10) < 0.5 ? "pump" : "point", long = kind === "leap" ? 0.95 : 1.3 + own(n, 11) * 0.7;
+    const at = t - (i ? 0.5 + own(n, 5) * (len - 1.8) : len * 0.45);
+    return at > 0 && at < long ? { kind, t: at, len: long, left: own(n, 12) < 0.5 } : null;
   }
 
   // The star walks up and stops, then looks up at the camera moving around him; a few teammates wait behind him.
@@ -91,7 +102,7 @@ export class FootballOpening {
     [[0, 0], [1.9, -2.6], [-2, -2.9], [3.6, -4.6], [-3.9, -4.4]].forEach(([x, back], i) => {
       const b = this.bodies[side * 11 + i];
       const n = i + side * 5, d = back + (i && i !== 3 ? 0 : walk(t)), v = i && i !== 3 ? 0 : (walk(t + 0.03) - walk(t)) / 0.03, turn = face + (i ? (own(n, 1) - 0.5) * 0.6 - x * 0.05 : 0), w = wander(t * 0.7, n * 2.3);
-      if (b.who) Object.assign(b, { rp: b.who, x: at[0] + f[1] * x + f[0] * d, z: at[1] - f[0] * x + f[1] * d, vx: f[0] * v, vz: f[1] * v, face: v > 0.2 ? face : turn, state: "ok", calm: true, gazeAt: i ? turn + (w > 0.2 ? 0.7 : w < -0.2 ? -0.6 : 0) : face + (t < 1 ? -e * 0.45 : e * 0.32) });
+      if (b.who) Object.assign(b, { rp: b.who, x: at[0] + f[1] * x + f[0] * d, z: at[1] - f[0] * x + f[1] * d, vx: f[0] * v, vz: f[1] * v, face: v > 0.2 ? face : turn, state: "ok", calm: true, jog: null, gazeAt: i ? turn + (w > 0.2 ? 0.7 : w < -0.2 ? -0.6 : 0) : face + (t < 1 ? -e * 0.45 : e * 0.32) });
     });
     const k = ease(t, -0.6, len + 0.6), a = face + e * (0.62 - k * 0.5), [far, up] = mix([4.4, 1.05], [3.3, 1.5], k), r = far * (upright ? 1.25 : 1);
     const off = upright ? 0 : 0.75;     // he stands to the right of his card

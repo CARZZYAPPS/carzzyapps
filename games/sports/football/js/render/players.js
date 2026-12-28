@@ -115,6 +115,20 @@ const REST = [
   [[-0.5, 0.2, -1.62, -1.2]], // arms folded
 ];
 
+// Running out in the opening scene (`b.jog`, from js/opening.js): no two run alike. From three numbers between 0 and 1:
+// steps per second (times), arm swing, elbow bend, elbows out, lean, bounce, shoulder roll and heel kick.
+const jogStyle = ([a, b, c], big) => ({ cad: 1.07 - a * 0.17 - big * 0.03, arms: 0.7 + b * 0.35, elbow: 1.2 + c * 0.45, out: 0.12 + a * 0.13 + big * 0.1, lean: b * 0.12 - 0.02, bounce: 0.035 + c * 0.025, roll: 0.035 + a * 0.035 + big * 0.02, kick: 1.05 + c * 0.35 });
+const LEAP = 0.62; // seconds in the air
+// What his arms do when he fires up the crowd on the run, t seconds in: [shoulder, out, elbow] for the arm on his good side, then the other (null: it keeps swinging).
+const HYPE = {
+  pump: (t) => [[-2.5 - Math.sin(t * 10) * 0.3, 0.22, -1 + Math.sin(t * 10) * 0.6], null],
+  lift: (t) => { const u = Math.sin(t * 7.5), v = Math.sin(t * 7.5 - 0.35); return [[-0.45, 1.15 + u * 0.5, -0.5 - u * 0.25], [-0.4, 1.1 + v * 0.45, -0.6 - v * 0.25]]; },
+  point: (t) => [[-1.95 + Math.sin(t * 4) * 0.08, 0.6, -0.12], null],
+  clap: (t) => { const u = Math.sin(t * 13) * 0.17; return [[-1.3, -0.12 + u, -0.75], [-1.22, -0.12 + u, -0.85]]; },
+  leap: (t) => [[-2.75, 0.2, -0.45 + Math.sin(Math.min(1, t / LEAP) * Math.PI) * 0.3], [-0.5, 0.65, -0.9]],
+};
+const smooth = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+
 export class PlayerModel {
   // look: a TeamLook, or an Outfit for someone without a helmet (dress() him)
   constructor(look, shadows) {
@@ -236,6 +250,12 @@ export class PlayerModel {
       if (d <= 3) { const q = Math.min(1, dt * 12); D[0] += (mx / dt - D[0]) * q; D[1] += (mz / dt - D[1]) * q; }
     }
     this.lastX = b.x; this.lastZ = b.z;
+    const jog = b.jog && b.state === "ok" ? b.jog : null;
+    if (jog && this.jogger !== b.rp) { this.jogger = b.rp; this.jogS = jogStyle(jog.like, b.pos === "OL" || b.pos === "DL" ? 1 : 0); this.jogOn = false; }
+    // when the scene cuts to him, he's already in full stride
+    if (jog && !this.jogOn) { moved = this.moveSp = Math.hypot(b.vx, b.vz); D[0] = b.vx; D[1] = b.vz; }
+    this.jogOn = !!jog;
+    const J = jog && this.jogS;
     if (dt > 0) this.moveSp = (this.moveSp ?? moved) + (Math.min(moved, 12) - (this.moveSp ?? moved)) * Math.min(1, dt * 12);
     const sp = Math.min(Math.hypot(b.vx, b.vz), this.moveSp ?? 0);
     // gait blend: walk reaches full stride by 2.5 yd/s, then it turns into a run
@@ -248,7 +268,7 @@ export class PlayerModel {
     const st = b.state;
     // steps per second, and the share of each step cycle a foot spends on the ground
     const pace = sp / this.root.scale.x; // measured in his own size: tall players take longer steps
-    const rate = curveAt(STEPS, pace), duty = curveAt(DUTY, pace);
+    const rate = curveAt(STEPS, pace) * (J ? J.cad : 1), duty = curveAt(DUTY, pace);
     this.phase += rate * Math.PI * Math.min(1, sp / 0.3) * dt;
     const ph = this.phase;
     const s = Math.sin(ph), c = Math.cos(ph);
@@ -257,6 +277,11 @@ export class PlayerModel {
     // Walk/run cycle. Hip: negative = thigh forward. The left foot is under him at phase 0.
     let bodyY = 0.98 - walk * 0.035 - run * 0.045 + Math.cos(ph * 2) * (walk * 0.018 - run * 0.03);
     let pitch = walk * 0.06 + run * 0.3, roll = 0, yawExtra = 0;
+    let pelvis = 0, drop = 0; // his hips turning with each stride, and dipping on the side of the leg in the air
+    if (J) {
+      bodyY = 0.98 - walk * 0.035 - run * 0.05 - Math.cos(ph * 2 - 0.35) * J.bounce * walk;
+      pitch += J.lean * walk; pelvis = s * 0.15 * walk; drop = c * 0.05 * walk;
+    }
     // Hips turn the way he's going while his chest and eyes stay where he's facing. Going
     // backward they turn the other way around and he backpedals.
     let way = sp > 0.3 && st !== "spin" ? wrap(Math.atan2(D[0], D[1]) - b.face) : 0;
@@ -264,10 +289,10 @@ export class PlayerModel {
     const turn = Math.max(-0.85, Math.min(0.85, this.back ? wrap(way + Math.PI) : way));
     way -= this.hipYaw || 0;
     // each foot stays where it lands and is lifted ahead to its next spot
-    const reach = pace * duty / rate, lift = Math.min(1, sp / 0.8) * (0.07 + run * 0.34);
+    const reach = pace * duty / rate, lift = Math.min(1, sp / 0.8) * (0.07 + run * 0.34) * (J ? J.kick : 1);
     const lF = footAt(ph / TAU, duty, reach, lift), rF = footAt(ph / TAU + 0.5, duty, reach, lift);
-    const lean = (walk * 0.06 + run * 0.3) * 0.55;
-    let [lLeg, lKnee, lOut] = legTo(lF, way, bodyY, lean), [rLeg, rKnee, rOut] = legTo(rF, way, bodyY, lean);
+    const lean = pitch * 0.55;
+    let [lLeg, lKnee, lOut] = legTo(lF, way - pelvis, bodyY, lean), [rLeg, rKnee, rOut] = legTo(rF, way - pelvis, bodyY, lean);
     // arms swing against the legs, carried a little forward and bent to 90 degrees when running
     const armAmp = (walk * 0.35 + run * 0.75) * (this.back ? -0.6 : 1);
     let lSh = -s * armAmp - run * 0.2, rSh = s * armAmp - run * 0.2;
@@ -418,6 +443,32 @@ export class PlayerModel {
     const gait = !idle && !b.engaged && b.anim !== "block" && GAIT.has(st);
     if (!gait) lOut = rOut = 0;
     let sway = 0, lTw = 0, rTw = 0;
+    if (J && gait) {
+      const T = (this.jogT = (this.jogT ?? this.celeOff * 9) + dt), much = J.arms * (1 + Math.sin(T * 1.3) * 0.12) * walk;
+      // elbows drive back past his ribs and the hands come up in front, a little across him; one arm always does a bit more
+      const arm = (q, k) => [-q * much * k - (q > 0 ? 0.05 : -0.1) - 0.1, J.out - q * 0.05, -J.elbow - q * 0.4 * k, 0.25 + q * 0.3];
+      const more = this.celeOff > 1.5 ? 1.1 : 0.9;
+      let [lA, rA] = [arm(Math.sin(ph - 0.12), more), arm(-Math.sin(ph - 0.12), 2 - more)];
+      twist = -s * 0.24 * walk; roll = -c * J.roll * walk; sway = c * 0.022 * walk;
+      // his feet land close to one line
+      lOut -= 0.075 * walk + drop + sway; rOut += 0.075 * walk - drop - sway;
+      headPitch = -pitch * 0.6 + Math.cos(ph * 2 - 1.1) * 0.035; // eyes up, helmet nodding a little with each step
+      const act = jog.act;
+      if (act) {
+        const w = smooth(act.t / 0.28) * smooth((act.len - act.t) / 0.35), [one, two] = HYPE[act.kind](act.t);
+        const blend = (A, P) => (P ? A.map((v, i) => v + ((P[i] ?? 0) - v) * w) : A);
+        if (act.left) { lA = blend(lA, one); rA = blend(rA, two); } else { rA = blend(rA, one); lA = blend(lA, two); }
+        if (act.kind === "leap") {
+          // off one foot, that knee trailing and the other one up, and he sinks a little as he lands
+          const t = act.t / LEAP, air = t < 1 ? 4 * t * (1 - t) : 0, a = smooth(act.t / 0.12) * smooth((LEAP + 0.1 - act.t) / 0.16);
+          const land = t >= 1 ? Math.sin(Math.min(1, (act.t - LEAP) / 0.3) * Math.PI) : 0;
+          rootY = air * 0.5; bodyY -= land * 0.07; pitch = pitch * (1 - a * 0.7) + land * 0.12; twist *= 1 - a;
+          const to = (v, p) => v + (p - v) * a, up = [-1.25, 1.5], back = [0.2, 0.75], [lP, rP] = act.left ? [back, up] : [up, back];
+          lLeg = to(lLeg, lP[0]); lKnee = to(lKnee, lP[1]); rLeg = to(rLeg, rP[0]); rKnee = to(rKnee, rP[1]);
+        }
+      }
+      [lSh, lShZ, lEl, lTw] = lA; [rSh, rShZ, rEl, rTw] = rA; rShZ = -rShZ; rTw = -rTw;
+    } else pelvis = drop = 0;
     const calm = b.calm && st === "ok";
     if (calm) {
       const T = (this.calmT = (this.calmT ?? this.celeOff * 9) + dt);
@@ -455,28 +506,31 @@ export class PlayerModel {
     }
     this.lastFace = b.face;
     // apply
-    const k = Math.min(1, dt * (calm && idle ? 5 : 14));
+    // (a runner's arms and bounce are quick: smoothed as much as everything else, they'd lag behind his legs and shrink)
+    const k = Math.min(1, dt * (calm && idle ? 5 : J ? 45 : 14));
     // legs keep up closely once he's in stride, so a planted foot doesn't drift
     this.gaitT = gait ? (this.gaitT || 0) + dt : 0;
     const kl = Math.min(1, dt * ((calm && idle ? 8 : 14) + Math.min(1, this.gaitT / 0.25) * 30));
     const G = (o, v) => o + (v - o) * kl;
     this.hipYaw = (this.hipYaw || 0) + ((gait ? turn : 0) - (this.hipYaw || 0)) * Math.min(1, dt * 8);
     const L = (o, v) => o + (v - o) * k;
-    if (b.calm) this.body.position.x = L(this.body.position.x, sway);
+    this.body.position.x = L(this.body.position.x, sway);
+    this.body.rotation.z = L(this.body.rotation.z, drop);
     this.body.position.y = L(this.body.position.y, bodyY);
     this.body.rotation.x = L(this.body.rotation.x, pitch * 0.55);
     this.chest.rotation.x = L(this.chest.rotation.x, pitch * 0.45);
-    this.chest.rotation.z = L(this.chest.rotation.z, roll);
-    this.body.rotation.y = this.hipYaw;
+    this.chest.rotation.z = L(this.chest.rotation.z, roll - drop);
+    const hips = this.hipYaw + (this.pelvis = L(this.pelvis || 0, pelvis));
+    this.body.rotation.y = hips;
     this.twist = L(this.twist || 0, twist);
-    this.chest.rotation.y = this.twist - this.hipYaw;
+    this.chest.rotation.y = this.twist - hips;
     const N = this.headPose || (this.headPose = [0, 0]);
     N[0] = L(N[0], headPitch); N[1] += ((b.gazeAt == null ? 0 : Math.max(-1.1, Math.min(1.1, wrap(b.gazeAt - b.face)))) - twist * 0.8 - N[1]) * (b.gazeAt == null ? k : Math.min(1, dt * 6));
     this.head.rotation.set(N[0], N[1], 0, "YXZ");
     // kept apart from the bones: hands.js moves the arms on from here to reach for the ball
     const A = this.armPose || (this.armPose = [0, 0.1, -0.3, 0, -0.1, -0.3]), ka = st === "throw" ? Math.min(1, dt * 26) : k;
     [lSh, lShZ, lEl, rSh, rShZ, rEl].forEach((v, i) => { A[i] += (v - A[i]) * ka; });
-    if (b.calm) {
+    if (b.calm || J) {
       const W = this.armTwist || (this.armTwist = [0, 0]); // about the arm itself
       W[0] = L(W[0], lTw); W[1] = L(W[1], rTw);
       la.sh.rotation.set(A[0], W[0], A[1], "XZY"); ra.sh.rotation.set(A[3], W[1], A[4], "XZY");
