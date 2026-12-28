@@ -110,7 +110,14 @@ export function buildFace(look, helmet, hi = false) {
     return y - h;
   };
   const jaw = (x, y, z) => Math.min(-0.045 - 0.032 * ss(z, 0.03, 0.075) + 0.018 * (1 - ss(z, -0.005, 0.03)) - y, z + 0.004);
-  const warm = mix(skin, "#a33a26", 0.16), deep = mix(skin, "#2a0f0a", 0.28), stubble = mix(skin, hair.clone().multiplyScalar(0.55), 0.36), scalp = mix(skin, hair, 0.72);
+  const warm = mix(skin, "#a33a26", 0.16), deep = mix(skin, "#2a0f0a", 0.28), scalp = mix(skin, hair, 0.72);
+  // Stubble and a short beard are only color on the skin: how thickly the hair grows at a spot (0 to 1)
+  const close = look.beard === 1 || look.beard === 6, short = look.beard === 6, whisker = hair.clone().multiplyScalar(short ? 0.8 : 0.5);
+  const grown = (x, y, z) => {
+    const X = Math.abs(x), lip = z > 0.03 ? Math.min(0.037 - X, -0.0605 - 0.12 * Math.max(0, X - 0.01) - 14 * Math.max(0, X - 0.014) ** 2 - y) : -1; // over the lip and down past the mouth
+    return ss(Math.max(jaw(x, y, z), lip), short ? -0.003 : -0.007, short ? 0.004 : 0.008);
+  };
+  const speck = (x, y, z) => { const n = Math.sin(x * 9127 + y * 7411 + z * 5303) * 4375.5; return n - Math.floor(n); };
   const skinAt = (x, y, z) => {
     const X = Math.abs(x), c = skin.clone();
     if (z > 0) {
@@ -119,8 +126,10 @@ export function buildFace(look, helmet, hi = false) {
     }
     if (z > 0) c.multiplyScalar(1 + 0.75 * G(X, 0.017 * nw) * G(y / nh + 0.0575, 0.0052)); // light bounced up under the nose
     c.lerp(deep, 0.6 * ss(-y, 0.118, 0.14));
-    if (look.beard === 1 || look.beard === 6) c.lerp(stubble, ss(jaw(x, y, z), -0.012, 0.012) * 0.9);
-    if (look.beard === 1 && z > 0) c.lerp(stubble, 0.8 * G(X, 0.026) * G(y + 0.067, 0.006));
+    if (close) {
+      const n = hi ? speck(x, y, z) : 0.5; // single hairs only show up close
+      c.lerp(whisker.clone().multiplyScalar(0.75 + 0.5 * n), grown(x, y, z) * (short ? 0.98 - 0.12 * n : 0.7 - 0.26 * n));
+    }
     if (look.hair && !helmet) c.lerp(scalp, ss(line(x, y, z), -0.004, 0.006));
     return c.multiplyScalar(1 + noise(x, y, z) * 0.02);
   };
@@ -222,7 +231,7 @@ export function buildFace(look, helmet, hi = false) {
   };
   const mouthGap = (x, y) => (Math.hypot(x / (w + 0.004), (y - my) / 0.013) - 1) * 0.013;
   const stache = (x, y) => Math.min(0.0066 * (1 - 0.6 * Math.min(1, Math.abs(x) / 0.031) ** 2) - Math.abs(y + 0.0672 + 0.32 * Math.max(0, Math.abs(x) - 0.012)), 0.031 - Math.abs(x));
-  if (look.beard >= 5 && look.beard <= 7) shell((x, y, z) => Math.max(z > 0 ? Math.min(jaw(x, y, z), mouthGap(x, y)) : jaw(x, y, z), z > 0 ? stache(x, y) : -1), (x, y, z) => (look.beard === 6 ? 0.0036 : 0.006 + 0.009 * ss(-y, 0.08, 0.13) + (look.beard === 7 ? 0.045 * ss(-y, 0.1, 0.136) * ss(z, 0, 0.05) * (1 - 0.6 * ss(Math.abs(x), 0.01, 0.05)) : 0)), hair, { rough: 0.0022, tint: 0.3, fade: 0.008 });
+  if (look.beard === 5 || look.beard === 7) shell((x, y, z) => Math.max(z > 0 ? Math.min(jaw(x, y, z), mouthGap(x, y)) : jaw(x, y, z), z > 0 ? stache(x, y) : -1), (x, y, z) => 0.006 + 0.009 * ss(-y, 0.08, 0.13) + (look.beard === 7 ? 0.045 * ss(-y, 0.1, 0.136) * ss(z, 0, 0.05) * (1 - 0.6 * ss(Math.abs(x), 0.01, 0.05)) : 0), hair, { rough: 0.0022, tint: 0.3, fade: 0.008 });
   if (look.beard === 4) shell((x, y, z) => Math.min(jaw(x, y, z), z > 0.02 ? Math.max(-0.114 - y, Math.abs(x) - 0.05 - 0.4 * (0.114 + y)) : 1), 0.0045, hair, { rough: 0.0012, tint: 0.3, fade: 0.007 });
   if (look.beard === 3) shell((x, y, z) => (z < 0 ? -1 : Math.max(stache(x, y), Math.min(0.022 - Math.abs(x), -0.097 - y), Math.min(0.0048 - Math.abs(Math.hypot(x, (y + 0.086) * 0.95) - 0.0305), -0.062 - y))), 0.006, hair, { rough: 0.0014, tint: 0.3, fade: 0.006 });
   if (look.beard === 8) shell((x, y, z) => (z < 0 ? -1 : 0.0085 * (1 - Math.hypot(x / 0.0085, (y + 0.1) / 0.0105))), 0.005, hair, { rough: 0.0012, tint: 0.3, fade: 0.005 });
