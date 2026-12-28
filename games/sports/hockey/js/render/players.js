@@ -102,11 +102,12 @@ export class TeamLook {
   }
   faceGeo(look, bare = false) {
     const k = [bare, look.skin, look.face, look.hair, look.beard, look.hairC, look.eyeC, look.nose, look.mouth, look.brow, look.eyes, look.ears, look.marks].join();
-    if (!this.faces.has(k)) this.faces.set(k, buildFace({ ...look, eyeblack: 0 }, !bare));   // the plainer head: the detailed one takes too long to make during a game
+    if (!this.faces.has(k)) this.faces.set(k, buildFace({ ...look, eyeblack: 0 }, !bare, this.hi, true));   // the most detailed head (hi) takes too long to make during a game
     return this.faces.get(k);
   }
-  // Makes what a player needs before he comes on, so the game doesn't stutter then.
-  prepare(p) { const l = lookOf(p), g = buildOf(p, l); this.faceGeo(l); this.shirt(p); this.jerseyGeo(g); this.gearGeo(g, p.pos === "G", l); this.helmetGeo(p.pos === "G", l); this.hatMat(p.pos === "G", l); this.stickGeo(p.pos === "G", l); this.shield(l); }
+  // Makes what a player needs before he comes on, so the game doesn't stutter then. His head takes the longest, so it has a turn of its own.
+  prepareFace(p) { this.faceGeo(lookOf(p)); }
+  prepare(p) { const l = lookOf(p), g = buildOf(p, l); this.shirt(p); this.jerseyGeo(g); this.gearGeo(g, p.pos === "G", l); this.helmetGeo(p.pos === "G", l); this.hatMat(p.pos === "G", l); this.stickGeo(p.pos === "G", l); this.shield(l); }
   dispose() {
     for (const o of [...Object.values(this).flat(), ...this.shirts.values(), ...this.geos.values(), ...this.faces.values(), ...this.hats.values(), ...this.masks.values(), ...this.sticks.values()]) {
       if (o?.isMaterial) { o.map?.dispose(); o.roughnessMap?.dispose(); o.dispose(); }

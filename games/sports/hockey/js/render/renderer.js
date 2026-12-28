@@ -172,7 +172,7 @@ export class Renderer {
     // ---- snow from the skates, and confetti
     this.bits = this.pool(q === "low" ? 220 : 900, 0.1, "#ffffff", 0.95, flake()); this.mist = this.pool(q === "low" ? 60 : 260, 0.95, "#ffffff", 0.7); this.paper = this.pool(q === "low" ? 150 : 700, 0.17, null, 1);
     this.seen = {}; this.lastPhase = null;
-    for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) this.prep.push([s, p]);
+    for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) this.prep.push([s, p, true], [s, p]);
     if (q !== "low") {
       const m = this.mirror = new Mirror(this.gl, this.arena.ice, this.mirrorK = outdoor ? 0.55 : neon ? 1 : 0.85);
       m.show(...this.arena.mirrored, ...this.players.map((p) => p.root), this.ref.root, this.puck, this.arena.jumbo);
@@ -378,8 +378,9 @@ export class Renderer {
     const side = o.side ?? -1, ctrl = o.ctrl ?? -1, still = o.still;
     // players still on the bench are made ready one at a time, mostly while the puck isn't in play
     if (this.prep.length && (this.mode || M.phase !== "live" || this.time - this.prepAt > 0.4)) {
-      const [s, p] = this.prep.pop(); this.prepAt = this.time;
-      if (this.teams[s].roster.includes(p)) { this.looks[s].prepare(p); this.gl.initTexture(this.looks[s].shirt(p).map); }
+      const [s, p, face] = this.prep.pop(); this.prepAt = this.time;
+      if (!this.teams[s].roster.includes(p)) { /* he left the team */ } else if (face) this.looks[s].prepareFace(p);
+      else { this.looks[s].prepare(p); this.gl.initTexture(this.looks[s].shirt(p).map); }
     }
     const pre = M.phase === "faceoff";
     // Between periods the teams are in their dressing rooms, the nets are off, and the Zamboni comes out.
