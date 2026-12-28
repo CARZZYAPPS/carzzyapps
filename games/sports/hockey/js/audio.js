@@ -77,7 +77,6 @@ export class Audio extends Base {
     this.crowd(Math.min(1.4, 0.6 + level));
     if (!this.ready() || this.ctx.currentTime - this.lastCheer < 2.5) return;
     this.lastCheer = this.ctx.currentTime;
-    if (level >= 1) this.roar = ROAR.hold + ROAR.fade;
     // a goal: the roar itself, with applause under it
     if (level >= 1) { this.react("cheer-1", 0.6, { wide: true }); this.react(this.cheerN++ % 2 ? "cheer-3" : "cheer-4", 0.6); }
     else this.react(["cheer-2", "cheer-3", "cheer-4"][this.cheerN++ % 3], 0.75 * level);
@@ -189,6 +188,7 @@ export class Audio extends Base {
     const deep = this.hornStyle === "deep", buf = this.clips[HORN_CLIPS[this.hornStyle]] || this.clips.horn;
     this.stopHorn();
     this.glass(10);
+    this.roar = ROAR.hold + ROAR.fade;
     if (!buf) this.blast(deep ? [87, 130.8, 174.6] : [155.6, 233, 311], 0.3, 3.5, this.hornBus);     // the recording hasn't loaded
     else {
       const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
@@ -201,6 +201,7 @@ export class Audio extends Base {
   // fades out a horn that's still going: the next face-off, or leaving the game
   stopHorn() {
     clearTimeout(this.organAt);
+    this.roar = Math.min(this.roar, ROAR.fade);          // and the roar dies down
     const h = this.hornOn;
     this.hornOn = null;
     if (!h) return;
