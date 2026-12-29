@@ -36,6 +36,14 @@ function setSignedInFlag(isSignedIn) {
   }
 }
 
+// Accounts can't be used until their email is verified (guests have none).
+// The page is leaving, so this never resolves.
+function verifyEmailFirst() {
+  try { sessionStorage.setItem("prevPage", window.location.href); } catch (error) { /* storage blocked */ }
+  window.location.replace("/auth/verify-email/");
+  return new Promise(function () {});
+}
+
 function errorMessage(error) {
   if (error.code === "auth/invalid-credential" || error.code === "auth/user-not-found" || error.code === "auth/wrong-password") {
     return "Email or password is incorrect.";
@@ -243,6 +251,7 @@ function requestUser(auth, db, container, pendingGuest, initialMode) {
           await updateProfile(user, { displayName: username });
         }
         setSignedInFlag(staySignedIn);
+        if (!user.emailVerified) await verifyEmailFirst();
         account.cleanup();
         container.hidden = true;
         container.innerHTML = "";
@@ -366,6 +375,12 @@ export async function connectCremaAccount(config, container, returnTo, initialMo
   if (user && !user.isAnonymous) {
     await setPersistence(auth, staySignedIn ? browserLocalPersistence : browserSessionPersistence);
     if (!staySignedIn) setSignedInFlag(false);
+    if (!user.emailVerified) {
+      // They may have verified on another device since this was saved here.
+      try { await user.reload(); } catch (error) { console.warn("Could not check the email address.", error); }
+      if (!user.emailVerified) await verifyEmailFirst();
+      await user.getIdToken(true);
+    }
   }
   if (!user) {
     setSignedInFlag(false);

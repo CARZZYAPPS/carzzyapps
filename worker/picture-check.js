@@ -23,7 +23,7 @@
 // Uses the CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET secrets; without them
 // (or if the signed upload fails) it falls back to the unsigned preset.
 
-import { verifyIdToken } from "./shared-session.js";
+import { verifyIdToken, isUnverified } from "./shared-session.js";
 
 const CLOUD_NAME = "u5bvfdsm";
 const UPLOAD_URL = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`;
@@ -86,6 +86,7 @@ async function checkAndUpload(env, idToken, kind, file, fileName, check) {
   if (file.size > MAX_BYTES || check.size > MAX_BYTES) return reply({ error: "Picture too large" }, 413);
   let claims;
   try { claims = await verifyIdToken(idToken); } catch { return reply({ error: "Invalid idToken" }, 401); }
+  if (isUnverified(claims)) return reply({ error: "Verify your email first" }, 403);
 
   if (!env.AI) { console.error("Picture check: the AI binding is not set"); return reply({ error: "check-failed", step: "ai-binding" }, 503); }
   const dataUrl = "data:image/jpeg;base64," + base64(await check.arrayBuffer());

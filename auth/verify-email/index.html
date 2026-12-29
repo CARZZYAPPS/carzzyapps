@@ -49,7 +49,7 @@ layout: null
           <svg id="icon-lock" hidden viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
         </div>
         <h1 id="title">Verify your email</h1>
-        <p id="subtitle">We need to verify your email address to secure your Carzzy Apps account.</p>
+        <p id="subtitle">Verify your email address to use your Carzzy Apps account.</p>
       </div>
 
       <button type="button" class="auth-submit" id="sendBtn" disabled>
@@ -58,17 +58,39 @@ layout: null
       </button>
       <a href="/auth/sign-in" class="auth-secondary" id="signInLink" hidden>Sign in</a>
 
+      <form id="changeForm" novalidate hidden>
+        <div class="auth-field">
+          <label for="newEmail">New email address</label>
+          <div class="auth-input-wrap">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+            <input type="email" id="newEmail" autocomplete="email" placeholder="you@example.com">
+          </div>
+        </div>
+        <div class="auth-field">
+          <label for="currentPassword">Current password</label>
+          <div class="auth-input-wrap">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <input type="password" id="currentPassword" autocomplete="current-password" placeholder="Enter your password">
+          </div>
+        </div>
+        <p class="auth-hint" style="margin:-4px 0 20px">We'll email a link to the new address. Click it, then sign in with that email.</p>
+        <button type="submit" class="auth-submit" id="changeBtn"><span class="auth-spinner" aria-hidden="true"></span><span class="auth-submit-text">Send verification link</span></button>
+      </form>
+
       <div id="statusMsg" class="auth-msg" role="status" aria-live="polite"></div>
 
+      <button type="button" class="auth-secondary" id="changeToggle" aria-expanded="false" aria-controls="changeForm" hidden>Wrong email? Change it</button>
+
       <div class="auth-foot">
-        <a href="/">Back to Carzzy Apps</a>
+        <a href="/auth/sign-in" id="switchAccount" hidden>Use a different account</a>
+        <a href="/" id="homeLink">Back to Carzzy Apps</a>
       </div>
     </div>
   </main>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, sendEmailVerification, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, EmailAuthProvider, reauthenticateWithCredential, sendEmailVerification, verifyBeforeUpdateEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4",
@@ -90,6 +112,83 @@ layout: null
     const titleEl = document.getElementById("title");
     const subtitleEl = document.getElementById("subtitle");
     const signInLink = document.getElementById("signInLink");
+
+    // Every other page sends people here until they've verified, so the way
+    // out is signing out, not the home page.
+    const switchAccount = document.getElementById("switchAccount");
+    const homeLink = document.getElementById("homeLink");
+    switchAccount.addEventListener("click", async (e) => {
+      e.preventDefault();
+      try { await signOut(auth); } catch (err) { console.error(err); }
+      localStorage.removeItem("signIn");
+      window.location.href = "/auth/sign-in";
+    });
+
+    // ---------- Wrong email ----------
+    // The email changes, already verified, when they click the link sent to the
+    // new address. Firebase then signs them out everywhere, so they sign in
+    // again with it.
+    const changeToggle = document.getElementById("changeToggle");
+    const changeForm = document.getElementById("changeForm");
+    const changeBtn = document.getElementById("changeBtn");
+    const newEmail = document.getElementById("newEmail");
+    const currentPassword = document.getElementById("currentPassword");
+    let changedTo = "";   // the new address a link was sent to
+
+    function openChangeForm(open) {
+      changeForm.hidden = !open;
+      sendBtn.hidden = open;
+      changeToggle.setAttribute("aria-expanded", String(open));
+      changeToggle.textContent = open ? "Cancel" : "Wrong email? Change it";
+    }
+
+    changeToggle.addEventListener("click", () => {
+      openChangeForm(changeForm.hidden);
+      clearMsg();
+      if (!changeForm.hidden) newEmail.focus();
+    });
+
+    function changeErrorMessage(error) {
+      switch (error.code) {
+        case "auth/wrong-password":
+        case "auth/invalid-credential":
+        case "auth/invalid-login-credentials": return "That password isn't right.";
+        case "auth/email-already-in-use": return "That email is already used by another account.";
+        case "auth/invalid-email":
+        case "auth/invalid-new-email": return "Please enter a valid email address.";
+        default: return getFriendlyAuthErrorMessage(error);
+      }
+    }
+
+    changeForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const user = auth.currentUser;
+      const next = newEmail.value.trim();
+      if (!user) return;
+      if (!next || !newEmail.checkValidity()) return showMsg("Please enter a valid email address.", "error");
+      if (next.toLowerCase() === (user.email || "").toLowerCase()) return showMsg("That's already your email.", "error");
+      if (!currentPassword.value) return showMsg("Enter your current password.", "error");
+
+      changeBtn.disabled = true;
+      changeBtn.classList.add("is-loading");
+      clearMsg();
+      try {
+        await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, currentPassword.value));
+        await verifyBeforeUpdateEmail(user, next, { url: window.location.origin + "/auth/sign-in/" });
+        changedTo = next;
+        currentPassword.value = "";
+        openChangeForm(false);
+        sendBtn.hidden = true;   // it would send to the old address
+        setSubtitle("We sent a link to ", next, ". Click it, then sign in with that email.");
+        showMsg("Check your inbox for the link.", "success", "Didn't receive it? Check your spam folder, or change the email again.");
+      } catch (error) {
+        console.error("Could not change the email.", error);
+        showMsg(changeErrorMessage(error), "error");
+      } finally {
+        changeBtn.disabled = false;
+        changeBtn.classList.remove("is-loading");
+      }
+    });
 
     let cooldownInterval = null;
     const COOLDOWN_DURATION = 60000; // 60 seconds in milliseconds
@@ -213,6 +312,7 @@ layout: null
       watchedUser = user;
       clearInterval(watchTimer);
       watchTimer = setInterval(checkVerified, 4000);
+      checkVerified();
     }
 
     function stopWatching() {
@@ -230,6 +330,10 @@ layout: null
       sendBtn.classList.remove("is-loading", "is-done");
       signInLink.hidden = true;
       sendBtn.hidden = false;
+      switchAccount.hidden = !user || user.emailVerified;
+      homeLink.hidden = !switchAccount.hidden;
+      openChangeForm(false);
+      changeToggle.hidden = switchAccount.hidden || !user.providerData.some((p) => p.providerId === "password");
 
       if (user) {
         if (user.emailVerified) {
@@ -237,7 +341,7 @@ layout: null
         } else {
           setBadge("mail");
           titleEl.textContent = "Verify your email";
-          setSubtitle("We'll send a verification link to ", user.email, ". Click it, and this page will continue on its own.");
+          setSubtitle("You need to verify your email before you can use your account. We'll send a link to ", user.email, ". Click it, and this page will continue on its own.");
           sendText.textContent = "Send Verification Email";
           sendBtn.disabled = false;
           clearMsg();
@@ -245,9 +349,10 @@ layout: null
           watchForVerification(user);
         }
       } else {
-        setBadge("lock");
-        titleEl.textContent = "Sign in required";
-        setSubtitle("You must be signed in to verify your email.");
+        setBadge(changedTo ? "check" : "lock");
+        titleEl.textContent = changedTo ? "Sign in again" : "Sign in required";
+        if (changedTo) setSubtitle("If you clicked the link we sent, sign in with ", changedTo, ".");
+        else setSubtitle("You must be signed in to verify your email.");
         sendBtn.hidden = true;
         sendBtn.disabled = true;
         signInLink.hidden = false;
