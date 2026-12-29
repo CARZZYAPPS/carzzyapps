@@ -226,7 +226,7 @@ export class PlayerModel {
     // A stride: the foot drives out and back with the blade on the ice until the leg is nearly straight, then swings
     // back in, just off the ice, to glide under him while the other one drives.
     // Turning hard, the outside foot crosses over in front of the other one.
-    const hip = 0.655 - Math.min(1, sp / 8) * 0.05 - w * 0.1, way = sp > 0.5 ? fwd / sp : 1, sway = s * w * 0.13, cross = THREE.MathUtils.clamp(this.lean * 3.6, -1, 1) * w;
+    const two = !this.goalie && !this.look.ref && !b.calm, hip = 0.655 - Math.min(1, sp / 8) * 0.05 - w * 0.1 - (two ? 0.035 + 0.055 * (1 - w) : 0), way = sp > 0.5 ? fwd / sp : 1, sway = s * w * 0.13, cross = THREE.MathUtils.clamp(this.lean * 3.6, -1, 1) * w;
     const leg = (side) => {
       const t = ((this.phase / (Math.PI * 2) + (side > 0 ? 0 : 0.5)) % 1 + 1) % 1, over = Math.max(0, -side * cross);
       let out, up = 0, step = 0;
@@ -234,16 +234,16 @@ export class PlayerModel {
       else if (t < 0.88) { const u = (t - 0.5) / 0.38; out = 1 - THREE.MathUtils.smoothstep(u, 0, 1); up = Math.sin(u * Math.PI) * 0.15; step = THREE.MathUtils.smoothstep(u, 0.4, 1); }
       else { out = 0; step = 1; }
       out *= w; step *= over;
-      return legTo(0.08 + out * 0.45 - w * 0.06 - side * sway - step * 0.32, hip - up * w, 0.08 - out * 0.46 * way + step * 0.24, 0.06 + out * 0.6);
+      return legTo(0.08 + (two ? 0.1 * (1 - w) : 0) + out * 0.45 - w * 0.06 - side * sway - step * 0.32, hip - up * w, 0.08 - out * 0.46 * way + step * 0.24, 0.06 + out * 0.6);
     };
     let L = leg(1), R = leg(-1);
     P.legs = 30; P.sway = sway;
     P.pitch += Math.min(1, sp / 8) * 0.24 + w * 0.06 - (fwd < -1 ? 0.22 : 0) - (b.up || 0);
-    P.twist = s * w * 0.3; P.roll = -s * w * 0.17; P.headX -= w * 0.12;      // his shoulders swing over the foot he glides on
+    const swing = two && (has || w < 0.55) ? 0.4 : 1; P.twist = s * w * 0.3 * swing; P.roll = -s * w * 0.17 * swing; P.headX -= w * 0.12;      // his shoulders swing over the foot he glides on
     // where the stick is: blade on the ice in front, butt by the far hip
     // with the puck, out to the side of him, so it can be seen on his stick from behind too
     const cut = dekeCut(b);
-    const blade = t1.set(hand * (has ? carrySide(cut) - 0.1 : 0.32), 0.0, has ? 0.8 : 0.9), butt = t2.set(-hand * 0.2, 1.04, 0.32);
+    const blade = t1.set(hand * (has ? carrySide(cut) - 0.1 : two ? 0.56 : 0.32), 0.0, has ? 0.8 : two ? 0.84 : 0.9), butt = t2.set(-hand * (two ? 0.33 : 0.2), two ? 0.98 : 1.04, 0.32);
     if (!has) { blade.x += s * w * 0.3; blade.z += 0.12 * w; butt.x += s * w * 0.1; }      // the stick swings with his strides
     if (has && sp > 1) blade.x += Math.sin(this.phase * 2) * 0.07;
     // a hard stop: he throws himself sideways and digs both blades in
@@ -257,6 +257,9 @@ export class PlayerModel {
     }
     // flat out without the puck, he lets go with his lower hand and pumps that arm
     const S = this.strike = this.goalie || this.look.ref ? null : strikeOf(b, has, eta);
+    // Both hands on the stick: the top one out by his far hip, the other well down the shaft. To reach it he leans over, with that shoulder low and forward.
+    const stay = S ? 1 - S.u : 1;      // a shot takes over from this as he draws the stick back
+    if (two) { const over = Math.min(1, Math.max(0, -cut * hand)), c = (1 - this.brake) * (1 - over) * stay; if (S) P.twist = P.roll = 0; P.twist -= hand * 0.55 * over; butt.x += hand * 0.12 * over; butt.z += 0.1 * over; P.pitch += 0.12 * over + (0.25 - Math.min(1, sp / 8) * 0.11 + (fwd < -1 ? 0.14 : 0)) * stay; P.twist -= hand * 0.36 * c; P.roll -= hand * 0.2 * c; P.headX -= 0.06 * stay; P.headZ = hand * 0.08 * stay; }
     P.free = !has && !S && !b.act && b.wind < 0 && !b.ot && !cut && w > 0.55 && sp > 4.5 && this.brake < 0.2 ? 1 : 0; P.pump = -0.3 + hand * s * w * 0.95;
     if (cut) { blade.x += cut * DEKE_REACH; butt.x += cut * 0.22; P.twist += cut * 0.15; }      // a deke is all stick: he keeps skating as he was
     const a = b.act, k = a ? a.t : 0;
@@ -278,13 +281,13 @@ export class PlayerModel {
       // he steps into it, it comes down through the puck, and follows through high across his body.
       const { u, d } = S, c = u * (1 - d), f = THREE.MathUtils.smoothstep(S.t, 0, 0.2);
       gripAt(butt, S, hand);
-      P.twist = hand * (1.2 * c - 0.3 * d - 0.45 * f); P.roll = hand * (0.12 * c - 0.36 * d * (1 - 0.8 * f)); P.pitch += 0.4 * d * (1 - 0.7 * f); P.headX = -0.3 - 0.25 * d * (1 - f);      // his lower shoulder drops into it
+      P.twist += hand * (1.2 * c - 0.3 * d - 0.45 * f); P.roll += hand * (0.12 * c - 0.36 * d * (1 - 0.8 * f)); P.pitch += 0.18 * u + 0.32 * d * (1 - 0.7 * f); P.headX = -0.3 - 0.25 * d * (1 - f);      // his lower shoulder drops into it
       foot(true, legTo(0.15 + 0.02 * f, 0.58 + 0.02 * d - 0.07 * f, -0.22 * u - 0.08 * d - 0.12 * f, 0.35 + 0.1 * f)); foot(false, legTo(0.13, 0.58 - 0.09 * c, 0.1 + 0.24 * u - 0.08 * f, 0.1));
       P.legs = 18; quick = S.t >= 0 ? 36 : d ? 60 : 16;
     } else if (S) {                 // a wrist shot: he draws the puck back along the ice, leans on the stick and sweeps it forward
       const { u, d } = S, c = u * (1 - d), f = THREE.MathUtils.smoothstep(S.t, 0, 0.18);
       gripAt(butt, S, hand);
-      P.twist = hand * (0.6 * c - 0.32 * d - 0.15 * f); P.pitch += (0.3 + 0.1 * d) * u * (1 - 0.5 * f); P.roll = -hand * 0.34 * u * (1 - 0.6 * f); P.headX -= 0.18 * u; quick = d ? 45 : 18;
+      P.twist += hand * (0.6 * c - 0.32 * d - 0.15 * f); P.pitch += (0.3 + 0.1 * d) * u * (1 - 0.5 * f); P.roll -= hand * 0.34 * u * (1 - 0.6 * f); P.headX -= 0.18 * u; quick = d ? 45 : 18;
       foot(true, legTo(0.16, 0.56, -0.16 * u - 0.1 * f, 0.35)); foot(false, legTo(0.12, 0.54, 0.12 + 0.12 * u, 0.1)); P.legs = 14;
     } else if (a?.k === "pass") { const u = Math.sin(Math.min(1, k / 0.35) * Math.PI); blade.z += 0.3 * u; blade.x -= hand * 0.35 * u; blade.y += 0.18 * u; quick = 25; }
     else if (a?.k === "poke") { const u = Math.sin(Math.min(1, k / 0.4) * Math.PI); blade.z += 0.6 * u; blade.x *= 1 - u * 0.6; butt.z += 0.42 * u; butt.y -= 0.12 * u; P.pitch += 0.28 * u; quick = 25; }
@@ -415,7 +418,7 @@ export class PlayerModel {
     this.body.position.y = mix(Math.max(depth(...lp), depth(...rp)) + ANKLE + 0.04, 0.57, fly);
     this.body.position.x = go("sway", P.sway || 0, kl);
     this.chest.rotation.set(tilt * 0.65, go("twist", P.twist, kq), go("roll", P.roll) + 0);
-    this.head.rotation.set(go("hx", P.headX) - tilt * 0.25, go("hy", P.headY) - this.chest.rotation.y * 0.7, 0);
+    this.head.rotation.set(go("hx", P.headX) - tilt * 0.25, go("hy", P.headY) - this.chest.rotation.y * 0.7, go("hz", P.headZ || 0));      // he keeps his eyes level
     // whole-body tilt: leaning into turns, or falling
     const r = this.root;
     r.rotation.order = "YXZ";
@@ -477,7 +480,7 @@ export class PlayerModel {
       // his lower hand takes the shaft wherever it's within reach
       const sh = f1.copy(lower.sh.position).applyMatrix4(m2.copy(inv).invert());
       const near = sh.sub(this.stick.position).dot(dir), far = Math.sqrt(Math.max(0, (UPPER + FORE - 0.02) ** 2 - sh.lengthSq() + near * near));
-      const at = THREE.MathUtils.clamp(THREE.MathUtils.clamp(shot ? LOWER[shot.k] : THREE.MathUtils.clamp(near + 0.12, 0.38, 0.72), near - far, near + far), 0.24, 0.75);
+      const at = THREE.MathUtils.clamp(THREE.MathUtils.clamp(shot ? LOWER[shot.k] : THREE.MathUtils.clamp(near + 0.08, 0.42, 0.72), near - far, near + far), 0.24, 0.75);
       const low = t2.copy(this.stick.position).addScaledVector(dir, at).addScaledVector(flex, bow(at));
       this.reach(lower, low, hand);
       this.reach(hand > 0 ? ra : la, top, -hand);
