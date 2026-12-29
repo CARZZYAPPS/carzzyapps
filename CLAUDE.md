@@ -185,6 +185,7 @@
 
 ## Polls
 - Polls are made in the Polls workspace on `admin.carzzyapps.com` (admin repo) and stored in the `ca-feedback-89122` project. `/poll-popup.js` (loaded by `nav-bar.js`) shows open ones on the home page to returning visitors who haven't answered. Each answer is saved with the visitor's username, or "Guest" if they're signed out; the popup tells signed-in visitors ("Sending as …") and the privacy policy covers it, so keep both in step. Never sign visitors in to that project (every account there is an admin).
+- Games never show the "Send Feedback" button or open the feedback form by themselves (`isGame` in `/feedback-popup.js`, by address: everything in `/games/` but the category pages and leaderboards, plus Radical Clicker). A game anywhere else has to be added there.
 - A game in progress should set `data-cz-busy` on an element so the feedback and poll popups don't interrupt it.
 
 ## Dialogs
