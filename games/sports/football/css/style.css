@@ -87,7 +87,6 @@ html { touch-action: manipulation; }      /* no zooming in on a double tap (js/u
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
 .card.clickable:hover { background: var(--panel2); }
-.club { display: flex; gap: 12px; align-items: center; cursor: pointer; }
 .card.wide { grid-column: 1 / -1; }
 .card.wide > .small { flex: 1 1 300px; }
 
@@ -108,13 +107,96 @@ html { touch-action: manipulation; }      /* no zooming in on a double tap (js/u
 .touchnote { margin-top: 10px; max-width: 460px; padding: 10px 12px; border-radius: 6px; background: rgba(255, 201, 60, 0.12); border: 1px solid rgba(255, 201, 60, 0.45); color: var(--ink); font-size: 13px; }
 
 /* team picker */
-.teampick { display: flex; align-items: center; gap: 12px; padding: 16px 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); min-width: 330px; flex: 1 1 0; }
-.teampick img { width: 78px; height: 78px; }
-.teampick .tname { font-family: var(--head); font-size: 20px; line-height: 1.1; }
-.teampick .arrow { font-size: 26px; cursor: pointer; padding: 6px 10px; color: var(--dim); background: none; border: 0; display: inline-flex; }
-.teampick .arrow:hover { color: var(--gold); }
-.ratings { display: flex; gap: 10px; margin-top: 6px; font-size: 12px; color: var(--dim); }
-.ratings b { color: var(--ink); font-size: 15px; }
+/* (js/ui/team-picker.js, for both games: --c, --c2 and --c3 are the team's colors) */
+.tp-duel { position: relative; display: flex; align-items: stretch; width: 100%; max-width: 1120px; }
+.tp { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; min-width: 0; border-radius: 16px; color: #fff; background: var(--c); transition: background-color .3s; }
+/* stripes in the second color, then darker toward the bottom so white text can be read on any team */
+.tp-duel > .tp { flex: 1 1 0; }
+.tp::before { content: ""; position: absolute; inset: 0; z-index: -2; opacity: .5; background: linear-gradient(115deg, transparent 62%, var(--c2) 62% 67%, transparent 67% 69%, var(--c3) 69% 71%, transparent 71%); }
+.tp.r::before { transform: scaleX(-1); }
+.tp::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(circle at 50% 30%, rgba(255,255,255,.2), transparent 45%), linear-gradient(180deg, rgba(6,10,15,0) 0%, rgba(6,10,15,.2) 32%, rgba(6,10,15,.64) 52%, rgba(6,10,15,.9) 78%); }
+/* beside the logo the text sits higher up, so there it gets shading of its own */
+.tp-main::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, transparent 12%, rgba(6,10,15,.68) 46%); }
+.tp-top { display: flex; gap: 6px; padding: 14px 16px 0; }
+.tp.r .tp-top { justify-content: flex-end; }
+.tp-label { padding: 4px 11px; border-radius: 12px; font-size: 12px; font-weight: 800; background: rgba(6,10,15,.78); }
+.tp-tag { color: #111; background: var(--gold); }
+.tp-main { flex: 1; display: flex; align-items: center; padding: 6px 8px; }
+.tp-arrow { flex: none; display: inline-flex; padding: 11px; font-size: 22px; color: #fff; background: rgba(6,10,15,.5); border: 1px solid rgba(255,255,255,.22); border-radius: 50%; cursor: pointer; transition: background .12s, color .12s, transform .12s; }
+.tp-arrow:hover { color: #111; background: var(--gold); border-color: var(--gold); }
+.tp-arrow:active { transform: scale(.9); }
+.tp-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 18px; padding: 8px 14px; }
+.tp-logo { flex: none; width: 124px; height: 124px; filter: drop-shadow(0 8px 14px rgba(0,0,0,.55)); }
+.tp-ghost { position: absolute; z-index: -1; width: 400px; height: 400px; left: 50%; top: 50%; margin: -210px 0 0 -40px; opacity: .13; pointer-events: none; }
+.tp.r .tp-ghost { margin-left: -360px; }
+.tp-info { flex: 1; min-width: 0; }
+.tp-who { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 800; }
+.tp-city { display: block; font-size: 14px; font-weight: 700; color: rgba(255,255,255,.82); }
+.tp-name { display: block; font-family: var(--head); font-weight: 800; line-height: 1.08; overflow-wrap: anywhere; }
+.tp .tp-name { font-size: clamp(21px, 3vw, 34px); text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+.tp-stats { display: flex; gap: 14px; margin-top: 12px; max-width: 380px; }
+.tp-stat { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px; }
+.tp-stat span { font-size: 11px; font-weight: 700; color: rgba(255,255,255,.75); }
+.tp-stat b { font-size: 18px; line-height: 1; font-variant-numeric: tabular-nums; }
+.tp-stat > i { grid-row: 2; grid-column: 1 / -1; height: 5px; border-radius: 3px; overflow: hidden; background: rgba(255,255,255,.18); }
+.tp-stat > i > i { display: block; height: 100%; border-radius: 3px; }
+/* every team, to jump right to it */
+.tp-rail { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 6px 14px 14px; }
+.tp-chip { width: 38px; height: 38px; padding: 3px; background: rgba(255,255,255,.07); border: 2px solid transparent; border-radius: 9px; cursor: pointer; transition: transform .12s, background .12s; }
+.tp-chip img { display: block; width: 100%; height: 100%; }
+.tp-chip:hover:not(:disabled) { transform: translateY(-3px); background: rgba(255,255,255,.2); }
+.tp-chip.on { border-color: var(--gold); background: var(--c); }
+.tp-chip:disabled { opacity: .22; cursor: not-allowed; }
+.tp-arrow:focus-visible, .tp-chip:focus-visible, .tp-tile:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.tp-vs { flex: none; align-self: center; z-index: 2; width: 62px; height: 62px; margin: 0 -24px; display: flex; align-items: center; justify-content: center; font: 900 italic 21px var(--head); color: #111; background: var(--gold); border: 4px solid #090e14; border-radius: 50%; }
+.from-l .tp-logo { animation: tpLogoL .38s cubic-bezier(.2,1.3,.4,1); }
+.from-r .tp-logo { animation: tpLogoR .38s cubic-bezier(.2,1.3,.4,1); }
+.from-l .tp-info, .from-r .tp-info { animation: tpInfo .32s ease-out; }
+@keyframes tpLogoL { from { opacity: 0; transform: translateX(-70px) scale(.7) rotate(-8deg); } }
+@keyframes tpLogoR { from { opacity: 0; transform: translateX(70px) scale(.7) rotate(8deg); } }
+@keyframes tpInfo { from { opacity: 0; transform: translateY(12px); } }
+@media (min-width: 901px) and (min-height: 521px) {
+  /* two teams facing each other, with a slanted edge between them */
+  .tp.l { clip-path: polygon(0 0, 100% 0, calc(100% - 56px) 100%, 0 100%); margin-right: -23px; padding-right: 28px; }
+  .tp.r { clip-path: polygon(56px 0, 100% 0, 100% 100%, 0 100%); margin-left: -23px; padding-left: 28px; }
+  .tp.l .tp-body, .tp.r .tp-body { flex-direction: column; gap: 10px; text-align: center; padding-top: 0; }
+  .tp.l .tp-logo, .tp.r .tp-logo { width: 168px; height: 168px; }
+  .tp.l .tp-arrow, .tp.r .tp-arrow { align-self: flex-start; margin-top: 62px; }
+  .tp.r .tp-arrow.prev { margin-left: 14px; }
+  .tp.l .tp-main::before, .tp.r .tp-main::before { content: none; }
+  .tp.l .tp-info, .tp.r .tp-info { flex: none; width: 100%; }
+  .tp.l .tp-who, .tp.r .tp-who { justify-content: center; }
+  .tp.l .tp-stats, .tp.r .tp-stats { margin: 14px auto 0; max-width: 320px; }
+  .tp.l .tp-stat, .tp.r .tp-stat { text-align: left; }
+}
+@media (max-width: 900px), (max-height: 520px) {
+  /* little room: each rating's name goes above its number */
+  .tp-stats { gap: 8px; margin-top: 8px; }
+  .tp-stat { grid-template-columns: 1fr; gap: 3px; }
+  .tp-stat > i { grid-row: 3; }
+  .tp-main { padding: 6px; }
+  .tp-body { gap: 12px; padding: 6px 10px; }
+  .tp-arrow { padding: 10px; font-size: 20px; }
+  .tp-vs { width: 46px; height: 46px; margin: 0 -17px; font-size: 16px; border-width: 3px; }
+}
+
+/* choosing a club to run */
+.tp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.tp-tile { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 12px; min-height: 104px; padding: 12px 14px; text-align: left; color: #fff; background: var(--c); border: 2px solid transparent; border-radius: 12px; cursor: pointer; transition: transform .12s, box-shadow .12s; }
+.tp-tile::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(6,10,15,.12), rgba(6,10,15,.72) 38%, rgba(6,10,15,.8)), linear-gradient(115deg, transparent 80%, var(--c2) 80% 87%, transparent 87% 90%, var(--c3) 90% 93%, transparent 93%); }
+.tp-tile > img { flex: none; width: 76px; height: 76px; filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); transition: transform .15s; }
+.tp-tile:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(0,0,0,.45); }
+.tp-tile:hover > img { transform: scale(1.1); }
+.tp-tile.on { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+.tp-tiletext { min-width: 0; }
+.tp-tile .tp-city { font-size: 13px; }
+.tp-tile .tp-name { font-size: 18px; }
+.tp-tile small { display: block; margin-top: 3px; font-size: 12px; color: rgba(255,255,255,.8); }
+.tp-tile .tp-line { display: flex; gap: 9px; }
+.tp-line b { color: #fff; }
+.tp-check { display: none; position: absolute; top: 7px; right: 7px; padding: 4px; font-size: 13px; color: #111; background: var(--gold); border-radius: 50%; }
+.tp-tile.on .tp-check { display: inline-flex; }
+@media (prefers-reduced-motion: reduce) { .tp *, .tp-tile, .tp-tile * { animation: none !important; transition: none !important; } }
 .vs { font-family: var(--head); font-size: 22px; color: var(--dim); }
 .opt { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
 .panel > .opt + .opt { border-top: 1px solid rgba(255,255,255,0.05); }
@@ -495,7 +577,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .gp-touch .pc-foot > * { flex: none; }
 .gp-touch .pc-foot .seg { flex-wrap: nowrap; }
 /* phones don't have the heavy display fonts */
-.gp-touch .logo, .gp-touch .mbtn, .gp-touch .banner .bt, .gp-touch .scorebug, .gp-touch .pc-title, .gp-touch .bigchoice, .gp-touch .vs, .gp-touch .tname { font-weight: 800; }
+.gp-touch .logo, .gp-touch .mbtn, .gp-touch .banner .bt, .gp-touch .scorebug, .gp-touch .pc-title, .gp-touch .bigchoice, .gp-touch .vs { font-weight: 800; }
 .gp-touch .seg button, .gp-touch .btn, .gp-touch .back { min-height: 40px; }
 .gp-touch .modal { max-height: calc(100% - 16px); }
 
@@ -505,7 +587,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
   .gp-touch.gp-tut .tut-card.compact { display: none; }
   /* the field is short: receiver buttons go left of the big button instead of above it */
   .tc-rowbox { right: 106px; bottom: 78px; }
-  .teampick { min-width: 0; flex: 1 1 0; padding: 8px; }
+  .tp-logo { width: 84px; height: 84px; }
+  .tp-chip { width: 34px; height: 34px; }
   .modal { padding: 12px 16px; }
   #gp-app .modal h2 { margin-bottom: 6px; }
   .modal .choices { margin-top: 10px; gap: 8px; }
@@ -542,8 +625,13 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
   .mbtn { padding: 11px 14px; font-size: 16px; }
   .tagline { font-size: 13px; margin-bottom: 14px; }
   .row { flex-wrap: wrap; }
-  .teampick { min-width: 0; width: 100%; flex: none; padding: 10px; }
-  .teampick > .grow { min-width: 0; }
+  .tp-duel { flex-direction: column; }
+  .tp-duel > .tp { flex: none; }
+  .tp-logo { width: 92px; height: 92px; }
+  .tp-vs { margin: -12px 0; }
+  .tp-rail { padding: 4px 10px 12px; }
+  .tp.l .tp-rail { padding-bottom: 24px; }
+  .tp-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .opt { flex-wrap: wrap; gap: 6px 10px; }
   .opt label { width: 100%; font-size: 13px; }
   .attrs { grid-template-columns: 1fr; }
