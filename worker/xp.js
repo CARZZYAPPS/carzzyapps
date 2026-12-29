@@ -29,7 +29,7 @@
 // The server also allows at most one active minute per real minute, and a
 // round must last at least its game's minSeconds (timed by the server).
 
-import { verifyIdToken } from "./shared-session.js";
+import { verifyIdToken, isUnverified } from "./shared-session.js";
 import { accessToken, getDoc, syncBoard } from "./leaderboard.js";
 import { MAX_POINTS } from "../games/sports/football/js/engine/points.js";
 
@@ -275,6 +275,7 @@ async function handle(request, env, ctx, change) {
     return reply({ error: "Invalid idToken" }, 401);
   }
   if (claims.firebase && claims.firebase.sign_in_provider === "anonymous") return reply({ error: "Sign in to earn XP" }, 403);
+  if (isUnverified(claims)) return reply({ error: "Verify your email first" }, 403);
   const uid = claims.sub;
   const token = await accessToken(env);
 

@@ -1,9 +1,10 @@
 // Menu screens: main menu, quick game, online, after a game, profile, settings, tutorial and help.
 // Seasons and Be a Pro are in season-screens.js.
-import { h, mount, clear, toast, ovrColor, seg, confirmModal, shareCodeModal } from "../../../football/js/ui/dom.js";
+import { h, mount, clear, toast, seg, confirmModal, shareCodeModal } from "../../../football/js/ui/dom.js";
 import { icon } from "../../../football/js/ui/icons.js";
 import { fmtClock } from "../../../football/js/engine/util.js";
 import { logo, teamEditScreen } from "../../../football/js/ui/team-editor.js";
+import { teamPicker } from "../../../football/js/ui/team-picker.js";
 import { loadLogoImage } from "../../../football/js/render/logos.js";
 import { deleteLogos, uploadedLogoOf } from "../../../football/js/logo-upload.js";
 import { cleanCode } from "../../../football/js/online.js";
@@ -17,6 +18,8 @@ import { LESSONS } from "../tutorial.js";
 import { customChoices, buildCustomTeam, clubTeam, teamsClash, newSavedKey, MAX_SAVED_TEAMS, CUSTOM_PREFIX, onlineIdentity, onlineLooks, lookOfPick, checkIdentity } from "../custom-teams.js";
 
 const LEADERBOARD_URL = "/games/Leaderboards/Hockey/";
+// A team's ratings for its card.
+const cardStats = (T) => { const R = teamRatings(T); return [["OVR", R.ovr], ["OFF", R.off], ["DEF", R.def], ["GOAL", R.gl]]; };
 export const PERIODS = [2, 3, 4, 5, 8].map((v) => ({ id: v, name: `${v} min` }));
 export const SHOWN_ON = "Shown on jerseys, at center ice, on the scoreboard and around the league.";
 export const NEW_LOOK = { id: "CUS", city: "", name: "", abbr: "", primary: "#1d3557", secondary: "#f1faee", accent: "#e63946", logo: { shape: "shield", emblem: "letters" } };
@@ -64,7 +67,6 @@ export class Screens {
       return false;
     };
   }
-  ratings(T) { const R = teamRatings(T); return h("div", { class: "ratings" }, h("span", null, "OVR ", h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr)), h("span", null, "OFF ", h("b", null, R.off)), h("span", null, "DEF ", h("b", null, R.def)), h("span", null, "GOAL ", h("b", null, R.gl))); }
   diffOpts() { const locked = !isUnlocked(this.profile, "legend"); return DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, title: d.desc, disabled: d.id === 3 && locked })); }
   lockable(list) { return list.map((x) => { const ok = isUnlocked(this.profile, x.unlock); return { id: x.id, name: x.name, disabled: !ok, title: ok ? "" : `Unlocks at coach level ${by(UNLOCKS, x.unlock).level}` }; }); }
 
@@ -116,11 +118,16 @@ export class Screens {
     if (!ids.includes(q.opp)) q.opp = "CHI";
     if (clash(q.user, q.opp)) q.opp = ids.find((i) => !clash(q.user, i));
     if (q.difficulty === 3 && !isUnlocked(P, "legend")) q.difficulty = 2;
-    const picker = (key, label) => {
-      const box = h("div", { class: "teampick" });
-      box.cycle = (d) => { const other = q[key === "user" ? "opp" : "user"]; let i = ids.indexOf(q[key]); do i = (i + d + ids.length) % ids.length; while (clash(ids[i], other)); q[key] = ids[i]; this.audio.ui("move"); box.draw(); drawCustom(); };
-      box.draw = () => { const T = team(q[key]), c = choice(q[key]); mount(box, this.teamCard(T, label, c?.source, box.cycle)); };
+    const pickers = [];
+    const picker = (key, label, side) => {
+      const other = () => q[key === "user" ? "opp" : "user"];
+      const pick = (id) => { q[key] = id; this.audio.ui("move"); for (const p of pickers) p.draw(); drawCustom(); };
+      const cycle = (d) => { let i = ids.indexOf(q[key]); do i = (i + d + ids.length) % ids.length; while (clash(ids[i], other())); pick(ids[i]); };
+      const box = teamPicker({ side, ids, team, blocked: (id) => clash(id, other()), pick, cycle, stats: cardStats });
+      box.cycle = cycle;
+      box.draw = () => box.set(q[key], team(q[key]), { label, tag: choice(q[key])?.source });
       box.draw();
+      pickers.push(box);
       return box;
     };
     const custom = h("div", { class: "row", style: { marginTop: "12px", alignItems: "center", flexWrap: "wrap", maxWidth: "760px" } });
@@ -143,7 +150,7 @@ export class Screens {
         }, "btn danger") : null,
         h("span", { class: "small muted" }, c?.season ? "Your season team plays with its season roster. Edit it from your season." : choices.length ? "Custom teams come after the league's clubs above. You can use them online too." : "Make your own team with its own name, colors and logo."));
     };
-    const me = picker("user", "YOUR TEAM"), them = picker("opp", "OPPONENT");
+    const me = picker("user", "Your team", "l"), them = picker("opp", "Opponent", "r");
     drawCustom();
     const desc = h("div", { class: "small muted" }, DIFFICULTIES[q.difficulty].desc);
     const go = () => {
@@ -152,7 +159,7 @@ export class Screens {
     };
     this.root.appendChild(h("div", { class: "screen dim" },
       h("div", { class: "topbar" }, this.back(), h("h1", null, "Quick Game")),
-      h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } }, me, h("div", { class: "vs" }, "VS"), them),
+      h("div", { class: "tp-duel" }, me, h("div", { class: "tp-vs" }, "VS"), them),
       custom,
       h("div", { class: "panel", style: { marginTop: "18px", maxWidth: "760px" } },
         this.opt("Rink", this.seg([{ id: true, name: "Home" }, { id: false, name: "Away" }], q.home, (v) => { q.home = v; })),
@@ -164,12 +171,6 @@ export class Screens {
       if (code === "Enter") go(); else if (code === "ArrowLeft") me.cycle(-1); else if (code === "ArrowRight") me.cycle(1); else if (code === "Escape") this.show("main"); else return false;
       return true;
     };
-  }
-  teamCard(T, label, tag, cycle, extra = null) {
-    const arrow = (d) => (cycle ? h("button", { class: "arrow", "aria-label": d < 0 ? "Previous team" : "Next team", on: { click: () => cycle(d) } }, icon(d < 0 ? "chevL" : "chevR")) : null);
-    return [arrow(-1), T ? logo(T, 78) : h("div", { style: { width: "78px", height: "78px" } }),
-      h("div", { class: "grow" }, h("div", { class: "muted small" }, label, T && tag ? h("span", { class: "tag", style: { marginLeft: "6px" } }, tag) : null), extra,
-        T ? h("div", { class: "tname" }, T.city, h("br"), T.name) : h("div", { class: "muted" }, "Picking a team..."), T ? this.ratings(T) : null), arrow(1)];
   }
   // Football's team editor.
   scr_teamEdit(opts) { teamEditScreen(this, opts); }
@@ -222,13 +223,16 @@ export class Screens {
     const choose = (k) => { room.myKey = k; if (this.quick) this.quick.user = k; room.setPick(pickOf(k), onlineLooks(k, app.franchise(), P.settings.onlinePro === false ? null : pro)); };
     if (!room.myPick || !ids.includes(room.myKey)) { let k = this.quick?.user || "BOS"; if (!ids.includes(k)) k = "BOS"; choose(clashes(k) ? ids.find((i) => !clashes(i)) : k); }
     const leave = () => { app.leaveOnline(); this.show("online"); };
-    const cycle = (d) => { let i = ids.indexOf(room.myKey); do i = (i + d + ids.length) % ids.length; while (clashes(ids[i])); room.picked = true; this.audio.ui("move"); choose(ids[i]); unready(); render(); };
+    const cycle = (d) => { let i = ids.indexOf(room.myKey); do i = (i + d + ids.length) % ids.length; while (clashes(ids[i])); pick(ids[i]); };
+    const pick = (k) => { room.picked = true; this.audio.ui("move"); choose(k); unready(); render(); };
     const unready = () => { if (room.myReady) room.setReady(false); };
     const who = (name, photo) => {
       const box = h("span", { class: "avatar2", "aria-hidden": "true" }, (name || "?").charAt(0));
       if (photo) { const img = h("img", { src: photo, alt: "", referrerpolicy: "no-referrer" }); img.addEventListener("load", () => mount(box, img)); }
       return h("div", { class: "whois" }, box, name);
     };
+    // kept between redraws, so a card only moves when its team changes
+    const mine = teamPicker({ side: "l", ids, team: (k) => teamOf(pickOf(k)), blocked: clashes, pick, cycle, stats: cardStats }), theirs = teamPicker({ side: "r", stats: cardStats });
     const box = h("div");
     const render = () => {
       if (this.cur !== "onlineLobby" || app.room !== room) return;
@@ -241,11 +245,10 @@ export class Screens {
       // the host's team only arrives after we've joined: if we start on the same one, move to another
       if (!room.isHost && !room.picked && clashes(room.myKey)) { room.picked = true; choose(ids.find((i) => !clashes(i))); }
       const dup = clashes(room.myKey), opp = room.opponentPick;
+      mine.set(room.myKey, teamOf(pickOf(room.myKey)), { label: room.isHost ? "You · Home" : "You · Away", tag: choice(room.myKey) ? "Custom" : null, who: who(room.name, room.myPhoto) });
+      theirs.set(JSON.stringify(opp), opp ? teamOf(opp) : null, { label: room.isHost ? "Opponent · Away" : "Opponent · Home", tag: opp && typeof opp !== "string" ? "Custom" : null, who: who(room.opponentName, room.opponentPhoto) });
       mount(box,
-        h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } },
-          h("div", { class: "teampick" }, this.teamCard(teamOf(pickOf(room.myKey)), room.isHost ? "YOU · HOME" : "YOU · AWAY", choice(room.myKey) ? "Custom" : null, cycle, who(room.name, room.myPhoto))),
-          h("div", { class: "vs" }, "VS"),
-          h("div", { class: "teampick" }, this.teamCard(opp ? teamOf(opp) : null, room.isHost ? "OPPONENT · AWAY" : "OPPONENT · HOME", opp && typeof opp !== "string" ? "Custom" : null, null, who(room.opponentName, room.opponentPhoto)))),
+        h("div", { class: "tp-duel" }, mine, h("div", { class: "tp-vs" }, "VS"), theirs),
         h("div", { class: "panel lobby-opts" },
           pro ? this.opt("Your pro", this.seg([{ id: true, name: "Playing" }, { id: false, name: "Not playing" }], P.settings.onlinePro !== false, (v) => { P.settings.onlinePro = v; saveProfile(P); choose(room.myKey); unready(); }), h("span", null, `#${pro.num} ${fullName(pro)} · ${pro.pos}`)) : null,
           pro ? h("div", { class: "small muted" }, "Your Be a Pro player joins whichever team you pick. Ratings stay the same for both sides.") : null,

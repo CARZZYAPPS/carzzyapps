@@ -2,6 +2,7 @@
 import { h, mount, toast, ovrColor, ovrBadge, confirmModal } from "../../../football/js/ui/dom.js";
 import { icon } from "../../../football/js/ui/icons.js";
 import { logo } from "../../../football/js/ui/team-editor.js";
+import { clubTile } from "../../../football/js/ui/team-picker.js";
 import { deleteLogos, uploadedLogoOf } from "../../../football/js/logo-upload.js";
 import { validatePlayerName, tidyName, PLAYER_NAME_MAX } from "../../../football/js/engine/names.js";
 import { setLook, heightLabel, lookOf } from "../../../football/js/engine/looks.js";
@@ -41,18 +42,16 @@ Object.assign(Screens.prototype, {
   leagueRules() { const st = this.profile.settings; return { penalties: st.penalties, offside: st.offside, icing: st.icing }; },
   // A grid of clubs to pick from.
   teamGrid(cfg, onPick) {
-    const grid = h("div", { class: "teamgrid" }), draw = () => mount(grid, cfg.custom ? this.customCard(cfg, () => { cfg.useCustom = true; this.audio.ui("move"); draw(); onPick?.(); }) : null, TEAMS.map((d) => {
+    const grid = h("div", { class: "tp-grid" }), draw = () => mount(grid, cfg.custom ? this.customCard(cfg, () => { cfg.useCustom = true; this.audio.ui("move"); draw(); onPick?.(); }) : null, TEAMS.map((d) => {
       const picked = cfg.team === d.id && !cfg.useCustom, own = cfg.team === d.id && cfg.identity, T = own ? { ...d, ...cfg.identity } : { ...d, abbr: d.id };
-      return h("button", { class: "clubcard" + (picked ? " on" : ""), "aria-pressed": String(picked), on: { click: () => { cfg.useCustom = false; if (cfg.team !== d.id && cfg.identity) { deleteLogos(uploadedLogoOf(cfg.identity)); cfg.identity = null; } cfg.team = d.id; this.audio.ui("move"); draw(); onPick?.(); } } },
-        logo(T, 54), h("span", null, h("b", null, T.city), h("br"), T.name, h("small", { class: "muted" }, ` · ${d.div}`)));
+      return clubTile(T, { on: picked, note: d.div, click: () => { cfg.useCustom = false; if (cfg.team !== d.id && cfg.identity) { deleteLogos(uploadedLogoOf(cfg.identity)); cfg.identity = null; } cfg.team = d.id; this.audio.ui("move"); draw(); onPick?.(); } });
     }));
     draw();
     grid.draw = draw;
     return grid;
   },
   customCard(cfg, pick) {
-    const T = cfg.custom;
-    return h("button", { class: "clubcard" + (cfg.useCustom ? " on" : ""), "aria-pressed": String(cfg.useCustom), on: { click: pick } }, logo({ ...T, id: S.CUSTOM_TEAM_ID }, 54), h("span", null, h("b", null, T.city), h("br"), T.name, h("small", { class: "muted" }, ` · ${cfg.div} · Custom team`)));
+    return clubTile({ ...cfg.custom, id: S.CUSTOM_TEAM_ID }, { on: cfg.useCustom, note: `${cfg.div} · Custom team`, click: pick });
   },
 
   scr_seasonNew() {

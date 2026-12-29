@@ -135,12 +135,16 @@ layout: null
         const staySignedIn = document.getElementById("stay-signed-in").checked;
         await setPersistence(auth, staySignedIn ? browserLocalPersistence : browserSessionPersistence);
 
-        await signInWithEmailAndPassword(auth, email, password);
+        const { user } = await signInWithEmailAndPassword(auth, email, password);
 
         if (staySignedIn) {
           localStorage.setItem("signIn", "true");
         } else {
           localStorage.removeItem("signIn");
+        }
+        if (!user.emailVerified) {
+          window.location.href = "/auth/verify-email/";
+          return;
         }
         showMsg("Signed in! Taking you back…", "success");
         const returnTo = sessionStorage.getItem("prevPage") || "/";

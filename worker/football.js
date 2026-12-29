@@ -14,7 +14,7 @@
 // gameId is made by the page for each game, so a request sent again after a
 // dropped connection isn't counted twice.
 
-import { verifyIdToken } from "./shared-session.js";
+import { verifyIdToken, isUnverified } from "./shared-session.js";
 import { accessToken, getDoc, syncBoard } from "./leaderboard.js";
 import { commit, fromFields } from "./xp.js";
 import { gamePoints, POINTS_MODES, POINTS_MULT, MAX_TEAM_SCORE } from "../games/sports/football/js/engine/points.js";
@@ -50,6 +50,7 @@ async function saveGame(request, env, sport) {
   if (claims.firebase && claims.firebase.sign_in_provider === "anonymous") {
     return reply({ error: "Guests aren't on leaderboards" }, 403);
   }
+  if (isUnverified(claims)) return reply({ error: "Verify your email first" }, 403);
   const game = readGame(body, sport);
   if (!game) return reply({ error: "Bad game" }, 400);
 

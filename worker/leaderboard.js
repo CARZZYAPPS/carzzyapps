@@ -21,7 +21,7 @@
 // finds its board missing asks for that with POST /api/leaderboard/build, which
 // needs no sign-in and does nothing to boards that exist.
 
-import { verifyIdToken, serviceAccount, b64urlEncode } from "./shared-session.js";
+import { verifyIdToken, isUnverified, serviceAccount, b64urlEncode } from "./shared-session.js";
 
 const PROJECT_ID = "carzzy-apps";
 const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
@@ -49,6 +49,7 @@ export const leaderboardRoutes = {
     if (claims.firebase && claims.firebase.sign_in_provider === "anonymous") {
       return reply({ error: "Guests aren't on leaderboards" }, 400);
     }
+    if (isUnverified(claims)) return reply({ error: "Verify your email first" }, 403);
     const token = await accessToken(env);
     for (const board of BOARDS) await syncPlayer(token, board, claims);
     return reply({ ok: true });

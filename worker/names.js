@@ -9,7 +9,7 @@
 // every new name costs a little and the picture check (picture-check.js) shares the same AI allowance.
 // Without an idToken only TEST_NAMES are said, to check that this works.
 
-import { verifyIdToken } from "./shared-session.js";
+import { verifyIdToken, isUnverified } from "./shared-session.js";
 import { isInappropriate } from "../auth/name-filter.js";
 
 const MODEL = "@cf/deepgram/aura-2-en";
@@ -27,7 +27,10 @@ export const nameRoutes = {
     let who = request.headers.get("CF-Connecting-IP") || "test";
     if (!TEST_NAMES.includes(name)) {
       if (typeof body.idToken !== "string") return reply({ error: "Missing idToken" }, 400);
-      try { who = (await verifyIdToken(body.idToken)).sub; } catch { return reply({ error: "Invalid idToken" }, 401); }
+      let claims;
+      try { claims = await verifyIdToken(body.idToken); } catch { return reply({ error: "Invalid idToken" }, 401); }
+      if (isUnverified(claims)) return reply({ error: "Verify your email first" }, 403);
+      who = claims.sub;
       if (isInappropriate(name)) return reply({ error: "not-allowed" }, 422);
     }
 
