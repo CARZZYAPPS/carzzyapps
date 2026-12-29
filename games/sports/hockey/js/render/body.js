@@ -5,8 +5,9 @@ import { MeshBuilder } from "../../../football/js/render/mesh.js";
 import { BONES as FB, joints } from "../../../football/js/render/body.js";
 import { JERSEY } from "./textures.js";
 
-// the football skeleton plus ankles, so a skate can stay flat on the ice
-export const BONES = { ...FB, ftL: 11, ftR: 12 };
+// the football skeleton plus ankles, so a skate can stay flat on the ice, and wrists, so his hands can turn with the stick
+export const BONES = { ...FB, ftL: 11, ftR: 12, waL: 13, waR: 14 };
+export const WRIST = 0.27, HOLD = [0, -0.098, -0.052];      // how far his wrist is from his elbow, and where a stick is in his closed hand, from the wrist
 export const ANKLE = 0.17;      // how high they are
 const B = BONES;
 
@@ -67,11 +68,23 @@ export function gearGeometry(g, goalie, detail, bare = false) {
       }
       M.bar([[side * -0.034, -0.305, 0], [side * -0.036, -0.345, -0.028], [side * -0.014, -0.4, -0.032]], 0.0135, sk({ rows: 6, cols: 8 }));
     } else if (!goalie) {
-      const m = new THREE.Matrix4().makeTranslation(sx, ey - 0.245, 0).multiply(new THREE.Matrix4().makeScale(1.28, 1.1, 1.28));     // big and padded
-      const fore = [el, el, 0];
-      M.loft([[0.05, 0, 0, 0.064, 0.064], [0.045, 0, 0, 0.078, 0.076], [-0.02, 0, 0, 0.072, 0.07], [-0.045, 0, 0, 0.058, 0.06], [-0.05, 0, 0.004, 0.062, 0.068, 0.06, 2.8], [-0.095, 0, 0.012, 0.064, 0.07, 0.058, 3], [-0.14, 0, 0.018, 0.058, 0.06, 0.052, 3], [-0.158, 0, 0.018, 0.02, 0.02]],
-        o((i, j, p) => (p[1] > -0.004 && p[1] < 0.028 ? P.trim : p[2] < -0.02 ? P.palm : P.glove), { seg: 16, sub: 2, bones: fore, m, color: (i, j, p) => gray(1 - 0.22 * Math.max(0, Math.cos(p[1] * 180))) }));
-      M.bar([[side * -0.03, -0.05, 0.05], [side * -0.055, -0.085, 0.075], [side * -0.045, -0.12, 0.07]], 0.024, o("glove", { rows: 5, cols: 7, bones: fore, m }));
+      // The cuff is on his forearm and the hand on its own joint, the wrist. The hand is closed around a stick that goes
+      // through it from side to side at HOLD: four padded fingers over it and the thumb around the other way.
+      const cuff = new THREE.Matrix4().makeTranslation(sx, ey - 0.245, 0).multiply(new THREE.Matrix4().makeScale(1.18, 1.1, 1.18)), wa = L ? B.waL : B.waR;
+      M.loft([[0.05, 0, 0, 0.064, 0.064], [0.045, 0, 0, 0.078, 0.076], [-0.01, 0, 0, 0.07, 0.068], [-0.03, 0, 0, 0.056, 0.05], [-0.034, 0, 0, 0.02, 0.02], [-0.0342, 0, 0, 0.0005, 0.0005]],
+        o((i, j, p) => (p[1] > -0.004 && p[1] < 0.028 ? P.trim : P.glove), { seg: 16, sub: 2, bones: [el, el, 0], m: cuff }));
+      const m = new THREE.Matrix4().makeTranslation(sx, ey - WRIST, 0), on = { bones: [wa, wa, 0], m }, pad = (n) => gray(1 - n);
+      M.loft([[0.03, 0, -0.004, 0.046, 0.04, 0.036, 2.4], [0.004, 0, -0.002, 0.056, 0.038, 0.032, 2.8], [-0.045, 0, 0, 0.07, 0.036, 0.026, 3.2], [-0.085, 0, -0.004, 0.072, 0.034, 0.02, 3.2], [-0.1, 0, -0.008, 0.064, 0.02, 0.01, 3]],
+        o((i, j, p) => (p[2] < -0.014 ? P.palm : P.glove), { ...on, seg: 18, sub: 3 }));
+      // two padded rolls across the back of the hand
+      for (const y of [-0.022, -0.062]) M.bar([[-0.056, y, 0.026], [0, y, 0.036], [0.056, y, 0.026]], (t) => 0.0165 * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 6)), o("glove", { ...on, rows: 5, cols: 10, color: pad(0.06) }));
+      const tip = (r) => (t) => r * Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.8) / 0.2) ** 2));      // rounded fingertips
+      const [hy2, hz] = [HOLD[1], HOLD[2]];
+      for (let f = 0; f < 4; f++) {
+        const x = (f - 1.5) * 0.0355, r = 0.041;
+        M.bar([[0.25, 1.15], [-0.35, 1.0], [-0.98, 0.35], [-0.95, -0.45], [-0.35, -0.98], [0.35, -0.85]].map(([a, b]) => [x, hy2 + a * r, hz + b * r]), tip(0.0195), o("glove", { ...on, rows: 16, cols: 12, color: (i, j) => pad(j % 6 === 0 ? 0.1 : 0) }));
+      }
+      M.bar([[-side * 0.05, -0.02, -0.012], [-side * 0.077, -0.05, -0.04], [-side * 0.074, hy2 + 0.012, hz - 0.044], [-side * 0.05, hy2 - 0.022, hz - 0.062], [-side * 0.024, hy2 - 0.03, hz - 0.064]], tip(0.022), o("glove", { ...on, rows: 14, cols: 12 }));
     }
     // breezers: wide padded legs down to the knee
     const hx = side * J.hp[0], hy = 0.94, hp = L ? B.hpL : B.hpR, kn = L ? B.knL : B.knR, ft = L ? B.ftL : B.ftR, ky = 0.49, t = (r) => r * (0.4 + g * 0.6);

@@ -7,7 +7,7 @@ import { joints } from "../../../football/js/render/body.js";
 import { buildFace } from "../../../football/js/render/face.js";
 import { recolor, shareAttributes } from "../../../football/js/render/mesh.js";
 import { contrastText } from "../../../football/js/render/textures.js";
-import { jerseyGeometry, gearGeometry, helmetGeometry, maskGeometry, visorGeometry, collarGeometry, cageGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE, bow } from "./body.js";
+import { jerseyGeometry, gearGeometry, helmetGeometry, maskGeometry, visorGeometry, collarGeometry, cageGeometry, stickGeometry, PARTS, STICK, BONES, ANKLE, WRIST, HOLD, bow } from "./body.js";
 import { cheerPose } from "./cellies.js";
 import { strikeOf, bladeAt, gripAt, bendAt, squareOf, LOWER } from "./strike.js";
 import { jerseyTexture, maskTexture, refereeStripes, clothTexture } from "./textures.js";
@@ -118,8 +118,10 @@ export class TeamLook {
 const buildOf = (p, look) => (p.pos === "G" ? 1.2 : Math.round(Math.min(1.25, Math.max(0.95, bodyScale(look).girth + 0.05)) / 0.05) * 0.05).toFixed(2) * 1;
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const ankle = V(), t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), front = V(), heel = V(), aimed = V(), grip = V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
+const ankle = V(), t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), front = V(), heel = V(), aimed = V(), grip = V(), g1 = V(), g2 = V(), g3 = V(), g4 = V(), g5 = V(), gq = new THREE.Quaternion(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
 const UPPER = 0.33, FORE = 0.36, FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+// which way an elbow points: out, down and back, or for his top hand well out. OVER: his top hand comes over the stick from above, so the back of the glove faces forward
+const OUT = [0.75, -0.55, -0.5], BACK = [0.8, 0, -0.6], OVER = [-0.8, 0.6, 0], SLANT = 0.55;
 const ON_BLADE = 0.17, AHEAD = 0.075;      // where the puck sits on the blade: from the heel, and in front of it
 const GET_UP = 0.95;      // seconds it takes to get back up, at the end of being down
 const THIGH = 0.45, SHIN = 0.49 - ANKLE;
@@ -145,12 +147,12 @@ export class PlayerModel {
     const root = this.root = new THREE.Group();
     const bone = (parent) => { const b = new THREE.Bone(); parent.add(b); return b; };
     this.body = bone(root); this.chest = bone(this.body); this.head = bone(this.chest);
-    this.arms = [0, 1].map(() => { const sh = bone(this.chest); return { sh, el: bone(sh) }; });
+    this.arms = [0, 1].map(() => { const sh = bone(this.chest); const el = bone(sh); return { sh, el, wa: bone(el) }; });
     this.legs = [0, 1].map(() => { const hp = bone(this.body); const kn = bone(hp); return { hp, kn, ft: bone(kn) }; });
     const [l, r] = this.arms, [ll, rl] = this.legs, b = this.bones = [];
     b[BONES.body] = this.body; b[BONES.chest] = this.chest; b[BONES.head] = this.head;
     b[BONES.shL] = l.sh; b[BONES.elL] = l.el; b[BONES.shR] = r.sh; b[BONES.elR] = r.el;
-    b[BONES.hpL] = ll.hp; b[BONES.knL] = ll.kn; b[BONES.hpR] = rl.hp; b[BONES.knR] = rl.kn; b[BONES.ftL] = ll.ft; b[BONES.ftR] = rl.ft;
+    b[BONES.hpL] = ll.hp; b[BONES.knL] = ll.kn; b[BONES.hpR] = rl.hp; b[BONES.knR] = rl.kn; b[BONES.ftL] = ll.ft; b[BONES.ftR] = rl.ft; b[BONES.waL] = l.wa; b[BONES.waR] = r.wa;
     const skinned = (mat) => { const m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), mat); m.castShadow = shadows; m.boundingSphere = new THREE.Sphere(V(0, 1.1, 0), 2.4); root.add(m); return m; };
     this.gear = skinned(look.mGear); this.jersey = skinned(look.mGear);
     this.helmet = new THREE.Mesh(look.helmetGeo(false), look.mHelmet); this.helmet.castShadow = shadows;
@@ -175,7 +177,7 @@ export class PlayerModel {
       const J = joints(g, true);
       for (const b of this.bones) b.rotation.set(0, 0, 0);
       this.body.position.set(0, J.bodyY, 0); this.chest.position.set(...J.chest); this.head.position.set(...J.head);
-      this.arms.forEach((a, i) => { a.sh.position.set(i ? -J.sh[0] : J.sh[0], J.sh[1], J.sh[2]); a.el.position.set(...J.el); });
+      this.arms.forEach((a, i) => { a.sh.position.set(i ? -J.sh[0] : J.sh[0], J.sh[1], J.sh[2]); a.el.position.set(...J.el); a.wa.position.set(0, -WRIST, 0); });
       this.legs.forEach((k, i) => { k.hp.position.set(i ? -J.hp[0] : J.hp[0], J.hp[1], J.hp[2]); k.kn.position.set(...J.kn); k.ft.position.set(0, -SHIN, 0); });
       const at = (b) => (b === this.root ? V() : at(b.parent).add(b.position));
       this.skeleton?.dispose();
@@ -467,12 +469,13 @@ export class PlayerModel {
     const top = t1.copy(this.stick.position).addScaledVector(dir, 0.1).addScaledVector(flex, bow(0.1));
     // top hand on the side away from the blade
     const [la, ra] = this.arms;
+    for (const a of this.arms) a.wa.quaternion.slerp(q1.identity(), kq);      // a hand that lets go straightens out
     if (P.noStick) { la.sh.rotation.set(-0.2 + P.twist, 0, 0.12); ra.sh.rotation.set(-0.2 - P.twist, 0, -0.12); la.el.rotation.set(-0.5, 0, 0); ra.el.rotation.set(-0.5, 0, 0); if (this.hold) this.reach(ra, t3.set(go("gx", this.hold[0], kq), go("gy", this.hold[1], kq), go("gz", this.hold[2], kq)), -1); return; }
     const one = P.single, h = P.hand ?? hand;
     if (one) {
       const near = t2.copy(this.stick.position).addScaledVector(dir, go("grip", P.grip ?? 0.1, kq));
       const [holds, free] = h > 0 ? [la, ra] : [ra, la];
-      this.reach(holds, near, h);
+      this.grasp(holds, near, h, dir);
       if (P.glove) this.reach(free, t3.set(go("gx", P.glove[0], kq), go("gy", P.glove[1], kq), go("gz", P.glove[2], kq)), -h);
       else { free.sh.rotation.set(P.wave ?? -0.4, 0, -h * -0.25 * -1); free.el.rotation.set(-0.5, 0, 0); }
     } else {
@@ -482,8 +485,9 @@ export class PlayerModel {
       const near = sh.sub(this.stick.position).dot(dir), far = Math.sqrt(Math.max(0, (UPPER + FORE - 0.02) ** 2 - sh.lengthSq() + near * near));
       const at = THREE.MathUtils.clamp(THREE.MathUtils.clamp(shot ? LOWER[shot.k] : THREE.MathUtils.clamp(near + 0.08, 0.42, 0.72), near - far, near + far), 0.24, 0.75);
       const low = t2.copy(this.stick.position).addScaledVector(dir, at).addScaledVector(flex, bow(at));
-      this.reach(lower, low, hand);
-      this.reach(hand > 0 ? ra : la, top, -hand);
+      // the thumbs point at each other: the top one down the stick, the lower one up it
+      this.grasp(lower, low, hand, f3.copy(dir).negate(), 1 - free);
+      this.grasp(hand > 0 ? ra : la, top, -hand, dir, 1, BACK, OVER);
       if (free > 0.01) { lower.sh.quaternion.slerp(q2.setFromEuler(e4.set(pump, 0, hand * 0.28)), free); lower.el.rotation.x += (-1.25 + Math.max(0, pump + 0.3) * 0.5 - lower.el.rotation.x) * free; }
     }
   }
@@ -523,8 +527,26 @@ export class PlayerModel {
   }
 
   // Bends one arm so the hand gets to a point (in the player's own space). side: 1 left, -1 right.
-  reach(arm, point, side) {
-    const t = t3.copy(point).applyMatrix4(inv).sub(arm.sh.position);
+  reach(arm, point, side) { this.reachIn(arm, t3.copy(point).applyMatrix4(inv), side, FORE); }
+  // Closes his hand around the stick at a point: the wrist turns so the shaft goes straight through his fist. thumb: which way along the stick his thumb is.
+  grasp(arm, point, side, thumb, much = 1, pole = OUT, behind = null) {
+    if (this.goalie) return this.reach(arm, point, side);
+    const at = g1.copy(point).applyMatrix4(inv), x = g2.copy(thumb).transformDirection(inv).multiplyScalar(-side);
+    this.reachIn(arm, t3.copy(at), side, FORE, pole);
+    for (let i = 0; i < 4; i++) {
+      q1.copy(arm.sh.quaternion).multiply(arm.el.quaternion);
+      const y = g3.set(0, 1, 0).applyQuaternion(q1); if (behind) y.multiplyScalar(0.3).add(g4.set(side * behind[0], behind[1], behind[2])); const lean = THREE.MathUtils.clamp(g4.set(0, 1, 0).applyQuaternion(q1).dot(x), -SLANT, SLANT);      // a stick lies a little slanted across the palm, which saves the wrist some bending
+      y.addScaledVector(x, -y.dot(x)).normalize().addScaledVector(x, lean).normalize();
+      const z = g4.crossVectors(x, y).normalize();
+      gq.setFromRotationMatrix(m1.makeBasis(g5.crossVectors(y, z), y, z));
+      this.reachIn(arm, t3.set(...HOLD).applyQuaternion(gq).negate().add(at), side, WRIST, pole);
+    }
+    q1.copy(arm.sh.quaternion).multiply(arm.el.quaternion).invert().multiply(gq);
+    if (much > 0.99) arm.wa.quaternion.copy(q1); else arm.wa.quaternion.slerp(q1, much);
+  }
+  // to: in his chest's space, fore: from the elbow to what has to be there
+  reachIn(arm, to, side, FORE, pole = OUT) {
+    const t = to.sub(arm.sh.position);
     let d = t.length();
     const max = UPPER + FORE - 0.01;
     t.divideScalar(d || 1);
@@ -537,7 +559,7 @@ export class PlayerModel {
     if (e2.lengthSq() < 1e-4) e2.set(0, 0, -1).addScaledVector(e1, e1.z);
     e2.normalize(); e3.crossVectors(e1, e2);
     // elbow out to the side, down and back
-    f2.set(side * 0.75, -0.55, -0.5); f2.addScaledVector(t, -f2.dot(t)).normalize(); f3.crossVectors(t, f2);
+    f2.set(side * pole[0], pole[1], pole[2]); f2.addScaledVector(t, -f2.dot(t)).normalize(); f3.crossVectors(t, f2);
     m1.makeBasis(e1, e2, e3).transpose(); m2.makeBasis(t, f2, f3).multiply(m1);
     arm.sh.quaternion.copy(q1.setFromRotationMatrix(m2));
   }
