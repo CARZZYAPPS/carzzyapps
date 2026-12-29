@@ -74,7 +74,7 @@ export class Hud {
     if (this.$.keys.hidden) return;
     mount(this.$.keys, ...(d === "pad"
       ? [row(k("RT"), "Gas"), row(k("LT"), "Brake"), row(k("RB"), "Drift in corners"), row(k("A"), "Nitro")]
-      : [row([k("W"), k("A"), k("S"), k("D")], "or arrow keys to drive"), row(k("Space"), "hold in corners to drift"), row(k("Shift"), "nitro")]));
+      : [row([k("W"), k("A"), k("S"), k("D")], "or arrow keys to drive"), row(k("Shift"), "hold in corners to drift"), row(k("Space"), "nitro")]));
   }
 
   message(text, cls = "", ms = 0) { const b = this.$.big; b.textContent = text; b.className = "h-big " + cls; clearTimeout(this.bigT); if (text) { void b.offsetWidth; b.classList.add("in"); } if (ms) this.bigT = setTimeout(() => { b.textContent = ""; b.className = "h-big"; }, ms); }

@@ -68,10 +68,16 @@ export const paintById = (id) => PAINTS.find((p) => p.id === id) || PAINTS[0];
 // ---------- Maps ----------
 // path: corners of the middle of the road as [x, z, height], in order, closed; the first two are on the start straight.
 // width: half the road. shoulder: from the edge of the road to the barrier. bank: how much corners lean.
+// oval: a speedway. Its corners rise from a level inside edge, and the inside is flat.
 // pay: how many times the first map's prizes. rivals: the middle rating of the other cars on Normal.
 export const MAPS = [
   {
-    id: "palm", name: "Palm Coast", price: 0, pay: 1, rivals: 24, laps: 3, seed: 11, width: 8, shoulder: 5, bank: 0.5, grip: 1,
+    id: "speedway", name: "Carzzy Speedway", price: 0, pay: 1, rivals: 24, laps: 5, seed: 17, width: 11, shoulder: 0.8, bank: 2.2, grip: 1.12, oval: true,
+    blurb: "Stock car country: steep banks, a full grandstand and nothing but left turns.",
+    path: [[-60, 0, 3], [60, 0, 3], [132, -14, 3], [186, -37, 3], [208, -91, 3], [186, -145, 3], [132, -168, 3], [0, -168, 3], [-132, -168, 3], [-186, -145, 3], [-208, -91, 3], [-186, -37, 3], [-132, -14, 3]],
+  },
+  {
+    id: "palm", name: "Palm Coast", price: 1200, pay: 1.25, rivals: 28, laps: 3, seed: 11, width: 8, shoulder: 5, bank: 0.5, grip: 1,
     blurb: "Wide, sunny and forgiving, along the beach.",
     path: [[-70, 0, 3], [70, 0, 3], [205, -8, 3], [305, -58, 4], [318, -160, 6], [245, -226, 8], [138, -220, 9], [66, -276, 8], [-22, -345, 6], [-150, -345, 4], [-220, -270, 3], [-190, -172, 3], [-250, -92, 3], [-196, -12, 3]],
   },

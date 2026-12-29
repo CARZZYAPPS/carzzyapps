@@ -58,9 +58,13 @@ export class Track {
     const k = new Float64Array(n);
     for (let i = 0; i < n; i++) k[i] = this.bendOf(mod(i - 1, n), (i + 1) % n) / (2 * this.step);
     this.k = blur(k, 4);                                                      // above 0 turns right
-    this.bank = blur(this.k, 9).map((v) => clamp(v * 14, -0.3, 0.3) * map.bank);  // above 0: the right side is lower
+    this.bank = blur(this.k, map.oval ? 14 : 9).map((v) => clamp(v * 14, -0.3, 0.3) * map.bank);  // above 0: the right side is lower
     this.hw = map.width;
     this.wall = map.width + map.shoulder;
+    if (map.oval) {   // the bank rises from the inside edge, which stays level
+      this.y = this.y.map((y, i) => y + this.wall * Math.tan(Math.abs(this.bank[i])));
+      for (let i = 0; i < n; i++) this.slope[i] = (this.y[(i + 1) % n] - this.y[mod(i - 1, n)]) / (2 * this.step);
+    }
     this.line = this.racingLine();
     const lk = new Float64Array(n);
     for (let i = 0; i < n; i++) lk[i] = this.lineBend(i);
