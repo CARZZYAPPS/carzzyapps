@@ -5,7 +5,11 @@
   window.__carzzyFeedbackPopup = true;
 
   const path = window.location.pathname;
-  if (/^\/(?:feedback|fdback|admin|games\/football|games\/hockey)(?:\/|$)/i.test(path)) return;
+  if (/^\/(?:feedback|fdback|admin)(?:\/|$)/i.test(path)) return;
+  // Games never show the button or open the form by themselves; only a footer
+  // link opens it there. Everything in /games/ is a game except the pages that
+  // list games and the leaderboards.
+  const isGame = /^\/(?:games\/(?!(?:sports\/?)?(?:index\.html)?$|leaderboards(?:\/|$)).+|other\/radical-clicker(?:\/|$))/i.test(path);
   const submissionStorageKey = "carzzyFeedbackSubmitted";
   const dismissalStorageKey = "carzzyFeedbackDismissedAt";
   const activeTimeStorageKey = "carzzyFeedbackActiveMs";
@@ -416,6 +420,7 @@
 
   function start() {
     handleFeedbackLinks();
+    if (isGame) return;
     addLauncher();
     startAutoOpenTimer();
   }
