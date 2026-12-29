@@ -31,8 +31,9 @@ export { isSignedIn, setBeforeHide };
 
 // Settings belong to the device, not the account.
 export function loadSettings() {
-  const phone = matchMedia("(pointer: coarse)").matches, s = { quality: phone || (navigator.deviceMemory || 8) < 4 ? "low" : "high", volume: 70, view: "chase", autoGas: true, ...parse(local.get(SETTINGS)) };
+  const phone = matchMedia("(pointer: coarse)").matches, s = { quality: phone || (navigator.deviceMemory || 8) < 4 ? "low" : "high", volume: 70, view: "chase", autoGas: true, mouse: true, touchSteer: "buttons", ...parse(local.get(SETTINGS)) };
   if (!["high", "low"].includes(s.quality)) s.quality = "high";
+  if (!["buttons", "slide", "tilt"].includes(s.touchSteer)) s.touchSteer = "buttons";
   s.volume = Math.max(0, Math.min(100, Number(s.volume) || 0));
   return s;
 }

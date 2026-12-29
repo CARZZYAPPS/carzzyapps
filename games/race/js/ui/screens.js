@@ -164,15 +164,20 @@ export class Screens {
       row("Volume", vol),
       row("Graphics", seg([{ id: "high", name: "High" }, { id: "low", name: "Low" }], S.quality, (v) => set("quality", v), click)),
       row("Camera", seg(VIEWS.map((v) => ({ id: v.id, name: v.name })), S.view, (v) => set("view", v), click)),
-      row("Touch gas", seg([{ id: true, name: "Automatic" }, { id: false, name: "Button" }], S.autoGas, (v) => set("autoGas", v), click)), done));
+      ...(A.input.device === "touch" || matchMedia("(any-pointer: coarse)").matches ? [
+        row("Steering", seg([{ id: "buttons", name: "Buttons" }, { id: "slide", name: "Slide" }, { id: "tilt", name: "Tilt" }], S.touchSteer, (v) => set("touchSteer", v), click)),
+        row("Gas", seg([{ id: true, name: "Automatic" }, { id: false, name: "Button" }], S.autoGas, (v) => set("autoGas", v), click))] : []),
+      ...(A.input.device !== "touch" ? [row("Mouse", seg([{ id: true, name: "Steers" }, { id: false, name: "Off" }], S.mouse, (v) => set("mouse", v), click))] : []), done));
+    const was = this.closing;       // tilt couldn't be had: show what it is now
+    this.steerChanged = () => { if (this.closing === was) this.settings(back); };
   }
   howTo() {
     const k = (...t) => t.map((x) => h("kbd", null, x)), row = (keys, what) => h("div", null, h("span", null, keys), h("span", null, what)), done = btn("hot", () => { this.app.sound.click(); this.close(); }, "Got it");
     done.dataset.first = "";
     const touch = this.app.input.device === "touch";
     this.open(h("div", { class: "panel sheet wide", role: "dialog", "aria-modal": "true", "aria-label": "How to play" }, h("h2", null, "How to play"),
-      touch ? h("div", { class: "keys" }, row("Arrows", "Steer. The car speeds up by itself."), row("Drift", "Hold it in a corner"), row("Nitro", "Hold for a burst of speed"), row("Brake", "Slow down, or back up"))
-        : h("div", { class: "keys" }, row(k("W", "A", "S", "D"), "Drive (the arrow keys work too)"), row(k("Shift"), "Drift: hold it in a corner"), row(k("Space"), "Nitro (E works too)"), row(k("C"), "Change the camera"), row(k("Q"), "Look back"), row(k("R"), "Back on the road"), row(k("P"), "Pause"), row(k("M"), "Mute"), row(k("U"), "Full screen")),
+      touch ? h("div", { class: "keys" }, row("Steer", "The car speeds up by itself. In the settings you can switch to sliding your thumb or tilting your phone."), row("Drift", "Hold it in a corner"), row("Nitro", "Hold for a burst of speed"), row("Brake", "Slow down, or back up"))
+        : h("div", { class: "keys" }, row(k("W", "A", "S", "D"), "Drive (the arrow keys work too)"), row(k("Shift"), "Drift: hold it in a corner"), row(k("Space"), "Nitro (E works too)"), row(k("C"), "Change the camera"), row(k("Q"), "Look back"), row(k("R"), "Back on the road"), row(k("P"), "Pause"), row(k("M"), "Mute"), row(k("U"), "Full screen"), row(k("Mouse"), "Steers when you move it"), row(k("Left button"), "Drift"), row(k("Right button"), "Nitro"), row(k("Middle button"), "Brake")),
       h("ul", null, h("li", null, h("b", null, "Coins"), " are on the road. The big ones are worth five. You also get coins for finishing and for drifting."), h("li", null, h("b", null, "Drifting"), " takes corners tighter and fills your nitro."), h("li", null, h("b", null, "Blue arrows"), " on the road give you a boost. Driving close behind someone helps too."), h("li", null, h("b", null, "Rating"), " says how fast a car is. Compare yours with your rivals' before a race."), h("li", null, h("b", null, "New maps"), " pay more, and their rivals are faster.")), done), "tall");
   }
 }
