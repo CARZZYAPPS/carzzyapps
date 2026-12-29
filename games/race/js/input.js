@@ -3,7 +3,7 @@ import { clamp } from "./engine/util.js";
 
 const KEYS = {
   ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
-  Space: "drift", ShiftLeft: "nitro", ShiftRight: "nitro", KeyE: "nitro", KeyQ: "back",
+  ShiftLeft: "drift", ShiftRight: "drift", Space: "nitro", KeyE: "nitro", KeyQ: "back",
 };
 const PRESSES = { KeyC: "view", KeyR: "reset", KeyP: "pause", Escape: "pause", KeyM: "mute" };
 
