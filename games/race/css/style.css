@@ -30,6 +30,9 @@ html { touch-action: manipulation; }
 #race-app button { font: inherit; color: inherit; }
 #race-app :focus-visible, .modal :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
+/* under construction: nothing behind that screen can be reached with the keyboard */
+body:has(#uc-gate:not([hidden])) #race-app { visibility: hidden; }
+
 /* ---------- Shared pieces ---------- */
 .curb { height: 8px; background: repeating-linear-gradient(100deg, var(--hot) 0 26px, #f2f3f5 26px 52px); }
 .logo { font-family: var(--head); font-style: italic; font-weight: 800; font-size: clamp(56px, 8.4vw, 104px) !important; line-height: 0.82 !important; text-transform: uppercase; letter-spacing: -0.01em !important; }

@@ -65,7 +65,7 @@ var PROJECTS = [
     {
         id: 'race', img: '/images/race.jpg',
         title: 'Carzzy Racing', url: '/games/race/',
-        cats: ['games'], kind: 'Racing', isNew: true,
+        cats: ['games'], kind: 'Racing', soon: true,
         desc: 'A 3D racing game. Pick up coins on the road, then spend them on faster cars, upgrades and new maps, from a sunny beach to a road above the planets.',
         tags: ['3D', 'Racing', 'Mobile friendly']
     },
