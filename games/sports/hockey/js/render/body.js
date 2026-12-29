@@ -33,11 +33,12 @@ export function jerseyGeometry(g, detail) {
     const [u0, u1] = JERSEY[side];
     M.loft(torso, { from: mid - Math.PI / 2, to: mid + Math.PI / 2, seg: 40, sub: 2, shape, bones, color, uv: (i, j, p) => [u0 + (u1 - u0) * (0.5 + (side === "front" ? 1 : -1) * p[0] / reach / 2 * 0.98), v(p[1])] });
   }
-  const [s0, s1] = JERSEY.sleeve;
+  // The sleeve's picture goes across the outer half of the arm, so its number is there once and reads the right way around; the inner half gets only its edges.
+  const [s0, s1] = JERSEY.sleeve, cols = Math.round(16 * (0.4 + 0.6 * detail));      // as many columns as loft makes
   for (const side of [1, -1]) {
     const x = side * J.sh[0], y = 1.08 + J.sh[1], sh = side > 0 ? B.shL : B.shR, el = side > 0 ? B.elL : B.elR, k = 0.6 + g * 0.4, ey = y - 0.33, end = ey - 0.235;
     M.loft([[y + 0.085, x, 0, 0.012], [y + 0.07, x, 0, 0.085 * k], [y + 0.02, x, 0, 0.138 * k, 0.142 * k], [y - 0.08, x, 0, 0.136 * k, 0.138 * k], [y - 0.2, x, 0, 0.114 * k, 0.118 * k], [ey, x, 0, 0.112 * k, 0.118 * k], [ey - 0.1, x, 0, 0.106 * k, 0.108 * k], [end, x, 0, 0.092 * k], [end - 0.002, x, 0, 0.078 * k], [end + 0.03, x, 0, 0.05 * k]],
-      { seg: 16, sub: 2, bones: (i, j, p) => (p.y > y - 0.12 ? [B.chest, sh, 1] : [sh, el, 1 - ss(p.y, ey - 0.06, ey + 0.06)]), uv: (i, j, p) => [s0 + (s1 - s0) * (0.06 + 0.88 * (0.5 + 0.5 * Math.sin((j / 16) * TAU))), Math.min(1, Math.max(0, (p[1] - end) / (y + 0.05 - end)))],
+      { seg: 16, sub: 2, from: -side * Math.PI / 2, to: -side * Math.PI / 2 + TAU, bones: (i, j, p) => (p.y > y - 0.12 ? [B.chest, sh, 1] : [sh, el, 1 - ss(p.y, ey - 0.06, ey + 0.06)]), uv: (i, j, p) => [s0 + (s1 - s0) * (0.06 + 0.88 * Math.min(1, Math.max(0, (j / cols) * 2 - 0.5))), Math.min(1, Math.max(0, (p[1] - end) / (y + 0.05 - end)))],
         shape: (p, a, yy) => { const f = 1 + 0.035 * Math.sin(a * 4 + yy * 42); return [x + (p[0] - x) * f, p[1], p[2] * f]; } });
   }
   return M.build({ skinned: true });

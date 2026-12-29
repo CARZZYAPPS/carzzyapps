@@ -163,8 +163,8 @@ export function jerseyTexture({ team, num, name, bg, fg, outline, trim, W = 512,
     g.save(); g.translate(W * 0.21, Y(1.37)); g.scale(sx, 1); drawLogo(g, 0, 0, 0.165 * px, team); g.restore();
   }
   if (num != null) {
-    const text = (s, x, y, size, max, wt = 0.16) => {
-      g.save(); g.translate(x, y); g.scale(sx, 1); g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+    const text = (s, x, y, size, max, wt = 0.16, wide = sx) => {
+      g.save(); g.translate(x, y); g.scale(wide, 1); g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
       g.font = `900 ${size}px ${FONT}`;
       const w = g.measureText(s).width;
       if (w > max) g.scale(max / w, 1);
@@ -173,7 +173,7 @@ export function jerseyTexture({ team, num, name, bg, fg, outline, trim, W = 512,
     };
     text(String(num), W * 0.63, Y(1.33), 0.36 * px, 0.4 * px, 0.1);
     text(String(name || "").toUpperCase(), W * 0.63, Y(1.585), 0.092 * px, 0.42 * px, 0.12);
-    text(String(num), W * 0.92, Y(1.45), 0.12 * px, 0.12 * px, 0.14);
+    text(String(num), W * 0.92, Y(1.45), 0.13 * px, 0.16 * px, 0.14, sx * 0.65);      // the sleeve's picture is stretched around his arm
   }
   // soft folds
   for (let i = 0; i < 26; i++) { const x = (i * 97.3 % 100) / 100 * W; const a = g.createLinearGradient(x - W * 0.012, 0, x + W * 0.012, 0); a.addColorStop(0, "rgba(0,0,0,0)"); a.addColorStop(0.5, i % 2 ? "rgba(0,0,0,0.07)" : "rgba(255,255,255,0.05)"); a.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = a; g.fillRect(x - W * 0.012, H * 0.3, W * 0.024, H * 0.7); }
