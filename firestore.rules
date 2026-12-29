@@ -203,6 +203,18 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    // Carzzy Racing (/games/race/): coins, cars, upgrades and maps, written by
+    // games/sports/football/js/cloud.js.
+    match /raceSaves/{playerId} {
+      allow read, delete: if request.auth != null && request.auth.uid == playerId;
+      allow create, update: if request.auth != null
+        && request.auth.uid == playerId
+        && request.resource.data.keys().hasOnly(['profile', 'updatedAt'])
+        && (!('profile' in request.resource.data)
+          || (request.resource.data.profile is string && request.resource.data.profile.size() <= 100000))
+        && request.resource.data.updatedAt == request.time;
+    }
+
     // Favorite games: a list of project ids, written by catalog/catalog.js.
     match /favorites/{uid} {
       allow get, delete: if request.auth != null && request.auth.uid == uid;

@@ -1,0 +1,84 @@
+---
+layout: null
+---
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Carzzy Racing | Carzzy Apps</title>
+
+    <meta name="description" content="A 3D racing game: pick up coins as you race, then spend them on faster cars, upgrades and new maps, from a sunny beach to a road above the planets.">
+    <meta name="keywords" content="Carzzy Racing, racing game, 3D racing, car game, upgrade cars, browser game, Carzzy Apps">
+    <meta name="author" content="Avis, DeBus">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="theme-color" content="#0b0d11">
+    <meta name="color-scheme" content="dark">
+    <meta name="application-name" content="Carzzy Apps">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Carzzy Apps">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="Carzzy Racing | Carzzy Apps">
+    <meta property="og:description" content="Race for coins in 3D, then spend them on faster cars, upgrades and new maps.">
+    <meta property="og:url" content="https://www.carzzyapps.com/games/race/">
+    <meta property="og:image" content="https://www.carzzyapps.com/images/race.jpg">
+    <meta property="og:image:alt" content="A red sports car racing along a beach road">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Carzzy Racing | Carzzy Apps">
+    <meta name="twitter:description" content="Race for coins in 3D, then spend them on faster cars, upgrades and new maps.">
+    <meta name="twitter:image" content="https://www.carzzyapps.com/images/race.jpg">
+    <meta name="twitter:image:alt" content="A red sports car racing along a beach road">
+    <link rel="canonical" href="https://www.carzzyapps.com/games/race/">
+
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-VD38580YSL"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { dataLayer.push(arguments); }
+        gtag('js', new Date());
+        gtag('config', 'G-VD38580YSL');
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/games/race/css/style.css?v=1">
+
+    <script src="/firebase-config.js"></script>
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+    </script>
+    <script src="/shabbos-gate.js"></script>
+</head>
+
+<body>
+{% include navbar.html %}
+
+    <script src="/nav-bar.js"></script>
+
+    <main id="race-app">
+        <canvas id="gl" aria-label="Carzzy Racing game view"></canvas>
+        <div id="ui">
+            <div id="hud" hidden></div>
+            <div id="screen" class="screen" hidden></div>
+            <div id="overlay" hidden></div>
+            <div id="toasts" role="status" aria-live="polite"></div>
+        </div>
+        <div id="load" hidden><div class="load-box"><div class="load-name" id="load-name"></div><div class="load-sub">Getting the track ready</div></div></div>
+        <div id="boot"><div class="logo">Carzzy<span>Racing</span></div><div class="curb" aria-hidden="true"></div><p id="boot-text">Warming up the engines</p></div>
+    </main>
+    <noscript>Carzzy Racing needs JavaScript and WebGL.</noscript>
+
+    <script type="module" src="/games/race/js/main.js?v=1"></script>
+</body>
+
+</html>
