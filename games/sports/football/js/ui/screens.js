@@ -6,6 +6,7 @@ import { loadLogoImage } from "../render/logos.js";
 import { LESSONS } from "../tutorial.js";
 import { deleteLogos, uploadedLogoOf } from "../logo-upload.js";
 import { logo, teamEditScreen } from "./team-editor.js";
+import { teamPicker, clubTile } from "./team-picker.js";
 import { validatePlayerName, tidyName, PLAYER_NAME_MAX } from "../engine/names.js";
 import {
   ACHIEVEMENTS, UNLOCKS, FIELD_STYLES, isUnlocked, levelProgress, xpForLevel, resetProfile, saveProfile, DEFAULT_SETTINGS, loadSeason, deleteSeason,
@@ -25,6 +26,8 @@ import {
 const leagueDefaults = (id) => TEAMS.filter((t) => t.id !== id).map((t) => ({ ...t, abbr: t.id }));
 
 const TIMES = [{ id: "day", name: "Day" }, { id: "dusk", name: "Dusk" }, { id: "night", name: "Night" }];
+// A team's ratings for its card.
+const cardStats = (T) => { const R = teamRatings(T); return [["OVR", R.ovr], ["OFF", R.off], ["DEF", R.def]]; };
 const LEADERBOARD_URL = "/games/Leaderboards/Football/";
 const QTRS = [2, 3, 4, 5, 8].map((v) => ({ id: v, name: `${v} min` }));
 const STAT_COLS = {
@@ -150,35 +153,29 @@ export class Screens {
     if (!ids.includes(q.user)) q.user = "LV";
     if (!ids.includes(q.opp)) q.opp = "BOS";
     if (clash(q.user, q.opp)) q.opp = ids.find((i) => !clash(q.user, i));
-    const picker = (key, label) => {
-      const box = h("div", { class: "teampick" });
-      const render = () => {
-        const T = team(q[key]);
-        const R = teamRatings(T);
-        const c = choiceOf(q[key]);
-        mount(box,
-          h("button", { class: "arrow", "aria-label": "Previous team", on: { click: () => cycle(-1) } }, icon("chevL")),
-          logo(T, 78),
-          h("div", { class: "grow" }, h("div", { class: "muted small" }, label, c ? h("span", { class: "tag", style: { marginLeft: "6px" } }, c.source) : null),
-            h("div", { class: "tname" }, T.city, h("br"), T.name),
-            h("div", { class: "ratings" }, h("span", null, "OVR ", h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr)), h("span", null, "OFF ", h("b", null, R.off)), h("span", null, "DEF ", h("b", null, R.def)))),
-          h("button", { class: "arrow", "aria-label": "Next team", on: { click: () => cycle(1) } }, icon("chevR")));
-      };
-      const cycle = (d) => {
-        const other = q[key === "user" ? "opp" : "user"];
-        let i = ids.indexOf(q[key]);
-        do { i = (i + d + ids.length) % ids.length; } while (clash(ids[i], other));
-        q[key] = ids[i];
+    const pickers = [];
+    const picker = (key, label, side) => {
+      const other = () => q[key === "user" ? "opp" : "user"];
+      const pick = (id) => {
+        q[key] = id;
         this.audio.ui("move");
-        render();
+        for (const p of pickers) p.draw();
         renderCustom();
         renderWeather();
       };
-      render();
+      const cycle = (d) => {
+        let i = ids.indexOf(q[key]);
+        do { i = (i + d + ids.length) % ids.length; } while (clash(ids[i], other()));
+        pick(ids[i]);
+      };
+      const box = teamPicker({ side, ids, team, blocked: (id) => clash(id, other()), pick, cycle, stats: cardStats });
+      box.draw = () => box.set(q[key], team(q[key]), { label, tag: choiceOf(q[key])?.source });
       box.cycle = cycle;
+      box.draw();
+      pickers.push(box);
       return box;
     };
-    const pu = picker("user", "Your team"), po = picker("opp", "Opponent");
+    const pu = picker("user", "Your team", "l"), po = picker("opp", "Opponent", "r");
     // Custom teams: make one, or edit or delete the one picked as your team.
     const customBox = h("div", { class: "row", style: { marginTop: "12px", alignItems: "center", flexWrap: "wrap", maxWidth: "760px" } });
     const newLook = { id: S.CUSTOM_TEAM_ID, city: "", name: "", abbr: "", primary: "#1d3557", secondary: "#f1faee", accent: "#e63946", logo: { shape: "shield", emblem: "letters" } };
@@ -231,7 +228,7 @@ export class Screens {
     const diffDesc = h("div", { class: "small muted" }, DIFFICULTIES[q.difficulty].desc);
     const el = h("div", { class: "screen full" },
       h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "Quick Game")),
-      h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } }, pu, h("div", { class: "vs" }, "VS"), po),
+      h("div", { class: "tp-duel" }, pu, h("div", { class: "tp-vs" }, "VS"), po),
       customBox,
       h("div", { class: "panel", style: { marginTop: "16px" } },
         h("div", { class: "opt" }, h("label", null, "Venue"), seg([{ id: true, name: "Home" }, { id: false, name: "Away" }], q.home, (v) => { q.home = v; renderWeather(); }, { audio: this.audio })),
@@ -281,25 +278,16 @@ export class Screens {
     const ids = TEAMS.map((t) => t.id);
     const teams = new Map();
     const team = (id) => { if (!teams.has(id)) teams.set(id, makeTeam(TEAMS.find((t) => t.id === id), q.seed % 9973)); return teams.get(id); };
-    const pu = h("div", { class: "teampick", style: { boxSizing: "border-box" } });
-    const renderTeam = () => {
-      const T = team(q.user);
-      const R = teamRatings(T);
-      mount(pu,
-        h("button", { class: "arrow", "aria-label": "Previous team", on: { click: () => cycle(-1) } }, icon("chevL")),
-        logo(T, 78),
-        h("div", { class: "grow" }, h("div", { class: "muted small" }, "Your pro's team"),
-          h("div", { class: "tname" }, T.city, h("br"), T.name),
-          h("div", { class: "ratings" }, h("span", null, "OVR ", h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr)), h("span", null, "OFF ", h("b", null, R.off)), h("span", null, "DEF ", h("b", null, R.def)))),
-        h("button", { class: "arrow", "aria-label": "Next team", on: { click: () => cycle(1) } }, icon("chevR")));
-    };
-    const cycle = (d) => {
-      q.user = ids[(ids.indexOf(q.user) + d + ids.length) % ids.length];
+    const pick = (id) => {
+      q.user = id;
       q.idx = null;
       this.audio.ui("move");
       renderTeam();
       renderPlayer();
     };
+    const cycle = (d) => pick(ids[(ids.indexOf(q.user) + d + ids.length) % ids.length]);
+    const pu = teamPicker({ ids, team, pick, cycle, stats: cardStats });
+    const renderTeam = () => pu.set(q.user, team(q.user), { label: "Your pro's team" });
     renderTeam();
     const playerBox = h("div", { class: "panel", style: { marginTop: "14px" } });
     const xfLine = (p) => {
@@ -528,21 +516,21 @@ export class Screens {
       } else initial();
       return box;
     };
-    const card = (T, label, name, arrows, tag, photo) => h("div", { class: "teampick" },
-      arrows ? h("button", { class: "arrow", "aria-label": "Previous team", on: { click: () => cycle(-1) } }, icon("chevL")) : null,
-      T ? logo(T, 78) : h("div", { style: { width: "78px", height: "78px" } }),
-      h("div", { class: "grow" }, h("div", { class: "muted small" }, label, T && tag ? h("span", { class: "tag", style: { marginLeft: "6px" } }, tag) : null), h("div", { style: { fontWeight: 800, margin: "4px 0", display: "flex", alignItems: "center", gap: "8px" } }, avatar(name, photo), name),
-        T ? h("div", { class: "tname" }, T.city, h("br"), T.name) : h("div", { class: "muted" }, "Picking a team..."),
-        T ? (() => { const R = teamRatings(T); return h("div", { class: "ratings" }, h("span", null, "OVR ", h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr)), h("span", null, "OFF ", h("b", null, R.off)), h("span", null, "DEF ", h("b", null, R.def))); })() : null),
-      arrows ? h("button", { class: "arrow", "aria-label": "Next team", on: { click: () => cycle(1) } }, icon("chevR")) : null);
+    const who = (name, photo) => [avatar(name, photo), name];
     const cycle = (d) => {
       let i = ids.indexOf(this.lobbyPick);
       do { i = (i + d + ids.length) % ids.length; } while (clashes(ids[i]));
+      pick(ids[i]);
+    };
+    const pick = (id) => {
       this.audio.ui("move");
-      choose(ids[i]);
+      choose(id);
       if (room.myReady) room.setReady(false);
       render();
     };
+    // kept between redraws, so a card only moves when its team changes
+    const mine = teamPicker({ side: "l", ids, team: (k) => teamOfPick(pickOf(k)), blocked: clashes, pick, cycle, stats: cardStats });
+    const theirs = teamPicker({ side: "r", stats: cardStats });
     const box = h("div");
     const render = () => {
       if (this.cur !== "onlineLobby" || app.room !== room) return;
@@ -560,10 +548,9 @@ export class Screens {
       } else {
         const mineDup = clashes(this.lobbyPick);
         const oppPick = room.opponentPick;
-        rows.push(h("div", { class: "row", style: { alignItems: "center", flexWrap: "wrap" } },
-          card(teamOfPick(pickOf(this.lobbyPick)), room.isHost ? "You · Home" : "You · Away", room.name, true, choiceOf(this.lobbyPick) ? "Custom" : null, room.myPhoto),
-          h("div", { class: "vs" }, "VS"),
-          card(oppPick ? teamOfPick(oppPick) : null, room.isHost ? "Opponent · Away" : "Opponent · Home", room.opponentName, false, oppPick && typeof oppPick !== "string" ? "Custom" : null, room.opponentPhoto)));
+        mine.set(this.lobbyPick, teamOfPick(pickOf(this.lobbyPick)), { label: room.isHost ? "You · Home" : "You · Away", tag: choiceOf(this.lobbyPick) ? "Custom" : null, who: who(room.name, room.myPhoto) });
+        theirs.set(JSON.stringify(oppPick), oppPick ? teamOfPick(oppPick) : null, { label: room.isHost ? "Opponent · Away" : "Opponent · Home", tag: oppPick && typeof oppPick !== "string" ? "Custom" : null, who: who(room.opponentName, room.opponentPhoto) });
+        rows.push(h("div", { class: "tp-duel" }, mine, h("div", { class: "tp-vs" }, "VS"), theirs));
         rows.push(h("div", { class: "small muted", style: { marginTop: "8px", maxWidth: "760px" } }, choices.length
           ? "Your custom teams come after the league's clubs. Online they play with an average roster, plus any players whose looks you customized."
           : "Make a custom team in Quick Game or a season to play as it here."));
@@ -613,8 +600,7 @@ export class Screens {
   scr_seasonNew() {
     const st = this.profile.settings;
     const cfg = this.seasonCfg || (this.seasonCfg = { team: "NSH", difficulty: st.difficulty ?? 1, qtr: st.quarterMin ?? 4, identity: null, customDiv: "East", useCustom: false });
-    const grid = h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "10px" } });
-    const prev = new Map();
+    const grid = h("div", { class: "tp-grid" });
     // A custom team takes the place of the newest club in its division (S.createLeague's `custom`).
     // Creating or editing it has its own box, first in the list.
     const custom = h("div", { class: "card wide", style: { display: "flex", flexWrap: "wrap", gap: "8px 14px", alignItems: "center" } });
@@ -623,8 +609,8 @@ export class Screens {
       cfg.team = id; cfg.useCustom = useCustom; this.audio.ui("click"); renderCustom();
     };
     const highlight = () => {
-      cards.forEach((x) => { x.style.borderColor = !cfg.useCustom && x.dataset.id === cfg.team ? "#ffd23f" : ""; });
-      if (customCard) customCard.style.borderColor = cfg.useCustom ? "#ffd23f" : "";
+      cards.forEach((x) => x.mark(!cfg.useCustom && x.dataset.id === cfg.team));
+      customCard?.mark(cfg.useCustom);
     };
     const newLook = { id: S.CUSTOM_TEAM_ID, city: "", name: "", abbr: "", primary: "#1d3557", secondary: "#f1faee", accent: "#e63946", logo: { shape: "shield", emblem: "letters" } };
     const renderCustom = () => {
@@ -633,12 +619,7 @@ export class Screens {
       if (customCard) { customCard.remove(); customCard = null; }
       if (ident) {
         const T = { ...makeTeam(S.customTeamDef(ident, cfg.customDiv)), ...ident };
-        const R = teamRatings(T);
-        customCard = h("div", { class: "card clickable club", on: { click: () => pick(cfg.team, true) } },
-          logo(T, 52), h("div", null,
-            h("div", { style: { fontWeight: 800 } }, `${ident.city} ${ident.name}`),
-            h("div", { class: "small muted" }, "Custom · ", `${cfg.customDiv} · OVR `, h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr), ` · OFF ${R.off} · DEF ${R.def}`),
-            h("div", { class: "small muted" }, "New team: train and draft to build it up")));
+        customCard = clubTile(T, { note: `${cfg.customDiv} · Custom team`, stats: cardStats(T), click: () => pick(cfg.team, true) });
         grid.prepend(customCard);
       }
       grid.prepend(custom);
@@ -664,10 +645,7 @@ export class Screens {
     };
     const cards = TEAMS.map((d) => {
       const T = makeTeam(d);
-      prev.set(d.id, T);
-      const R = teamRatings(T);
-      const c = h("div", { class: "card clickable club", on: { click: () => pick(d.id, false) } },
-        logo(T, 52), h("div", null, h("div", { style: { fontWeight: 800 } }, `${d.city} ${d.name}`), h("div", { class: "small muted" }, d.div), h("div", { class: "small muted" }, "OVR ", h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr), ` · OFF ${R.off} · DEF ${R.def}`)));
+      const c = clubTile(T, { note: d.div, stats: cardStats(T), click: () => pick(d.id, false) });
       c.dataset.id = d.id;
       grid.appendChild(c);
       return c;

@@ -14,6 +14,7 @@
   --body: "Barlow", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --safe-l: max(16px, env(safe-area-inset-left));
   --safe-r: max(16px, env(safe-area-inset-right));
+  --safe-t: max(14px, env(safe-area-inset-top));
   --safe-b: max(16px, env(safe-area-inset-bottom));
 }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--body); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -22,6 +23,9 @@ html { touch-action: manipulation; }
 #race-app { position: fixed; top: var(--cz-nav-height, 80px); left: 0; right: 0; bottom: 0; overflow: hidden; background: var(--bg); font-size: 16px; line-height: 1.45; }
 .fb-fullscreen #race-app { top: 0; }
 .fb-fullscreen .cz-nav { display: none; }
+/* on a phone or tablet a race gets the whole screen */
+html[data-device="touch"] #race-app[data-screen="race"] { top: 0; }
+html[data-device="touch"]:has(#race-app[data-screen="race"]) .cz-nav { display: none; }
 #race-app [hidden] { display: none !important; }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #ui { position: absolute; inset: 0; pointer-events: none; }
@@ -211,7 +215,7 @@ input[type="range"] { width: 100%; height: 32px; accent-color: var(--hot2); }
 /* ---------- During a race ---------- */
 #hud { position: absolute; inset: 0; }
 .hud { position: absolute; inset: 0; text-shadow: 0 2px 5px rgba(0, 0, 0, 0.7); }
-.h-left { position: absolute; top: 14px; left: var(--safe-l); font-family: var(--head); }
+.h-left { position: absolute; top: var(--safe-t); left: var(--safe-l); font-family: var(--head); }
 .h-place { display: flex; align-items: baseline; gap: 9px; }
 .p-num { font-style: italic; font-weight: 800; font-size: 92px; line-height: 0.86; font-variant-numeric: tabular-nums; }
 .p-num sup { font-size: 0.4em; vertical-align: baseline; position: relative; top: -0.95em; margin-left: 1px; }
@@ -221,7 +225,7 @@ input[type="range"] { width: 100%; height: 32px; accent-color: var(--hot2); }
 @keyframes dn { 0% { transform: translateY(8px); color: #ff8a75; } }
 .h-lap { margin-top: 8px; font-size: 27px; font-weight: 600; } .h-lap b { font-weight: 800; }
 .h-time { font-size: 23px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.h-right { position: absolute; top: 14px; right: var(--safe-r); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.h-right { position: absolute; top: var(--safe-t); right: var(--safe-r); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .h-row { display: flex; align-items: center; gap: 12px; }
 .h-coins { display: flex; align-items: center; gap: 8px; font-family: var(--head); font-size: 37px; font-weight: 800; line-height: 1; }
 .h-pause { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 4px; background: rgba(12, 14, 18, 0.6); font-size: 20px !important; cursor: pointer; pointer-events: auto; }
@@ -244,11 +248,23 @@ html body:has(#race-app[data-cz-busy]) #feedback-launcher-wrap { display: none !
 .h-note { position: absolute; left: 0; right: 0; top: 38%; text-align: center; font-family: var(--head); font-weight: 700; font-size: 34px; color: #ffe08a; }
 .h-note.in { animation: rise 0.25s ease-out; }
 @keyframes rise { 0% { transform: translateY(16px); opacity: 0; } }
-.h-warn { position: absolute; left: 50%; bottom: 25%; transform: translateX(-50%); max-width: 90%; padding: 8px 20px; border-radius: 4px; background: var(--hot); font-weight: 700; font-size: 21px; text-align: center; text-shadow: none; }
+.h-warn { position: absolute; left: 50%; bottom: 25%; transform: translateX(-50%); max-width: 90%; padding: 8px 20px; border-radius: 4px; background: var(--hot); font-weight: 700; font-size: 21px; text-align: center; text-shadow: none;  border: 0; font-family: var(--body); line-height: 1.25; color: #fff; cursor: pointer; pointer-events: auto; }
 .h-warn:empty { display: none; }
 .h-keys { position: absolute; left: 50%; bottom: var(--safe-b); transform: translateX(-50%); display: flex; gap: 8px 26px; padding: 11px 20px; border-radius: 4px; background: rgba(10, 12, 15, 0.82); font-weight: 600; font-size: 15px; white-space: nowrap; text-shadow: none; }
 .h-keys > div { display: flex; align-items: center; gap: 8px; } .h-keys span { display: inline-flex; gap: 3px; }
 .touch { display: none; }
+/* how far the mouse or a tilted phone is steering */
+.h-wheel { display: none; position: absolute; left: 50%; bottom: calc(var(--safe-b) + 6px); width: 124px; height: 10px; margin-left: -62px; border-radius: 5px; background: rgba(10, 12, 15, 0.62); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
+.h-wheel::before { content: ""; position: absolute; left: 61px; top: -4px; width: 2px; height: 18px; background: rgba(255, 255, 255, 0.55); }
+.h-wheel i { position: absolute; left: 50%; top: -4px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: #fff; }
+html[data-device="mouse"] .h-wheel { display: block; }
+html[data-device="mouse"] .h-keys { bottom: calc(var(--safe-b) + 40px); }
+html[data-device="touch"] .hud[data-steer="tilt"] .h-wheel { display: block; left: var(--safe-l); margin-left: 8px; bottom: calc(var(--safe-b) + 22px); }
+/* sliding a thumb: anywhere low on the left */
+.t-slide { position: absolute; left: 0; bottom: 0; width: 46%; height: 58%; pointer-events: auto; touch-action: none; }
+.t-track { position: absolute; left: var(--safe-l); bottom: calc(var(--safe-b) + 14px); width: min(204px, calc(100% - var(--safe-l))); height: 68px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; border: 2px solid rgba(255, 255, 255, 0.5); border-radius: 34px; background: rgba(12, 14, 18, 0.42); font-size: 24px; pointer-events: none; }
+.t-track i { width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, 0.55); }
+.t-slide.on i { background: #fff; }
 
 /* Touch: steering under the left thumb, the rest under the right one, and the speed between them. */
 html[data-device="touch"] .touch { display: block; }

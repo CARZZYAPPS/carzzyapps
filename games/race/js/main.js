@@ -29,7 +29,7 @@ class App {
       reset: () => this.racing && !this.paused && this.race.phase === "racing" && (this.race.reset(), true),
       pause: () => { if (!this.racing || this.busy) return false; if (this.paused) { if (this.screens.name === "" ) this.resume(); } else this.pause(); return true; },
       mute: () => { this.settings.volume = this.settings.volume ? 0 : 70; this.applySettings("volume"); toast(this.settings.volume ? "Sound on" : "Sound off", "info", 1200); return true; },
-    }, () => this.racing && !this.paused);
+    }, () => this.racing && !this.paused, () => this.settings.mouse);
     this.renderer = new Renderer($("gl"), this.settings);
     this.hud = new Hud(this);
     $("hud").append(this.hud.el);
@@ -66,7 +66,9 @@ class App {
   applySettings(k) {
     saveSettings(this.settings);
     if (k === "volume") this.sound.setVolume(this.settings.volume);
-    if (k === "autoGas") this.hud.gasBtn.hidden = !!this.settings.autoGas;
+    if (k === "autoGas" || k === "touchSteer") this.hud.setTouch();
+    if (k === "touchSteer") this.checkTilt();
+    if (k === "mouse" && !this.settings.mouse && this.input.device === "mouse") this.input.setDevice("keys");
     if (k === "view" && this.paused) this.draw(0);
     if (k === "quality") {
       this.renderer.setQuality();
@@ -74,6 +76,17 @@ class App {
       else { this.renderer.clearGarage(); }
       this.draw(0);
     }
+  }
+  // Tilting has to be asked for right after a tap, once each visit. Where it can't be had, it's back to the buttons.
+  async checkTilt() {
+    if (this.settings.touchSteer !== "tilt" || this.input.device !== "touch" || (await this.input.startTilt()) || this.settings.touchSteer !== "tilt") return;
+    this.settings.touchSteer = "buttons"; this.applySettings("touchSteer");
+    this.screens.steerChanged?.();
+    toast("This device won't share its tilt, so you're steering with the buttons.", "bad", 4500);
+  }
+  // Keeps a phone's screen from going dark during a race.
+  async stayAwake(on) {
+    try { if (on) { if (!this.awake || this.awake.released) this.awake = await navigator.wakeLock?.request("screen"); if (!this.racing) this.stayAwake(false); } else { const w = this.awake; this.awake = null; await w?.release(); } } catch { /* not allowed here */ }
   }
   nextView() { const i = VIEWS.findIndex((v) => v.id === this.settings.view), v = VIEWS[(i + 1) % VIEWS.length]; this.settings.view = v.id; this.applySettings("view"); this.hud.note(v.name, 900); }
 
@@ -84,6 +97,7 @@ class App {
   async startRace(mapId, diffId) {
     if (this.busy) return;
     this.busy = true;
+    this.checkTilt();
     this.sound.wake(); this.sound.click();
     const map = mapById(mapId), p = this.profile, load = $("load");
     this.bank();
@@ -103,6 +117,7 @@ class App {
       this.screens.hide();
       this.hud.start(race);
       $("hud").hidden = false;
+      this.stayAwake(true);
       $("race-app").dataset.czBusy = "";       // keeps the site's popups away
       this.draw(0);
     } catch (err) {
@@ -119,10 +134,10 @@ class App {
   bank() { const r = this.race; if (!r || r.paid || r.picked <= r.banked) return false; earn(this.profile, r.picked - r.banked); r.banked = r.picked; return true; }
 
   pause() { if (!this.racing || this.paused || this.race.phase === "done") return; this.paused = true; this.input.release(); this.sound.quiet(); this.screens.pause(); }
-  resume() { this.screens.close(); this.paused = false; this.last = performance.now(); this.acc = 0; this.input.release(); }
+  resume() { this.stayAwake(true); this.checkTilt(); this.screens.close(); this.paused = false; this.last = performance.now(); this.acc = 0; this.input.release(); }
   restart() { const r = this.race; this.startRace(r.map.id, r.diffId); }
   quit() { const id = this.race.map.id; if (this.bank()) this.save(); this.screens.close(); this.leaveRace(); this.screens.maps(id); }
-  leaveRace() { this.racing = false; this.paused = false; this.race = null; this.sound.quiet(); this.hud.message(""); $("hud").hidden = true; delete $("race-app").dataset.czBusy; this.renderer.clearRace(); }
+  leaveRace() { this.stayAwake(false); this.racing = false; this.paused = false; this.race = null; this.sound.quiet(); this.hud.message(""); $("hud").hidden = true; delete $("race-app").dataset.czBusy; this.renderer.clearRace(); }
 
   finish() {
     const r = this.race, p = this.profile, place = r.place, map = r.map, firstWin = place === 1 && !wonBefore(p, map.id);
@@ -166,7 +181,7 @@ class App {
   }
 
   play(dt) {
-    const r = this.race, how = this.input.read(this.settings.autoGas);
+    const r = this.race, how = this.input.read(this.settings.autoGas, this.settings.touchSteer);
     r.revving = how.gas > 0;
     this.acc = Math.min(0.1, this.acc + dt);
     while (this.acc >= DT) {
@@ -181,7 +196,7 @@ class App {
     if (this.profile.races < 2 && r.t > 8 && !this.hud.$.keys.hidden) this.hud.showKeys(false);
     this.sound.drive(r, false);
     this.renderer.drawRace(dt, this.acc / DT, this.settings.view, how.back);
-    this.hud.update();
+    this.hud.update(how);
     if (this.doneAt && this.renderer.time > this.doneAt) { this.doneAt = null; $("hud").hidden = true; this.hud.message(""); this.screens.results(this.result); delete $("race-app").dataset.czBusy; }
   }
 
