@@ -221,6 +221,13 @@ export async function verifyIdToken(idToken) {
   return claims;
 }
 
+// Accounts can't be used until their email is verified. Guests have no email,
+// so routes that don't take guests must refuse them separately.
+export function isUnverified(claims) {
+  const guest = !!claims.firebase && claims.firebase.sign_in_provider === "anonymous";
+  return !guest && claims.email_verified !== true;
+}
+
 // ---------- Firebase custom tokens ----------
 
 let signingKey = null;

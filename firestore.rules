@@ -2,6 +2,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Signed in and allowed to save: accounts only once their email is
+    // verified, guests always (they have no email). Reading and deleting your
+    // own data, and claiming a username at sign-up, don't need it.
+    function canSave() {
+      return request.auth != null
+        && (request.auth.token.firebase.sign_in_provider == 'anonymous'
+          || request.auth.token.email_verified == true);
+    }
+
     function isCremaRushAdmin() {
       return request.auth != null
         && exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid))
@@ -160,7 +169,7 @@ service cloud.firestore {
 
     match /cremaTycoonSaves/{playerId} {
       allow read: if request.auth != null && request.auth.uid == playerId;
-      allow create, update: if request.auth != null
+      allow create, update: if canSave()
         && request.auth.uid == playerId
         && validGameSave(request.resource.data);
       // Owner can delete (used when deleting their account).
@@ -174,7 +183,7 @@ service cloud.firestore {
         return !(field in data) || (data[field] is string && data[field].size() <= 900000);
       }
       allow read, delete: if request.auth != null && request.auth.uid == playerId;
-      allow create, update: if request.auth != null
+      allow create, update: if canSave()
         && request.auth.uid == playerId
         && request.resource.data.keys().hasOnly(['profile', 'season', 'live', 'proSeason', 'proLive', 'updatedAt'])
         && validFootballField(request.resource.data, 'profile')
@@ -192,7 +201,7 @@ service cloud.firestore {
         return !(field in data) || (data[field] is string && data[field].size() <= 900000);
       }
       allow read, delete: if request.auth != null && request.auth.uid == playerId;
-      allow create, update: if request.auth != null
+      allow create, update: if canSave()
         && request.auth.uid == playerId
         && request.resource.data.keys().hasOnly(['profile', 'season', 'live', 'proSeason', 'proLive', 'updatedAt'])
         && validHockeyField(request.resource.data, 'profile')
@@ -207,7 +216,7 @@ service cloud.firestore {
     // games/sports/football/js/cloud.js.
     match /raceSaves/{playerId} {
       allow read, delete: if request.auth != null && request.auth.uid == playerId;
-      allow create, update: if request.auth != null
+      allow create, update: if canSave()
         && request.auth.uid == playerId
         && request.resource.data.keys().hasOnly(['profile', 'updatedAt'])
         && (!('profile' in request.resource.data)
@@ -218,7 +227,7 @@ service cloud.firestore {
     // Favorite games: a list of project ids, written by catalog/catalog.js.
     match /favorites/{uid} {
       allow get, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null
+      allow create, update: if canSave()
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['games'])
         && request.resource.data.games is list
@@ -227,7 +236,7 @@ service cloud.firestore {
 
     match /cremaRushYesGraphicsSaves/{playerId} {
       allow read: if request.auth != null && request.auth.uid == playerId;
-      allow create, update: if request.auth != null
+      allow create, update: if canSave()
         && request.auth.uid == playerId
         && request.resource.data.username is string
         && request.resource.data.username.matches('^[^/]{1,30}$')
@@ -269,12 +278,12 @@ service cloud.firestore {
         && ((request.auth != null && request.auth.uid == playerId)
           || isCremaRushAdmin());
       allow create: if isRushProgressCollection()
-        && request.auth != null
+        && canSave()
         && request.auth.uid == playerId
         && validRushProgress(request.resource.data)
         && (!('adminRevision' in request.resource.data) || request.resource.data.adminRevision == 0);
       allow update: if isRushProgressCollection()
-        && ((request.auth != null
+        && ((canSave()
           && request.auth.uid == playerId
           && validRushProgress(request.resource.data)
           && (('adminRevision' in resource.data
@@ -339,7 +348,7 @@ service cloud.firestore {
 
       allow read: if isCremaRushAdmin();
       allow create: if request.auth != null
-        && (validPlayerScoreEvent(request.resource.data)
+        && ((canSave() && validPlayerScoreEvent(request.resource.data))
           || (isCremaRushAdmin() && validAdminScoreEvent(request.resource.data)));
       allow update, delete: if false;
     }
@@ -353,10 +362,10 @@ service cloud.firestore {
       }
 
       allow read: if true;
-      allow create: if request.auth != null && request.auth.uid == uid
+      allow create: if canSave() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['RRBest'])
         && validRRBest(request.resource.data, 0);
-      allow update: if request.auth != null && request.auth.uid == uid
+      allow update: if canSave() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['RRBest'])
         && validRRBest(request.resource.data, ('RRBest' in resource.data) ? resource.data.RRBest : 0);
       // Owner can delete (used when deleting their account).

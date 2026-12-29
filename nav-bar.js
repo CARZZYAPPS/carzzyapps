@@ -404,7 +404,7 @@ if (CZ_ON_MAIN_SITE) {
     // needed to finish signing in are skipped.
     // (Don't compare against the Google name here: a username can match it,
     // and choose-username would send them straight back, in a loop.)
-    const USERNAME_NOT_REQUIRED = ['/auth/sign-in', '/auth/sign-up', '/auth/choose-username', '/auth/action'];
+    const USERNAME_NOT_REQUIRED = ['/auth/sign-in', '/auth/sign-up', '/auth/choose-username', '/auth/action', '/auth/verify-email'];
 
     function needsUsername(u) {
         if (!u || u.isAnonymous) return false;
@@ -416,6 +416,34 @@ if (CZ_ON_MAIN_SITE) {
         let knownUsername = null;
         try { knownUsername = localStorage.getItem('czUsername:' + u.uid); } catch (e) { /* ignore */ }
         return knownUsername === '';
+    }
+
+    // Anyone signed in with an email address they haven't verified is sent to
+    // verify-email from any page, then brought back to it. The server refuses
+    // them too (firestore.rules, database.rules.json and isUnverified in
+    // worker/shared-session.js). The pages for signing in, getting help and
+    // reading the terms stay open. Guests have no email to verify.
+    const VERIFIED_NOT_REQUIRED = [
+        '/auth/sign-in', '/auth/sign-up', '/auth/choose-username', '/auth/action',
+        '/auth/reset-password', '/auth/verify-email',
+        '/contact-us', '/privacy-policy', '/terms-of-use'
+    ];
+
+    function needsVerifiedEmail(u) {
+        if (!u || u.isAnonymous || u.emailVerified) return Promise.resolve(false);
+        const here = location.pathname.toLowerCase();
+        if (location.hostname === 'support.carzzyapps.com') return Promise.resolve(false);
+        if (VERIFIED_NOT_REQUIRED.some(path => here.startsWith(path))) return Promise.resolve(false);
+        // They may have verified on another device since this was saved here.
+        return u.reload().then(() => {
+            if (!u.emailVerified) return true;
+            return u.getIdToken(true).then(() => false);   // the server goes by the token
+        }).catch(() => false);   // offline: the server still checks
+    }
+
+    function sendToAuthPage(path) {
+        try { sessionStorage.setItem('prevPage', location.href); } catch (e) { /* ignore */ }
+        location.replace(CZ_ON_MAIN_SITE ? path : withReturn(CZ_SITE + path));
     }
 
     function watchSignIn() {
@@ -456,11 +484,16 @@ if (CZ_ON_MAIN_SITE) {
     }
 
     function showAuthState(u) {
-        if (needsUsername(u)) {
-            try { sessionStorage.setItem('prevPage', location.href); } catch (e) { /* ignore */ }
-            location.replace(CZ_ON_MAIN_SITE ? '/auth/choose-username/' : withReturn(CZ_SITE + '/auth/choose-username/'));
-            return;
-        }
+        needsVerifiedEmail(u).then(unverified => {
+            if (unverified) return sendToAuthPage('/auth/verify-email/');
+            // Signed out or switched account while that was being checked.
+            if (auth.currentUser !== u) return;
+            showSignedIn(u);
+        });
+    }
+
+    function showSignedIn(u) {
+        if (needsUsername(u)) return sendToAuthPage('/auth/choose-username/');
         const user = userFromFirebase(u);
         writeCache(user);
         showUser(user);

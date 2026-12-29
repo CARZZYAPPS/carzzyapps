@@ -49,7 +49,7 @@ layout: null
           <svg id="icon-lock" hidden viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
         </div>
         <h1 id="title">Verify your email</h1>
-        <p id="subtitle">We need to verify your email address to secure your Carzzy Apps account.</p>
+        <p id="subtitle">Verify your email address to use your Carzzy Apps account.</p>
       </div>
 
       <button type="button" class="auth-submit" id="sendBtn" disabled>
@@ -61,14 +61,15 @@ layout: null
       <div id="statusMsg" class="auth-msg" role="status" aria-live="polite"></div>
 
       <div class="auth-foot">
-        <a href="/">Back to Carzzy Apps</a>
+        <a href="/auth/sign-in" id="switchAccount" hidden>Use a different account</a>
+        <a href="/" id="homeLink">Back to Carzzy Apps</a>
       </div>
     </div>
   </main>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, sendEmailVerification, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, sendEmailVerification, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAgu1uiobgixRWcvIja6bI1l6M2KQ36FL4",
@@ -90,6 +91,17 @@ layout: null
     const titleEl = document.getElementById("title");
     const subtitleEl = document.getElementById("subtitle");
     const signInLink = document.getElementById("signInLink");
+
+    // Every other page sends people here until they've verified, so the way
+    // out is signing out, not the home page.
+    const switchAccount = document.getElementById("switchAccount");
+    const homeLink = document.getElementById("homeLink");
+    switchAccount.addEventListener("click", async (e) => {
+      e.preventDefault();
+      try { await signOut(auth); } catch (err) { console.error(err); }
+      localStorage.removeItem("signIn");
+      window.location.href = "/auth/sign-in";
+    });
 
     let cooldownInterval = null;
     const COOLDOWN_DURATION = 60000; // 60 seconds in milliseconds
@@ -213,6 +225,7 @@ layout: null
       watchedUser = user;
       clearInterval(watchTimer);
       watchTimer = setInterval(checkVerified, 4000);
+      checkVerified();
     }
 
     function stopWatching() {
@@ -230,6 +243,8 @@ layout: null
       sendBtn.classList.remove("is-loading", "is-done");
       signInLink.hidden = true;
       sendBtn.hidden = false;
+      switchAccount.hidden = !user || user.emailVerified;
+      homeLink.hidden = !switchAccount.hidden;
 
       if (user) {
         if (user.emailVerified) {
@@ -237,7 +252,7 @@ layout: null
         } else {
           setBadge("mail");
           titleEl.textContent = "Verify your email";
-          setSubtitle("We'll send a verification link to ", user.email, ". Click it, and this page will continue on its own.");
+          setSubtitle("You need to verify your email before you can use your account. We'll send a link to ", user.email, ". Click it, and this page will continue on its own.");
           sendText.textContent = "Send Verification Email";
           sendBtn.disabled = false;
           clearMsg();

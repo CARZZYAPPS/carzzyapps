@@ -16,6 +16,9 @@
 - Pages import `/auth/google.js`, `/auth/username.js`, `/auth/password-rules.js`, `/auth/leaderboards.js` and `/auth/name-filter.js` with a version tag (e.g. `/auth/google.js?v=2`) so browsers don't use a stale cached copy. When you change one of these files, bump the `?v=` number everywhere it's imported (including inside `google.js`).
 - To remove a name or photo from a Firebase profile, use `clearProfileFields` in `/auth/google.js`. `updateProfile(user, { displayName: null })` does not remove anything: the server treats null as "unchanged".
 
+## Email verification
+- An account can't be used until its email is verified; guests aren't affected. `nav-bar.js` (`needsVerifiedEmail`) sends unverified people to `/auth/verify-email/` from every page but the ones in `VERIFIED_NOT_REQUIRED`, and Crema Rush's `account.js` does the same after its own sign-in. The server enforces it: `canSave()` in `firestore.rules`, the same check in `database.rules.json`, and `isUnverified` (`worker/shared-session.js`) in Worker routes. Use them for any new save, room or route. Claiming a username stays allowed, because sign-up does it before the email is verified.
+
 ## Filtering names and pictures
 - Usernames and Football team/player names use the same word filter, `isInappropriate` in `/auth/name-filter.js`. Uploaded profile pictures (`POST /api/profile/photo`) and Football logos (`POST /api/football/logo`, Hockey's too) are checked by the same Workers AI picture check in `worker/picture-check.js` before they're uploaded to Cloudinary; add any new picture upload there too. In the word filter, `JOKES` are names blocked only as a whole ("first last"), because parts of them are real names; after adding words, check that no name in either game's `FIRST_NAMES`/`LAST_NAMES` gets blocked.
 
