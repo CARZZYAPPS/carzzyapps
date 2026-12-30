@@ -94,6 +94,10 @@ export const CAL = {
   arm: ["Uh oh. The arm's up. There's a penalty coming.", "Hang on, the ref's got his arm in the air."],
   penalty: ["{p}... |he's off to the box.| Two minutes for {pen:tripping/hooking/boarding/interference/charging/delay of game}.", "And they've got| {p}.| Two minutes for {pen:tripping/hooking/boarding/interference/charging/delay of game}.", "Oh, here we go. Penalty.| {p}.| Two minutes for {pen:tripping/hooking/boarding/interference/charging/delay of game}."],
   powerPlay: ["So here comes the power play.| {t}.", "{t}... |they've got the extra man."],
+  // the same lines, for a two-man advantage, when one penalty ends but not the other, and for four a side
+  powerPlayTwo: ["So here comes the power play.| {t}."],
+  extraMan: ["{t}... |they've got the extra man."],
+  killedFour: ["Penalty's over. They survived it."],
   killed: ["And they killed it off! We're back to even strength.", "Penalty's over. They survived it."],
   "!pulled": ["They've pulled the goalie! The net is empty!", "The goalie's coming out! Six skaters! Here we go!"],
 

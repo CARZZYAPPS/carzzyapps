@@ -344,3 +344,7 @@ html[data-device="touch"] .h-dial { right: 50%; transform: translateX(50%) scale
   [data-screen="garage"] #fs-btn, [data-screen="maps"] #fs-btn, [data-screen="results"] #fs-btn { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .h-big.in, .h-note.in, .p-num.up, .p-num.dn, #boot .curb { animation: none; } .map img, .btn { transition: none; } }
+
+/* Trips: the picture fades between places, and only it matters during a ride. */
+.h-fade { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.hud.riding .h-map, .hud.riding .h-dial, .hud.riding .touch, .hud.riding .h-wheel, .hud.riding .h-keys { visibility: hidden; }

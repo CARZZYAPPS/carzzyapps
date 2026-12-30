@@ -37,6 +37,14 @@ const REPLAY_FPS = 30, REPLAY_KEEP = 8 * REPLAY_FPS;
 const SLOWMO_FROM = ["net", "post", "above", "shooter", "ice"];   // where slow motion can be filmed from (setCamera in the renderer)
 const FAST = 4;                                          // how much faster time goes while your pro is on the bench
 
+// What to say when somebody comes out of the penalty box: it's only even once both teams have as many players.
+function penaltyOver({ us, them }, mine) {
+  const [a, b] = mine ? [us, them] : [them, us], sides = `${a} on ${b}`;
+  if (a === b) return a >= 5 ? [mine ? "BACK TO FULL STRENGTH" : "PENALTY OVER", ""] : ["EVEN STRENGTH", sides];
+  if (a > b) return [mine ? "POWER PLAY" : "STILL ON THE POWER PLAY", sides];
+  return [mine ? "STILL SHORT-HANDED" : "SHORT-HANDED", sides];
+}
+
 class App {
   constructor() {
     this.profile = loadProfile();
@@ -497,7 +505,7 @@ class App {
         case "faceoff": A.stopHorn(); break;
         case "drop": A.tap(); break;
         case "foWin": this.drawn = !!e.drawn?.[u]; break;      // said once somebody has the puck, below
-        case "boxOpen": B(mine(e) ? "BACK TO FULL STRENGTH" : "PENALTY OVER", "", "", 1.4); break;
+        case "boxOpen": B(...penaltyOver(e, mine(e)), "", 1.6); break;
         case "period": A.buzzer(); break;
         case "periodStart": B(M.isOT ? "OVERTIME" : `${M.periodName.toUpperCase()} PERIOD`, M.isOT ? "Next goal wins" : ""); break;
         case "shootout": B("SHOOTOUT", "Best of 3, then sudden death", "", 2.6); break;

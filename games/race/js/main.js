@@ -5,8 +5,7 @@ import { toast } from "../../sports/football/js/ui/dom.js";
 import { carById, diffById, mapById, payout } from "./engine/data.js";
 import { DT } from "./engine/physics.js";
 import { earn, myStats, owns, recordRace, wonBefore } from "./engine/profile.js";
-import { Race } from "./engine/race.js";
-import { Track } from "./engine/track.js";
+import { Race, makeTracks } from "./engine/race.js";
 import { Sound } from "./audio.js";
 import { Input } from "./input.js";
 import { Renderer, VIEWS } from "./render/renderer.js";
@@ -108,8 +107,8 @@ class App {
     this.screens.close();
     await nextFrame(); await nextFrame();
     try {
-      const track = (this.tracks[mapId] ||= new Track(map)), paint = p.cars[p.car].paint;
-      const race = new Race(track, { stats: myStats(p), carId: p.car, paint }, diffId, (Math.random() * 1e9) | 0);
+      const tracks = (this.tracks[mapId] ||= makeTracks(map)), paint = p.cars[p.car].paint;
+      const race = new Race(tracks, { stats: myStats(p), carId: p.car, paint }, diffId, (Math.random() * 1e9) | 0, map);
       race.banked = 0; race.diffId = diffId;
       this.renderer.startRace(race);
       this.race = race; this.racing = true; this.paused = false; this.acc = 0; this.doneAt = null; this.lamps = -1;
@@ -154,18 +153,20 @@ class App {
   }
 
   react(e) {
-    const r = this.race, me = r.me, R = this.renderer, S = this.sound, H = this.hud, near = (c) => Math.hypot(c.x - me.x, c.z - me.z);
+    const r = this.race, me = r.me, R = this.renderer, S = this.sound, H = this.hud, near = (c) => (c.track !== me.track || c.ride || me.ride ? Infinity : Math.hypot(c.x - me.x, c.z - me.z));
     switch (e.type) {
       case "count": S.count(); H.message(String(e.n), "count"); break;
       case "go": S.go(); H.message("Go!", "count go", 900); dispatchEvent(new CustomEvent("cz-xp-round-start", { detail: { game: "race" } })); break;
       case "coin": S.coin(e.streak, e.big); R.sparkle(e.coin); if (e.big) H.note(`+${e.worth} coins`, 1100); break;
       case "lap": S.lap(); H.message(e.last ? "Final lap" : `Lap ${e.lap}`, "", 1500); break;
       case "place": break;
+      case "ride": if (e.car === me) { S.land(0.6); S.boost(); H.message(""); H.note(""); H.place(true); } break;
+      case "drop": if (e.car === me) { S.boost(); H.place(false); H.message(r.leg.name || "", "", 2200); } break;
       case "pad": if (e.car === me) S.boost(); break;
       case "nitro": if (e.car === me) S.boost(); break;
       case "wall": { const d = near(e.car); if (d < 60) R.sparks(e.car, e.hard, e.side * 1); if (e.car === me) { S.scrape(e.hard); R.bump(0.15 + e.hard * 0.7); } break; }
       case "bump": { const mine = e.a === me || e.b === me; if (near(e.a) < 60) R.sparks({ ...e.a, x: (e.a.x + e.b.x) / 2, z: (e.a.z + e.b.z) / 2 }, e.hard * 0.5); if (mine) { S.hit(e.hard); R.bump(0.1 + e.hard * 0.5); } break; }
-      case "land": if (e.car === me && e.hard > 0.25) { S.land(e.hard); R.bump(e.hard * 0.5); } break;
+      case "land": if (e.car === me && e.air > 0.55) H.note(`${e.air.toFixed(1)}-second jump`, 1300); if (e.car === me && e.hard > 0.25) { S.land(e.hard); R.bump(e.hard * 0.5); } break;
       case "finish": this.finish(); break;
     }
   }
