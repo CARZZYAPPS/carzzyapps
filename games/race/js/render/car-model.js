@@ -320,9 +320,10 @@ function materials() {
   return shared;
 }
 
-function paintMaterial(color, { stripe, number }) {
-  const opts = { roughness: 0.34, metalness: 0.28, clearcoat: 1, clearcoatRoughness: 0.045 };
-  if (!stripe && number == null) return new THREE.MeshPhysicalMaterial({ ...opts, color });
+// paint: a color, or one of PAINTS or FINISHES in data.js.
+function paintMaterial(paint, { stripe, number }) {
+  const color = paint.color || paint, opts = { roughness: 0.34, metalness: 0.28, clearcoat: 1, clearcoatRoughness: 0.045, ...paint.shine };
+  if (paint.shift || (!stripe && number == null)) return new THREE.MeshPhysicalMaterial({ ...opts, color });
   const light = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l > 0.55 || /f5b800|e9edf2/i.test(color), ink = light ? "#14161a" : "#f4f6f8";
   const map = texture(256, 512, (g, w, h) => {
     g.fillStyle = color; g.fillRect(0, 0, w, h);
@@ -360,7 +361,7 @@ export class CarModel {
     this.root = new THREE.Group();          // stands on the road
     this.body = new THREE.Group();          // leans and dips on its springs
     this.root.add(this.body);
-    this.paint = paintMaterial(color, { stripe: I.stripe, number });
+    this.paint = paintMaterial(color, { stripe: I.stripe, number }); this.shift = !!color.shift;
     this.rear = new THREE.MeshStandardMaterial({ color: "#7a0d12", emissive: "#ff1a1a", emissiveIntensity: 0.6, roughness: 0.25 });
     const add = (geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = false; this.body.add(m); return m; };
     add(S.paint, this.paint); add(S.trim, mats.trim); add(S.front, mats.front, false); add(S.rear, this.rear, false);
@@ -387,7 +388,7 @@ export class CarModel {
     this.lean = 0; this.dip = 0;
     this.exhaust = { z: -(I.len || 4.8) / 2 - 0.1, y: id === "phantom" ? 0.5 : id === "dusty" ? 0.42 : 0.35 };
   }
-  setPaint(color) { this.paint.map?.dispose(); this.paint.dispose(); const I = this.shapes.info; this.paint = paintMaterial(color, { stripe: I.stripe }); this.body.children[0].material = this.paint; }
+  setPaint(color) { this.paint.map?.dispose(); this.paint.dispose(); const I = this.shapes.info; this.paint = paintMaterial(color, { stripe: I.stripe }); this.shift = !!color.shift; this.body.children[0].material = this.paint; }
   // speed: m/s. steer: -1..1, right is +. lean: g to the right. push: g forward.
   update(dt, { speed = 0, steer = 0, lean = 0, push = 0, brake = 0 }) {
     this.spin += (speed / this.shapes.info.wheel) * dt;
@@ -396,6 +397,7 @@ export class CarModel {
     this.lean += (lean - this.lean) * k; this.dip += (push - this.dip) * k;
     this.body.rotation.z = -clamp(this.lean, -1.6, 1.6) * 0.045;
     this.body.rotation.x = -clamp(this.dip, -1.6, 1.6) * 0.026;
+    if (this.shift) this.paint.color.setHSL((performance.now() / 5200) % 1, 0.85, 0.5);
     this.rear.emissiveIntensity = brake ? 3.4 : 0.6;
   }
   dispose() { this.paint.map?.dispose(); this.paint.dispose(); this.rear.dispose(); this.shadow?.geometry.dispose(); }

@@ -5,10 +5,10 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { clamp, lerp, rng, smooth, turn } from "../engine/util.js";
-import { paintById } from "../engine/data.js";
+import { flameById, glowById, paintById } from "../engine/data.js";
 import { CarModel } from "./car-model.js";
 import { World } from "./world.js";
-import { Coins, Flame, Marks, Pads, Particles } from "./effects.js";
+import { Coins, Flame, Marks, Pads, Particles, Under } from "./effects.js";
 import { dispose, glow, softBox, texture, tint } from "./build.js";
 import { makeSky, skyLight } from "./sky.js";
 import { Rides } from "./rides.js";
@@ -76,7 +76,8 @@ export class Renderer {
   render() { if (this.composer) this.composer.render(); else this.gl.render(this.scene, this.cam); }
 
   // ---------- Garage ----------
-  showGarage(carId, paintId) {
+  // look: { flame, glow }. burn: seconds to show the nitro for.
+  showGarage(carId, paintId, look = {}, burn = 0) {
     if (!this.garage) {
       this.clearRace();
       const g = (this.garage = new THREE.Group());
@@ -108,9 +109,10 @@ export class Renderer {
       if (this.bloom) Object.assign(this.bloom, { strength: 0.12, threshold: 1 });
       this.spin = 0.35;
     }
-    const key = carId + paintId;
+    if (burn) this.burn = burn;
+    const key = [carId, paintId, look.flame, look.glow].join();
     if (this.shown === key) return;
-    const color = paintById(paintId).color;
+    const color = paintById(paintId);
     if (this.shownCar?.id === carId) this.shownCar.model.setPaint(color);
     else {
       if (this.shownCar) { this.table.remove(this.shownCar.model.root); this.shownCar.model.dispose(); }
@@ -119,6 +121,9 @@ export class Renderer {
       this.shownCar = { id: carId, model };
       this.drop = 1;
     }
+    const S = this.shownCar;
+    if (S.flameId !== look.flame) { if (S.flame) { S.model.root.remove(S.flame.node); dispose(S.flame.node); } S.flameId = look.flame; S.flame = new Flame(S.model, flameById(look.flame)); S.flame.halo?.scale.setScalar(0.95); }
+    if (S.glowId !== look.glow) { S.under?.dispose(); S.glowId = look.glow; const g = glowById(look.glow); S.under = g.color ? new Under(S.model, g) : null; }
     this.shown = key;
   }
   dragGarage(dx) { if (this.table) { this.table.rotation.y += dx * 0.009; this.spin = dx * 0.25; this.held = 1.4; } }
@@ -132,7 +137,7 @@ export class Renderer {
     this.garageParts.rim.rotation.y = this.table.rotation.y;
     this.drop = Math.max(0, (this.drop || 0) - dt * 2.6);
     const m = this.shownCar?.model;
-    if (m) { m.root.position.y = this.drop ** 2 * 0.5; m.update(dt, { steer: 0.35 }); }
+    if (m) { m.root.position.y = this.drop ** 2 * 0.5; m.update(dt, { steer: 0.35 }); this.burn = Math.max(0, (this.burn || 0) - dt); this.shownCar.flame?.update(dt, this.burn > 0); this.shownCar.under?.update(true); }
     // the car sits beside the menu: to the right of it on wide screens, above it on tall ones
     const wide = this.w > this.h * 1.05, far = wide ? clamp(11.2 / Math.min(1.75, this.w / this.h) * 1.42, 8.4, 12.5) : clamp(8.6 / (this.w / this.h), 9, 15);
     this.cam.fov = 34; this.cam.position.set(0, wide ? 2.7 : 3.4, far); this.cam.lookAt(0, wide ? 0.72 : 0.7, 0);
@@ -163,9 +168,10 @@ export class Renderer {
     for (const o of this.items) this.stage.add(o.coins.node, o.pads.node);
     this.rides = race.legs.length > 1 ? new Rides(this, race) : null;
     this.stage.add(this.smoke.node, this.marks.node);
+    if (this.rides) this.stage.add(this.rides.lamp);
     this.models = race.cars.map((c, i) => {
-      const m = new CarModel(c.carId, paintById(c.paint).color, { number: c.me ? null : [7, 12, 23, 44, 58, 81][i] });
-      m.car = c; m.flame = new Flame(m); m.lastV = 0; m.leanTo = 0;
+      const m = new CarModel(c.carId, paintById(c.paint), { number: c.human ? null : [7, 12, 23, 44, 58, 81][i] }), under = glowById(c.look?.glow);
+      m.car = c; m.flame = new Flame(m, flameById(c.look?.flame)); m.under = under.color ? new Under(m, under) : null; m.lastV = 0; m.leanTo = 0;
       m.root.rotation.order = "YXZ";
       if (this.rides) { m.falls = [makeFall(false, paintById(c.paint).color), makeFall(true)]; for (const f of m.falls) m.root.add(f.node); }
       this.stage.add(m.root);
@@ -208,32 +214,34 @@ export class Renderer {
     if (!R) return;
     this.time += dt;
     const me = R.me, stop = dt === 0, riding = me.ride;
-    if (this.rides) { this.enter(this.rides.place()); this.rides.after(dt); }
+    if (this.rides) { this.enter(this.rides.place()); this.rides.move(); }
     const here = R.tracks[this.at];
     for (const m of this.models) {
       const c = m.car, p = c.prev || c, x = lerp(p.x, c.x, a), y = lerp(p.y, c.y, a), z = lerp(p.z, c.z, a), yaw = p.yaw + turn(p.yaw, c.yaw) * a;
       const along = Math.sin(yaw) * c.at.tx + Math.cos(yaw) * c.at.tz, across = -Math.sin(yaw) * -c.at.tz + -Math.cos(yaw) * c.at.tx;
-      // out of sight: in another place, or already well inside a plane or rocket
-      m.hide = c.track !== here || (c !== me && (c.ride ? c.ride.t > 0.6 : riding && riding.t > 1 && this.at === R.legs[me.leg].at)) || (riding && c === me && riding.t < 0);
-      if (m.hide && c !== me) { m.root.visible = false; m.root.position.set(0, -999, 0); m.x = m.z = 1e5; continue; }
+      // out of sight: in another place
+      const aboard = c.ride && this.rides?.seat(m, c, this.at);
+      m.hide = c.ride ? !aboard : c.track !== here;
+      if (m.hide) { m.root.visible = false; m.root.position.set(0, -999, 0); m.x = m.z = 1e5; m.lastV = 0; continue; }
+      if (aboard) { m.root.visible = true; if (m.falls) for (const f of m.falls) f.set(0); if (!stop) { m.update(dt, { speed: c.ride.in < 1 ? 20 * (1 - c.ride.in) : 0, steer: 0, brake: true }); m.flame.update(dt, false); } m.lastV = 0; continue; }
+      m.root.visible = true;
       const pitch = c.ground ? -Math.atan((c.at.slope + c.tilt) * along) : clamp(-c.vy * 0.022, -0.22, 0.2), roll = c.ground ? c.at.bank * along : 0;
       m.pitch = lerp(m.pitch ?? pitch, pitch, Math.min(1, dt * 14)); m.roll = lerp(m.roll ?? roll, roll, Math.min(1, dt * 14));
       m.root.position.set(x, y, z);
       m.root.rotation.set(m.pitch, yaw, m.roll);
-      if (c.ride && c !== me) { const f = Math.min(16, c.ride.t * 32), k = R.legs[c.leg].ride.deck; m.root.position.x += Math.sin(yaw) * f; m.root.position.z += Math.cos(yaw) * f; m.root.position.y = Math.max(y, c.at.y + k); }
       m.x = x; m.y = y; m.z = z; m.yaw = yaw;
-      if (m.falls) { const space = R.legs[c.leg - 1]?.kind === "rocket", k = c.fall ? smooth(0, 0.9, c.air) : 0; m.falls[0].set(space ? 0 : k); m.falls[1].set(space ? k : 0); }
+      if (m.falls) { const space = R.legs[c.leg - 1]?.kind === "rocket", k = c.fall ? smooth(0, 0.9, c.air) : 0; m.falls[0].set(space ? 0 : k); m.falls[1].set(space ? k : 0); if (k && c !== me && Math.hypot(x - this.cam.position.x, y + 4.8 - this.cam.position.y, z - this.cam.position.z) < 8) m.falls[0].node.visible = false; }     // (a parachute right in front of you would hide the road)
       if (!stop) {
         const push = clamp((c.speed - m.lastV) / Math.max(dt, 1 / 240) / 22, -1.6, 1.4); m.lastV = c.speed;
         const lean = -clamp(turn(p.yaw, c.yaw) * 120 * c.speed / 26, -1.5, 1.5);
         m.update(dt, { speed: c.speed, steer: c.drift ? clamp(-c.slide * 1.6, -1, 1) : c.steer, lean, push, brake: c.brake > 0 || (R.phase === "countdown") });
-        m.flame.update(dt, c.burning || c.pad > 0.4);
-        if (!c.ride) this.trail(m, dt);
+        m.flame.update(dt, c.burning || c.pad > 0.4); m.under?.update(c.ground);
+        this.trail(m, dt);
       }
     }
     if (!stop) this.smoke.update(dt);
     const M = this.models.find((m) => m.car === me);
-    if (riding) { this.rides.draw(M, dt, this.cam); M.root.visible = true; this.started = false; }
+    if (riding) { this.rides.draw(M, dt, this.cam); this.started = false; } else this.rides?.rest();
     this.fade = riding ? this.rides.fade : Math.max(0, this.fade - dt * 2.5);
     this.smoke.node.material.uniforms.scale.value = (this.h * this.ratio) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     this.coins.update(this.time, dt, M);
@@ -258,7 +266,7 @@ export class Renderer {
     m.puff = (m.puff || 0) + dt * (sliding || launch ? 44 : dirt ? 34 : 0);
     for (const s of [1, -1]) {
       const wx = m.x + fx * I.ax[1] + rx * s * I.tr, wz = m.z + fz * I.ax[1] + rz * s * I.tr, wy = m.y + 0.035 - s * I.tr * Math.tan(c.at.bank) + I.ax[1] * (c.at.slope + c.tilt);
-      this.marks.draw(c.name + s, wx, wy, wz, rx, rz, (sliding && !c.off) || launch || (c.brake > 0.6 && c.speed > 20 && c === this.race.me) ? clamp(Math.abs(c.slide) * 2.2 + 0.25, 0, 0.85) : 0);
+      this.marks.draw(c.id + "/" + s, wx, wy, wz, rx, rz, (sliding && !c.off) || launch || (c.brake > 0.6 && c.speed > 20 && c === this.race.me) ? clamp(Math.abs(c.slide) * 2.2 + 0.25, 0, 0.85) : 0);
       if (m.puff >= 1) {
         const color = dirt ? { canyon: "#c98552", palm: "#cdb98a", pine: "#8f8156", frost: "#ffffff", neon: "#6b6f80", moon: "#9b9995", island: "#cdb98a", cape: "#cdbf92" }[id] || "#bbb" : id === "frost" ? "#f2f8ff" : id === "neon" || id === "star" ? "#8d92ab" : "#dfe2e6";
         this.smoke.add({ x: wx + (Math.random() - 0.5) * 0.3, y: wy + 0.2, z: wz + (Math.random() - 0.5) * 0.3, vx: c.vx * 0.25 + (Math.random() - 0.5) * 2.4, vy: 0.8 + Math.random() * 1.2, vz: c.vz * 0.25 + (Math.random() - 0.5) * 2.4, size: dirt ? 1 : 0.8, grow: dirt ? 3.4 : 4.2, life: 0.55 + Math.random() * 0.5, alpha: dirt ? 0.5 : 0.34, color });
@@ -305,6 +313,14 @@ export class Renderer {
     for (const m of this.models) if (m !== M) m.root.visible = !m.hide && Math.hypot(m.x - this.eye.x, m.y + 0.7 - this.eye.y, m.z - this.eye.z) > 2.3;
     if (hood) this.cam.rotateZ(M.roll * 0.6);
     if (Math.abs(this.cam.fov - fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
+  }
+
+  // Where over a car its name goes on screen: [x, y, how clear], or null when it's out of sight.
+  spot(c) {
+    const m = this.models.find((q) => q.car === c);
+    if (!m || m.hide || !m.root.visible) return null;
+    const d = Math.hypot(m.x - this.cam.position.x, m.z - this.cam.position.z), v = this.tmp.set(m.x, m.y + 1.9, m.z).project(this.cam);
+    return d > 160 || v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1 ? null : [((v.x + 1) / 2) * this.w, ((1 - v.y) / 2) * this.h, smooth(160, 110, d).toFixed(2)];
   }
 
   // The picture on screen (for screenshots in tests).

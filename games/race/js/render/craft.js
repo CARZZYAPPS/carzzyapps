@@ -34,12 +34,13 @@ const paint = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughne
 
 export function makeCraft(kind) {
   const node = new THREE.Group(), deck = RIDES[kind].deck, list = [], solid = (g, c) => list.push(tint(g, c)), flames = [];
-  const flame = (x, y, z, r, len, back) => {
+  const boosts = [];       // the rocket's boosters, which come off on the way up
+  const flame = (x, y, z, r, len, back, on = node) => {
     const f = new THREE.Group();
     for (const [color, k] of [["#ff7a1c", 1], ["#ffe9a8", 0.55]]) { const g = new THREE.ConeGeometry(r * k, len * k, 18, 1, true).rotateX(Math.PI).translate(0, (-len * k) / 2, 0); f.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: kind === "ship" ? (k === 1 ? "#3d7bff" : "#cfe9ff") : color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))); }
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: kind === "ship" ? "#5b93ff" : "#ff9a3c", transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 })); halo.scale.setScalar(r * 6); f.add(halo);
     f.position.set(x, y, z); if (back) f.rotation.x = Math.PI / 2;
-    f.visible = false; node.add(f); flames.push(f);
+    f.visible = false; on.add(f); flames.push(f);
   };
   const sign = (text, w, h, back, ink, place, geo) => { const m = new THREE.Mesh(geo || new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: texture(1024, Math.round((1024 * h) / w), (g, W, H) => { g.fillStyle = back; g.fillRect(0, 0, W, H); words(g, text, W / 2, H / 2, W * 0.92, H * 0.86, ink); }), roughness: 0.5 })); place(m); node.add(m); };
   // the floor inside, and lamps
@@ -69,8 +70,10 @@ export function makeCraft(kind) {
     solid(upright(new THREE.CylinderGeometry(R - 0.1, R - 0.1, 0.3, 40).translate(0, 11.7, 0)), "#3a414b");
     solid(box(0.8, 9.6, 0.8, { p: [-5.5, 7, -5] }), "#ffcf24"); solid(box(0.8, 9.6, 0.8, { p: [5.5, 7, -5] }), "#ffcf24"); solid(box(11.8, 0.9, 0.9, { p: [0, 11.6, -5.1] }), "#ffcf24");
     for (const s of [1, -1]) {
-      for (const [y0, y1, r0, r1, c] of [[3, 56, 4.4, 4.4, "#f5f6f7"], [56, 64, 4.4, 0.4, "#f5f6f7"], [2, 3, 4.8, 4.8, "#1b1f26"], [30, 31.4, 4.45, 4.45, "#1b1f26"], [0.4, 3, 3.8, 2.4, "#4b535e"]]) solid(new THREE.CylinderGeometry(r1, r0, y1 - y0, 26).translate(s * 17.7, (y0 + y1) / 2, C), c);
-      flame(s * 17.7, 0.5, C, 3.6, 30);
+      const b = new THREE.Group(), parts = [];
+      for (const [y0, y1, r0, r1, c] of [[3, 56, 4.4, 4.4, "#f5f6f7"], [56, 64, 4.4, 0.4, "#f5f6f7"], [2, 3, 4.8, 4.8, "#1b1f26"], [30, 31.4, 4.45, 4.45, "#1b1f26"], [0.4, 3, 3.8, 2.4, "#4b535e"]]) parts.push(tint(new THREE.CylinderGeometry(r1, r0, y1 - y0, 26).translate(0, (y0 + y1) / 2, 0), c));
+      b.position.set(s * 17.7, 0, C); b.add(new THREE.Mesh(join(parts), paint())); b.children[0].castShadow = true; node.add(b); boosts.push({ b, s });
+      flame(0, 0.5, 0, 3.6, 30, false, b);
       const curve = new THREE.CylinderGeometry(R + 0.06, R + 0.06, 9, 24, 1, true, -0.62, 1.24);
       sign("HYPER SPACE", 16, 9, "#e07a2b", "#ffffff", (m) => { m.position.set(0, 34, C); m.rotation.y = s > 0 ? Math.PI : (3 * Math.PI) / 2; }, curve);
     }
@@ -95,6 +98,8 @@ export function makeCraft(kind) {
   node.add(door);
   return {
     node, kind, deck,
+    // seconds since the boosters let go (below 0: still on)
+    split: (t) => { for (const { b, s } of boosts) { const k = Math.max(0, t); b.position.set(s * (17.7 + 11 * k), -14 * k * k, 7); b.rotation.z = -s * 0.42 * k * k; b.children[1].visible &&= t < 0; } },
     door: (k) => { door.rotation.x = -slope + k * (Math.PI / 2 + slope - 0.02); },      // 0: down, 1: shut
     fire: (k) => { for (const f of flames) { f.visible = k > 0.02; f.scale.set(1, k * (0.85 + Math.random() * 0.3), 1); } },
   };

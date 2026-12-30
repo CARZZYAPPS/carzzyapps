@@ -67,7 +67,42 @@ export const PAINTS = [
   { id: "white", name: "White", color: "#e9edf2" },
   { id: "black", name: "Black", color: "#15181d" },
 ];
-export const paintById = (id) => PAINTS.find((p) => p.id === id) || PAINTS[0];
+
+// ---------- Style ----------
+// Only looks, for coins. level: the driver level it takes. gift: can't be bought. shine: how a finish differs from plain paint.
+export const FINISHES = [
+  { id: "candy", name: "Candy red", color: "#b0040f", price: 12000, shine: { metalness: 0.75, roughness: 0.22 } },
+  { id: "midnight", name: "Midnight", color: "#101d66", price: 15000, shine: { metalness: 0.85, roughness: 0.24 } },
+  { id: "pearl", name: "Pearl", color: "#efe9f7", price: 22000, shine: { iridescence: 1, iridescenceIOR: 1.6, metalness: 0.15 } },
+  { id: "chrome", name: "Chrome", color: "#eef2f6", price: 45000, level: 15, shine: { metalness: 1, roughness: 0.06 } },
+  { id: "gold", name: "Solid gold", color: "#ffb21f", price: 80000, level: 25, shine: { metalness: 1, roughness: 0.16 } },
+  { id: "prism", name: "Prism", color: "#ff4fa0", price: 160000, level: 50, shift: true, shine: { metalness: 0.7, roughness: 0.2 } },
+  { id: "sunrise", name: "Sunrise", color: "#ff6a3d", gift: "Finish all three daily challenges 7 days in a row", shine: { metalness: 0.65, roughness: 0.2, iridescence: 1, iridescenceIOR: 1.9 } },
+];
+// Nitro flames: outside and middle. (shift: goes through every color)
+export const FLAMES = [
+  { id: "blue", name: "Blue", colors: ["#2f7bff", "#9be8ff"], price: 0 },
+  { id: "orange", name: "Orange", colors: ["#ff6a1c", "#ffe08a"], price: 4000 },
+  { id: "green", name: "Green", colors: ["#18c653", "#c8ffb0"], price: 7000 },
+  { id: "pink", name: "Pink", colors: ["#ff2f92", "#ffc4e4"], price: 10000 },
+  { id: "violet", name: "Violet", colors: ["#7a2fff", "#d9b8ff"], price: 18000 },
+  { id: "white", name: "White hot", colors: ["#cfe4ff", "#ffffff"], price: 35000, level: 12 },
+  { id: "rainbow", name: "Rainbow", colors: ["#ff2f2f", "#ffffff"], price: 90000, level: 30, shift: true },
+];
+// Lights under the car.
+export const GLOWS = [
+  { id: "none", name: "None", color: null, price: 0 },
+  { id: "blue", name: "Blue", color: "#2f8bff", price: 6000 },
+  { id: "red", name: "Red", color: "#ff2a2a", price: 6000 },
+  { id: "green", name: "Green", color: "#1fe06a", price: 9000 },
+  { id: "purple", name: "Purple", color: "#a03bff", price: 14000 },
+  { id: "gold", name: "Gold", color: "#ffb31f", price: 28000, level: 10 },
+  { id: "rainbow", name: "Rainbow", color: "#ff2f2f", price: 110000, level: 40, shift: true },
+];
+export const paintById = (id) => PAINTS.find((p) => p.id === id) || FINISHES.find((p) => p.id === id) || PAINTS[0];
+export const flameById = (id) => FLAMES.find((p) => p.id === id) || FLAMES[0];
+export const glowById = (id) => GLOWS.find((p) => p.id === id) || GLOWS[0];
+export const STYLE = { paint: FINISHES, flame: FLAMES, glow: GLOWS };
 
 // ---------- Maps ----------
 // path: corners of the middle of the road as [x, z, height], in order, closed; the first two are on the start straight.
@@ -141,9 +176,9 @@ export const mapById = (id) => MAPS.find((m) => m.id === id) || MAPS[0];
 // drop: how high above the road you're let out, speed: going how fast, fall: the fastest you come down until you land.
 // deck: how high the floor is that you jump onto.
 export const RIDES = {
-  plane: { time: 6.2, cut: 3.8, drop: 46, speed: 36, fall: 12, deck: 2.2 },
-  rocket: { time: 7, cut: 4.8, drop: 34, speed: 38, fall: 9, deck: 3 },
-  ship: { time: 5.6, cut: 3.2, drop: 58, speed: 44, fall: 14, deck: 2.2 },
+  plane: { time: 12, cut: 8, drop: 46, speed: 36, fall: 12, deck: 2.2, rows: [17, 10.8, 4.6] },
+  rocket: { time: 15.4, cut: 11.4, drop: 34, speed: 38, fall: 9, deck: 3, rows: [12.6, 6.8, 1] },
+  ship: { time: 11.5, cut: 7.5, drop: 58, speed: 44, fall: 14, deck: 2.2, rows: [15.6, 9.5, 3.4] },
 };
 
 // ---------- Difficulty ----------
@@ -153,6 +188,7 @@ export const DIFFICULTIES = [
   { id: "easy", name: "Easy", rivals: -9, skill: 0.86, catchUp: 1.4, pay: 0.6 },
   { id: "normal", name: "Normal", rivals: 0, skill: 0.93, catchUp: 1, pay: 1 },
   { id: "hard", name: "Hard", rivals: 9, skill: 0.985, catchUp: 0.6, pay: 1.8 },
+  { id: "hyper", name: "Hyper", rivals: 12, skill: 0.984, catchUp: 0.5, pay: 2 },       // endless: see hyperDiff in goals.js
 ];
 export const diffById = (id) => DIFFICULTIES.find((d) => d.id === id) || DIFFICULTIES[1];
 
@@ -163,9 +199,9 @@ export const PRIZES = [500, 330, 220, 150, 100, 70];    // by finishing place, t
 export const DRIFT_COINS = 8;                           // for each second of drifting, times the map's pay
 export const FIRST_WIN = 500;                           // the first win on a map, times the map's pay
 
-// What a finished race pays. picked is the coins already picked up on the road.
-export function payout(map, diff, { place, picked, driftTime, firstWin }) {
-  const prize = Math.round(PRIZES[place - 1] * map.pay * diff.pay), drift = Math.round(driftTime * DRIFT_COINS * map.pay);
+// What a finished race pays. picked is the coins already picked up on the road, racers how many were in it (fewer pay less).
+export function payout(map, diff, { place, picked, driftTime, firstWin, racers = 6 }) {
+  const prize = Math.round(PRIZES[place - 1] * map.pay * diff.pay * (racers < 6 ? 0.4 + racers * 0.1 : 1)), drift = Math.round(driftTime * DRIFT_COINS * map.pay);
   const first = firstWin ? Math.round(FIRST_WIN * map.pay) : 0;
   return { picked, prize, drift, first, total: picked + prize + drift + first };
 }

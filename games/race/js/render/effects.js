@@ -126,17 +126,31 @@ export class Pads {
 // The flame behind a car on nitro.
 let flameGeo = null;
 export class Flame {
-  constructor(model) {
+  constructor(model, look = { colors: ["#2f7bff", "#9be8ff"] }) {
     flameGeo ||= new THREE.ConeGeometry(0.17, 1.5, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.75);
     this.node = new THREE.Group();
-    this.parts = [["#2f7bff", 1], ["#9be8ff", 0.55]].map(([color, s]) => { const m = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); m.scale.set(s, s, s); return m; });
-    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: "#4aa3ff", transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7 })); this.halo.scale.setScalar(1.9);
+    this.parts = [[look.colors[0], 1], [look.colors[1], 0.55]].map(([color, s]) => { const m = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); m.scale.set(s, s, s); return m; });
+    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: look.colors[0], transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7 })); this.halo.scale.setScalar(1.9);
     this.pairs = [-0.3, 0.3].map((x) => { const g = new THREE.Group(); g.position.x = x; g.add(...this.parts.map((p) => p.clone())); return g; });
     this.node.add(...this.pairs, this.halo);
     this.node.position.set(0, model.exhaust.y, model.exhaust.z);
     this.node.visible = false;
-    this.k = 0;
+    this.k = 0; this.shift = look.shift && [this.parts[0].material, this.halo.material];
     model.root.add(this.node);
   }
-  update(dt, on) { this.k += ((on ? 1 : 0) - this.k) * Math.min(1, dt * 12); this.node.visible = this.k > 0.03; if (this.node.visible) { for (const g of this.pairs) g.scale.set(this.k, this.k, this.k * (0.8 + Math.random() * 0.5)); this.halo.material.opacity = this.k * (0.55 + Math.random() * 0.2); } }
+  update(dt, on) { this.k += ((on ? 1 : 0) - this.k) * Math.min(1, dt * 12); this.node.visible = this.k > 0.03; if (this.node.visible) { if (this.shift) for (const m of this.shift) m.color.setHSL((performance.now() / 700) % 1, 1, 0.55); for (const g of this.pairs) g.scale.set(this.k, this.k, this.k * (0.8 + Math.random() * 0.5)); this.halo.material.opacity = this.k * (0.55 + Math.random() * 0.2); } }
+}
+
+// Light under a car, on the road.
+let underGeo = null;
+export class Under {
+  constructor(model, look) {
+    underGeo ||= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.mat = new THREE.MeshBasicMaterial({ map: glow(), color: look.color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    this.node = new THREE.Mesh(underGeo, this.mat); this.node.scale.set(4.4, 1, 7.4); this.node.position.y = 0.05; this.node.renderOrder = 2;
+    this.shift = look.shift;
+    model.root.add(this.node);
+  }
+  update(on) { this.node.visible = on; if (this.shift) this.mat.color.setHSL((performance.now() / 3600) % 1, 1, 0.55); }
+  dispose() { this.node.removeFromParent(); this.mat.dispose(); }
 }

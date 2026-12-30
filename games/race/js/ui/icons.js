@@ -15,6 +15,9 @@ const PATHS = {
   tires: [STROKE, '<circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="2.9"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6"/>'],
   tank: [STROKE, '<path d="M5.4 5.4h5.2v7a1.8 1.8 0 01-1.8 1.8H7.2a1.8 1.8 0 01-1.8-1.8zM6.8 5.4V3.6h2.4v1.8M6 2.2h4M5.4 9.2h5.2"/>'],
   reset: [STROKE, '<path d="M3 8a5 5 0 105-5H5.5M7 1.2L5.2 3 7 4.8"/>'], camera: [STROKE, '<path d="M2 5.5h2.5L6 3.5h4l1.5 2H14v7.5H2z"/><circle cx="8" cy="9" r="2.3"/>'],
+  medal: [STROKE, '<circle cx="8" cy="10" r="3.8"/><path d="M5.6 7L3.6 1.8h3L8 5l1.4-3.2h3L10.4 7"/>'], people: [STROKE, '<circle cx="5.8" cy="5.4" r="2.4"/><path d="M1.6 13c.2-2.6 1.9-4 4.2-4s4 1.4 4.2 4M10.6 3.2a2.4 2.4 0 010 4.4M12 9.4c1.5.5 2.3 1.7 2.4 3.6"/>'],
+  crown: [FILL, '<path d="M2 4.5l3 2.6L8 2.6l3 4.5 3-2.6-1.2 8.3H3.2z"/>'], day: [STROKE, '<rect x="2.4" y="3.4" width="11.2" height="10" rx="1.4"/><path d="M2.4 6.6h11.2M5.4 1.9v2.6M10.6 1.9v2.6M5.6 10l1.7 1.6 3-3"/>'],
+  copy: [STROKE, '<rect x="5.5" y="5.5" width="8" height="8" rx="1.3"/><path d="M10.5 5.5V3.8a1.3 1.3 0 00-1.3-1.3H3.8a1.3 1.3 0 00-1.3 1.3v5.4a1.3 1.3 0 001.3 1.3h1.7"/>'], star: [FILL, '<path d="M8 1.6l1.9 4.2 4.5.5-3.3 3 .9 4.5L8 11.6l-4 2.2.9-4.5-3.3-3 4.5-.5z"/>'],
   drift: [STROKE, '<path d="M3 13c5 0 8.5-2 8.5-6.4V3.4M8.8 6l2.7-2.8L14.2 6"/><path d="M2 9.4c2.4 0 4-.7 4.8-2"/>'],
 };
 export function svg(name) {
