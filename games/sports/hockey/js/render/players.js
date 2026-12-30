@@ -122,6 +122,8 @@ const ankle = V(), t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f
 const UPPER = 0.33, FORE = 0.36, FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 // which way an elbow points: out, down and back, or for his top hand well out. OVER: his top hand comes over the stick from above, so the back of the glove faces forward. BLOCK and FRONT: the same for a goalie's blocker hand
 const OUT = [0.75, -0.55, -0.5], BACK = [0.8, 0, -0.6], BLOCK = [0.2, -0.6, -1], FRONT = [-1, 0, -0.3], OVER = [-0.8, 0.6, 0], SLANT = 0.55;
+// how he goes with a deke to his stick's side, or across his body, so both hands reach the stick: the stick's end sideways, down and forward, then his twist, side lean and forward lean
+const DEKE_OUT = [0.4, 0, 0.24, 0.25, 0.5, 0.26], DEKE_ACROSS = [-0.17, 0.09, -0.12, 0.67, -0.07, 0.14];
 const ON_BLADE = 0.17, AHEAD = 0.075;      // where the puck sits on the blade: from the heel, and in front of it
 const GET_UP = 0.95;      // seconds it takes to get back up, at the end of being down
 const THIGH = 0.45, SHIN = 0.49 - ANKLE;
@@ -263,7 +265,7 @@ export class PlayerModel {
     const stay = S ? 1 - S.u : 1;      // a shot takes over from this as he draws the stick back
     if (two) { const over = Math.min(1, Math.max(0, -cut * hand)), c = (1 - this.brake) * (1 - over) * stay; if (S) P.twist = P.roll = 0; P.twist -= hand * 0.55 * over; butt.x += hand * 0.12 * over; butt.z += 0.1 * over; P.pitch += 0.12 * over + (0.25 - Math.min(1, sp / 8) * 0.11 + (fwd < -1 ? 0.14 : 0)) * stay; P.twist -= hand * 0.36 * c; P.roll -= hand * 0.2 * c; P.headX -= 0.06 * stay; P.headZ = hand * 0.08 * stay; }
     P.free = !has && !S && !b.act && b.wind < 0 && !b.ot && !cut && w > 0.55 && sp > 4.5 && this.brake < 0.2 ? 1 : 0; P.pump = -0.3 + hand * s * w * 0.95;
-    if (cut) { blade.x += cut * DEKE_REACH; butt.x += cut * 0.22; P.twist += cut * 0.15; }      // a deke is all stick: he keeps skating as he was
+    if (cut) { blade.x += cut * DEKE_REACH; const c = Math.abs(cut), D = cut * hand > 0 ? DEKE_OUT : DEKE_ACROSS; butt.x += cut * D[0]; butt.y -= c * D[1]; butt.z += c * D[2]; P.twist += cut * D[3]; P.roll -= cut * D[4]; P.pitch += c * D[5]; }      // a deke is all stick: he keeps skating as he was, leaning and reaching out after it
     const a = b.act, k = a ? a.t : 0;
     let quick = 14;
     const foot = (blade, L1) => { if ((hand > 0) === blade) L = L1; else R = L1; };      // the leg on the blade's side, or the other
