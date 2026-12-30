@@ -123,6 +123,7 @@ export function stepCar(c, input, track, dt, events) {
     else { c.vy = lerp(c.vy, clamp(rise, -30, 30), 0.3); c.y = floor; }
   } else {
     c.air += dt;
+    if (c.fall) { const k = Math.hypot(c.vx, c.vz); if (k > 27) { c.vx *= 1 - (9 * dt) / k; c.vz *= 1 - (9 * dt) / k; } }     // a parachute slows him down
     c.vy -= g * dt; if (c.fall) c.vy = Math.max(c.vy, -c.fall);       // hanging from a parachute, or on thrusters
     c.y += c.vy * dt;
     if (c.y <= floor) { events?.push({ type: "land", car: c, hard: clamp(-c.vy / 14, 0, 1), air: c.fall ? 0 : c.air, dropped: !!c.fall }); c.fall = 0; c.y = floor; c.ground = true; c.vy = 0; }
@@ -151,11 +152,14 @@ export function bumpCars(all, events) {
           if (l >= R * 2 || l < 1e-5) continue;
           nx /= l; nz /= l;
           const push = (R * 2 - l) / 2;
-          a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
+          // (a car driven somewhere else isn't pushed here: its owner's game does that, and this one gives way)
+          const ka = a.net ? 0 : b.net ? 1.6 : 1, kb = b.net ? 0 : a.net ? 1.6 : 1;
+          a.x -= nx * push * ka; a.z -= nz * push * ka; b.x += nx * push * kb; b.z += nz * push * kb;
           const rel = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
           if (rel <= 0) continue;
           const q = rel * 0.62;
-          a.vx -= nx * q; a.vz -= nz * q; b.vx += nx * q; b.vz += nz * q;
+          if (!a.net) { a.vx -= nx * q; a.vz -= nz * q; }
+          if (!b.net) { b.vx += nx * q; b.vz += nz * q; }
           if (rel > 2) events?.push({ type: "bump", a, b, hard: clamp(rel / 16, 0, 1) });
         }
       }
