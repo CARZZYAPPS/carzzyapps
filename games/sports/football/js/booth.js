@@ -172,7 +172,7 @@ export class Booth {
 
   club(t) {
     const name = this.clubName(t);
-    return { cap: name, say: this.recordedClubs.get(plainClub(name)) || name };
+    return { cap: name.replace(/^the\s+(?=\S)/i, ""), say: this.recordedClubs.get(plainClub(name)) || name };
   }
 
   // A line: one of the wordings for each key, one after the other. A wording comes back only
