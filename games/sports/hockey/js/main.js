@@ -37,6 +37,14 @@ const REPLAY_FPS = 30, REPLAY_KEEP = 8 * REPLAY_FPS;
 const SLOWMO_FROM = ["net", "post", "above", "shooter", "ice"];   // where slow motion can be filmed from (setCamera in the renderer)
 const FAST = 4;                                          // how much faster time goes while your pro is on the bench
 
+// What to say when somebody comes out of the penalty box: it's only even once both teams have as many players.
+function penaltyOver({ us, them }, mine) {
+  const [a, b] = mine ? [us, them] : [them, us], sides = `${a} on ${b}`;
+  if (a === b) return a >= 5 ? [mine ? "BACK TO FULL STRENGTH" : "PENALTY OVER", ""] : ["EVEN STRENGTH", sides];
+  if (a > b) return [mine ? "POWER PLAY" : "STILL ON THE POWER PLAY", sides];
+  return [mine ? "STILL SHORT-HANDED" : "SHORT-HANDED", sides];
+}
+
 class App {
   constructor() {
     this.profile = loadProfile();
@@ -193,7 +201,7 @@ class App {
     this.profile.tutorial = { ...this.profile.tutorial, [id]: true };
     saveProfile(this.profile);
     this.paused = true;
-    this.hud.showModal("LESSON COMPLETE", next ? `You finished ${LESSONS[i].title}.` : "That's every lesson. You're ready for a real game!", [
+    this.hud.showModal("Lesson complete", next ? `You finished ${LESSONS[i].title}.` : "That's every lesson. You're ready for a real game!", [
       next && { label: "Next lesson", sub: next.title, fn: () => this.startTutorial(next.id) }, { label: "Keep practicing", fn: () => this.resume() }, { label: "All lessons", fn: () => this.quitGame() },
     ].filter(Boolean), { onEsc: () => this.resume() });
   }
@@ -351,18 +359,18 @@ class App {
   resume() { this.paused = false; this.hud.closeOverlay(); this.input.clear(); this.presses.clear(); }
   pauseMenu() {
     const M = this.match, c = this.gameCfg, season = c.mode === "season";
-    this.hud.showModal("PAUSED", h("div", { class: "center muted" }, `${M.teams[1].abbr} ${M.score[1]} – ${M.teams[0].abbr} ${M.score[0]} · ${M.periodName}${M.so ? "" : " " + fmtClock(M.clock)}`,
+    this.hud.showModal("Paused", h("div", { class: "center muted" }, `${M.teams[1].abbr} ${M.score[1]} – ${M.teams[0].abbr} ${M.score[0]} · ${M.periodName}${M.so ? "" : " " + fmtClock(M.clock)}`,
       this.online ? h("div", { class: "small", style: { marginTop: "6px" } }, "Online game: the clock keeps running while this menu is open.") : null), [
       { label: "Resume", fn: () => this.resume() },
-      { label: "Game stats", fn: () => this.subMenu("GAME STATS", this.screens.boxScore(M), 820) },
-      { label: "Controls", fn: () => this.subMenu("CONTROLS", this.screens.helpContent(), 980) },
-      { label: "Settings", fn: () => this.subMenu("SETTINGS", this.screens.settingsPanel(), 880) },
+      { label: "Game stats", fn: () => this.subMenu("Game stats", this.screens.boxScore(M), 820) },
+      { label: "Controls", fn: () => this.subMenu("Controls", this.screens.helpContent(), 980) },
+      { label: "Settings", fn: () => this.subMenu("Settings", this.screens.settingsPanel(), 880) },
       this.online ? { label: "Leave game", sub: "Ends the game for both of you", fn: () => this.quitGame() }
         : { label: season ? "Save and quit" : c.mode === "tutorial" ? "Quit lesson" : "Quit to menu", sub: season ? "Continue this game another time" : "", fn: () => this.quitGame() },
     ], { onEsc: () => this.resume() });
   }
   subMenu(title, body, wide) { this.hud.showModal(title, body, [{ label: "Back", fn: () => this.pauseMenu() }], { wide, onEsc: () => this.pauseMenu() }); }
-  showHelp() { if (!this.paused) { this.pause(); } this.subMenu("CONTROLS", this.screens.helpContent(), 980); }
+  showHelp() { if (!this.paused) { this.pause(); } this.subMenu("Controls", this.screens.helpContent(), 980); }
   cycleCamera() {
     const st = this.settings, i = CAMERAS.findIndex((c) => c.id === st.camera), c = CAMERAS[(i + 1) % CAMERAS.length];
     st.camera = c.id; saveProfile(this.profile);
@@ -386,7 +394,7 @@ class App {
     const shots = findShots(this.tape), scorer = goal ? this.tape[at - 1].puck.shot?.i ?? this.tape[at].puck.shot?.i : -1;
     const hit = shots.filter((s) => s.i <= (goal ? at : to) && (goal ? s.n === scorer && at - s.i < 60 : to - s.i < 4 * REPLAY_FPS)).pop();
     const clips = [{ f: Math.max(0, to - (goal ? 3.2 : 5) * REPLAY_FPS), to, speed: 1, from: "wide", end }];
-    if (hit) clips.push({ f: Math.max(0, hit.f - 0.44 * REPLAY_FPS), to: Math.min(to, hit.f + 0.22 * REPLAY_FPS), closeUp: hit.f, speed: 0.3, from: "stick", end, by: hit.n, cam: closeUpFrom(hit, this.tape), slow: true });
+    if (hit) clips.push({ f: Math.max(0, hit.f - 0.44 * REPLAY_FPS), to: Math.min(to, hit.f + 0.13 * REPLAY_FPS), closeUp: hit.f, speed: 0.3, from: "stick", end, by: hit.n, cam: closeUpFrom(hit, this.tape), slow: true });
     if (goal) {
       let shot = at - 1;
       while (shot > 0 && at - shot < 45 && this.tape[shot].puck.shot) shot--;
@@ -497,7 +505,7 @@ class App {
         case "faceoff": A.stopHorn(); break;
         case "drop": A.tap(); break;
         case "foWin": this.drawn = !!e.drawn?.[u]; break;      // said once somebody has the puck, below
-        case "boxOpen": B(mine(e) ? "BACK TO FULL STRENGTH" : "PENALTY OVER", "", "", 1.4); break;
+        case "boxOpen": B(...penaltyOver(e, mine(e)), "", 1.6); break;
         case "period": A.buzzer(); break;
         case "periodStart": B(M.isOT ? "OVERTIME" : `${M.periodName.toUpperCase()} PERIOD`, M.isOT ? "Next goal wins" : ""); break;
         case "shootout": B("SHOOTOUT", "Best of 3, then sudden death", "", 2.6); break;

@@ -25,9 +25,9 @@ export class Hud {
     S.tankFill = h("i");
     dial.append((S.tank = h("div", { class: "h-tank", title: "Nitro" }, icon("bolt"), h("div", { class: "h-bar" }, S.tankFill))));
     this.el = h("div", { class: "hud" },
-      h("div", { class: "h-left" }, h("div", { class: "h-place" }, bit("place", "p-num"), h("small", null, "of 6")), h("div", { class: "h-lap" }, "Lap ", (S.lap = h("b"))), (S.time = h("div", { class: "h-time" }))),
+      h("div", { class: "h-left" }, h("div", { class: "h-place" }, bit("place", "p-num"), (S.of = h("small", null, "of 6"))), h("div", { class: "h-lap" }, (S.lapWord = h("span", null, "Lap")), " ", (S.lap = h("b"))), (S.time = h("div", { class: "h-time" }))),
       h("div", { class: "h-right" }, h("div", { class: "h-row" }, h("div", { class: "h-coins" }, icon("coin"), (S.coins = h("b", null, "0"))), h("button", { type: "button", class: "h-pause", "aria-label": "Pause", on: { click: (e) => { e.currentTarget.blur(); app.pause(); } } }, icon("pause"))), S.map),
-      dial, bit("big", "h-big"), bit("note", "h-note"), (S.warn = h("button", { type: "button", class: "h-warn", on: { click: (e) => { e.currentTarget.blur(); app.race?.reset(); } } })), (S.wheel = h("div", { class: "h-wheel", "aria-hidden": "true" }, (S.knob = h("i")))), bit("keys", "h-keys"), this.buildTouch());
+      (S.tags = h("div", { class: "h-tags", "aria-hidden": "true" })), dial, (S.fade = h("div", { class: "h-fade" })), bit("big", "h-big"), bit("note", "h-note"), (S.warn = h("button", { type: "button", class: "h-warn", on: { click: (e) => { e.currentTarget.blur(); app.race?.reset(); } } })), (S.wheel = h("div", { class: "h-wheel", "aria-hidden": "true" }, (S.knob = h("i")))), bit("keys", "h-keys"), bit("aboard", "h-aboard"), (S.skip = h("button", { type: "button", class: "h-skip", hidden: true, on: { click: (e) => { e.currentTarget.blur(); app.skip(); } } })), this.buildTouch());
     S.big.setAttribute("aria-live", "polite");
   }
 
@@ -68,8 +68,23 @@ export class Hud {
   }
 
   start(race) {
-    const T = race.track;
     this.race = race; this.last = {};
+    this.$.lapWord.textContent = race.legs.length > 1 ? "Part" : "Lap";
+    this.place(false);
+    this.$.of.textContent = `of ${race.cars.length}`; this.$.skip.hidden = true;
+    this.message(""); this.note(""); this.$.warn.textContent = ""; this.$.coins.textContent = "0";
+    this.setTouch();
+    this.showKeys(this.app.profile.races < 2);
+    // names of the people you race with, over their cars
+    this.tags = new Map(race.online ? race.cars.filter((c) => c.human && !c.me).map((c) => [c, h("div", { class: "h-tag" }, c.name)]) : []);
+    mount(this.$.tags, ...this.tags.values());
+  }
+  // Where the race is now. riding: in the plane or rocket, when only the picture matters.
+  place(riding) {
+    this.el.classList.toggle("riding", riding);
+    this.aboard(null);
+    if (riding) return;
+    const T = this.race.track;
     // the whole track, drawn once
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < T.n; i++) { x0 = Math.min(x0, T.x[i]); x1 = Math.max(x1, T.x[i]); z0 = Math.min(z0, T.z[i]); z1 = Math.max(z1, T.z[i]); }
@@ -79,10 +94,7 @@ export class Hud {
     const g = c.getContext("2d"); g.lineJoin = "round";
     g.beginPath(); for (let i = 0; i < T.n; i += 3) g[i ? "lineTo" : "moveTo"](...this.at(T.x[i], T.z[i])); g.closePath();
     g.strokeStyle = "rgba(0,0,0,.55)"; g.lineWidth = 17; g.stroke(); g.strokeStyle = "#e9edf2"; g.lineWidth = 9; g.stroke();
-    const p = T.point(0, 0), [sx, sz] = this.at(p.x, p.z); g.save(); g.translate(sx, sz); g.rotate(-p.yaw); g.fillStyle = "#d8321f"; g.fillRect(-12, -3, 24, 6); g.restore();
-    this.message(""); this.note(""); this.$.warn.textContent = ""; this.$.coins.textContent = "0";
-    this.setTouch();
-    this.showKeys(this.app.profile.races < 2);
+    const L = this.race.legs, end = L.length > 1 && this.race.leg.ride ? this.race.leg.to : 0, p = T.point(end, 0), [sx, sz] = this.at(p.x, p.z); g.save(); g.translate(sx, sz); g.rotate(-p.yaw); g.fillStyle = "#d8321f"; g.fillRect(-12, -3, 24, 6); g.restore();
   }
   showKeys(on) {
     const k = (t) => h("kbd", null, t), d = this.app.input.device, row = (keys, what) => h("div", null, h("span", null, keys), what);
@@ -97,20 +109,38 @@ export class Hud {
   message(text, cls = "", ms = 0) { const b = this.$.big; b.textContent = text; b.className = "h-big " + cls; clearTimeout(this.bigT); if (text) { void b.offsetWidth; b.classList.add("in"); } if (ms) this.bigT = setTimeout(() => { b.textContent = ""; b.className = "h-big"; }, ms); }
   note(text, ms = 1500) { const n = this.$.note; n.textContent = text; n.classList.remove("in"); clearTimeout(this.noteT); if (!text) return; void n.offsetWidth; n.classList.add("in"); this.noteT = setTimeout(() => { n.textContent = ""; n.classList.remove("in"); }, ms); }
 
+  // Who's aboard while a ride waits: a dot for everyone, in their color once they're in.
+  aboard(leg) {
+    const el = this.$.aboard, R = this.race, key = leg ? leg.aboard.map((c) => c.id).join() : "";
+    if (this.last.aboard === key) return;
+    this.last.aboard = key;
+    if (!leg) { mount(el); return; }
+    const out = R.missing(leg), n = out.length;
+    mount(el, h("div", { class: "a-dots", "aria-hidden": "true" }, [...leg.aboard, ...out].map((c, i) => h("i", i < leg.aboard.length ? { style: { background: paintById(c.paint).color }, class: "in" } : null))), h("span", null, n === 0 ? "Everyone's aboard" : n === 1 ? `Waiting for ${out[0].name}` : `Waiting for ${n} more`));
+  }
+
   // how: the controls being held
   update(how) {
     const R = this.race, m = R.me, S = this.$, L = this.last, set = (k, v, el = S[k]) => { if (L[k] !== v) { L[k] = v; el.textContent = v; } };
     if (L.pl !== R.place) { const up = R.place < L.pl; L.pl = R.place; const n = nth(R.place); mount(S.place, String(R.place), h("sup", null, n.slice(String(R.place).length))); S.place.classList.remove("up", "dn"); void S.place.offsetWidth; if (R.phase === "racing" && R.t > 1) S.place.classList.add(up ? "up" : "dn"); }
-    set("lap", `${R.lap}/${R.laps}`); set("time", clock(R.t));
+    set("lap", R.legs.length > 1 ? `${m.leg + 1}/${R.legs.length}` : `${R.lap}/${R.laps}`); set("time", clock(R.clock));
     set("coins", num(R.picked));
     set("speed", String(Math.max(0, Math.round(Math.abs(m.speed) * MPH))));
     const f = clamp(Math.abs(m.speed) / (m.phys.top * 1.25), 0, 1); S.arc.setAttribute("stroke-dasharray", `${(ARC * f).toFixed(1)} 999`);
     S.arc.classList.toggle("hot", m.burning || m.pad > 0.2);
     S.tankFill.style.transform = `scaleX(${m.nitro.toFixed(3)})`; S.tank.classList.toggle("full", m.nitro > 0.98); S.tank.classList.toggle("burn", m.burning);
-    const touch = this.app.input.device === "touch";
+    const fade = this.app.renderer.fade || 0; if (L.fade !== fade) { L.fade = fade; S.fade.style.opacity = fade.toFixed(2); S.fade.style.background = R.map.id === "airport" ? "#eef6fb" : "#05060a"; }
+    for (const [c, el] of this.tags) {
+      const q = m.ride || c.ride ? null : this.app.renderer.spot(c), show = q ? `translate(${q[0].toFixed(0)}px, ${q[1].toFixed(0)}px) translate(-50%, -100%)` : "";
+      el.hidden = !show; if (show) { el.style.transform = show; el.style.opacity = q[2]; }
+    }
+    const touch = this.app.input.device === "touch", leg = m.ride && R.legs[m.leg];
+    if (leg && leg.off == null && m.ride.in > 0.9) this.aboard(leg);
+    const skip = leg && !R.online && m.ride.in > 1 && (leg.off ?? 0) < leg.ride.time - 2.6 ? { touch: "Skip", mouse: "Skip (right click)", pad: "Skip (A)", keys: "Skip (Space)" }[this.app.input.device] : "";
+    if (L.skip !== skip) { L.skip = skip; S.skip.hidden = !skip; S.skip.textContent = skip; }
     S.knob.style.transform = `translateX(${(how.steer * 50).toFixed(1)}px)`;
-    set("warn", R.phase !== "racing" ? "" : R.wrong > 0.8 ? "Wrong way" : R.stuck > 2.5 && R.t > 4 ? (touch ? "Stuck? Tap here to get back on the road" : "Stuck? Press R or click here") : "");
+    set("warn", R.phase !== "racing" || m.ride || m.fall ? "" : R.wrong > 0.8 ? "Wrong way" : R.stuck > 2.5 && R.t > 4 ? (touch ? "Stuck? Tap here to get back on the road" : "Stuck? Press R or click here") : "");
     const g = S.map.getContext("2d"); g.clearRect(0, 0, 300, 300); g.drawImage(this.base, 0, 0);
-    for (const c of [...R.cars].reverse().sort((a, b) => (a.me ? 1 : 0) - (b.me ? 1 : 0))) { const [x, y] = this.at(c.x, c.z); g.beginPath(); g.arc(x, y, c.me ? 12 : 8.5, 0, 7); g.fillStyle = paintById(c.paint).color; g.fill(); g.lineWidth = c.me ? 5 : 2.5; g.strokeStyle = c.me ? "#ffffff" : "rgba(0,0,0,.7)"; g.stroke(); }
+    for (const c of R.cars.filter((c) => c.track === m.track && !c.ride).reverse().sort((a, b) => (a.me ? 1 : 0) - (b.me ? 1 : 0))) { const [x, y] = this.at(c.x, c.z); g.beginPath(); g.arc(x, y, c.me ? 12 : 8.5, 0, 7); g.fillStyle = paintById(c.paint).color; g.fill(); g.lineWidth = c.me ? 5 : 2.5; g.strokeStyle = c.me ? "#ffffff" : "rgba(0,0,0,.7)"; g.stroke(); }
   }
 }

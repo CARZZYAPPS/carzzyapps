@@ -70,9 +70,9 @@ export class Ground {
   isInside(x, z) { const i = clamp(Math.round((x - this.x0) / this.cell), 0, this.nx - 1), j = clamp(Math.round((z - this.z0) / this.cell), 0, this.nz - 1); return !!this.in[j * this.nx + i]; }
 }
 
-// A strip that follows the road. profile: [d, h] points from left to right (h: above the road at that d). Each stretch between two
+// A strip that follows the road. profile: [d, h] points from left to right (h: above the road at that d). hug: keep to the barriers where they come closer. Each stretch between two
 // points is its own surface, so edges stay crisp. from/to: samples to cover (all around without them). v: meters per texture repeat.
-export function strip(track, profile, { from = 0, to = track.n, v = 8, color, lift } = {}) {
+export function strip(track, profile, { from = 0, to = track.n, v = 8, color, lift, hug } = {}) {
   const n = track.n, rows = to - from + 1, segs = profile.length - 1, pos = [], uv = [], col = [], idx = [], c = new THREE.Color();
   const lengths = profile.slice(1).map((p, i) => Math.hypot(p[0] - profile[i][0], p[1] - profile[i][1])), whole = lengths.reduce((a, b) => a + b, 0);
   const all = rows > n, scale = all ? Math.max(1, Math.round(track.length / v)) / track.length : 1 / v;
@@ -81,9 +81,9 @@ export function strip(track, profile, { from = 0, to = track.n, v = 8, color, li
     const u0 = along / whole, u1 = (along + lengths[g]) / whole, first = pos.length / 3;
     along += lengths[g];
     for (let r = 0; r < rows; r++) {
-      const i = mod(from + r, n), tilt = Math.tan(track.bank[i]), up = lift ? lift(i) : 0;
-      for (const [e, u] of [[profile[g], u0], [profile[g + 1], u1]]) {
-        const x = track.x[i] - track.tz[i] * e[0], y = track.y[i] - e[0] * tilt + e[1] + up, z = track.z[i] + track.tx[i] * e[0];
+      const i = mod(from + r, n), tilt = Math.tan(track.bank[i]), up = lift ? lift(i) : 0, inward = hug && track.gates.length ? track.wall - track.wallAt(i * track.step) : 0;
+      for (const [[off, h], u] of [[profile[g], u0], [profile[g + 1], u1]]) {
+        const e = [off - Math.sign(off) * inward, h], x = track.x[i] - track.tz[i] * e[0], y = track.y[i] - e[0] * tilt + e[1] + up, z = track.z[i] + track.tx[i] * e[0];
         pos.push(x, y, z); uv.push(u, (from + r) * track.step * scale);
         if (color) { c.set(color(i, e[0], x, y, z)); col.push(c.r, c.g, c.b); }
       }

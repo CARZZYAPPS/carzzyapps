@@ -184,11 +184,15 @@ export class Booth extends Base {
     this.boxes++; this.pp = 1 - e.side;
     this.say(RESULT, this.cal({ p: this.last(e.id), pen: FOULS[e.kind].toLowerCase() }, "penalty"), this.odds(0.7) && this.duke(e.kind === "delay" ? "delay" : "penalty"));
   }
-  on_boxOpen() { this.result(this.cal({}, "killed"), this.adds("killed", 0.5)); }
+  // Only the last man out of the box makes it even. Until then somebody still has the extra man.
+  on_boxOpen(e) {
+    if (e.us === e.them) this.result(this.cal({}, e.us < 5 && !this.m.isOT ? "killedFour" : "killed"), this.adds("killed", 0.5));
+    else this.result(this.cal({ t: e.us > e.them ? e.side : 1 - e.side }, "extraMan"));
+  }
   on_faceoff(e) {
     this.zone = 0; this.inZone = 0;
     if (e.first) return;
-    if (this.pp >= 0 && this.m.onPP(this.pp)) { const t = this.pp; this.pp = -1; if (!this.cur) { this.say(RESULT, this.cal({ t }, "powerPlay"), this.adds("powerPlay")); return; } }
+    if (this.pp >= 0 && this.m.onPP(this.pp)) { const t = this.pp; this.pp = -1; if (!this.cur) { this.say(RESULT, this.cal({ t }, Math.abs(this.m.strength(0) - this.m.strength(1)) > 1 ? "powerPlayTwo" : "powerPlay"), this.adds("powerPlay")); return; } }
     if (this.cur || this.queue.length) return;
     // a draw with next to nothing on the clock: that's all that matters
     const n = [5, 10, 20, 30].find((x) => this.m.clock <= x);

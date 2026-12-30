@@ -71,11 +71,11 @@ export class Input {
       e.preventDefault();
       // on a Mac, Ctrl and a click is a right click
       const act = MOUSE[e.button];
-      if (e.ctrlKey && (act === "pass" || (act === "shoot" && /Mac/.test(navigator.platform)))) this.press("saucer");
+      if (e.ctrlKey && (act === "pass" || (act === "shoot" && /Mac/.test(navigator.platform)))) { this.press("saucer"); this.mouse.add("saucer"); this.flipBy = e.button; }
       else { this.press(act); this.mouse.add(act); }
       this.usingPad = false;
     });
-    addEventListener("pointerup", (e) => { if (e.pointerType !== "touch") this.mouse.delete(MOUSE[e.button]); });
+    addEventListener("pointerup", (e) => { if (e.pointerType !== "touch") { this.mouse.delete(MOUSE[e.button]); if (e.button === this.flipBy) this.mouse.delete("saucer"); } });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   }
   // what the player is using: "touch", "pad", "mouse" or "keys"

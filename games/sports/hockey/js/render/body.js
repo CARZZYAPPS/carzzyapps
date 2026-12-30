@@ -49,7 +49,7 @@ export function gearGeometry(g, goalie, detail, bare = false) {
   const M = new MeshBuilder(detail), J = joints(g, true);
   const o = (part, more) => { const p = typeof part === "string" ? P[part] : part; return { part: p, uv: (i, j, q) => [((typeof p === "function" ? p(i, j, q) : p) + 0.5) / PARTS.length, 0.5], ...more }; };
   const box = (x, y, z, w, h, d, part, bones, m) => {     // a rounded pad
-    M.loft([[y + h / 2, x, z, w * 0.36, d * 0.3, d * 0.3, 5], [y + h * 0.44, x, z, w / 2, d / 2, d / 2, 5], [y, x, z, w * 0.52, d * 0.54, d / 2, 5], [y - h * 0.44, x, z, w / 2, d / 2, d / 2, 5], [y - h / 2, x, z, w * 0.36, d * 0.3, d * 0.3, 5]], o(part, { seg: 20, sub: 2, bones: [bones, bones, 0], m }));
+    M.loft([[y + h / 2 + 0.001, x, z, 0.001, 0.001], [y + h / 2, x, z, w * 0.36, d * 0.3, d * 0.3, 5], [y + h * 0.44, x, z, w / 2, d / 2, d / 2, 5], [y, x, z, w * 0.52, d * 0.54, d / 2, 5], [y - h * 0.44, x, z, w / 2, d / 2, d / 2, 5], [y - h / 2, x, z, w * 0.36, d * 0.3, d * 0.3, 5], [y - h / 2 - 0.001, x, z, 0.001, 0.001]], o(part, { seg: 20, sub: 2, bones: [bones, bones, 0], m }));
   };
   const nk = 0.6 + g * 0.4;
   M.loft([[1.885, 0, 0.006, 0.06 * nk, 0.056, 0.066], [1.84, 0, -0.002, 0.067 * nk, 0.058, 0.07], [1.79, 0, -0.01, 0.076 * nk, 0.062, 0.076], [1.74, 0, -0.012, 0.1 * nk, 0.07, 0.082]], o("skin", { seg: 14, color: gray(0.75), bones: (i, j, p) => [B.chest, B.head, ss(p.y, 1.76, 1.86)] }));
@@ -67,7 +67,7 @@ export function gearGeometry(g, goalie, detail, bare = false) {
         M.bar([[x, -0.355, 0.016], [x * 1.05, -0.355 - len * 0.45, 0.042], [x * 1.08, -0.355 - len, 0.034]], 0.0115, sk({ rows: 6, cols: 8 }));
       }
       M.bar([[side * -0.034, -0.305, 0], [side * -0.036, -0.345, -0.028], [side * -0.014, -0.4, -0.032]], 0.0135, sk({ rows: 6, cols: 8 }));
-    } else if (!goalie) {
+    } else if (!goalie || !L) {      // a goalie's blocker hand is one too, with the board on the back of it
       // The cuff is on his forearm and the hand on its own joint, the wrist. The hand is closed around a stick that goes
       // through it from side to side at HOLD: four padded fingers over it and the thumb around the other way.
       const cuff = new THREE.Matrix4().makeTranslation(sx, ey - 0.245, 0).multiply(new THREE.Matrix4().makeScale(1.18, 1.1, 1.18)), wa = L ? B.waL : B.waR;
@@ -113,9 +113,10 @@ export function gearGeometry(g, goalie, detail, bare = false) {
         const m = new THREE.Matrix4().makeTranslation(sx, ey - 0.33, 0.05).multiply(new THREE.Matrix4().makeRotationX(0.5));
         M.loft([[0.1, 0, 0, 0.05, 0.05], [0.08, 0, 0, 0.09, 0.075], [0.0, 0, 0, 0.12, 0.09], [-0.1, 0.01, 0.01, 0.16, 0.1, 0.06], [-0.19, 0.01, 0.02, 0.14, 0.085, 0.04], [-0.235, 0.01, 0.02, 0.05, 0.03]], o((i, j, p) => (p[2] > 0.045 ? P.band : p[1] > 0.02 ? P.trim : P.pad), { seg: 20, sub: 2, bones: [el, el, 0], m }));
       } else {     // blocker
-        box(sx, ey - 0.27, 0.085, 0.24, 0.4, 0.06, "pad", el);
-        box(sx, ey - 0.16, 0.112, 0.2, 0.07, 0.03, "trim", el);
-        M.ball(sx, ey - 0.31, 0, 0.065, 0.09, 0.07, o("palm", { bones: [el, el, 0] }));
+        // on the back of his hand, turned so it stands up along the stick and faces the shooter
+        const m = new THREE.Matrix4().makeTranslation(sx, ey - WRIST - 0.07, 0).multiply(new THREE.Matrix4().makeRotationZ(1.15));
+        box(0, 0.05, 0.078, 0.24, 0.4, 0.05, "pad", B.waR, m);
+        box(0, 0.17, 0.104, 0.2, 0.07, 0.03, "trim", B.waR, m);
       }
     }
   }

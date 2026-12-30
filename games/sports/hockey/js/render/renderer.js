@@ -1,7 +1,7 @@
 // Draws a hockey game (a Match, or an online Mirror of one): arena, players, puck, effects and cameras.
 import * as THREE from "three";
 import { clamp, fmtClock } from "../../../football/js/engine/util.js";
-import { RINK, SCALE, TEAMS, DROP_FALL, CELLY, BENCH_Z, BENCH_GAP, makeTeam } from "../engine/data.js";
+import { RINK, SCALE, TEAMS, DROP_FALL, CELLY, BENCH_Z, BENCH_GAP, makeTeam, lineupOf } from "../engine/data.js";
 import { Arena, glowTexture } from "./rink.js";
 import { PlayerModel, TeamLook } from "./players.js";
 import { Mirror } from "./mirror.js";
@@ -24,8 +24,8 @@ function flake() {      // a small, crisp dot
 const REF = { id: "ref", num: 0, last: "Ref", first: "The", pos: "REF", hand: "L" };
 
 // How to draw less when the computer can't keep up, step by step (see pace):
-// the sharpest picture allowed, nobody on the benches, and how often the shadows are redrawn.
-const EASE = [[1.5, false, 1], [1.25, true, 1], [1, true, 2], [0.8, true, 3], [0.65, true, 4], [0.5, true, 4]], EASE_KEY = "carzzyhockey.ease";
+// the sharpest picture allowed, how many sit on each bench, and how often the shadows are redrawn.
+const EASE = [[1.5, 10, 1], [1.25, 8, 1], [1, 6, 2], [0.8, 5, 3], [0.65, 4, 4], [0.5, 3, 4]], EASE_KEY = "carzzyhockey.ease";
 
 export function makeReflections(renderer, neon = false) {
   const scene = new THREE.Scene(), g = new THREE.SphereGeometry(10, 24, 16), P = g.attributes.position, col = [];
@@ -131,14 +131,11 @@ export class Renderer {
     this.ref = new PlayerModel(this.looks[2], shadows); this.ref.setPlayer(REF, false); root.add(this.ref.root);
     this.refB = { x: 3, z: 3, vx: 0, vz: 0, face: 0, k: 9, act: null, wind: -1, blockT: 0, dekeT: 0, down: 0 };
     this.extras = [this.ref];
-    // a few teammates on the benches (only seen after goals when the graphics are turned down)
-    this.benches = [[], []]; this.benchUp = [false, false]; this.benchAlways = hi;
-    for (let s = 0; s < 2; s++) for (let i = 0; i < 5; i++) {
-      const T = this.teams[s], list = T.roster.filter((p) => p.pos !== "G"), p = list[(i * 4 + 3) % list.length], m = new PlayerModel(this.looks[s], false);
-      m.setPlayer(p, false); m.stick.visible = false; root.add(m.root);
-      m.root.position.z = (s ? -BENCH_Z : BENCH_Z) + (i - 2) * BENCH_GAP;
-      this.sit(m); this.benches[s].push(m); this.extras.push(m);
-    }
+    // whoever isn't on the ice sits on his team's bench (as many as fit), or in the penalty box
+    this.benchUp = [false, false]; this.seats = hi ? 10 : q === "low" ? 5 : 8;
+    const sitter = (s, p, x, z, turn) => { const m = new PlayerModel(this.looks[s], false); root.add(m.root); m.seat = { x, z, turn }; m.far = true; m.setPlayer(p); this.sit(m); this.extras.push(m); return m; };
+    this.benches = this.teams.map((T, s) => { const L = lineupOf(T), out = [...[1, 2, 3].flatMap((n) => [L.LW[n], L.C[n], L.RW[n]]), ...L.D.slice(2)].filter(Boolean); return Array.from({ length: this.seats }, (_, i) => sitter(s, i ? out[(i - 1) % out.length] : L.G[1] || out[0], -W - 1.65, 0, Math.PI / 2)); });
+    this.boxes = this.teams.map((T, s) => [0, 1].map((i) => sitter(s, T.roster[i], W + 1.55, 0, -Math.PI / 2)));
     // soft shade right under everyone, where the skates meet the ice
     const sg = new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), sm = new THREE.MeshBasicMaterial({ map: glowTexture(), color: "#0a1424", transparent: true, opacity: neon ? 0.5 : 0.34, depthWrite: false });
     this.shade = [...this.players, this.ref].map(() => { const m = new THREE.Mesh(sg, sm); m.renderOrder = 1; root.add(m); return m; });
@@ -172,7 +169,7 @@ export class Renderer {
     // ---- snow from the skates, and confetti
     this.bits = this.pool(q === "low" ? 220 : 900, 0.1, "#ffffff", 0.95, flake()); this.mist = this.pool(q === "low" ? 60 : 260, 0.95, "#ffffff", 0.7); this.paper = this.pool(q === "low" ? 150 : 700, 0.17, null, 1);
     this.seen = {}; this.lastPhase = null;
-    for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) this.prep.push([s, p, true], [s, p]);
+    for (let s = 0; s < 2; s++) for (const p of this.teams[s].roster) this.prep.push([s, p, true], [s, p], [s, p, "far"]);
     if (q !== "low") {
       const m = this.mirror = new Mirror(this.gl, this.arena.ice, this.mirrorK = outdoor ? 0.55 : neon ? 1 : 0.85);
       m.show(...this.arena.mirrored, ...this.players.map((p) => p.root), this.ref.root, this.puck, this.arena.jumbo);
@@ -190,35 +187,65 @@ export class Renderer {
     }
     this.wearClock = M.clock;
   }
-  // A player on the bench, sitting down.
+  // Sits him down: leaning on his knees, his stick standing next to him.
   sit(m) {
+    const n = m.seat, own = (m.p.num || 0) % 5, side = m.p.hand === "R" ? -1 : 1;
     m.cut();
-    m.animate({ face: Math.PI / 2, vx: 0, vz: 0, k: 1, wind: -1, blockT: 0, dekeT: 0, down: 0, act: null }, 1);
-    for (const l of m.legs) { l.hp.rotation.set(-1.45, 0, 0); l.kn.rotation.set(1.5, 0, 0); l.ft.rotation.set(0, 0, 0); }
-    m.body.position.y = 1.0; m.body.rotation.x = 0.12; m.root.rotation.y = Math.PI / 2;
-    m.root.position.x = -W - 1.65; m.root.position.y = m.bench = -0.2;
+    m.animate({ face: n.turn, vx: 0, vz: 0, k: 1, wind: -1, blockT: 0, dekeT: 0, down: 0, act: null }, 1);
+    m.legs.forEach((l, i) => { l.hp.rotation.set(-1.45, 0, (i ? -1 : 1) * (0.12 + own * 0.03)); l.kn.rotation.set(1.5, 0, 0); l.ft.rotation.set(0, 0, 0); });
+    m.arms.forEach((a, i) => { const s = i ? -1 : 1; a.sh.rotation.set(-0.5 - own * 0.04, 0, s * 0.16); a.el.rotation.set(-0.75, 0, -s * 0.1); a.wa.rotation.set(0, 0, 0); });
+    m.lean0 = 0.16 + own * 0.05; m.body.position.y = 1.0; m.body.rotation.set(m.lean0, 0, 0); m.chest.rotation.set(0.1, 0, 0); m.look0 = 0;
+    m.stick.position.set(side * 0.36, 0.42, 0.62); m.stick.rotation.set(Math.PI - 0.12, side * 1.3, 0);
+    m.root.rotation.y = n.turn; m.root.position.set(n.x, n.x > 0 ? 0.1 : -0.2, n.z);
   }
-  // The benches: everyone sits, until his team scores. Then they jump up and cheer, and hold their fists out over the
-  // boards as the line that scored comes past.
+  // Someone sitting down watches the puck.
+  watch(m, dt, M) {
+    const n = m.seat, own = m.p.num, d = Math.atan2(M.puck.x - n.x, M.puck.z - n.z) - n.turn, to = clamp(Math.atan2(Math.sin(d), Math.cos(d)), -1.15, 1.15);
+    m.look0 += (to - m.look0) * (1 - Math.exp(-dt * (2.5 + own % 4)));
+    m.head.rotation.set(-m.lean0 + 0.05, m.look0 * 0.75, 0); m.chest.rotation.y = m.look0 * 0.2;
+    m.body.rotation.x = m.lean0 + Math.sin(this.time * (0.5 + own % 7 * 0.06) + own) * 0.025;
+  }
+  // The benches and penalty boxes. When a line changes, whoever comes off takes the seat of a man who went on. They sit
+  // until their team scores: then they jump up and cheer, and hold their fists out over the boards as the line that
+  // scored comes past.
   moveBenches(dt, M) {
-    const up = M.phase === "goal" && M.scorerBody >= 0 && this.mode !== "replay" ? Math.floor(M.scorerBody / 6) : -1, passing = up >= 0 && M.pt > CELLY ? M.bodies.filter((b) => b.on && b.act?.k === "bump") : [];
+    const film = this.mode === "opening" || M.phase === "intermission", replay = this.mode === "replay";
+    const up = M.phase === "goal" && M.scorerBody >= 0 && !replay ? Math.floor(M.scorerBody / 6) : -1, passing = up >= 0 && M.pt > CELLY ? M.bodies.filter((b) => b.on && b.act?.k === "bump") : [];
+    const seats = Math.min(this.seats, EASE[this.ease][1]), jailed = M.box || [], was = this.wasOut || new Set(), out = new Set(jailed.map((q) => q.id));
+    for (const b of M.bodies) if (b.on && b.p) out.add(b.p.id);
+    if (!replay) this.wasOut = out;
+    this.benchGap = seats > 1 ? Math.min(BENCH_GAP, 8 / (seats - 1)) : 0;
     this.benches.forEach((list, s) => {
-      const on = s === up;
-      if (on && !this.benchUp[s]) {    // nobody who's out on the ice
-        const out = new Set(M.bodies.filter((b) => b.on).map((b) => b.p)), free = this.teams[s].roster.filter((p) => p.pos !== "G" && !out.has(p));
-        list.forEach((m, i) => { m.setPlayer(free[(i * 4 + 3) % free.length], false); m.stick.visible = false; m.cut(); });
-      }
-      if (!on && this.benchUp[s]) list.forEach((m) => this.sit(m));
-      this.benchUp[s] = on;
-      const seen = on || (this.benchAlways && !EASE[this.ease][1]);
+      const on = s === up, sitting = new Set(list.slice(0, seats).map((m) => m.p.id)), T = this.teams[s];
+      let free = null;
       list.forEach((m, i) => {
-        m.root.visible = seen;
-        if (!on) return;
-        const z = m.root.position.z, near = Math.min(9, ...passing.map((b) => Math.abs(b.z - z)));
+        m.root.visible = !film && i < seats;
+        if (!m.root.visible) return;
+        m.seat.z = (s ? -BENCH_Z : BENCH_Z) + (i - (seats - 1) / 2) * this.benchGap;
+        // his seat goes to someone else once he's on the ice or in the box (in a replay everyone stays put)
+        if (out.has(m.p.id) && !replay) {
+          free ||= T.roster.filter((p) => !p.inj && !out.has(p.id) && !sitting.has(p.id)).sort((a, b) => was.has(b.id) - was.has(a.id));      // first whoever just came off
+          const p = free.find((q) => !this.prep.some((w) => w[1] === q));      // someone who's ready to be drawn
+          if (!p) { m.root.visible = false; return; }
+          free.splice(free.indexOf(p), 1); sitting.add(p.id); m.setPlayer(p); this.sit(m);
+        }
+        if (!on) { if (this.benchUp[s]) { m.setFar(true); this.sit(m); } m.root.position.z = m.seat.z; this.watch(m, dt, M); return; }
+        const z = m.seat.z, near = Math.min(9, ...passing.map((b) => Math.abs(b.z - z)));
+        if (!this.benchUp[s]) { m.cut(); if (!this.prep.some((w) => w[1] === m.p)) m.setFar(false); }
         const act = passing.length ? { k: "bump", t: M.pt, v: i % 2 ? 1 : -1, front: true } : { k: "cheer", t: M.pt - i * 0.13, v: i % 3 ? 12 : 0 };
         m.animate({ i, face: Math.PI / 2, vx: 0, vz: 0, k: 1, wind: -1, blockT: 0, dekeT: 0, down: 0, act }, dt, { time: this.time, reach: near < 2.4 ? 0.45 + 0.55 * Math.exp(-near * near * 5) : 0.2 });
-        m.stick.visible = false;
-        m.root.rotation.y = Math.PI / 2; m.root.position.x = -W - 0.72; m.root.position.y += 0.2;
+        m.root.rotation.y = Math.PI / 2; m.root.position.set(-W - 0.72, m.root.position.y + 0.2, z);
+      });
+      for (const m of list) m.stick.visible = !on;
+      this.benchUp[s] = on;
+      // the penalty box: on the side he comes back on from
+      const mine = jailed.filter((q) => q.side === s);
+      this.boxes[s].forEach((m, i) => {
+        const p = mine[i] && T.roster.find((q) => q.id === mine[i].id), z = -3 * M.att(s) + (i - 0.5) * 1.3;
+        m.root.visible = !film && !!p;
+        if (!p) return;
+        if (m.p !== p || m.seat.z !== z) { m.seat.z = z; m.setPlayer(p); this.sit(m); }
+        this.watch(m, dt, M);
       });
     });
   }
@@ -379,7 +406,7 @@ export class Renderer {
     // players still on the bench are made ready one at a time, mostly while the puck isn't in play
     if (this.prep.length && (this.mode || M.phase !== "live" || this.time - this.prepAt > 0.4)) {
       const [s, p, face] = this.prep.pop(); this.prepAt = this.time;
-      if (!this.teams[s].roster.includes(p)) { /* he left the team */ } else if (face) this.looks[s].prepareFace(p);
+      if (!this.teams[s].roster.includes(p)) { /* he left the team */ } else if (face) this.looks[s].prepareFace(p, face === "far");
       else { this.looks[s].prepare(p); this.gl.initTexture(this.looks[s].shirt(p).map); }
     }
     const pre = M.phase === "faceoff";
@@ -387,7 +414,7 @@ export class Renderer {
     const between = M.phase === "intermission" && this.mode !== "orbit";
     if (this.mode !== "replay") this.wearIn(M);
     if (between !== this.zam.on) { if (between) this.zam.start(); else this.zam.stop(); for (const n of this.arena.nets) n.g.visible = !between; }
-    const scored = M.phase === "goal" && M.scorerBody >= 0 ? Math.floor(M.scorerBody / 6) : -1, bz = (scored ? -1 : 1) * BENCH_Z;
+    const scored = M.phase === "goal" && M.scorerBody >= 0 ? Math.floor(M.scorerBody / 6) : -1;
     M.bodies.forEach((b, i) => {
       const m = this.players[i];
       if (o.cut || (b.act?.k === "bump" && !m.bumping)) m.cut();
@@ -397,7 +424,7 @@ export class Renderer {
       if (!m.root.visible) return;
       m.setPlayer(b.p);      // goalie gear goes by who he is, so a replay is right even across a goalie change
       if (!still) m.animate(b, dt, { has: M.puck.owner === i, hit: M.puck.owner === i || M.puck.fromX === undefined ? M.puck : { x: M.puck.fromX, z: M.puck.from }, eta: b.ot ? Math.max(0, Math.hypot(M.puck.x - b.x, M.puck.z - b.z) - 0.9) / Math.max(4, Math.hypot(M.puck.vx, M.puck.vz)) : 9, time: this.time, pre: pre && b.k === 0, celebrate: M.phase === "final" && b.side === M.winner ? M.pt - (i % 3) * 0.3 : -1, sad: scored === 1 - b.side,
-        reach: m.bumping ? Math.max(...[-2, -1, 0, 1, 2].map((n) => Math.exp(-((b.z - bz - n * BENCH_GAP) ** 2) * 9))) : 0 });
+        reach: m.bumping ? Math.max(0, ...(this.benches[scored] || []).map((q) => (q.root.visible ? Math.exp(-((b.z - q.seat.z) ** 2) * 9) : 0))) : 0 });
       const slide = m.goalie ? m.inner || 0 : 0;
       m.root.position.x = b.x + Math.cos(b.face) * slide; m.root.position.z = b.z - Math.sin(b.face) * slide;
       m.root.rotation.y = b.face + (still ? 0 : m.turn || 0);

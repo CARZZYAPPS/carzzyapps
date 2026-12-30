@@ -2,7 +2,7 @@
 import { h, mount, toast, ovrColor, ovrBadge, confirmModal } from "../../../football/js/ui/dom.js";
 import { icon } from "../../../football/js/ui/icons.js";
 import { logo } from "../../../football/js/ui/team-editor.js";
-import { clubTile } from "../../../football/js/ui/team-picker.js";
+import { clubTile, clubBar, duelColors } from "../../../football/js/ui/team-picker.js";
 import { deleteLogos, uploadedLogoOf } from "../../../football/js/logo-upload.js";
 import { validatePlayerName, tidyName, PLAYER_NAME_MAX } from "../../../football/js/engine/names.js";
 import { setLook, heightLabel, lookOf } from "../../../football/js/engine/looks.js";
@@ -76,7 +76,7 @@ Object.assign(Screens.prototype, {
     draw(); drawMake();
     this.root.appendChild(h("div", { class: "screen full" }, h("div", { class: "topbar" }, this.backBtn("Main Menu", leave), h("h1", null, "New Season")),
       h("h3", null, "Choose your club"), make, grid, own, this.seasonOpts(c),
-      h("div", { class: "row", style: { marginTop: "16px" } }, this.btn(["START SEASON ", icon("play")], async () => {
+      h("div", { class: "row", style: { marginTop: "16px" } }, this.btn(["Start season ", icon("play")], async () => {
         if (saved && !(await confirmModal("Start a new season?", "Starting a new season replaces your current save.", { ok: "Start season", danger: true }))) return;
         const old = saved && uploadedLogoOf(S.teamById(saved, saved.userTeam));
         const ident = c.useCustom ? c.custom : c.identity, unused = c.useCustom ? c.identity : c.custom;
@@ -105,7 +105,7 @@ Object.assign(Screens.prototype, {
         field("Position", this.seg(POSITIONS.filter((p) => p !== "G").map((p) => ({ id: p, name: p, title: POS_NAMES[p] })), c.pos, (v) => { c.pos = v; })), field("Number", num), field("Shoots", this.seg([{ id: "L", name: "Left" }, { id: "R", name: "Right" }], c.hand, (v) => { c.hand = v; })), field("Look", look))),
       h("h3", { style: { marginTop: "16px" } }, "Play style"), styles,
       h("h3", { style: { marginTop: "16px" } }, "Who drafts him?"), this.teamGrid(c), this.seasonOpts(c), err,
-      this.btn(["START CAREER ", icon("play")], async () => {
+      this.btn(["Start career ", icon("play")], async () => {
         const first = tidyName(c.first), last = tidyName(c.last), bad = validatePlayerName(first, last) || (!Number.isInteger(c.num) || c.num < 1 || c.num > 98 ? "Jersey numbers go from 1 to 98." : "");
         if (bad) { err.textContent = bad; this.audio.ui("back"); return; }
         if (saved && !(await confirmModal("Start a new career?", "This replaces your current career.", { ok: "Start career", danger: true }))) return;
@@ -126,6 +126,7 @@ Object.assign(Screens.prototype, {
     const tabs = L.pro ? [["home", "Home"], ["me", "My Player"], ["lines", "Lines"], ["standings", "Standings"], ["schedule", "Schedule"], ["leaders", "Leaders"], ["history", "Career"]]
       : [["home", off ? "Offseason" : "Home"], off ? ["draft", "Draft"] : null, ["roster", "Roster"], ["lines", "Lines"], ["trades", "Trades"], ["fa", "Free Agents"], ["training", "Training"], ["standings", "Standings"], off ? null : ["schedule", "Schedule"], ["leaders", "Leaders"], ["history", "History"]].filter(Boolean);
     if (!tabs.some(([id]) => id === this.tab)) this.tab = "home";
+    const club = clubBar(T);
     const body = h("div", { class: "hubbody" }), info = h("div", { class: "small muted" }), bar = h("div", { class: "tabs", role: "tablist" });
     const draw = () => {
       this.redraw = draw;
@@ -137,7 +138,7 @@ Object.assign(Screens.prototype, {
       mount(body, this[`tab_${this.tab}`](L, T, draw));
     };
     this.root.appendChild(h("div", { class: "screen full" },
-      h("div", { class: "topbar" }, this.back(), logo(T, 56), h("div", { class: "grow" }, h("h1", null, `${T.city} ${T.name}`), info),
+      h("div", { class: "topbar clubbar", style: club.style }, club.ghost, this.back(), logo(T, 136), h("div", { class: "grow" }, h("h1", null, `${T.city} ${T.name}`), info),
         L.pro ? null : this.btn([icon("gear"), " Customize team"], () => this.show("teamEdit", {
           title: "Customize your team", team: T, others: L.teams.filter((t) => t !== T), original: TEAMS.find((d) => d.id === T.id) || null, shownOn: SHOWN_ON,
           save: (v) => { S.setTeamIdentity(L, T.id, v); this.save(); }, reset: () => { S.resetTeamIdentity(L, T.id); this.save(); }, back: () => this.show("hub"),
@@ -155,20 +156,20 @@ Object.assign(Screens.prototype, {
 
   tab_home(L, T, draw) {
     const left = h("div", { class: "col" }), right = h("div", { class: "col" }), app = this.app, g = S.userGame(L), pro = S.proPlayer(L);
-    const side = (id) => { const t = S.teamById(L, id); return h("div", { class: "t" }, logo(t, 92), h("div", { style: { fontWeight: 800 } }, `${t.city} ${t.name}`), h("div", { class: "small muted" }, `${S.recordText(t.rec)} · OVR ${teamRatings(t).ovr}`)); };
+    const side = (id) => { const t = S.teamById(L, id); return h("div", { class: "t" }, logo(t, 208), h("b", null, `${t.city} ${t.name}`), h("div", { class: "small muted" }, `${S.recordText(t.rec)} · OVR ${teamRatings(t).ovr}`)); };
     const opts = () => h("details", { class: "small", style: { marginTop: "12px" } }, h("summary", { class: "muted" }, `${L.periodMin}-minute periods · ${DIFFICULTIES[L.difficulty].name}`), this.opt("Difficulty", this.seg(this.diffOpts(), L.difficulty, (v) => { L.difficulty = v; this.save(); })), this.opt("Period length", this.seg(PERIODS, L.periodMin, (v) => { L.periodMin = v; this.save(); })));
     if (L.phase === "champion") {
       const c = S.teamById(L, L.champ);
-      left.append(panel(`Season ${L.year} champions`, h("div", { class: "center" }, logo(c, 120), h("h2", null, `${c.city} ${c.name}`), L.champ === L.userTeam ? h("div", { class: "gold", style: { fontSize: "18px", fontWeight: 800 } }, icon("trophy"), " YOU WON THE CARZZY CUP!") : null,
-        this.btn([L.pro ? `START SEASON ${L.year + 1} ` : "BEGIN THE OFFSEASON ", icon("play")], () => app.beginOffseason(), "btn primary big", { style: { marginTop: "14px" } }))));
+      left.append(panel(`Season ${L.year} champions`, h("div", { class: "center" }, logo(c, 120), h("h2", null, `${c.city} ${c.name}`), L.champ === L.userTeam ? h("div", { class: "gold", style: { fontSize: "18px", fontWeight: 800 } }, icon("trophy"), " You won the Carzzy Cup!") : null,
+        this.btn([L.pro ? `Start season ${L.year + 1} ` : "Begin the offseason ", icon("play")], () => app.beginOffseason(), "btn primary big", { style: { marginTop: "14px" } }))));
     } else if (L.phase === "offseason") left.append(...this.offseason(L, T, draw));
     else if (g) {
       const s = S.userSeries(L), pre = L.phase === "preseason", more = pre ? L.preseason.length - L.week : L.phase === "regular" ? Math.min(5, L.games - L.week) : 0, live = app.savedGame();
       const sim = async (n) => { if (await confirmModal(n > 1 ? `Simulate ${n} games?` : "Simulate this game?", live ? "Your saved game in progress will be replaced by the simulated result, and you won't earn XP for it." : "You won't earn XP for simulated games.", { ok: "Simulate" })) app.simSeasonGame(n); };
       left.append(panel(`Next game · ${S.weekLabel(L)}${s && L.series > 1 ? ` · Game ${s.n + 1}` : ""}`,
-        h("div", { class: "matchup" }, side(g.a), h("div", { class: "vs" }, "@"), side(g.h)),
+        h("div", { class: "matchup", style: duelColors(S.teamById(L, g.a), S.teamById(L, g.h)) }, side(g.a), h("div", { class: "vs" }, "@"), side(g.h)),
         s && L.series > 1 ? h("div", { class: "center small muted", style: { marginBottom: "10px" } }, `Series: ${S.teamAbbr(L, s.a)} ${s.wa} – ${S.teamAbbr(L, s.b)} ${s.wb} · best of ${L.series}`) : null,
-        h("div", { class: "row", style: { justifyContent: "center", flexWrap: "wrap" } }, this.btn([live ? `RESUME (${live.snap.period <= 3 ? `period ${live.snap.period}` : "overtime"}) ` : "PLAY ", icon("play")], () => app.playSeasonGame(), "btn primary big"), this.btn("Simulate", () => sim(1)), more > 1 ? this.btn(pre ? "Skip preseason" : `Simulate ${more}`, () => sim(more)) : null),
+        h("div", { class: "row", style: { justifyContent: "center", flexWrap: "wrap" } }, this.btn([live ? `Resume (${live.snap.period <= 3 ? `period ${live.snap.period}` : "overtime"}) ` : "Play game ", icon("play")], () => app.playSeasonGame(), "btn primary big"), this.btn("Simulate", () => sim(1)), more > 1 ? this.btn(pre ? "Skip preseason" : `Simulate ${more}`, () => sim(more)) : null),
         this.deadlineLine(L, draw),
         pre ? h("div", { class: "small muted center", style: { marginTop: "8px" } }, "Preseason games don't count in the standings or stats, and nobody gets hurt.") : null,
         pro?.inj ? h("div", { class: "small center gold", style: { marginTop: "8px" } }, `${fullName(pro)} is hurt and out for ${pro.inj} more game${pro.inj > 1 ? "s" : ""}. Simulate until he's back.`) : null, opts()));
@@ -195,7 +196,7 @@ Object.assign(Screens.prototype, {
     const start = async () => { if (left || need.length) { if (!(await confirmModal("Start the next season?", `${left ? "The rest of the draft runs by itself. " : ""}${need.length ? `${need.length} player${need.length > 1 ? "s" : ""} without a contract will leave.` : ""}`, { ok: "Start season" }))) return; } app.startNextSeason(); };
     return [
       panel("Offseason", h("ol", { class: "steps" }, h("li", null, need.length ? `Re-sign ${need.length} player${need.length > 1 ? "s" : ""}, or let them go` : [icon("check"), " Everyone is under contract"]), h("li", null, left ? "Draft new talent" : [icon("check"), " The draft is done"]), h("li", null, "Sign free agents and make trades")),
-        h("div", { class: "row", style: { flexWrap: "wrap" } }, left ? this.btn("Go to the draft", () => { this.tab = "draft"; draw(); }, "btn") : null, this.btn([`START SEASON ${L.year + 1} `, icon("play")], start, "btn primary", { disabled: !!problem })), problem ? small(h("span", { class: "red" }, problem)) : null),
+        h("div", { class: "row", style: { flexWrap: "wrap" } }, left ? this.btn("Go to the draft", () => { this.tab = "draft"; draw(); }, "btn") : null, this.btn([`Start season ${L.year + 1} `, icon("play")], start, "btn primary", { disabled: !!problem })), problem ? small(h("span", { class: "red" }, problem)) : null),
       need.length ? panel("Contracts to renew", need.sort((a, b) => overall(b) - overall(a)).map((p) => { const c = S.resignCost(p), room = c <= S.SALARY_CAP - S.payroll({ roster: T.roster.filter((x) => x.yrs > 0) });
         return h("div", { class: "prow" }, ovrBadge(overall(p)), h("span", { class: "grow" }, `${p.pos} ${fullName(p)}`, h("small", { class: "muted" }, ` · ${p.age}`)), h("span", null, S.fmtMoney(c)), this.btn("Re-sign", () => { if (!S.resignPlayer(L, p.id)) toast("You can't afford that contract.", "bad"); this.save(); draw(); }, "btn small primary", { disabled: !room }), this.btn("Let go", () => { S.releasePlayer(L, p.id) || toast(S.releaseProblem(L, p), "bad"); this.save(); draw(); }, "btn small")); })) : null,
       L.changes?.length ? panel("How your players changed", h("div", { class: "results" }, [...L.changes].sort((a, b) => b.now - b.was - a.now + a.was).slice(0, 12).map((c) => h("div", null, h("span", null, `${c.pos} ${c.name}`), h("b", { style: { color: c.now >= c.was ? "#4cd685" : "#ff5a3c" } }, `${c.was} to ${c.now}`))))) : null,
