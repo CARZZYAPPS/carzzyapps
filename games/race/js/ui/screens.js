@@ -1,6 +1,6 @@
 // The menus: home, maps, garage, results, pause, settings and how to play.
 import { confirmModal, h, mount, seg, toast } from "../../../sports/football/js/ui/dom.js";
-import { CARS, DIFFICULTIES, MAPS, MAX_LEVEL, PAINTS, STATS, UPGRADES, carById, diffById, mapById, ratingOf, statsOf, upgradeCost } from "../engine/data.js";
+import { ALL_FREE, CARS, DIFFICULTIES, MAPS, MAX_LEVEL, PAINTS, STATS, UPGRADES, carById, diffById, mapById, ratingOf, statsOf, upgradeCost } from "../engine/data.js";
 import { buyCar, buyMap, buyUpgrade, hasMap, myStats, owns, wonBefore } from "../engine/profile.js";
 import { VIEWS } from "../render/renderer.js";
 import { clock, nth, num } from "./hud.js";
@@ -46,6 +46,7 @@ export class Screens {
         h("p", { class: "lead" }, p.races ? "Race for coins, then spend them on faster cars, upgrades and new maps." : "Pick up coins as you race, then spend them on faster cars, upgrades and new maps."),
         h("div", { class: "home-btns" }, btn("hot huge", go(() => this.maps()), "Race"), btn("huge", go(() => this.garage()), icon("car"), "Garage"), h("div", { class: "pair" }, btn("", go(() => this.settings()), icon("gear"), "Settings"), btn("", go(() => this.howTo()), icon("help"), "How to play"))),
         h("dl", { class: "facts" }, ...[["Car", car.name], ["Rating", ratingOf(myStats(p))], ["Races", num(p.races)], ["Wins", num(p.wins)]].map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v)))),
+        ALL_FREE ? h("p", { class: "match" }, "All cars and maps are free to use while the game is being tested.") : null,
         this.saveNote())));
   }
   saveNote() {
@@ -69,7 +70,7 @@ export class Screens {
         h("div", { class: "maps" }, MAPS.map(card)),
         h("section", { class: "panel map-info", "aria-label": map.name },
           h("div", null, h("h2", null, map.name), h("p", null, map.blurb)),
-          h("dl", { class: "facts" }, ...[["Coins", `${map.pay}x`], ["Laps", map.laps], ["Best lap", clock(b?.lap)], ["Best finish", Object.keys(b?.place || {}).length ? nth(Math.min(...Object.values(b.place))) : "None yet"]].map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v)))),
+          h("dl", { class: "facts" }, ...[["Coins", `${map.pay}x`], map.trip ? ["Trip", map.trip] : ["Laps", map.laps], [map.trip ? "Best time" : "Best lap", clock(b?.lap)], ["Best finish", Object.keys(b?.place || {}).length ? nth(Math.min(...Object.values(b.place))) : "None yet"]].map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v)))),
           mine ? h("div", { class: "level" },
             h("div", { class: "lab" }, "Rivals"),
             seg(DIFFICULTIES.map((q) => ({ id: q.id, name: q.name })), p.diff, (v) => { p.diff = v; A.save(); this.maps(pick); }, { audio: { ui: () => A.sound.click() } }),
@@ -130,7 +131,7 @@ export class Screens {
       h("header", { class: "res-head" }, h("h1", null, place === 1 ? "You won!" : `${nth(place)} place`), h("p", null, `${map.name}, ${diffById(diffId).name.toLowerCase()}`)),
       h("section", { class: "panel res-coins", "aria-label": "Coins earned" }, ...rows, h("div", { class: "line total" }, h("span", null, "Earned"), h("span", { class: "money big" }, icon("coin"), total)), h("p", { class: "match" }, `You now have ${num(p.coins)} coins.`), next),
       h("section", { class: "panel res-list", "aria-label": "Results" }, h("ol", null, list.map((r, i) => h("li", { class: r.me ? "me" : "" }, h("b", null, i + 1), h("span", null, r.name, h("small", null, carById(r.carId).name)), h("span", { class: "t" }, i ? "+" + (r.time - first).toFixed(2) : clock(r.time))))),
-        h("dl", { class: "facts" }, h("div", null, h("dt", null, "Best lap"), h("dd", null, clock(lap), fresh.lap && p.bests[mapId] && race.lapTimes.length ? h("em", null, "Record") : null)), h("div", null, h("dt", null, "Coins picked up"), h("dd", null, race.pickedCount)))),
+        h("dl", { class: "facts" }, h("div", null, h("dt", null, map.trip ? "Your time" : "Best lap"), h("dd", null, clock(lap), fresh.lap && p.bests[mapId] && race.lapTimes.length ? h("em", null, "Record") : null)), h("div", null, h("dt", null, "Coins picked up"), h("dd", null, race.pickedCount)))),
       h("div", { class: "res-btns" }, again, btn("huge", () => { A.sound.click(); A.leaveRace(); this.garage(); }, icon("car"), "Garage"), btn("huge", () => { A.sound.click(); A.leaveRace(); this.maps(mapId); }, "Maps")))));
     again.focus({ preventScroll: true });
     // count up
@@ -178,6 +179,6 @@ export class Screens {
     this.open(h("div", { class: "panel sheet wide", role: "dialog", "aria-modal": "true", "aria-label": "How to play" }, h("h2", null, "How to play"),
       touch ? h("div", { class: "keys" }, row("Steer", "The car speeds up by itself. In the settings you can switch to sliding your thumb or tilting your phone."), row("Drift", "Hold it in a corner"), row("Nitro", "Hold for a burst of speed"), row("Brake", "Slow down, or back up"))
         : h("div", { class: "keys" }, row(k("W", "A", "S", "D"), "Drive (the arrow keys work too)"), row(k("Shift"), "Drift: hold it in a corner"), row(k("Space"), "Nitro (E works too)"), row(k("C"), "Change the camera"), row(k("Q"), "Look back"), row(k("R"), "Back on the road"), row(k("P"), "Pause"), row(k("M"), "Mute"), row(k("U"), "Full screen"), row(k("Mouse"), "Steers when you move it"), row(k("Left button"), "Drift"), row(k("Right button"), "Nitro"), row(k("Middle button"), "Brake")),
-      h("ul", null, h("li", null, h("b", null, "Coins"), " are on the road. The big ones are worth five. You also get coins for finishing and for drifting."), h("li", null, h("b", null, "Drifting"), " takes corners tighter and fills your nitro."), h("li", null, h("b", null, "Blue arrows"), " on the road give you a boost. Driving close behind someone helps too."), h("li", null, h("b", null, "Rating"), " says how fast a car is. Compare yours with your rivals' before a race."), h("li", null, h("b", null, "New maps"), " pay more, and their rivals are faster.")), done), "tall");
+      h("ul", null, h("li", null, h("b", null, "Coins"), " are on the road. The big ones are worth five. You also get coins for finishing and for drifting."), h("li", null, h("b", null, "Drifting"), " takes corners tighter and fills your nitro."), h("li", null, h("b", null, "Blue arrows"), " on the road give you a boost. Driving close behind someone helps too."), h("li", null, h("b", null, "Ramps"), " send you flying, and there are coins in the air behind them."), h("li", null, h("b", null, "Rating"), " says how fast a car is. Compare yours with your rivals' before a race."), h("li", null, h("b", null, "New maps"), " pay more, and their rivals are faster.")), done), "tall");
   }
 }

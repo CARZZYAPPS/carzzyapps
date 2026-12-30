@@ -56,6 +56,7 @@ export class Marks {
     this.node.frustumCulled = false; this.node.renderOrder = 1;
     this.last = new Map();
   }
+  clear() { this.last.clear(); const D = this.geo.attributes.dark; D.array.fill(0); D.needsUpdate = true; }
   // Adds a bit of line for one wheel (key) up to this spot. on: how dark, 0 lifts it.
   draw(key, x, y, z, rx, rz, on) {
     const w = 0.13, now = { l: [x - rx * w, y, z - rz * w], r: [x + rx * w, y, z + rz * w], on, x, z }, was = this.last.get(key);

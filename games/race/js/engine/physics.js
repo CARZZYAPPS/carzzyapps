@@ -2,7 +2,7 @@
 import { clamp, lerp, mod, toward, turn } from "./util.js";
 
 export const DT = 1 / 120;
-export const GRAVITY = 22;       // a bit more than real, so hops are short
+export const GRAVITY = 22;       // (a map can have its own) a bit more than real, so hops are short
 export const HALF_W = 0.95;
 const NITRO_SPEED = 1.24, NITRO_PUSH = 15, PAD_SPEED = 1.3, PAD_PUSH = 30, PAD_TIME = 1.1;
 export const MPH = 2.75;         // meters per second to the number on the speedometer (they look slow otherwise)
@@ -17,13 +17,13 @@ export function makeCar(track, s, d, stats, extra = {}) {
     x: p.x, y: p.y, z: p.z, yaw: p.yaw, vx: 0, vz: 0, vy: 0, steer: 0, phys: physOf(stats), stats,
     s: mod(s, track.length), d, prog: s, at: p.at, ground: true, off: false,
     drift: 0, driftHold: 0, slide: 0, nitro: 0.35, burning: false, pad: 0, draft: 0, speed: 0, gas: 0, brake: 0, pace: 1, wallHit: 0,
-    pitch: 0, roll: 0, ...extra,
+    pitch: 0, roll: 0, tilt: 0, air: 0, fall: 0, ...extra,
   };
 }
 
 // input: { steer -1..1 (right is +), gas 0..1, brake 0..1, drift, nitro }. Things that happen go in `events`.
 export function stepCar(c, input, track, dt, events) {
-  const P = c.phys, map = track.map;
+  const P = c.phys, map = track.map, g = map.gravity ?? GRAVITY;
   const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
   let vf = c.vx * fx + c.vz * fz, vr = -c.vx * fz + c.vz * fx;     // forward, to the right
   const speed = Math.hypot(vf, vr);
@@ -51,11 +51,11 @@ export function stepCar(c, input, track, dt, events) {
   } else {
     rate = c.steer * Math.min(Math.abs(vf) / 7, (grip * 1.12) / Math.max(speed, 9), 2) * (vf < -0.5 ? -1 : 1);
   }
-  if (!c.ground) rate *= 0.35;
+  if (!c.ground) rate *= c.fall ? 0.75 : 0.35;
   c.yaw -= rate * dt;
 
   // tires pull the car's path around to where it points
-  const hold = !c.ground ? 0.25 : c.drift ? 2.5 : 9 * map.grip * map.grip;
+  const hold = !c.ground ? (c.fall ? 3 : 0.25) : c.drift ? 2.5 : 9 * map.grip * map.grip;
   c.hold = lerp(c.hold ?? hold, hold, c.drift ? 1 : Math.min(1, dt * 5));
   const nfx = Math.sin(c.yaw), nfz = Math.cos(c.yaw);
   vf = c.vx * nfx + c.vz * nfz; vr = -c.vx * nfz + c.vz * nfx;
@@ -96,7 +96,7 @@ export function stepCar(c, input, track, dt, events) {
   c.prog += ds; c.s = p.s; c.d = p.d; c.at = p.at;
 
   // barriers
-  const room = track.wall - HALF_W;
+  const room = track.wallAt(c.s) - HALF_W;
   if (Math.abs(c.d) > room) {
     const side = Math.sign(c.d), nx = -p.at.tz * side, nz = p.at.tx * side, over = Math.abs(c.d) - room, vn = c.vx * nx + c.vz * nz;
     c.x -= nx * over; c.z -= nz * over; c.d = side * room;
@@ -113,14 +113,19 @@ export function stepCar(c, input, track, dt, events) {
   c.wallHit = Math.max(0, c.wallHit - dt);
 
   // up and down
-  const floor = track.height(p.at, c.d);
+  const floor = track.height(p.at, c.d) + track.lift(c.s, c.d);
+  c.tilt = c.ground ? (track.lift(c.s + 0.7, c.d) - track.lift(c.s - 0.7, c.d)) / 1.4 : 0;
+  if (Math.abs(c.tilt) > 0.5) c.tilt = 0;
   if (c.ground) {
     const rise = (floor - c.y) / dt;
-    if (rise < c.vy - GRAVITY * dt - 2.2 && speed > 20) { c.ground = false; c.vy -= GRAVITY * dt; c.y += c.vy * dt; }   // the road fell away
+    if (rise < c.vy - g * dt - 2.2 && speed > 12) { c.ground = false; c.air = 0; c.vy = Math.min(c.vy, Math.max(0, c.at.slope * speed) + g * 0.52) - g * dt;   // never thrown up wildly by a ramp's side
+      c.y += c.vy * dt; }   // the road fell away
     else { c.vy = lerp(c.vy, clamp(rise, -30, 30), 0.3); c.y = floor; }
   } else {
-    c.vy -= GRAVITY * dt; c.y += c.vy * dt;
-    if (c.y <= floor) { events?.push({ type: "land", car: c, hard: clamp(-c.vy / 14, 0, 1) }); c.y = floor; c.ground = true; c.vy = 0; }
+    c.air += dt;
+    c.vy -= g * dt; if (c.fall) c.vy = Math.max(c.vy, -c.fall);       // hanging from a parachute, or on thrusters
+    c.y += c.vy * dt;
+    if (c.y <= floor) { events?.push({ type: "land", car: c, hard: clamp(-c.vy / 14, 0, 1), air: c.fall ? 0 : c.air, dropped: !!c.fall }); c.fall = 0; c.y = floor; c.ground = true; c.vy = 0; }
   }
   c.speed = c.vx * nfx + c.vz * nfz;
 
@@ -130,10 +135,13 @@ export function stepCar(c, input, track, dt, events) {
 
 // Cars pushing each other: each is two circles, front and back.
 const R = 1.05, HALF = 1.2;
-export function bumpCars(cars, events) {
+// (only those in the same place, and not being carried)
+export function bumpCars(all, events) {
+  const cars = all.filter((c) => !c.ride);
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
       const a = cars[i], b = cars[j];
+      if (a.track !== b.track) continue;
       if (Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 5 || Math.abs(a.y - b.y) > 1.6) continue;
       for (const ea of [HALF, -HALF]) {
         for (const eb of [HALF, -HALF]) {

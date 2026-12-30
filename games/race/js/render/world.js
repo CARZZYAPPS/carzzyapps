@@ -4,6 +4,8 @@ import { clamp, lerp, mod, rng, smooth } from "../engine/util.js";
 import { Ground, strip, stretches } from "./ground.js";
 import { makeSky, skyLight } from "./sky.js";
 import * as P from "./props.js";
+import { DRESS_PLACES, PLACES, islandTheme } from "./places.js";
+import { rampPaint } from "./craft.js";
 import { ball, box, cyl, dispose, glow, join, put, softBox, texture, tint } from "./build.js";
 
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(t, 0, 1));
@@ -80,6 +82,8 @@ const THEMES = {
   },
 };
 
+Object.assign(THEMES, PLACES, { island: islandTheme(THEMES.palm) });
+
 export class World {
   constructor(track, renderer, { high = true } = {}) {
     const map = track.map, T = (this.theme = THEMES[map.id] || THEMES.palm);
@@ -106,7 +110,9 @@ export class World {
     }
     this.buildRoad();
     this.buildBarrier();
-    this.buildStart();
+    this.buildRamps();
+    this.lamps = [];
+    if (T.start !== false) this.buildStart();
     this.buildArrows();
     this.dress();
   }
@@ -225,10 +231,32 @@ export class World {
     this.copies(tint(new THREE.TorusGeometry(hw + 2.6, 0.2, 8, 44), "#ffffff"), new THREE.MeshBasicMaterial({ toneMapped: false }), hoops, { cast: false });
   }
 
+  // ---------- Ramps ----------
+  // A slope on the road with arrows on it, and solid sides. (The ones at the door of a plane or rocket are part of it.)
+  buildRamps() {
+    const T = this.track, bumps = T.bumps.filter((b) => b.kind === "jump" || b.kind === "ramp"), [back, ink] = this.theme.ramp || ["#ff7a1c", "#ffffff"];
+    if (!bumps.length) return;
+    const tops = [], sides = [], n = 12, quad = (P, a, b, c, d) => P.push(...a, ...b, ...c, ...b, ...d, ...c);
+    for (const b of bumps) {
+      const at = (u, e, up) => { const p = T.point(b.s + u * b.len, b.d + e * (b.half - 0.3)); return [p.x, p.y + (up ? b.h * u ** b.curve + 0.02 : -0.4), p.z]; }, top = [], uv = [], side = [];
+      for (let i = 0; i < n; i++) {
+        const u = i / n, v = (i + 1) / n;
+        quad(top, at(u, -1, 1), at(u, 1, 1), at(v, -1, 1), at(v, 1, 1)); uv.push(0, u, 1, u, 0, v, 1, u, 1, v, 0, v);
+        for (const e of [-1, 1]) quad(side, at(u, e, 1), at(u, e, 0), at(v, e, 1), at(v, e, 0));
+      }
+      quad(side, at(1, -1, 1), at(1, 1, 1), at(1, -1, 0), at(1, 1, 0));
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(top, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); tops.push(g);
+      const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(side, 3)); q.computeVertexNormals(); sides.push(q);
+    }
+    const map = rampPaint(back, ink), lit = this.theme.night ? { emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 0.55 } : {};
+    this.add(join(tops, { uv: true }), new THREE.MeshStandardMaterial({ map, roughness: 0.7, side: THREE.DoubleSide, ...lit }), { cast: true, receive: true });
+    this.add(tint(join(sides), "#2b2f36"), this.matte, { cast: true, receive: true });
+  }
+
   // ---------- Barriers ----------
   buildBarrier() {
     const T = this.track, th = this.theme, w = T.wall, kind = th.wall, L = T.length;
-    const twoSides = (pts, opts) => join([1, -1].map((s) => strip(T, pts.map(([d, h]) => [s * (w + d), h]), opts)), { uv: true });
+    const twoSides = (pts, opts) => join([1, -1].map((s) => strip(T, pts.map(([d, h]) => [s * (w + d), h]), { ...opts, hug: true })), { uv: true });
     if (kind === "blocks" || kind === "neon") {
       const [a, b] = th.blocks || ["#2b2d38", "#2b2d38"], tex = texture(128, 64, (g) => { g.fillStyle = a; g.fillRect(0, 0, 128, 64); g.fillStyle = b; g.fillRect(0, 32, 128, 32); g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(0, 0, 128, 1.5); g.fillRect(0, 32, 128, 1.5); g.fillStyle = "rgba(0,0,0,.1)"; for (let i = 0; i < 160; i++) g.fillRect(Math.random() * 128, Math.random() * 64, 3, 1); }, { repeat: true });
       this.add(twoSides([[0, -0.1], [0.12, 0.32], [0.26, 0.95], [0.56, 0.95], [0.7, 0.32], [0.8, -0.3]], { v: 7 }), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75, side: THREE.DoubleSide }), { cast: true, receive: true });
@@ -331,7 +359,7 @@ export class World {
 
   // Billboards beside the road.
   ads(gap, start, offset = 5, lit = false) {
-    const spots = this.beside(gap, (s, side) => (Math.floor(s / gap) % 2 === (side > 0 ? 1 : 0) && Math.abs(this.track.at(s).k) < 0.012 && s < this.track.length - 70 ? this.track.wall + offset : null), { start });
+    const spots = this.beside(gap, (s, side) => (Math.floor(s / gap) % 2 === (side > 0 ? 1 : 0) && Math.abs(this.track.at(s).k) < 0.012 && s < this.track.length - 70 && !this.track.gates.some((g) => s > g.s - 90 && s < g.s + 220) ? this.track.wall + offset : null), { start });
     const all = [];
     spots.forEach((p, i) => {
       const ad = P.ADS[(i + this.map.seed) % P.ADS.length], tex = P.adTexture(ad, lit), g = new THREE.Group(), face = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 3.6), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, ...(lit ? { emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 1.2 } : {}) }));
@@ -391,7 +419,7 @@ export class World {
   }
 
   // ---------- What each map has of its own ----------
-  dress() { (DRESS[this.map.id] || DRESS.palm)(this); }
+  dress() { (DRESS[this.map.id] || DRESS.palm)(this, DRESS); }
 
   // red: how many start lamps are on. go: they've turned green.
   setLamps(red, go) { this.lamps.forEach((m, i) => m.color.set(go ? "#2bff6a" : i < red ? "#ff2020" : "#2a0a0a")); }
@@ -586,3 +614,4 @@ const DRESS = {
     W.ads(420, 210, 9, true);
   },
 };
+Object.assign(DRESS, DRESS_PLACES);

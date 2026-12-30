@@ -11,6 +11,8 @@ import { World } from "./world.js";
 import { Coins, Flame, Marks, Pads, Particles } from "./effects.js";
 import { dispose, glow, softBox, texture, tint } from "./build.js";
 import { makeSky, skyLight } from "./sky.js";
+import { Rides } from "./rides.js";
+import { makeFall } from "./craft.js";
 
 // Camera places: distance behind, height, how far ahead it looks, field of view.
 export const VIEWS = [
@@ -150,20 +152,22 @@ export class Renderer {
   // ---------- Race ----------
   startRace(race) {
     this.clearGarage();
-    if (this.world?.map.id !== race.map.id || this.world.high !== this.high) { this.world?.dispose(); this.scene.clear(); this.world = new World(race.track, this.gl, { high: this.high }); }
     this.clearRace(true);
-    this.world.apply(this.scene, this.gl);
-    if (this.bloom) Object.assign(this.bloom, this.world.theme.night ? { strength: 0.42, threshold: 0.9, radius: 0.6 } : { strength: 0.14, threshold: 1, radius: 0.4 });
+    if (this.worldsOf !== race.map.id || this.worlds[0].high !== this.high) { for (const w of this.worlds || []) w.dispose(); this.scene.clear(); this.worldsOf = null; this.worlds = race.tracks.map((t) => new World(t, this.gl, { high: this.high })); this.worldsOf = race.map.id; }
+    this.world = this.worlds[0];
     this.race = race;
     this.stage = new THREE.Group();
     this.smoke = new Particles(this.high ? 700 : 300);
     this.marks = new Marks(this.high ? 1200 : 500, race.map.id === "frost" ? "#4f6d8f" : race.map.id === "star" ? "#6bffe6" : "#0e0f12");
-    this.coins = new Coins(race.coins); this.pads = new Pads(race.track);
-    this.stage.add(this.smoke.node, this.marks.node, this.coins.node, this.pads.node);
+    this.items = race.tracks.map((t, i) => ({ coins: new Coins(race.coinSets[i]), pads: new Pads(t) }));
+    for (const o of this.items) this.stage.add(o.coins.node, o.pads.node);
+    this.rides = race.legs.length > 1 ? new Rides(this, race) : null;
+    this.stage.add(this.smoke.node, this.marks.node);
     this.models = race.cars.map((c, i) => {
       const m = new CarModel(c.carId, paintById(c.paint).color, { number: c.me ? null : [7, 12, 23, 44, 58, 81][i] });
       m.car = c; m.flame = new Flame(m); m.lastV = 0; m.leanTo = 0;
       m.root.rotation.order = "YXZ";
+      if (this.rides) { m.falls = [makeFall(false, paintById(c.paint).color), makeFall(true)]; for (const f of m.falls) m.root.add(f.node); }
       this.stage.add(m.root);
       return m;
     });
@@ -172,15 +176,27 @@ export class Renderer {
       this.beam = new THREE.SpotLight("#fff1d6", 17, 70, 0.52, 0.75, 0.5); this.stage.add(this.beam, this.beam.target);
       this.fill = new THREE.PointLight("#cfd6ff", 26, 16, 1.6); this.stage.add(this.fill);
     }
-    this.scene.add(this.world.root, this.stage);
-    this.started = false;
+    this.scene.add(this.stage);
+    this.started = false; this.at = null; this.fade = 0;
     this.camYaw = race.me.yaw; this.shake = 0; this.zoom = 0;
     // draw everything once now, so nothing is slow the first time it's seen
-    this.gl.compile(this.scene, this.cam);
+    this.worlds.forEach((w, i) => this.rides?.fill(w, i));
+    for (let i = this.worlds.length - 1; i >= 0; i--) { this.enter(i); if (this.rides) for (const n of this.rides.nodes) n.userData.was = n.visible, (n.visible = true); this.gl.compile(this.scene, this.cam); if (this.rides) for (const n of this.rides.nodes) n.visible = n.userData.was; }
+  }
+  // Shows one of a trip's places.
+  enter(at) {
+    if (this.at === at) return;
+    for (const w of this.worlds) this.scene.remove(w.root);
+    this.at = at; this.world = this.worlds[at];
+    this.scene.add(this.world.root); this.world.apply(this.scene, this.gl);
+    if (this.bloom) Object.assign(this.bloom, this.world.theme.night ? { strength: 0.42, threshold: 0.9, radius: 0.6 } : { strength: 0.14, threshold: 1, radius: 0.4 });
+    this.items.forEach((o, i) => { o.coins.node.visible = o.pads.node.visible = i === at; });
+    this.coins = this.items[at].coins; this.pads = this.items[at].pads;
+    this.smoke.clear(); this.marks.clear();
   }
 
   clearRace(keepWorld) {
-    if (this.stage) { this.scene.remove(this.stage); for (const m of this.models) { m.dispose(); } this.smoke.dispose(); this.marks.dispose(); this.coins.dispose(); this.pads.dispose(); this.beam?.dispose(); this.fill?.dispose(); this.beam = this.fill = null; this.stage = null; this.models = []; this.race = null; }
+    if (this.stage) { this.scene.remove(this.stage); for (const m of this.models) { m.dispose(); } this.smoke.dispose(); this.marks.dispose(); for (const o of this.items) { o.coins.dispose(); o.pads.dispose(); } if (this.rides) { this.rides.clear(); for (const n of this.rides.nodes) dispose(n); this.rides = null; } this.beam?.dispose(); this.fill?.dispose(); this.beam = this.fill = null; this.stage = null; this.models = []; this.race = null; }
     if (!keepWorld && this.world) this.scene.remove(this.world.root);
   }
 
@@ -191,25 +207,34 @@ export class Renderer {
     const R = this.race;
     if (!R) return;
     this.time += dt;
-    const me = R.me, stop = dt === 0;
+    const me = R.me, stop = dt === 0, riding = me.ride;
+    if (this.rides) { this.enter(this.rides.place()); this.rides.after(dt); }
+    const here = R.tracks[this.at];
     for (const m of this.models) {
       const c = m.car, p = c.prev || c, x = lerp(p.x, c.x, a), y = lerp(p.y, c.y, a), z = lerp(p.z, c.z, a), yaw = p.yaw + turn(p.yaw, c.yaw) * a;
       const along = Math.sin(yaw) * c.at.tx + Math.cos(yaw) * c.at.tz, across = -Math.sin(yaw) * -c.at.tz + -Math.cos(yaw) * c.at.tx;
-      const pitch = c.ground ? -Math.atan(c.at.slope * along) : clamp(-c.vy * 0.022, -0.22, 0.2), roll = c.ground ? c.at.bank * along : 0;
+      // out of sight: in another place, or already well inside a plane or rocket
+      m.hide = c.track !== here || (c !== me && (c.ride ? c.ride.t > 0.6 : riding && riding.t > 1 && this.at === R.legs[me.leg].at)) || (riding && c === me && riding.t < 0);
+      if (m.hide && c !== me) { m.root.visible = false; m.root.position.set(0, -999, 0); m.x = m.z = 1e5; continue; }
+      const pitch = c.ground ? -Math.atan((c.at.slope + c.tilt) * along) : clamp(-c.vy * 0.022, -0.22, 0.2), roll = c.ground ? c.at.bank * along : 0;
       m.pitch = lerp(m.pitch ?? pitch, pitch, Math.min(1, dt * 14)); m.roll = lerp(m.roll ?? roll, roll, Math.min(1, dt * 14));
       m.root.position.set(x, y, z);
       m.root.rotation.set(m.pitch, yaw, m.roll);
+      if (c.ride && c !== me) { const f = Math.min(16, c.ride.t * 32), k = R.legs[c.leg].ride.deck; m.root.position.x += Math.sin(yaw) * f; m.root.position.z += Math.cos(yaw) * f; m.root.position.y = Math.max(y, c.at.y + k); }
       m.x = x; m.y = y; m.z = z; m.yaw = yaw;
+      if (m.falls) { const space = R.legs[c.leg - 1]?.kind === "rocket", k = c.fall ? smooth(0, 0.9, c.air) : 0; m.falls[0].set(space ? 0 : k); m.falls[1].set(space ? k : 0); }
       if (!stop) {
         const push = clamp((c.speed - m.lastV) / Math.max(dt, 1 / 240) / 22, -1.6, 1.4); m.lastV = c.speed;
         const lean = -clamp(turn(p.yaw, c.yaw) * 120 * c.speed / 26, -1.5, 1.5);
         m.update(dt, { speed: c.speed, steer: c.drift ? clamp(-c.slide * 1.6, -1, 1) : c.steer, lean, push, brake: c.brake > 0 || (R.phase === "countdown") });
         m.flame.update(dt, c.burning || c.pad > 0.4);
-        this.trail(m, dt);
+        if (!c.ride) this.trail(m, dt);
       }
     }
     if (!stop) this.smoke.update(dt);
     const M = this.models.find((m) => m.car === me);
+    if (riding) { this.rides.draw(M, dt, this.cam); M.root.visible = true; this.started = false; }
+    this.fade = riding ? this.rides.fade : Math.max(0, this.fade - dt * 2.5);
     this.smoke.node.material.uniforms.scale.value = (this.h * this.ratio) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     this.coins.update(this.time, dt, M);
     this.pads.update(this.time);
@@ -218,7 +243,7 @@ export class Renderer {
       this.beam.position.set(M.x + fx * 1.6, M.y + 1.1, M.z + fz * 1.6); this.beam.target.position.set(M.x + fx * 24, M.y - 1 + 24 * me.at.slope, M.z + fz * 24);
       this.fill.position.set(M.x - fx * 3.4, M.y + 3.2, M.z - fz * 3.4);
     }
-    this.placeCamera(dt, M, viewId, ahead);
+    if (!riding) this.placeCamera(dt, M, viewId, ahead);
     this.world.update(this.time, dt, this.tmp.set(M.x, M.y, M.z));
     this.world.sky.position.copy(this.cam.position);
     this.render();
@@ -226,16 +251,16 @@ export class Renderer {
 
   // Smoke, dust and tire marks behind a car.
   trail(m, dt) {
-    const c = m.car, id = this.race.map.id, sliding = c.ground && Math.abs(c.slide) > 0.14 && c.speed > 9, dirt = c.off && c.ground && Math.abs(c.speed) > 8, far = c !== this.race.me && Math.hypot(m.x - this.cam.position.x, m.z - this.cam.position.z) > 90;
+    const c = m.car, id = this.world.map.id, sliding = c.ground && Math.abs(c.slide) > 0.14 && c.speed > 9, dirt = c.off && c.ground && Math.abs(c.speed) > 8, far = c !== this.race.me && Math.hypot(m.x - this.cam.position.x, m.z - this.cam.position.z) > 90;
     if (far) return;
     const I = m.shapes.info, fx = Math.sin(m.yaw), fz = Math.cos(m.yaw), rx = -fz, rz = fx;
     const launch = c.ground && c.gas && c.speed < 9 && this.race.phase !== "countdown" && c.speed > 0.5;
     m.puff = (m.puff || 0) + dt * (sliding || launch ? 44 : dirt ? 34 : 0);
     for (const s of [1, -1]) {
-      const wx = m.x + fx * I.ax[1] + rx * s * I.tr, wz = m.z + fz * I.ax[1] + rz * s * I.tr, wy = m.y + 0.035 - s * I.tr * Math.tan(c.at.bank) + I.ax[1] * c.at.slope;
+      const wx = m.x + fx * I.ax[1] + rx * s * I.tr, wz = m.z + fz * I.ax[1] + rz * s * I.tr, wy = m.y + 0.035 - s * I.tr * Math.tan(c.at.bank) + I.ax[1] * (c.at.slope + c.tilt);
       this.marks.draw(c.name + s, wx, wy, wz, rx, rz, (sliding && !c.off) || launch || (c.brake > 0.6 && c.speed > 20 && c === this.race.me) ? clamp(Math.abs(c.slide) * 2.2 + 0.25, 0, 0.85) : 0);
       if (m.puff >= 1) {
-        const color = dirt ? { canyon: "#c98552", palm: "#cdb98a", pine: "#8f8156", frost: "#ffffff", neon: "#6b6f80" }[id] || "#bbb" : id === "frost" ? "#f2f8ff" : id === "neon" || id === "star" ? "#8d92ab" : "#dfe2e6";
+        const color = dirt ? { canyon: "#c98552", palm: "#cdb98a", pine: "#8f8156", frost: "#ffffff", neon: "#6b6f80", moon: "#9b9995", island: "#cdb98a", cape: "#cdbf92" }[id] || "#bbb" : id === "frost" ? "#f2f8ff" : id === "neon" || id === "star" ? "#8d92ab" : "#dfe2e6";
         this.smoke.add({ x: wx + (Math.random() - 0.5) * 0.3, y: wy + 0.2, z: wz + (Math.random() - 0.5) * 0.3, vx: c.vx * 0.25 + (Math.random() - 0.5) * 2.4, vy: 0.8 + Math.random() * 1.2, vz: c.vz * 0.25 + (Math.random() - 0.5) * 2.4, size: dirt ? 1 : 0.8, grow: dirt ? 3.4 : 4.2, life: 0.55 + Math.random() * 0.5, alpha: dirt ? 0.5 : 0.34, color });
       }
     }
@@ -267,7 +292,8 @@ export class Renderer {
     // stay over the road and the land
     const floor = R.track.height(R.track.locate(this.eye.x, this.eye.z, c.s).at, clamp(-(this.eye.x - c.at.x) * c.at.tz + (this.eye.z - c.at.z) * c.at.tx, -R.track.wall, R.track.wall));
     if (this.eye.y < floor + 0.9) this.eye.y = floor + 0.9;
-    this.look.set(M.x + fx * look, M.y + (hood ? 1.1 : 1.05) + slope * look * 0.85, M.z + fz * look);
+    if (c.fall) { this.eye.y += 0.9; this.eye.x -= fx * 1.4; this.eye.z -= fz * 1.4; }
+    this.look.set(M.x + fx * look, M.y + (hood ? 1.1 : 1.05) + slope * look * 0.85 - (c.fall && !hood ? 2.4 : 0), M.z + fz * look);
     if (!this.started || hood) this.height = this.eye.y; else this.height = lerp(this.height, this.eye.y, Math.min(1, dt * 14));
     this.eye.y = this.height;
     this.started = true;
@@ -276,7 +302,7 @@ export class Renderer {
     this.cam.position.set(this.eye.x + Math.sin(t) * q, this.eye.y + Math.sin(t * 1.3 + 1) * q, this.eye.z + Math.cos(t * 0.9) * q);
     this.cam.lookAt(this.look);
     // a rival right on the camera would fill the screen with his insides
-    for (const m of this.models) if (m !== M) m.root.visible = Math.hypot(m.x - this.eye.x, m.y + 0.7 - this.eye.y, m.z - this.eye.z) > 2.3;
+    for (const m of this.models) if (m !== M) m.root.visible = !m.hide && Math.hypot(m.x - this.eye.x, m.y + 0.7 - this.eye.y, m.z - this.eye.z) > 2.3;
     if (hood) this.cam.rotateZ(M.roll * 0.6);
     if (Math.abs(this.cam.fov - fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
   }
