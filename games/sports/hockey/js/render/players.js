@@ -118,7 +118,7 @@ export class TeamLook {
 const buildOf = (p, look) => (p.pos === "G" ? 1.2 : Math.round(Math.min(1.25, Math.max(0.95, bodyScale(look).girth + 0.05)) / 0.05) * 0.05).toFixed(2) * 1;
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const ankle = V(), t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), front = V(), heel = V(), aimed = V(), grip = V(), g1 = V(), g2 = V(), g3 = V(), g4 = V(), g5 = V(), gq = new THREE.Quaternion(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
+const ankle = V(), t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), front = V(), heel = V(), aimed = V(), grip = V(), g1 = V(), g2 = V(), g3 = V(), g4 = V(), g5 = V(), push = V(), gq = new THREE.Quaternion(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
 const UPPER = 0.33, FORE = 0.36, FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 // which way an elbow points: out, down and back, or for his top hand well out. OVER: his top hand comes over the stick from above, so the back of the glove faces forward. BLOCK and FRONT: the same for a goalie's blocker hand
 const OUT = [0.75, -0.55, -0.5], BACK = [0.8, 0, -0.6], BLOCK = [0.2, -0.6, -1], FRONT = [-1, 0, -0.3], OVER = [-0.8, 0.6, 0], SLANT = 0.55;
@@ -461,6 +461,7 @@ export class PlayerModel {
     f2.copy(dir).negate(); f1.crossVectors(f2, f3);
     m1.makeBasis(f1, f2, f3);
     this.stick.quaternion.setFromRotationMatrix(m1);
+    push.copy(f1).multiplyScalar(this.stick.scale.x);
     const bend = shot ? bendAt(shot) : 0, flex = front.copy(f1).multiplyScalar(this.stick.scale.x * bend);      // the hands go with the shaft as it bends
     if (this.stick.morphTargetInfluences) this.stick.morphTargetInfluences[0] = bend;
     // the blade end sits right on its spot; the butt slides through the top hand
@@ -489,8 +490,8 @@ export class PlayerModel {
       const near = sh.sub(this.stick.position).dot(dir), far = Math.sqrt(Math.max(0, (UPPER + FORE - 0.02) ** 2 - sh.lengthSq() + near * near));
       const at = THREE.MathUtils.clamp(THREE.MathUtils.clamp(shot ? LOWER[shot.k] : THREE.MathUtils.clamp(near + 0.08, 0.42, 0.72), near - far, near + far), 0.24, 0.75);
       const low = t2.copy(this.stick.position).addScaledVector(dir, at).addScaledVector(flex, bow(at));
-      // the thumbs point at each other: the top one down the stick, the lower one up it
-      this.grasp(lower, low, hand, f3.copy(dir).negate(), 1 - free);
+      // both thumbs point down the stick, like on a bat. The lower palm is behind the shaft, on the side the blade pushes from.
+      this.grasp(lower, low, hand, dir, 1 - free, BACK, null, push);
       this.grasp(hand > 0 ? ra : la, top, -hand, dir, 1, BACK, OVER);
       if (free > 0.01) { lower.sh.quaternion.slerp(q2.setFromEuler(e4.set(pump, 0, hand * 0.28)), free); lower.el.rotation.x += (-1.25 + Math.max(0, pump + 0.3) * 0.5 - lower.el.rotation.x) * free; }
     }
@@ -532,13 +533,13 @@ export class PlayerModel {
 
   // Bends one arm so the hand gets to a point (in the player's own space). side: 1 left, -1 right.
   reach(arm, point, side) { this.reachIn(arm, t3.copy(point).applyMatrix4(inv), side, FORE); }
-  // Closes his hand around the stick at a point: the wrist turns so the shaft goes straight through his fist. thumb: which way along the stick his thumb is.
-  grasp(arm, point, side, thumb, much = 1, pole = OUT, behind = null) {
+  // Closes his hand around the stick at a point: the wrist turns so the shaft goes straight through his fist. thumb: which way along the stick his thumb is. palm: which way his palm faces, as far as his wrist lets it.
+  grasp(arm, point, side, thumb, much = 1, pole = OUT, behind = null, palm = null) {
     const at = g1.copy(point).applyMatrix4(inv), x = g2.copy(thumb).transformDirection(inv).multiplyScalar(-side);
     this.reachIn(arm, t3.copy(at), side, FORE, pole);
     for (let i = 0; i < 4; i++) {
       q1.copy(arm.sh.quaternion).multiply(arm.el.quaternion);
-      const y = g3.set(0, 1, 0).applyQuaternion(q1); if (behind) y.multiplyScalar(0.3).add(g4.set(side * behind[0], behind[1], behind[2])); const lean = THREE.MathUtils.clamp(g4.set(0, 1, 0).applyQuaternion(q1).dot(x), -SLANT, SLANT);      // a stick lies a little slanted across the palm, which saves the wrist some bending
+      const y = g3.set(0, 1, 0).applyQuaternion(q1); if (palm) y.multiplyScalar(2.5).add(g4.copy(palm).transformDirection(inv).cross(x).negate()); if (behind) y.multiplyScalar(0.3).add(g4.set(side * behind[0], behind[1], behind[2])); const lean = THREE.MathUtils.clamp(g4.set(0, 1, 0).applyQuaternion(q1).dot(x), -SLANT, SLANT);      // a stick lies a little slanted across the palm, which saves the wrist some bending
       y.addScaledVector(x, -y.dot(x)).normalize().addScaledVector(x, lean).normalize();
       const z = g4.crossVectors(x, y).normalize();
       gq.setFromRotationMatrix(m1.makeBasis(g5.crossVectors(y, z), y, z));
