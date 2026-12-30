@@ -120,8 +120,8 @@ const buildOf = (p, look) => (p.pos === "G" ? 1.2 : Math.round(Math.min(1.25, Ma
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ankle = V(), t1 = V(), t2 = V(), t3 = V(), e1 = V(), e2 = V(), e3 = V(), f1 = V(), f2 = V(), f3 = V(), front = V(), heel = V(), aimed = V(), grip = V(), g1 = V(), g2 = V(), g3 = V(), g4 = V(), g5 = V(), gq = new THREE.Quaternion(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), inv = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), edge = new THREE.Euler(), e4 = new THREE.Euler();
 const UPPER = 0.33, FORE = 0.36, FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
-// which way an elbow points: out, down and back, or for his top hand well out. OVER: his top hand comes over the stick from above, so the back of the glove faces forward
-const OUT = [0.75, -0.55, -0.5], BACK = [0.8, 0, -0.6], OVER = [-0.8, 0.6, 0], SLANT = 0.55;
+// which way an elbow points: out, down and back, or for his top hand well out. OVER: his top hand comes over the stick from above, so the back of the glove faces forward. BLOCK and FRONT: the same for a goalie's blocker hand
+const OUT = [0.75, -0.55, -0.5], BACK = [0.8, 0, -0.6], BLOCK = [0.2, -0.6, -1], FRONT = [-1, 0, -0.3], OVER = [-0.8, 0.6, 0], SLANT = 0.55;
 const ON_BLADE = 0.17, AHEAD = 0.075;      // where the puck sits on the blade: from the heel, and in front of it
 const GET_UP = 0.95;      // seconds it takes to get back up, at the end of being down
 const THIGH = 0.45, SHIN = 0.49 - ANKLE;
@@ -308,7 +308,7 @@ export class PlayerModel {
     if (b.blockT > 0) { P.pitch += 0.1; L = { x: -1.5, z: 0.35, kn: 2.0 }; R = { x: -0.4, z: 0.4, kn: 1.9 }; blade.set(hand * 0.9, 0, 0.55); butt.set(-hand * 0.1, 0.75, 0.35); }
     if (this.goalie) {
       // stick across the crease, glove out, pads square
-      blade.set(-0.12, 0, 0.75); butt.set(-0.42, 1.0, 0.36); P.pitch = 0.5; P.headX = -0.42; P.single = true; P.hand = -1; P.glove = [0.52, 0.95, 0.38];
+      blade.set(-0.14, 0, 0.8); butt.set(-0.4, 1.1, 0.5); P.pitch = 0.5; P.headX = -0.42; P.single = true; P.hand = -1; P.glove = [0.52, 0.95, 0.38];
       if ((a?.k === "cheer" && k > 0) || celebrate > 0) { blade.set(-0.6, 2.5, 0.3); butt.set(-0.4, 1.7, 0.3); P.glove = [0.45, 2.1 + Math.sin(time * 9) * 0.1, 0.15]; P.pitch = 0.1; P.headX = -0.2; P.hop = 0; P.kneel = null; }
       P.grip = 0.6;
       const shuffle = Math.sin(time * 14) * Math.min(1, Math.abs(side) / 3) * 0.16;
@@ -330,7 +330,7 @@ export class PlayerModel {
         if (d > 0) { P.glove = [1.0, 0.62, 0.3]; blade.set(-0.1, 0, 0.8); butt.set(-0.2, 0.85, 0.4); } else { blade.set(-1.35, 0, 0.35); butt.set(-0.5, 0.7, 0.3); P.glove = [0.3, 0.95, 0.45]; }
       }
       if (a?.k === "poke") { blade.z = 1.5; blade.y = 0; butt.z = 0.75; P.pitch = 0.85; quick = 26; }
-      if (has && b.play) { P.single = false; if (!a) { blade.set(-0.3, 0, 0.95); butt.set(0.1, 1.0, 0.36); } }     // both hands on the stick
+      if (has && b.play) { P.single = false; if (!a) { blade.set(-0.35, 0, 0.75); butt.set(-0.05, 1.12, 0.42); P.grip = 0.45; } }     // both hands on the stick
       else if (has) { P.glove = [0.2, 1.05, 0.42]; P.fly = b.holdHigh ? 0 : 0.8; }
     }
     const gaze = b.gaze === undefined ? 0 : THREE.MathUtils.clamp(Math.atan2(Math.sin(b.gaze - b.face), Math.cos(b.gaze - b.face)), -1, 1);
@@ -475,9 +475,13 @@ export class PlayerModel {
     if (one) {
       const near = t2.copy(this.stick.position).addScaledVector(dir, go("grip", P.grip ?? 0.1, kq));
       const [holds, free] = h > 0 ? [la, ra] : [ra, la];
-      this.grasp(holds, near, h, dir);
+      if (this.goalie) this.block(near, dir, dir, BLOCK, FRONT, go("two", 0, kq) > 0.03 ? 0.2 : 1); else this.grasp(holds, near, h, dir);
       if (P.glove) this.reach(free, t3.set(go("gx", P.glove[0], kq), go("gy", P.glove[1], kq), go("gz", P.glove[2], kq)), -h);
       else { free.sh.rotation.set(P.wave ?? -0.4, 0, -h * -0.25 * -1); free.el.rotation.set(-0.5, 0, 0); }
+    } else if (this.goalie) {      // playing the puck: his blocker hand stays where it is on the stick and the catching glove closes over the top
+      // (turned around, thumb up, like a skater's lower hand; it takes a moment to turn)
+      this.block(t2.copy(this.stick.position).addScaledVector(dir, go("grip", P.grip, kq)), dir, f3.copy(dir).negate(), BACK, null, go("two", 1, kq) < 0.97 ? 0.2 : 1);
+      this.reach(la, top, 1);
     } else {
       const lower = hand > 0 ? la : ra, free = go("free", P.free || 0, 1 - Math.exp(-dt * 9)), pump = go("pump", P.pump || 0, kq);
       // his lower hand takes the shaft wherever it's within reach
@@ -530,7 +534,6 @@ export class PlayerModel {
   reach(arm, point, side) { this.reachIn(arm, t3.copy(point).applyMatrix4(inv), side, FORE); }
   // Closes his hand around the stick at a point: the wrist turns so the shaft goes straight through his fist. thumb: which way along the stick his thumb is.
   grasp(arm, point, side, thumb, much = 1, pole = OUT, behind = null) {
-    if (this.goalie) return this.reach(arm, point, side);
     const at = g1.copy(point).applyMatrix4(inv), x = g2.copy(thumb).transformDirection(inv).multiplyScalar(-side);
     this.reachIn(arm, t3.copy(at), side, FORE, pole);
     for (let i = 0; i < 4; i++) {
@@ -543,6 +546,14 @@ export class PlayerModel {
     }
     q1.copy(arm.sh.quaternion).multiply(arm.el.quaternion).invert().multiply(gq);
     if (much > 0.99) arm.wa.quaternion.copy(q1); else arm.wa.quaternion.slerp(q1, much);
+  }
+  // A goalie's blocker hand, a little higher or lower on the stick if he can't reach the point.
+  block(point, dir, thumb, pole, over, much) {
+    const s = g1.copy(this.arms[1].sh.position).applyMatrix4(m2.copy(inv).invert()).sub(point), near = s.dot(dir), far = Math.sqrt(Math.max(0, 0.62 ** 2 - s.lengthSq() + near * near));
+    this.grasp(this.arms[1], point.addScaledVector(dir, THREE.MathUtils.clamp(0, near - far, near + far)), -1, thumb, 1, pole, over);
+    // while he changes his grip his hand turns there instead of jumping
+    const a = this.arms[1], arm = q1.copy(a.sh.quaternion).multiply(a.el.quaternion), now = gq.copy(arm).multiply(a.wa.quaternion), hand = this.blockQ ||= now.clone();
+    hand.slerp(now, much); a.wa.quaternion.copy(arm.invert()).multiply(hand);
   }
   // to: in his chest's space, fore: from the elbow to what has to be there
   reachIn(arm, to, side, FORE, pole = OUT) {

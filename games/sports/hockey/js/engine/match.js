@@ -13,7 +13,8 @@ const PERIOD = 1200;            // game seconds in a period
 const OT_LEN = 300;
 export const RULES = { penalties: true, offside: true, icing: true };
 export const FOULS = { trip: "Tripping", hook: "Hooking", board: "Boarding", interfere: "Interference", charge: "Charging", delay: "Delay of game" };
-const LIFT = 0.29;           // how often a high shot from his own half sails over the glass (low ones hardly ever do)
+const CHARGE = 7;            // how much faster than him a hit from behind has to be before it can be charging
+const LIFT = 0.06;           // how often a high shot from his own half sails over the glass (low ones hardly ever do), and less when his team is short-handed: everybody clears it then
 // how far a person winds up before the shot goes: a wrist shot (0.3 seconds, time for a second press) and a slap shot
 export const WRIST_MAX = 0.42, SLAP_MAX = 0.85;   // a full wind-up (the shot bar is full)
 const WIND = 1.4;              // how fast he winds up, per second
@@ -120,6 +121,8 @@ export class Match {
     if (this.isOT && !this.cfg.playoff) return Math.min(5, 3 + theirs);
     return 5 - mine;
   }
+  // skaters each side really has out there, not counting one on for the goalie
+  manpower(side) { return this.isOT && !this.cfg.playoff ? this.skaters(side).length : this.strength(side); }
   onPP(side) { return this.strength(side) > this.strength(1 - side); }
   slotsFor(n) { return n >= 5 ? [0, 1, 2, 3, 4] : n === 4 ? [0, 1, 3, 4] : this.isOT ? [0, 1, 3] : [0, 3, 4]; }
 
@@ -527,13 +530,14 @@ export class Match {
 
   // A penalized player comes back on from the box.
   release(q) {
-    const side = q.side, on = this.slotsFor(this.strength(side));
+    // in overtime nobody has to leave until the next whistle, so he makes it one more than are out there now
+    const side = q.side, on = this.slotsFor(this.isOT && !this.cfg.playoff ? Math.min(5, this.skaters(side).length + 1) : this.strength(side));
     const b = on.map((k) => this.bodies[side * 6 + k]).find((x) => !x.on);
-    // in overtime the other team loses its extra skater instead
     if (!b) return;
     const roster = this.teams[side].roster;
     Object.assign(b, { on: true, p: roster.find((p) => p.id === q.id), x: W - 1.2, z: this.att(side) * 3 * -1, vx: -3, vz: 0, down: 0, act: null, wind: -1, change: null, ot: null });
-    this.emit("boxOpen", { side });
+    // how many each team has now, since a penalty ending doesn't always make it even
+    this.emit("boxOpen", { side, us: this.manpower(side), them: this.manpower(1 - side) });
   }
 
   tire(dt) {
@@ -717,7 +721,7 @@ export class Match {
     const ty = Math.max(0.03, ay * (NET_H - 0.12) + gauss(this.rng) * sig * d * 0.7);
     const dx = tx - s.x, dz = gz - s.z, h = Math.hypot(dx, dz) || 0.1, t = h / v;
     // all the way from his own half it can get away from him and clear the glass at the far end
-    const sails = s.z * A < 0 && !this.so && !this.cfg.easy && this.rng() < clamp((ay - 0.1) * LIFT * 1.3, 0.02, LIFT);
+    const sails = s.z * A < 0 && !this.so && !this.cfg.easy && this.rng() < clamp((ay - 0.1) * LIFT * 1.3, 0.005, LIFT) * (this.onPP(1 - b.side) ? 0.3 : 1);
     Object.assign(p, { x: s.x, z: s.z, y: 0.05, vx: dx / h * v, vz: dz / h * v, vy: (ty - 0.05) / t + 0.5 * 10.7 * t, owner: -1, side: b.side, by: b.p.id, pass: null, from: s.z, fromX: s.x });
     if (ty < 0.12) p.vy = 0;
     if (sails) p.vy = this.lift(h * (A * L - s.z) / dz / v, END_GLASS_H + 0.8 + this.rng() * 2);
@@ -822,7 +826,7 @@ export class Match {
     // hurried in his own end, now and then he puts it over the glass along the side
     if (this.isG(b) || this.cfg.easy || p.z * this.att(b.side) > -BLUE || !(Math.abs(p.vx) > 6)) return;
     const t = (W - p.x * Math.sign(p.vx)) / Math.abs(p.vx);
-    if (Math.abs(p.z + p.vz * t) < L - R && this.rng() < 0.02 + this.pressure(b) * 0.05) p.vy = this.lift(t, GLASS_H + 0.5 + this.rng());
+    if (Math.abs(p.z + p.vz * t) < L - R && this.rng() < (0.015 + this.pressure(b) * 0.03) * (this.onPP(1 - b.side) ? 0.3 : 1)) p.vy = this.lift(t, GLASS_H + 0.5 + this.rng());
   }
   // How fast it has to go up to be this high after t seconds.
   lift(t, y) { return y / t + 0.5 * 10.7 * t; }
@@ -907,7 +911,8 @@ export class Match {
     const behind = Math.sin(b.face) * dx / d + Math.cos(b.face) * dz / d > 0.75;
     const wall = W - Math.abs(b.x) < 1.6 || L - Math.abs(b.z) < 1.6;
     if (!had) { if (this.rng() < 0.4) this.foul(a, "interfere"); }
-    else if (behind && this.rng() < 0.32) this.foul(a, wall ? "board" : "charge");
+    else if (behind && wall) { if (this.rng() < 0.32) this.foul(a, "board"); }
+    else if (behind && rel > CHARGE && this.rng() < 0.12) this.foul(a, "charge");      // only for running somebody over from behind at speed
   }
   // Which way he falls: the way he was hit, unless that would put him through the boards. Then he goes down along them.
   fallWay(b, vx, vz) {
