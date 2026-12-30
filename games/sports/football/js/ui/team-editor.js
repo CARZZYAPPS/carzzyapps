@@ -11,9 +11,15 @@ const logoCache = new Map();
 export function logo(team, size = 96) {
   const t = team.abbr ? team : { ...team, abbr: team.id };
   const L0 = logoOf(t);
-  const k = JSON.stringify([t.id, t.abbr, t.city, t.name, t.primary, t.secondary, t.accent, L0, L0.url ? logoImageReady(L0.url) : 0, size]);
-  if (!logoCache.has(k)) logoCache.set(k, makeLogoDataURL(t, size));
-  return h("img", { src: logoCache.get(k), width: size, height: size, alt: t.abbr });
+  const src = () => {
+    const k = JSON.stringify([t.id, t.abbr, t.city, t.name, t.primary, t.secondary, t.accent, L0, L0.url ? logoImageReady(L0.url) : 0, size]);
+    if (!logoCache.has(k)) logoCache.set(k, makeLogoDataURL(t, size));
+    return logoCache.get(k);
+  };
+  const img = h("img", { src: src(), width: size, height: size, alt: t.abbr });
+  // a picture logo may still be on its way (the main menu is drawn right away): put it in when it's here
+  if (L0.url && !logoImageReady(L0.url)) loadLogoImage(L0.url).then((ok) => { if (ok) img.src = src(); });
+  return img;
 }
 
 // Team colors offered in the team editor.
