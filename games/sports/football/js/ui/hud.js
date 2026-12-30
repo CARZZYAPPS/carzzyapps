@@ -8,6 +8,7 @@ import { XFACTORS, ABILITIES } from "../engine/xfactors.js";
 import { contrastText } from "../render/textures.js";
 import { playUnlocked } from "../engine/progress.js";
 import { icon, svg } from "./icons.js";
+import { logo } from "./team-editor.js";
 
 // How far an X-Factor is from the zone: one mark per step.
 function xfPips(x) {
@@ -29,7 +30,7 @@ export class Hud {
   build(m) {
     this.m = m;
     const T = (i) => m.teams[i].def;
-    const team = (i) => h("div", { class: "sb-team", style: { background: T(i).primary, color: contrastText(T(i).primary) } },
+    const team = (i) => h("div", { class: "sb-team", style: { "--c": T(i).primary, "--c2": T(i).secondary, "--on": contrastText(T(i).primary) } }, logo(T(i), 80),
       h("span", { class: "ab" }, T(i).abbr), h("span", { class: "sc", id: `sb-s${i}` }, "0"),
       h("div", { class: "tos", id: `sb-to${i}` }, h("i"), h("i"), h("i")),
       h("div", { class: "poss", id: `sb-p${i}` }, icon("diamond")));
@@ -410,7 +411,7 @@ export class Hud {
     // the scorebug sits under the play-call panel, so the panel carries its own score and clock
     const T = (i) => m.teams[i].def;
     const sbRefs = {};
-    const sbTeam = (i) => h("div", { class: "sb-team", style: { background: T(i).primary, color: contrastText(T(i).primary) } },
+    const sbTeam = (i) => h("div", { class: "sb-team", style: { "--c": T(i).primary, "--c2": T(i).secondary, "--on": contrastText(T(i).primary) } }, logo(T(i), 80),
       h("span", { class: "ab" }, T(i).abbr), sbRefs[`s${i}`] = h("span", { class: "sc" }, String(m.teams[i].score)),
       sbRefs[`to${i}`] = h("div", { class: "tos" }, h("i"), h("i"), h("i")),
       h("div", { class: "poss", style: { visibility: m.poss === i ? "visible" : "hidden" } }, icon("diamond")));
@@ -501,7 +502,7 @@ export class Hud {
     const tap = (fn) => () => { if (armed) fn(); };
     const wrap = h("div", { class: "playcall audible", on: { pointerdown: () => { armed = true; } } },
       h("div", { class: "pc-head" },
-        h("div", null, h("div", { class: "pc-title" }, "AUDIBLE"), h("div", { class: "pc-sit" }, `Current play: ${P.offPlay.name}`)),
+        h("div", null, h("div", { class: "pc-title" }, "Audible"), h("div", { class: "pc-sit" }, `Current play: ${P.offPlay.name}`)),
         h("button", { class: "btn", style: { marginLeft: "auto" }, on: { click: tap(cancel) } }, "Keep play", h("span", { class: "keyhint" }, " (N)"))),
       cards);
     const pc = { kind: "audible", sel: 0, list, wrap, cancel, renderFoot() {} };

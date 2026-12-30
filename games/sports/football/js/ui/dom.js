@@ -40,6 +40,9 @@ export function ovrColor(v) {
   return v >= 88 ? "#2fd17a" : v >= 80 ? "#8bd34a" : v >= 72 ? "#e2c23a" : v >= 64 ? "#e48a33" : "#d9534f";
 }
 
+// The coach's level, in a gold hexagon.
+export function levelBadge(n) { return h("span", { class: "lvlbadge", role: "img", "aria-label": `Level ${n}` }, n); }
+
 export function ovrBadge(v) { return h("span", { class: "ovr", style: { background: ovrColor(v), color: "#111" } }, v); }
 
 export function seg(options, value, onChange, opts = {}) {
@@ -112,7 +115,7 @@ export function shareCodeModal(code, { name = "Carzzy Football", path = "/games/
   link.addEventListener("focus", () => link.select());
   const bg = h("div", { class: "modal-bg", style: { position: "fixed", zIndex: "1000" }, role: "dialog", "aria-modal": "true", "aria-label": "Invite a friend" },
     h("div", { class: "modal", style: { maxWidth: "480px" } },
-      h("h2", null, "INVITE A FRIEND"),
+      h("h2", null, "Invite a friend"),
       h("div", { class: "center", style: { fontFamily: "var(--head)", fontSize: "48px", letterSpacing: "10px", margin: "4px 0 10px" } }, code),
       h("p", { class: "center small muted" }, "Send the link (it joins your game when opened), or have your friend pick Online Multiplayer and enter the code."),
       link, status,

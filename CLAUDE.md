@@ -52,8 +52,10 @@
 ## Football X-Factors
 - Star players (X-Factors and Superstars) are in `games/sports/football/js/engine/xfactors.js`: each zone ability's way in (`how`, `need`), way out (`out`, judged in `judgeXFactor` from `playFacts` in `match.js`) and rating boost, plus the always-on abilities. Effects beyond ratings are in `engine/sim.js` where a body's `zone(id)` or `has(id)` is asked, so a new ability needs both. A player's abilities are picked from his name and position, never his id (ids change every quick game).
 
-## Football menus
+## Football and Hockey menus
 - Every screen but the main menu is `screen full` (plain dark page, content centered) in `games/sports/football/js/ui/screens.js`, with shared styles in `games/sports/football/css/style.css`: `panel`, `opt` rows with `seg` choices, one-row `tabs`, `btn big` for the main button. Use sentence case, not all caps. Table columns a phone can do without get `wide-only`.
+- The headline font (`--head`) is Barlow Condensed, kept in `games/sports/football/fonts/` for both games. The light behind the menus is `--glow` (green in football, blue in hockey) and anything gold and filled is `--goldfill`. A panel's `h3` and a page's `h1` get their gold slash from the stylesheet. `menu cards` lays menu buttons side by side (online, tutorial).
+- A season's header is a `clubbar` in the club's colors (`clubBar`), and two teams side by side (next game, final score) are `matchup` or `finalscore` with `duelColors`, both from `team-picker.js`. The coach's level is `levelBadge` in `ui/dom.js`. A saved season or career shows its club's logo on the main menu.
 
 ## Picking a team (football and hockey)
 - The team cards (Quick Game, the online lobby, football's Be a Pro) and the club tiles (new season, hockey's Be a Pro) are `teamPicker` and `clubTile` in `games/sports/football/js/ui/team-picker.js`, colored by each team's own colors (`tp-` classes in football's stylesheet). White text has to stay readable on any color a custom team can have, so keep the dark shading behind it.
