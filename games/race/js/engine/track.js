@@ -2,6 +2,9 @@
 // Places on the track are (s, d): meters along it, and meters to the right of its middle.
 // Directions: angle 0 is +z and right is -x, so turning right makes the angle smaller.
 import { clamp, lerp, mod, rng } from "./util.js";
+import { RIDES } from "./data.js";
+
+export const GATE_HALF = 4.3;     // half the width of the way into a plane or rocket
 
 const STEP = 2;
 
@@ -60,11 +63,13 @@ export class Track {
     this.k = blur(k, 4);                                                      // above 0 turns right
     this.bank = blur(this.k, map.oval ? 14 : 9).map((v) => clamp(v * 14, -0.3, 0.3) * map.bank);  // above 0: the right side is lower
     this.hw = map.width;
+    this.bumps = []; this.gates = [];
     this.wall = map.width + map.shoulder;
     if (map.oval) {   // the bank rises from the inside edge, which stays level
       this.y = this.y.map((y, i) => y + this.wall * Math.tan(Math.abs(this.bank[i])));
       for (let i = 0; i < n; i++) this.slope[i] = (this.y[(i + 1) % n] - this.y[mod(i - 1, n)]) / (2 * this.step);
     }
+    for (const g of map.gates || []) this.addGate(g);
     this.line = this.racingLine();
     const lk = new Float64Array(n);
     for (let i = 0; i < n; i++) lk[i] = this.lineBend(i);
@@ -76,14 +81,14 @@ export class Track {
 
   // The smoothest way around that stays on the road.
   racingLine() {
-    const n = this.n, d = new Float64Array(n), room = this.hw - 2.4;
+    const n = this.n, d = new Float64Array(n), room = Array.from({ length: n }, (_, i) => Math.min(this.hw, this.wallAt(i * this.step)) - 2.4);
     for (const reach of [16, 10, 6, 3]) {
       for (let pass = 0; pass < 160; pass++) {
         for (let i = 0; i < n; i++) {
           const a = mod(i - reach, n), b = (i + reach) % n, rx = -this.tz[i], rz = this.tx[i];
           const mx = (this.x[a] - this.tz[a] * d[a] + this.x[b] - this.tz[b] * d[b]) / 2, mz = (this.z[a] + this.tx[a] * d[a] + this.z[b] + this.tx[b] * d[b]) / 2;
           const want = (mx - this.x[i]) * rx + (mz - this.z[i]) * rz;
-          d[i] = clamp(d[i] + (want - d[i]) * 0.5, -room, room);
+          d[i] = clamp(d[i] + (want - d[i]) * 0.5, -room[i], room[i]);
         }
       }
     }
@@ -114,6 +119,53 @@ export class Track {
     return { x: lerp(this.x[i], this.x[j], t), y: lerp(this.y[i], this.y[j], t), z: lerp(this.z[i], this.z[j], t), tx, tz, slope: lerp(this.slope[i], this.slope[j], t), bank: lerp(this.bank[i], this.bank[j], t), k: lerp(this.k[i], this.k[j], t), i };
   }
   height(at, d) { return at.y - d * Math.tan(at.bank); }
+
+  // ---------- Ramps ----------
+  // A bump on the road: from s on, len long and going up to h, in the middle of d and half as wide as 2 * half. flat: a floor at h.
+  // How much higher the road is at (s, d) because of them.
+  lift(s, d) {
+    let up = 0;
+    for (const b of this.bumps) {
+      const u = mod(s - b.s, this.length) / b.len, side = b.half - Math.abs(d - b.d);
+      if (u > 1 || side <= 0) continue;
+      up = Math.max(up, (b.flat ? b.h : b.h * u ** b.curve) * Math.min(1, side / 0.6));
+    }
+    return up;
+  }
+  // How far the barriers are from the middle: closer on the way into a plane or rocket.
+  wallAt(s) {
+    let w = this.wall;
+    for (const g of this.gates) { const u = mod(s - g.s + this.length / 2, this.length) - this.length / 2; if (u > -90 && u < 16) w = lerp(this.wall, GATE_HALF, clamp((u + 90) / 44, 0, 1)); }
+    return w;
+  }
+  // The way into something that carries the cars on: the road gets narrow, then a ramp, a gap and its door.
+  addGate({ to, ride }) {
+    const s = this.locate(...to).s, deck = RIDES[ride].deck, add = (from, len, h, more) => this.bumps.push({ s: mod(s + from, this.length), len, h, d: 0, half: GATE_HALF + 0.6, curve: 1, ...more });
+    this.gates.push({ s, ride, deck });
+    add(-46, 15, 1.75, { curve: 1.15, kind: "ramp" });
+    add(-18, 12, deck, { kind: "door" });
+    add(-6, 26, deck, { flat: true, kind: "deck" });
+  }
+  // Jumps, where the road is straight for long enough to land on.
+  addRamps(r) {
+    const L = this.length, spots = [], near = (a, b) => Math.abs(mod(a - b + L / 2, L) - L / 2), legs = this.map.used || [[0, L + 130]];
+    for (let s = 70; s < L - 90; s += 6) {
+      if (this.gates.some((g) => near(s, g.s) < 190) || !legs.some(([a, b]) => s > a + (this.map.used ? 230 : 0) && s < b - 130)) continue;
+      let bend = 0, rise = 0;
+      for (let q = -12; q <= 105; q += 6) { const a = this.at(s + q); bend = Math.max(bend, Math.abs(a.k) * (q > 80 ? 0.6 : 1)); rise = Math.max(rise, Math.abs(a.slope)); }
+      spots.push([bend + rise * 0.03, s]);
+    }
+    spots.sort((a, b) => a[0] - b[0]);
+    let left = this.map.ramps || 0;
+    for (const [, s] of spots) {
+      if (!left) break;
+      if (this.bumps.some((b) => near(b.s, s) < 260)) continue;
+      const half = 2.7;
+      this.bumps.push({ s, len: 11, h: this.map.gravity ? 1.35 : 1.75, d: r.pick([-1, 0, 1]) * (this.hw - half - 0.9), half, curve: 1.25, kind: "jump" });
+      left--;
+    }
+  }
+  get jumps() { return this.bumps.filter((b) => b.kind === "jump"); }
   // World position of (s, d).
   point(s, d) { const a = this.at(s); return { x: a.x - a.tz * d, z: a.z + a.tx * d, y: this.height(a, d), yaw: Math.atan2(a.tx, a.tz), at: a }; }
   lineAt(s) { const f = mod(s, this.length) / this.step, i = Math.floor(f) % this.n; return lerp(this.line[i], this.line[(i + 1) % this.n], f - Math.floor(f)); }
@@ -121,6 +173,7 @@ export class Track {
   // Coins and boost pads: the same every time on a map.
   placeThings() {
     const r = rng(this.map.seed * 977 + 3), L = this.length, edge = this.hw - 1.8;
+    this.addRamps(r);
     this.pads = [];
     this.coins = [];
     // boost pads go where the road is straightest
@@ -129,16 +182,22 @@ export class Track {
     spots.sort((a, b) => a[0] - b[0]);
     for (const [, s] of spots) {
       if (this.pads.length >= Math.round(L / 480)) break;
+      if (this.bumps.some((b) => { const u = mod(s - b.s + L / 2, L) - L / 2; return u > -30 && u < b.len + 95; })) continue;
       if (this.pads.every((p) => Math.abs(p.s - s) > 220 && L - Math.abs(p.s - s) > 220)) this.pads.push({ s, d: r.pick([-1, 0, 1]) * edge * 0.55 });
     }
-    const add = (s, d, big) => {
+    const add = (s, d, big, up = 0) => {
+      if (Math.abs(d) > this.wallAt(s) - 1.4) return;
       const p = this.point(s, clamp(d, -edge, edge));
       if (this.pads.some((q) => Math.abs(q.s - mod(s, L)) < 6 && Math.abs(q.d - d) < 3)) return;
-      this.coins.push({ s: mod(s, L), d: clamp(d, -edge, edge), x: p.x, y: p.y, z: p.z, big: !!big });
+      this.coins.push({ s: mod(s, L), d: clamp(d, -edge, edge), x: p.x, y: p.y + this.lift(s, clamp(d, -edge, edge)) + up, z: p.z, big: !!big });
     };
+    // coins in the air after a ramp, along the way a car flies
+    const g = this.map.gravity || 22, v = 42 + (this.map.rivals ?? 60) * 0.3;
+    for (const b of this.jumps) for (let i = 1; i <= 5; i++) { const far = i * v * v * 0.0026 * (22 / g) ** 0.6, t = far / v; add(b.s + b.len + far, b.d, i === 3, Math.max(0, b.h + ((b.h * b.curve) / b.len) * v * t - (g / 2) * t * t)); }
     const gap = L / Math.round(L / 165);
     let kind = r.int(0, 3);
     for (let s = 55; s < L - 25; s += gap) {
+      if (this.jumps.some((b) => { const u = mod(s - b.s + L / 2, L) - L / 2; return u > -75 && u < 75; })) continue;
       const at = s + r.range(0, gap * 0.3), side = r.chance(0.5) ? 1 : -1, n = 7, space = 6.5;
       kind = (kind + r.int(1, 3)) % 4;
       for (let i = 0; i < n; i++) {

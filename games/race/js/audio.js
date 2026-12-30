@@ -64,12 +64,18 @@ export class Sound {
     m.rev = race.phase === "countdown" && race.revving;
     this.runEngine(this.mine, m, 0.17 * k * (race.phase === "done" ? 0.45 : 1));
     let near = null, nd = 60;
-    for (const c of race.cars) { if (c === m) continue; const d = Math.hypot(c.x - m.x, c.z - m.z); if (d < nd) { nd = d; near = c; } }
+    for (const c of race.cars) { if (c === m || c.track !== m.track || c.ride || m.ride) continue; const d = Math.hypot(c.x - m.x, c.z - m.z); if (d < nd) { nd = d; near = c; } }
     if (near) this.runEngine(this.other, near, 0.1 * k * (1 - nd / 60) ** 1.6, ((near.x - m.x) * -Math.cos(m.yaw) + (near.z - m.z) * Math.sin(m.yaw)) / 9); else this.other.g.gain.setTargetAtTime(0, t, 0.1);
-    const v = Math.abs(m.speed), slip = m.ground ? clamp((Math.abs(m.slide) - 0.1) * 3.4, 0, 1) * clamp(v / 18, 0, 1) : 0, soft = race.map.id === "frost";
+    const v = Math.abs(m.speed), slip = m.ground ? clamp((Math.abs(m.slide) - 0.1) * 3.4, 0, 1) * clamp(v / 18, 0, 1) : 0, soft = race.track.map.id === "frost";
+    if (m.ride) {       // jet or rocket engines
+      const r = m.ride.t, leg = race.legs[m.leg], roar = clamp(r / 1.6, 0, 1), big = leg.kind === "rocket" && r < leg.ride.cut ? 1 : 0.55;
+      this.runEngine(this.mine, m, 0);
+      set("wind", 0.16 * roar, 700); set("tires", 0); set("dirt", big * roar, 240); set("nitro", (leg.kind === "plane" ? 0.12 : 0.2) * roar, leg.kind === "plane" ? 2100 : 600);
+      return;
+    }
     set("wind", clamp((v - 14) / 70, 0, 1) ** 1.6 * 0.2, 380 + v * 11);
     set("tires", m.off ? 0 : slip * (soft ? 0.12 : 0.3), soft ? 620 : 930 + v * 4 + slip * 160);
-    set("dirt", m.off && m.ground ? clamp(v / 26, 0, 1) * 0.6 : 0);
+    set("dirt", m.off && m.ground ? clamp(v / 26, 0, 1) * 0.6 : 0, 260);
     set("nitro", m.burning ? 0.3 : m.pad > 0.2 ? 0.2 : 0, 1100 + v * 16);
   }
   quiet() { if (!this.ctx) return; const t = this.ctx.currentTime; for (const q of Object.values(this.loops)) q.g.gain.setTargetAtTime(0, t, 0.05); this.mine.g.gain.setTargetAtTime(0, t, 0.06); this.other.g.gain.setTargetAtTime(0, t, 0.06); }
