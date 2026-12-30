@@ -100,13 +100,14 @@ export class TeamLook {
     }
     return this.geos.get(id);
   }
-  faceGeo(look, bare = false) {
-    const k = [bare, look.skin, look.face, look.hair, look.beard, look.hairC, look.eyeC, look.nose, look.mouth, look.brow, look.eyes, look.ears, look.marks].join();
-    if (!this.faces.has(k)) this.faces.set(k, buildFace({ ...look, eyeblack: 0 }, !bare, this.hi, true));   // the most detailed head (hi) takes too long to make during a game
+  // far: a simpler head, for players sitting on the bench.
+  faceGeo(look, bare = false, far = false) {
+    const k = [bare, far, look.skin, look.face, look.hair, look.beard, look.hairC, look.eyeC, look.nose, look.mouth, look.brow, look.eyes, look.ears, look.marks].join();
+    if (!this.faces.has(k)) this.faces.set(k, buildFace({ ...look, eyeblack: 0 }, !bare, this.hi && !far, !far));   // the most detailed head (hi) takes too long to make during a game
     return this.faces.get(k);
   }
   // Makes what a player needs before he comes on, so the game doesn't stutter then. His head takes the longest, so it has a turn of its own.
-  prepareFace(p) { this.faceGeo(lookOf(p)); }
+  prepareFace(p, far = false) { this.faceGeo(lookOf(p), false, far); }
   prepare(p) { const l = lookOf(p), g = buildOf(p, l); this.shirt(p); this.jerseyGeo(g); this.gearGeo(g, p.pos === "G", l); this.helmetGeo(p.pos === "G", l); this.hatMat(p.pos === "G", l); this.stickGeo(p.pos === "G", l); this.shield(l); }
   dispose() {
     for (const o of [...Object.values(this).flat(), ...this.shirts.values(), ...this.geos.values(), ...this.faces.values(), ...this.hats.values(), ...this.masks.values(), ...this.sticks.values()]) {
@@ -189,7 +190,7 @@ export class PlayerModel {
     }
     this.gear.geometry = this.look.gearGeo(g, goalie, look);
     this.jersey.material = this.look.shirt(p);
-    this.face.geometry = this.look.faceGeo(look, this.bare);
+    this.face.geometry = this.look.faceGeo(look, this.bare, this.far);
     this.helmet.geometry = this.look.helmetGeo(goalie, look); this.helmet.material = this.look.hatMat(goalie, look);
     const shield = goalie ? null : this.look.shield(look);
     this.visor.visible = !!shield && !this.bare; this.collar.visible = goalie && !this.bare;
@@ -198,6 +199,8 @@ export class PlayerModel {
     this.stick.scale.x = !goalie && p.hand !== "R" ? -1 : 1;      // the blade curves toward the puck whichever way he shoots
     this.stick.visible = !this.look.ref;
   }
+  // A simpler head while he's far away (sitting on the bench).
+  setFar(on) { this.far = on; if (this.p) this.face.geometry = this.look.faceGeo(lookOf(this.p), this.bare, on); }
   // The look editor shows him with and without a helmet.
   setHelmet(on) { this.bare = !on; this.helmet.visible = on; this.p = null; }
   dispose() { this.skeleton?.dispose(); }

@@ -120,7 +120,7 @@ export class Arena {
     const dark = new THREE.MeshStandardMaterial({ color: "#1b2029", roughness: 0.8 }), wood = new THREE.MeshStandardMaterial({ color: "#6b4a2d", roughness: 0.7 });
     const boxAt = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); root.add(b); };
     for (const z of [6, -6]) { boxAt(0.6, 0.08, 9, -W - 1.7, 0.62, z, wood); boxAt(3, 0.2, 9.4, -W - 1.7, 0.1, z, dark); }
-    for (const z of [3, -3]) { boxAt(0.5, 0.08, 3.4, W + 1.6, 0.62, z, wood); boxAt(2.6, 0.2, 4, W + 1.6, 0.1, z, dark); }
+    for (const z of [3, -3]) { boxAt(0.5, 0.08, 3.4, W + 1.6, 0.92, z, wood); boxAt(2.6, 0.5, 4, W + 1.6, 0.25, z, dark); }
     // ---- scoreboard
     this.board = canvas(768, 384); this.boardTex = texture(this.board, 4);
     this.jumbo = new THREE.Group();
