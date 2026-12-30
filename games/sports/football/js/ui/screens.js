@@ -1,12 +1,12 @@
 // Menu screens: main menu, quick game setup, season (setup, hub, draft), postgame, profile, settings, help.
-import { h, mount, clear, toast, ovrBadge, ovrColor, seg, confirmModal, shareCodeModal } from "./dom.js";
+import { h, mount, clear, toast, ovrBadge, ovrColor, levelBadge, seg, confirmModal, shareCodeModal } from "./dom.js";
 import { TEAMS, DIFFICULTIES, WEATHERS, TD_CELEBRATIONS, makeTeam, makePlayer, teamRatings, overall, fullName, shortName, ATTR_NAMES, KEY_ATTRS, POSITIONS, positionsOf, posLabel } from "../engine/data.js";
 import { XFACTORS, ABILITIES, xfactorFor, starsOf } from "../engine/xfactors.js";
 import { loadLogoImage } from "../render/logos.js";
 import { LESSONS } from "../tutorial.js";
 import { deleteLogos, uploadedLogoOf } from "../logo-upload.js";
 import { logo, teamEditScreen } from "./team-editor.js";
-import { teamPicker, clubTile } from "./team-picker.js";
+import { teamPicker, clubTile, clubBar, duelColors } from "./team-picker.js";
 import { validatePlayerName, tidyName, PLAYER_NAME_MAX } from "../engine/names.js";
 import {
   ACHIEVEMENTS, UNLOCKS, FIELD_STYLES, isUnlocked, levelProgress, xpForLevel, resetProfile, saveProfile, DEFAULT_SETTINGS, loadSeason, deleteSeason,
@@ -81,8 +81,8 @@ export class Screens {
     for (const [k, b] of buttons.entries()) b.addEventListener("mouseenter", () => { if (!b.disabled) { i = k; upd(); } });
     this.keyHandler = (code) => {
       const n = buttons.length;
-      if (code === "ArrowDown" || code === "KeyS") { do { i = (i + 1) % n; } while (buttons[i].disabled); this.audio.ui("move"); upd(); return true; }
-      if (code === "ArrowUp" || code === "KeyW") { do { i = (i + n - 1) % n; } while (buttons[i].disabled); this.audio.ui("move"); upd(); return true; }
+      if (code === "ArrowDown" || code === "ArrowRight" || code === "KeyS") { do { i = (i + 1) % n; } while (buttons[i].disabled); this.audio.ui("move"); upd(); return true; }
+      if (code === "ArrowUp" || code === "ArrowLeft" || code === "KeyW") { do { i = (i + n - 1) % n; } while (buttons[i].disabled); this.audio.ui("move"); upd(); return true; }
       if (code === "Enter" || code === "Space") { buttons[i]?.click(); return true; }
       return false;
     };
@@ -94,15 +94,17 @@ export class Screens {
     const C = this.profile.career;
     const saved = loadSeason();
     const mb = (ico, title, sub, fn, disabled) => h("button", { class: "mbtn", disabled, on: { click: () => { this.audio.ui("confirm"); fn(); } } },
-      h("span", { class: "ico" }, icon(ico)), h("span", null, title, h("small", null, sub)));
+      h("span", { class: "ico" }, typeof ico === "string" ? icon(ico) : ico), h("span", null, title, h("small", null, sub)));
+    // a saved season or career shows its club
+    const crest = (L) => logo(S.teamById(L, L.userTeam), 80);
     const pro = loadSeason(true), proP = pro && S.proPlayer(pro);
     const proSub = proP ? `Year ${pro.year} · ${proP.pos} #${proP.num} ${fullName(proP)} · ${S.teamName(pro, pro.userTeam)} (${S.recordOf(pro, pro.userTeam)})` : "Play a whole career as one player, season after season";
     const seasonSub = saved ? `Continue: Year ${saved.year} · ${S.teamName(saved, saved.userTeam)} (${S.recordOf(saved, saved.userTeam)})` : "Lead a franchise through a season, playoffs and the draft";
     const buttons = [
       mb("ball", "Quick Game", "Pick two teams and play a single game", () => this.show("quick")),
-      mb("star", proP ? "Continue Be a Pro" : "Be a Pro", proSub, () => (proP ? this.app.openSeason(pro) : this.show("pro"))),
+      mb(proP ? crest(pro) : "star", proP ? "Continue Be a Pro" : "Be a Pro", proSub, () => (proP ? this.app.openSeason(pro) : this.show("pro"))),
       mb("globe", "Online Multiplayer", "Play a friend or a random opponent online", () => this.show("online")),
-      mb("trophy", saved ? "Continue CFL Season" : "CFL Season", seasonSub, () => (saved ? this.app.openSeason(saved) : this.show("seasonNew"))),
+      mb(saved ? crest(saved) : "trophy", saved ? "Continue CFL Season" : "CFL Season", seasonSub, () => (saved ? this.app.openSeason(saved) : this.show("seasonNew"))),
       saved ? mb("plus", "New Season", "Start a new franchise (replaces your save)", () => this.show("seasonNew")) : null,
       saved ? mb("trash", "Delete Season", "Erase your saved franchise for good", () => this.confirmDeleteSeason(saved)) : null,
       mb("user", "Coach Profile", "Level, achievements, records and unlocks", () => this.show("profile")),
@@ -112,10 +114,9 @@ export class Screens {
       mb("help", "How to Play", "Controls and tips", () => this.show("help")),
     ].filter(Boolean);
     const coach = h("div", { class: "panel coachbox" },
-      h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "muted small" }, "Coach level"), h("div", { class: "lvl" }, lp.level)),
-        h("div", { class: "center" }, h("div", { class: "muted small" }, "Record"), h("b", null, `${C.wins}-${C.losses}${C.ties ? "-" + C.ties : ""}`))),
-      h("div", { class: "xpbar", style: { marginTop: "8px" } }, h("div", { style: { width: `${lp.pct * 100}%` } })),
-      h("div", { class: "small muted", style: { marginTop: "4px" } }, `${lp.xp} / ${lp.need} XP to level ${lp.level + 1}`),
+      h("div", { class: "lvlrow" }, levelBadge(lp.level),
+        h("div", { class: "grow" }, h("div", { class: "small" }, "Coach level"), h("div", { class: "xpbar", style: { margin: "5px 0 4px" } }, h("div", { style: { width: `${lp.pct * 100}%` } })), h("div", { class: "small muted" }, `${lp.xp} / ${lp.need} XP`)),
+        h("div", { class: "center" }, h("div", { class: "muted small" }, "Record"), h("div", { class: "rec" }, `${C.wins}-${C.losses}${C.ties ? "-" + C.ties : ""}`))),
       nextUnlock(this.profile) ? h("div", { class: "small", style: { marginTop: "8px" } }, "Next unlock: ", h("span", { class: "gold" }, nextUnlock(this.profile))) : null);
     const el = h("div", { class: "screen dim home" },
       h("div", { class: "logo" }, "CARZZY", h("br"), h("span", null, "FOOTBALL")),
@@ -450,7 +451,7 @@ export class Screens {
     codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); joinBtn.click(); } });
     const el = h("div", { class: "screen full" },
       h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "Online Multiplayer")),
-      h("div", { class: "menu" }, btns[0], btns[1]),
+      h("div", { class: "menu cards" }, btns[0], btns[1]),
       h("div", { class: "panel joinbox" },
         h("div", { class: "muted small", style: { marginBottom: "8px" } }, "Join a friend's game"),
         h("div", { class: "row", style: { alignItems: "center" } }, codeIn, joinBtn)),
@@ -724,8 +725,9 @@ export class Screens {
       const fn = this[`hub_${this.hubTab}`];
       body.appendChild(fn.call(this, L, render));
     };
+    const club = clubBar(T);
     const el = h("div", { class: "screen full" },
-      h("div", { class: "topbar hubbar" }, this.back("Main Menu"), logo(T, 56),
+      h("div", { class: "topbar hubbar clubbar", style: club.style }, club.ghost, this.back("Main Menu"), logo(T, 136),
         h("div", { class: "who" }, h("h1", null, `${T.city} ${T.name}`),
           h("div", { class: "muted" }, L.pro ? h("b", { class: "gold" }, "Be a Pro · ") : null, `Year ${L.year} · ${S.weekLabel(L) || (L.phase === "champion" ? "Season complete" : "")} · Record `, h("b", { class: "gold" }, S.recordOf(L, L.userTeam)), ` · OVR `, h("b", { style: { color: ovrColor(R.ovr) } }, R.ovr), ` · ${DIFFICULTIES[L.difficulty].name}`)),
         h("div", { class: "spacer" }),
@@ -767,7 +769,7 @@ export class Screens {
       left.appendChild(h("div", { class: "panel center" },
         h("h3", null, `Year ${L.year} Champions`), logo(champ, 120),
         h("h2", { style: { marginTop: "8px" } }, `${champ.city} ${champ.name}`),
-        mine ? h("div", { class: "gold", style: { fontSize: "18px", fontWeight: 800 } }, icon("trophy"), " YOU WON THE CHAMPIONSHIP! ", icon("trophy")) : null,
+        mine ? h("div", { class: "gold", style: { fontSize: "18px", fontWeight: 800 } }, icon("trophy"), " You won the championship! ", icon("trophy")) : null,
         L.awards ? h("div", { class: "small", style: { marginTop: "10px" } },
           L.awards.mvp ? h("div", null, "MVP: ", h("b", null, `${L.awards.mvp.name}`), ` (${L.awards.mvp.pos}, ${S.teamAbbr(L, L.awards.mvp.team)})`) : null,
           L.awards.dpoy ? h("div", null, "Defensive POY: ", h("b", null, `${L.awards.dpoy.name}`), ` (${L.awards.dpoy.pos}, ${S.teamAbbr(L, L.awards.dpoy.team)})`) : null) : null,
@@ -779,12 +781,12 @@ export class Screens {
       const tag = L.phase === "playoffs" ? (g.final ? "Carzzy Cup" : "CFL semifinal") : S.weekLabel(L);
       left.appendChild(h("div", { class: "panel" },
         h("h3", null, `Next game · ${tag}`),
-        h("div", { class: "matchup" },
-          h("div", { class: "t" }, logo(away, 96), h("div", { style: { fontWeight: 800 } }, `${away.city} ${away.name}`), h("div", { class: "small muted" }, `${S.recordOf(L, away.id)} · OVR ${ra.ovr}`)),
+        h("div", { class: "matchup", style: duelColors(away, home) },
+          h("div", { class: "t" }, logo(away, 208), h("b", null, `${away.city} ${away.name}`), h("div", { class: "small muted" }, `${S.recordOf(L, away.id)} · OVR ${ra.ovr}`)),
           h("div", { class: "vs" }, "@"),
-          h("div", { class: "t" }, logo(home, 96), h("div", { style: { fontWeight: 800 } }, `${home.city} ${home.name}`), h("div", { class: "small muted" }, `${S.recordOf(L, home.id)} · OVR ${rh.ovr}`))),
+          h("div", { class: "t" }, logo(home, 208), h("b", null, `${home.city} ${home.name}`), h("div", { class: "small muted" }, `${S.recordOf(L, home.id)} · OVR ${rh.ovr}`))),
         h("div", { class: "row", style: { justifyContent: "center" } },
-          h("button", { class: "btn primary", style: { fontSize: "16px", padding: "12px 28px" }, on: { click: () => this.app.playSeasonGame() } }, resumeLabel(this.app.savedSeasonGame()), icon("play")),
+          h("button", { class: "btn primary big", on: { click: () => this.app.playSeasonGame() } }, resumeLabel(this.app.savedSeasonGame()), icon("play")),
           h("button", { class: "btn", on: { click: async () => { if (await confirmModal("Simulate this game?", this.app.savedSeasonGame() ? "Your saved game in progress will be replaced by the simulated result, and you won't earn coach XP for it." : "You won't earn coach XP for simulated games.", { ok: "Sim game" })) this.app.simSeasonGame(); } } }, "Sim game"),
           L.phase === "preseason" ? h("button", { class: "btn", on: { click: async () => { if (await confirmModal("Skip the preseason?", "The preseason games that are left will be simulated.", { ok: "Skip" })) this.app.skipPreseason(); } } }, "Skip preseason") : null),
         this.deadlineLine(L),
@@ -1395,8 +1397,8 @@ export class Screens {
     const u = m.userTeam;
     const T0 = m.teams[0], T1 = m.teams[1];
     const won = m.winner === u, tie = m.winner === -1;
-    const title = won ? "VICTORY" : tie ? "TIE GAME" : "DEFEAT";
-    const sc = (t, i) => h("div", { class: "center" }, logo(t.def, 90), h("div", { style: { fontWeight: 800 } }, `${t.def.city} ${t.def.name}`), h("div", { class: "s", style: { color: m.winner === i ? "#ffd23f" : "" } }, t.score));
+    const title = won ? "Victory" : tie ? "Tie game" : "Defeat";
+    const sc = (t, i) => h("div", { class: `t${m.winner === 1 - i ? " lost" : ""}` }, logo(t.def, 192), h("b", null, `${t.def.city} ${t.def.name}`), h("div", { class: "s", style: { color: m.winner === i ? "#ffd23f" : "" } }, t.score));
     const qs = (t) => [0, 1, 2, 3].map((i) => t.qScores[i] ?? 0).concat(m.quarter > 4 ? [t.qScores[4] ?? 0] : []);
     const qTable = h("table", { class: "tbl", style: { maxWidth: "420px", margin: "0 auto" } },
       h("thead", null, h("tr", null, h("th"), ...["1", "2", "3", "4"].concat(m.quarter > 4 ? ["OT"] : []).map((q) => h("th", { class: "num" }, q)), h("th", { class: "num" }, "T"))),
@@ -1449,26 +1451,26 @@ export class Screens {
     const R = info.rewards;
     const xpPanel = R ? h("div", { class: "panel" }, h("h3", null, "Coach XP"),
       R.items.map((it) => h("div", { class: "xpline" }, h("span", null, it.label), h("b", { class: it.xp >= 0 ? "gold" : "red" }, `${it.xp >= 0 ? "+" : ""}${it.xp}`))),
-      h("div", { class: "xpline", style: { borderTop: "1px solid rgba(255,255,255,.15)", marginTop: "6px", paddingTop: "6px" } }, h("b", null, "TOTAL"), h("b", { class: "gold" }, `+${R.xp} XP`)),
+      h("div", { class: "xpline", style: { borderTop: "1px solid rgba(255,255,255,.15)", marginTop: "6px", paddingTop: "6px" } }, h("b", null, "Total"), h("b", { class: "gold" }, `+${R.xp} XP`)),
       (() => { const lp = levelProgress(this.profile); return h("div", { style: { marginTop: "10px" } }, h("div", { class: "small muted" }, `Coach level ${lp.level} · ${lp.xp}/${lp.need}`), h("div", { class: "xpbar" }, h("div", { style: { width: `${lp.pct * 100}%` } }))); })(),
-      R.levelUps.length ? h("div", { class: "levelup" }, `LEVEL UP! Now coach level ${R.levelUps[R.levelUps.length - 1]}`) : null,
+      R.levelUps.length ? h("div", { class: "levelup" }, `Level up! Now coach level ${R.levelUps[R.levelUps.length - 1]}`) : null,
       R.unlocked.map((u) => h("div", { class: "small gold" }, icon("unlock"), ` Unlocked: ${u.name}`)),
       R.achievements.map((a) => h("div", { class: "ach", style: { marginTop: "6px" } }, h("span", { class: "i" }, icon(a.icon)), h("div", null, h("b", null, a.name), h("div", { class: "small muted" }, a.desc))))) : null;
     const pointsPanel = info.points ? this.pointsPanel(info.points) : null;
     const buttons = [];
-    if (info.mode === "season") buttons.push(h("button", { class: "btn primary", on: { click: () => this.show("hub") } }, "Continue to season ", icon("play")));
+    if (info.mode === "season") buttons.push(h("button", { class: "btn primary big", on: { click: () => this.show("hub") } }, "Continue to season ", icon("play")));
     else if (info.mode === "online") {
-      if (this.app.room) buttons.push(h("button", { class: "btn primary", on: { click: () => this.app.backToLobby() } }, "Play again"));
+      if (this.app.room) buttons.push(h("button", { class: "btn primary big", on: { click: () => this.app.backToLobby() } }, "Play again"));
       buttons.push(h("button", { class: "btn", on: { click: () => { this.app.leaveOnline(); this.app.startAttract(); this.show("main"); } } }, "Main menu"));
     } else {
-      buttons.push(h("button", { class: "btn primary", on: { click: () => this.app.rematch() } }, "Rematch"));
+      buttons.push(h("button", { class: "btn primary big", on: { click: () => this.app.rematch() } }, "Rematch"));
       buttons.push(h("button", { class: "btn", on: { click: () => this.show("quick") } }, "New quick game"));
       buttons.push(h("button", { class: "btn", on: { click: () => this.show("main") } }, "Main menu"));
     }
     const el = h("div", { class: "screen full post" },
-      h("div", { class: "center" }, h("h1", { class: won ? "gold" : tie ? "" : "red", style: { fontSize: "54px" } }, title),
+      h("div", { class: "center" }, h("h1", { class: won ? "gold" : tie ? "" : "red" }, title),
         info.subtitle ? h("div", { class: "muted" }, info.subtitle) : null),
-      h("div", { class: "finalscore" }, sc(T1, 1), h("div", { class: "vs" }, m.ot ? "OT" : "FINAL"), sc(T0, 0)),
+      h("div", { class: "finalscore", style: duelColors(T1.def, T0.def) }, sc(T1, 1), h("div", { class: "vs" }, m.ot ? "Final/OT" : "Final"), sc(T0, 0)),
       qTable,
       pointsPanel,
       proPanel,
@@ -1496,7 +1498,7 @@ export class Screens {
       line("Your score", signed(p.score), "gold"),
       line("Point differential", signed(p.diff), p.diff < 0 ? "red" : "gold"),
       line(`${p.difficulty} difficulty`, `x${p.mult}`, "gold"),
-      h("div", { class: "xpline", style: { borderTop: "1px solid rgba(255,255,255,.15)", margin: "6px 0", paddingTop: "6px" } }, h("b", null, "TOTAL"), h("b", { class: "gold" }, signed(p.total))),
+      h("div", { class: "xpline", style: { borderTop: "1px solid rgba(255,255,255,.15)", margin: "6px 0", paddingTop: "6px" } }, h("b", null, "Total"), h("b", { class: "gold" }, signed(p.total))),
       status);
   }
 
@@ -1512,9 +1514,8 @@ export class Screens {
       h("div", { class: "topbar" }, this.back("Main Menu"), h("h1", null, "Coach Profile")),
       h("div", { class: "grid3" },
         h("div", { class: "panel" }, h("h3", null, "Coach"),
-          h("div", { style: { fontFamily: "var(--head)", fontSize: "46px" } }, `Level ${lp.level}`),
-          h("div", { class: "xpbar" }, h("div", { style: { width: `${lp.pct * 100}%` } })),
-          h("div", { class: "small muted", style: { marginTop: "4px" } }, `${lp.xp} / ${lp.need} XP · ${P.totalXp} total XP`),
+          h("div", { class: "lvlrow" }, levelBadge(lp.level), h("div", { class: "grow" }, h("div", { class: "xpbar", style: { marginBottom: "5px" } }, h("div", { style: { width: `${lp.pct * 100}%` } })),
+            h("div", { class: "small muted" }, `${lp.xp} / ${lp.need} XP · ${P.totalXp} total`))),
           h("table", { class: "tbl", style: { marginTop: "12px" } }, h("tbody", null,
             h("tr", null, h("td", { class: "muted" }, "Games"), h("td", null, C.games)),
             h("tr", null, h("td", { class: "muted" }, "Record"), h("td", null, `${C.wins}-${C.losses}${C.ties ? "-" + C.ties : ""}`)),
@@ -1715,7 +1716,7 @@ export class Screens {
       h("div", { class: "topbar" }, this.back(first ? "Skip to main menu" : "Main Menu"), h("h1", null, first ? "New here? Learn to play" : "Tutorial")),
       h("div", { class: "small muted", style: { maxWidth: "560px", marginBottom: "16px", lineHeight: 1.6 } },
         "Each lesson puts you on the field with a checklist. Do each thing in a real play and the game checks it off. Finish every goal to complete the lesson. Big instructions on the field show what to press."),
-      h("div", { class: "menu" }, buttons));
+      h("div", { class: "menu cards" }, buttons));
     this.root.appendChild(el);
     this.menuNav(buttons);
     const nav = this.keyHandler;

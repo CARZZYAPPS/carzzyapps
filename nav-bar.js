@@ -378,7 +378,8 @@ if (CZ_ON_MAIN_SITE) {
         const isGoogleName = google && u.displayName === google.displayName && u.displayName !== knownUsername;
         const name = onAuthPage && isGoogleName ? '' : u.displayName;
         // The Google photo shows only for people who chose it as their
-        // picture (saved by /auth/google.js; the navbar can't read Firestore).
+        // picture (saved by /auth/google.js). A browser that doesn't know yet
+        // hides it until findChosenPhoto has looked the choice up.
         // On another subdomain that choice isn't stored, so go by the photo
         // the main site put in the cz_nav cookie.
         let choseGooglePhoto = false;
@@ -396,6 +397,31 @@ if (CZ_ON_MAIN_SITE) {
             email: u.email || '',
             photo: photo || ''
         };
+    }
+
+    // The choice to use a Google photo is remembered per browser, so one the
+    // person just signed in on may not have it, or has an old one. When their
+    // Google photo is being hidden, look the choice up in their public
+    // usernames/{uid} record and draw the right picture.
+    function findChosenPhoto(u, user) {
+        if (!user || user.photo || !u.photoURL) return;
+        const hiddenPhoto = u.photoURL;
+        fetch('https://firestore.googleapis.com/v1/projects/' + FIREBASE_CONFIG.projectId +
+            '/databases/(default)/documents/usernames/' + encodeURIComponent(u.uid) +
+            '?mask.fieldPaths=useGooglePhoto&mask.fieldPaths=uploadedPhotoURL')
+            .then(response => response.ok ? response.json() : null)
+            .then(record => {
+                const fields = (record && record.fields) || {};
+                const usesGoogle = !!fields.useGooglePhoto && fields.useGooglePhoto.booleanValue === true;
+                const photo = usesGoogle ? u.photoURL : fields.uploadedPhotoURL && fields.uploadedPhotoURL.stringValue;
+                // Signed out, or the picture changed, while that was loading.
+                if (!photo || auth.currentUser !== u || u.photoURL !== hiddenPhoto) return;
+                if (usesGoogle) storageSet(localStorage, 'czGooglePhoto:' + u.uid, '1');
+                const updated = Object.assign({}, userFromFirebase(u), { photo });
+                writeCache(updated);
+                showUser(updated);
+            })
+            .catch(() => {});   // offline: the initial stays until next time
     }
 
     // Anyone signed in without a username (Google accounts start without one;
@@ -472,6 +498,7 @@ if (CZ_ON_MAIN_SITE) {
                         const user = userFromFirebase(auth.currentUser);
                         writeCache(user);
                         showUser(user);
+                        findChosenPhoto(auth.currentUser, user);
                     });
                 });
                 authSdk.onAuthStateChanged(auth, u => {
@@ -497,6 +524,7 @@ if (CZ_ON_MAIN_SITE) {
         const user = userFromFirebase(u);
         writeCache(user);
         showUser(user);
+        findChosenPhoto(u, user);
         shareSignedInUser(u);
     }
 

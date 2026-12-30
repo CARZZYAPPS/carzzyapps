@@ -5,6 +5,10 @@ import { icon } from "./icons.js";
 import { logo } from "./team-editor.js";
 
 const colors = (T) => ({ "--c": T.primary, "--c2": T.secondary, "--c3": T.accent || T.secondary });
+// Style and faded logo for a header in the team's colors (`.clubbar`).
+export const clubBar = (T) => { const img = logo(T, 256); img.className = "cb-ghost"; img.alt = ""; return { style: colors(T), ghost: img }; };
+// The two colors behind a matchup or a final score, left team first (`.matchup`, `.finalscore`).
+export const duelColors = (A, B) => ({ "--a": A.primary, "--b": B.primary });
 const nameOf = (T) => [T.city, T.name].filter(Boolean).join(" ");
 // Clicking doesn't take the focus (Enter still starts the game), and pressing Enter on a focused button
 // presses only that button.
