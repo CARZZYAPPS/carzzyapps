@@ -36,6 +36,7 @@ RATE = 24000
 TRIES = 4
 # names the model gets wrong: how to spell them so it says them right
 SAY = {
+    "Canadiens": "Canadians", "Sabres": "Sabers", "Carzzies": "Carzees", "Komodos": "Kuhmohdohs",
     "Bauer": "Bower", "Beaulieu": "Boleyoo", "Cote": "Cotay", "Delisle": "Deleel", "Desjardins": "Dayjardan",
     "Dubois": "Doobwah", "Gagne": "Gahnyay", "Lafleche": "Laflesh", "Lavoie": "Lavwah", "Makela": "Mackella",
     "Minutemen": "Minute Men", "Moreau": "Morrow", "Pelletier": "Peltyay", "Thibault": "Teebo", "Tremblay": "Tromblay",
@@ -250,7 +251,7 @@ for job in ready + jobs:
         parts = json.load(open(path(job) + ".json"))["parts"]
     for item, (start, end) in zip(job["items"], parts):
         key = item["key"]
-        f = f"names/{slug(key)}.bin" if key.startswith("name:") else job["who"] + ".bin"
+        f = f"names/{slug(key)}.bin" if key.startswith("name:") else f"teams/{slug(key)}.bin" if item.get("own") else job["who"] + ".bin"
         if key in old:
             done[key] = (f, old[key])
             continue
@@ -265,6 +266,7 @@ for job in ready + jobs:
 
 shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(os.path.join(OUT, "names"))
+os.makedirs(os.path.join(OUT, "teams"))
 packs, index = {}, {}
 for key in order:
     f, data = done[key]

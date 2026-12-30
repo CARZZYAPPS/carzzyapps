@@ -12,12 +12,14 @@ import { TEAMS, LAST_NAMES } from "./engine/data.js";
 import { FIXED_ROSTERS } from "./engine/rosters.js";
 import { fill, slotValues, range } from "./booth-lines.js";
 import { MORE_NAMES } from "./more-names.js";
+import { MORE_TEAMS } from "./more-teams.js";
 
 const OWN = [...new Set([...LAST_NAMES, ...Object.values(FIXED_ROSTERS).flatMap((r) => r.players.map((p) => p.last))])].sort();
 export const PLAYERS = [...new Set([...OWN, ...MORE_NAMES])];
-// custom teams are "the home team" and "the visitors" out loud (their captions have the real name)
+// A custom team whose name can't be said is "the home team" or "the visitors". TEAM_NAMES: the ones every game may need.
 export const HOME = "home team", AWAY = "visitors";
-export const CLUBS = [...TEAMS.map((t) => t.name), HOME, AWAY];
+export const TEAM_NAMES = [...TEAMS.map((t) => t.name), HOME, AWAY];
+export const CLUBS = [...new Set([...TEAM_NAMES, ...MORE_TEAMS])];
 
 const TOGO = [...range(1, 20), "goal", "inches", "a long way"];
 export const LISTS = {

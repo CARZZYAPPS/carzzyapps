@@ -3,7 +3,7 @@
 // Long pieces are a take of their own. Short ones (names, numbers) are said a few in a row,
 // which sounds more natural than one lonely word, and cut apart afterward. A short one with a pause
 // of its own ("SCORES! HE SCORES!") is said alone, or it could be cut there.
-const { CAL, DUKE, TALK, PLAYERS, CLUBS, fillLine, valuesOf } = await import(`../../${process.argv[2]}/js/commentary-lines.js`);   // football or hockey
+const { CAL, DUKE, TALK, PLAYERS, CLUBS, TEAM_NAMES, fillLine, valuesOf } = await import(`../../${process.argv[2]}/js/commentary-lines.js`);   // football or hockey
 
 const GROUP = 5, SHORT = 24;
 const jobs = [], done = new Set(), short = {};
@@ -35,7 +35,9 @@ for (const [who, all] of [["cal", CAL], ["duke", DUKE]])
 for (const list of Object.values(TALK)) for (const talk of list) for (const [who, text] of talk) lines(who, text, false);
 
 for (const [tone, mark] of [["lo", "."], ["hi", "!"]]) {
-  for (const t of CLUBS) add("cal", tone, `team:${t}:${tone}`, `The ${t}${mark}`);
+  // likely names for custom teams: a take each, because one of several said together often comes out wrong
+  for (const t of CLUBS.filter((c) => !TEAM_NAMES.includes(c))) jobs.push({ who: "cal", tone, items: [{ key: `team:${t}:${tone}`, text: `The ${t}${mark}`, own: true }] });
+  for (const t of TEAM_NAMES) add("cal", tone, `team:${t}:${tone}`, `The ${t}${mark}`);
   // a player whose name isn't recorded (one someone typed in) goes by his number
   for (const p of [...PLAYERS, ...Array.from({ length: 100 }, (_, i) => `number ${i}`)]) add("cal", tone, `name:${p}:${tone}`, p[0].toUpperCase() + p.slice(1) + mark);
 }

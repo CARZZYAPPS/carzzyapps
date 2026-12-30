@@ -1,7 +1,7 @@
 // Plays the commentators' recordings: whole phrases, and the player and team names that go
 // between them. voice/index.json says where each one is: { key: [file, start, length] },
 // in files that are many short MP3s one after the other. Each player's name is a file of
-// its own, so a game only loads the names on its two rosters.
+// its own, and so is a likely custom team's, so a game only loads the ones it needs.
 const QUIET = 0.0015;      // anything softer at a piece's edges is silence the MP3 added
 const JOIN = 0.09;        // seconds between two pieces of a sentence: a short breath
 const PAUSE = 0.2;        // and after a sentence
@@ -23,7 +23,8 @@ export class Voice {
     this.index = null;
     this.files = new Map();   // file name -> its bytes, or a promise of them
     this.clips = new Map();   // key -> decoded piece
-    this.asked = new Set();   // typed-in names asked for so far,
+    this.asked = new Set();   // typed-in names asked for so far ("name:Smith", "team:Dragons"),
+    this.learning = new Set(); // the ones on their way
     this.learned = new Set(); // and the ones that can be said
     this.playing = [];
     this.token = 0;
@@ -53,12 +54,12 @@ export class Voice {
       .then((index) => { this.index = index; }).catch((err) => { this.coming = null; throw err; });
   }
 
-  // Loads the phrases and these players' names, a few files at a time.
+  // Loads the phrases and these names ("name:Smith", "team:Dragons"), a few files at a time.
   async load(names = []) {
     try {
       await this.contents();
       const files = new Set(["cal.bin", "duke.bin"]);
-      for (const n of names) { const at = this.index[`name:${n}:lo`]; if (at) files.add(at[0]); }
+      for (const n of names) { const at = this.index[`${n}:lo`]; if (at) files.add(at[0]); }
       const list = [...files].filter((f) => !this.files.has(f));
       const next = async () => { while (list.length) await this.file(list.shift()); };
       await Promise.all(Array.from({ length: 6 }, next));
@@ -78,10 +79,13 @@ export class Voice {
   has(keys) { return !!this.index && keys.every((k) => this.index[k] && this.files.get(this.index[k][0]) instanceof ArrayBuffer); }
 
   // Names somebody typed in aren't recorded, so the Worker (worker/names.js) says them, in a voice close to this
-  // one. Until one is here, or if it can't be said, he goes by his number. Only for signed-in players.
+  // one. Until one is here, or if it can't be said, he goes by his number (a team is "the home team"). Only for
+  // signed-in players. names: "name:Smith" or "team:Dragons".
   async learn(names) {
     const list = [...new Set(names)].filter((n) => n && !this.asked.has(n)).slice(0, NEW_NAMES);
     if (!list.length) return;
+    const all = [...list];
+    for (const n of all) this.learning.add(n);
     try {
       const { signedInUser } = await import("./cloud.js"), user = signedInUser();
       if (!user) return;
@@ -89,6 +93,7 @@ export class Voice {
       const next = async () => { while (list.length) await this.teach(list.shift(), user); };
       await Promise.all([next(), next(), next()]);
     } catch (err) { console.warn("Some names can't be said.", err); }
+    finally { for (const n of all) this.learning.delete(n); }
   }
 
   async teach(name, user) {
@@ -98,26 +103,31 @@ export class Voice {
       ["lo", "hi"].forEach((tone, i) => {
         const f = `said:${name}:${tone}`;
         this.files.set(f, got[i]);
-        this.index[`name:${name}:${tone}`] = [f, 0, got[i].byteLength];
+        this.index[`${name}:${tone}`] = [f, 0, got[i].byteLength];
       });
       this.learned.add(name);
     } catch (err) { if (err.again) this.asked.delete(name); }
+    this.learning.delete(name);
   }
 
   // Kept on this device, so a name is only asked for once.
-  async fetchName(name, tone, user) {
-    const at = `/api/voice/name?v=1&game=${this.names.game}&tone=${tone}&name=${encodeURIComponent(name)}`;
+  async fetchName(id, tone, user) {
+    const [kind, name] = id.split(":"), team = kind === "team";
+    const at = `/api/voice/name?v=1&game=${this.names.game}&tone=${tone}&name=${encodeURIComponent(name)}${team ? "&team=1" : ""}`;
     const store = await globalThis.caches?.open("cz-names").catch(() => null), have = await store?.match(at);
     if (have) return have.arrayBuffer();
     const again = (m) => Object.assign(new Error(m), { again: true });      // worth another try next game
-    const r = await fetch("/api/voice/name", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: await user.getIdToken(), name, game: this.names.game, tone }) }).catch(() => { throw again("offline"); });
+    const r = await fetch("/api/voice/name", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: await user.getIdToken(), name, game: this.names.game, tone, team }) }).catch(() => { throw again("offline"); });
     if (!r.ok) throw r.status === 429 || r.status >= 500 ? again(`HTTP ${r.status}`) : new Error(`HTTP ${r.status}`);
     store?.put(at, r.clone()).catch(() => {});
     return r.arrayBuffer();
   }
 
   // Recorded (as far as we know), but still on its way?
-  loading(keys) { return this.index ? keys.every((k) => this.index[k]) && !this.has(keys) : !!this.coming; }
+  loading(keys) {
+    if (!this.index) return !!this.coming;
+    return keys.every((k) => this.index[k] || this.learning.has(k.slice(0, -3))) && !this.has(keys);
+  }
 
   ready() { return !!this.index && this.audio.ready(); }
 

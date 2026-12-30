@@ -10,11 +10,13 @@
 import { TEAMS, LAST_NAMES } from "./engine/data.js";
 import { fill, slotValues } from "../../football/js/booth-lines.js";
 import { MORE_NAMES } from "../../football/js/more-names.js";
+import { MORE_TEAMS } from "../../football/js/more-teams.js";
 
 export const PLAYERS = [...new Set([...[...LAST_NAMES].sort(), ...MORE_NAMES])];
-// custom teams are "the home team" and "the visitors" out loud (their captions have the real name)
+// A custom team whose name can't be said is "the home team" or "the visitors". TEAM_NAMES: the ones every game may need.
 export const HOME = "home team", AWAY = "visitors";
-export const CLUBS = [...TEAMS.map((t) => t.name), HOME, AWAY];
+export const TEAM_NAMES = [...TEAMS.map((t) => t.name), HOME, AWAY];
+export const CLUBS = [...new Set([...TEAM_NAMES, ...MORE_TEAMS])];
 
 // Sully Donovan
 export const CAL = {

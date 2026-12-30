@@ -1,8 +1,9 @@
 // Says a name that isn't recorded, so the commentators in Football and Hockey can call a player
-// somebody typed in by his name (learn in games/sports/football/js/voice.js).
+// or a team somebody typed in by name (learn in games/sports/football/js/voice.js).
 //
 //   POST /api/voice/name
-//   body: { idToken, name, game: "football" | "hockey", tone: "lo" | "hi" }   ->   MP3
+//   body: { idToken, name, game: "football" | "hockey", tone: "lo" | "hi", team? }   ->   MP3
+//   With team, it's a team's name: "The Dragons".
 //
 // The voices are the ones in Workers AI that sound most like each game's play-by-play man. Said once, a
 // name is kept in Cloudflare's cache. Only signed-in players can ask, a limited number a minute, because
@@ -34,7 +35,7 @@ export const nameRoutes = {
       if (isInappropriate(name)) return reply({ error: "not-allowed" }, 422);
     }
 
-    const said = spelled(name), key = new Request(`https://www.carzzyapps.com/api/voice/name/${VERSION}/${speaker}/${tone}/${encodeURIComponent(said.toLowerCase())}`);
+    const said = (body.team === true && !/^the\s/i.test(name) ? "The " : "") + spelled(name), key = new Request(`https://www.carzzyapps.com/api/voice/name/${VERSION}/${speaker}/${tone}/${encodeURIComponent(said.toLowerCase())}`);
     const kept = await caches.default.match(key);
     if (kept) return kept;
     if (!env.AI) return reply({ error: "No voice" }, 503);

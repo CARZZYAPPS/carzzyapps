@@ -18,15 +18,19 @@ const lengthOf = (text) => 0.9 + text.split(/\s+/).length * 0.33;
 // A typed-in name matches a recorded one however it's written: "o'brien" and "OBRIEN" are both Obrien.
 const plain = (name) => String(name || "").normalize("NFKD").replace(/[^A-Za-z]/g, "").toLowerCase();
 
+// A team's: "The Dragons" and "dragons" are both Dragons.
+const plainClub = (name) => plain(String(name || "").replace(/^the\s+/i, ""));
+
 // Out loud these sound like swearing, however they're recorded, so these players go by their number.
 const NEVER = new Set(["falk", "falke"]);
 
 export class Booth {
   // who: the two names. lines: what each can say. players, clubs: whose names are recorded, with home
-  // and away for a club that isn't. fill: the game's fillLine. voice: { dir, version } of the recordings.
+  // and away for a club that can't be said. fill: the game's fillLine. voice: { dir, version } of the recordings.
   constructor(audio, { who, lines, talk, players, clubs, home, away, fill, voice }) {
     Object.assign(this, { who, lines, topics: talk, clubs, home, away, fill });
     this.recorded = new Map(players.map((n) => [plain(n), n]));
+    this.recordedClubs = new Map(clubs.map((n) => [plainClub(n), n]));
     this.audio = audio;
     this.el = document.getElementById("booth");
     this.voice = new Voice(audio, voice);
@@ -56,14 +60,28 @@ export class Booth {
     if (this.mode !== "voice") return;
     if (!this.m) { this.voice.load(); return; }
     const names = this.rosters().flat().map((p) => p.last);
-    this.voice.load(names.map((n) => this.spoken(n)));
-    this.voice.learn(names.filter((n) => n && !this.recorded.has(plain(n)) && !NEVER.has(plain(n))));
+    const teams = [0, 1].map((t) => this.clubName(t));
+    this.voice.load([...names.map((n) => `name:${this.spoken(n)}`), ...teams.map((n) => `team:${this.recordedClubs.get(plainClub(n))}`)]);
+    // the teams first: the opening line needs them
+    this.voice.learn([...teams.filter((n) => n && !this.recordedClubs.has(plainClub(n)) && !NEVER.has(plainClub(n))).map((n) => `team:${n}`),
+      ...names.filter((n) => n && !this.recorded.has(plain(n)) && !NEVER.has(plain(n))).map((n) => `name:${n}`)]);
   }
 
   // The opening waits for its recording. Later on, a line that isn't here yet is only a caption: it would come too late.
-  waiting(line) { return this.now < OPENING_WAIT && this.mode === "voice" && this.vol > 0 && this.voice.loading(this.keys(line)); }
-  keys(line) { return line.pieces.map((p) => this.keyOf(line, p.key)); }
-  keyOf(line, k) { return /^(team|name):/.test(k) ? k : `${line.who}|${k}`; }
+  waiting(line) { return this.now < OPENING_WAIT && this.mode === "voice" && this.vol > 0 && this.voice.loading(this.keys(line, true)); }
+  keys(line, wait) { return line.pieces.map((p) => this.keyOf(line, p.key, wait)); }
+  keyOf(line, k, wait) {
+    const [kind, name, tone] = k.split(":");
+    if (kind === "team") return `team:${this.clubSaid(name, wait)}:${tone}`;
+    return kind === "name" ? k : `${line.who}|${k}`;
+  }
+
+  // A team name that isn't recorded, once it's time to say it: by then the voice may have learned it. If not, it's "the home team".
+  // wait: it may still be on its way.
+  clubSaid(name, wait) {
+    if (this.clubs.includes(name) || this.voice.learned.has(`team:${name}`) || (wait && this.voice.learning.has(`team:${name}`))) return name;
+    return this.m && this.clubName(0) === name ? this.home : this.away;
+  }
 
   // ---------------------------------------------------------------- talking
   // lines are said one after the other. A line with soon (seconds) is dropped if it can't start by then. Everything after the first is extra, dropped as
@@ -146,7 +164,7 @@ export class Booth {
   // How a player's name is said: one somebody typed in goes by his number until the voice has learned it.
   spoken(last) {
     if (!last) return "";
-    const known = this.recorded.get(plain(last)) || (this.voice.learned.has(last) && last);
+    const known = this.recorded.get(plain(last)) || (this.voice.learned.has(`name:${last}`) && last);
     if (known) return known;
     for (const p of this.rosters().flat()) if (p.last === last) return `number ${p.num}`;
     return "";
@@ -154,7 +172,7 @@ export class Booth {
 
   club(t) {
     const name = this.clubName(t);
-    return { cap: name, say: this.clubs.includes(name) ? name : t === 0 ? this.home : this.away };
+    return { cap: name, say: this.recordedClubs.get(plainClub(name)) || name };
   }
 
   // A line: one of the wordings for each key, one after the other. A wording comes back only
