@@ -17,8 +17,10 @@ export function findShots(tape) {
   for (let i = 1; i < tape.length; i++) tape[i].bodies.forEach((q, n) => {
     const p = tape[i - 1].bodies[n], k = q.act?.k;
     if ((k !== "slap" && k !== "wrist") || !q.on || p.p !== q.p || (p.act?.k === k && p.act.t < q.act.t)) return;
-    const f = i - clamp(q.act.t * FPS, 0.02, 0.98), P = tape[i].puck, known = P.fromX !== undefined && (P.by === q.p?.id || P.shot?.i === n);
-    const x = known ? P.fromX : P.x - P.vx * q.act.t, z = known ? P.from : P.z - P.vz * q.act.t;      // or worked back from where it is now
+    const P = tape[i].puck, known = P.fromX !== undefined && (P.by === q.p?.id || P.shot?.i === n), v = Math.hypot(P.vx, P.vz), late = q.act.t + 1 / 60;
+    const x = known ? P.fromX : P.x - P.vx * late, z = known ? P.from : P.z - P.vz * late;      // or worked back from where it is now
+    // when it left goes by how far it has got since, or it would jump ahead as it leaves the stick
+    const f = i - clamp((known && v > 10 ? Math.hypot(P.x - x, P.z - z) / v : late) * FPS, 0.02, 0.98);
     const at = { x: mix(p.x, q.x, f - i + 1), z: mix(p.z, q.z, f - i + 1) }, dx = x - at.x, dz = z - at.z, c = Math.cos(q.face), s = Math.sin(q.face);
     const hit = { x: clamp(dx * c - dz * s, -1.3, 1.3), z: clamp(dx * s + dz * c, 0.3, 1.2) };
     out.push({ n, i, f, k, face: q.face, hit, hi: !!q.act.hi, puck: spot(at, q.face, hit), to: { x: P.x, y: P.y, z: P.z }, p: q.p });
@@ -43,8 +45,9 @@ export function showShots(V, shots, F, a) {
   }
 }
 
-// How fast the close-up of a shot plays: slowest while the stick is bent and the puck goes. t: seconds since it left.
-export const closeUpSpeed = (t) => mix(0.06, 0.32, smooth(Math.abs(t + 0.01), 0.045, 0.17));
+// How fast the close-up of a shot plays: it slows down as the stick comes forward, and stays that slow until the end.
+// Speeding up again after the hit would make the puck look like it takes off by itself. t: seconds since it left.
+export const closeUpSpeed = (t) => mix(0.08, 0.32, smooth(-t, 0.06, 0.2));
 
 // Where to film a shot from: beside him, so the stick is seen bending, where nobody and nothing is in the way.
 export function closeUpFrom(s, tape) {

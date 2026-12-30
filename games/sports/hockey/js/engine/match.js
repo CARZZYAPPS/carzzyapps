@@ -757,13 +757,13 @@ export class Match {
     }
     return best;
   }
-  // hard: 0 to 1, how much harder than usual. A saucer pass floats, so it's slower.
+  // hard: 0 to 1, how much harder than usual. A saucer pass floats, so it's slower; a hard one flies lower and faster.
   leadPass(b, o, hard = 0, saucer = false) {
     const s = this.stickPoint(b);
     let x = o.x, z = o.z, v = 20;
     for (let i = 0; i < 3; i++) {
       const d = dist(s.x, s.z, x, z);
-      v = saucer ? clamp(12.5 + d * 0.4, 14, 21) : clamp(15 + d * 0.5, 16, 27) * (1 + hard * 0.45);
+      v = (saucer ? clamp(12.5 + d * 0.4, 14, 21) : clamp(15 + d * 0.5, 16, 27)) * (1 + hard * 0.45);
       const t = d / v;
       x = o.x + o.vx * t * 0.9 + Math.sin(o.face) * 0.6; z = o.z + o.vz * t * 0.9 + Math.cos(o.face) * 0.6;
     }
@@ -788,7 +788,7 @@ export class Match {
   pass(b, tgt, dx = 0, dz = 0, { hard = 0, saucer = false } = {}) {
     if (this.puck.owner !== b.i) return;
     const p = this.puck, s = this.stickPoint(b);
-    let v = saucer ? 16 : 17 * (1 + hard * 0.45);
+    let v = (saucer ? 16 : 17) * (1 + hard * 0.45);
     if (tgt && (hard || saucer)) tgt = { b: tgt.b, ...this.leadPass(b, tgt.b, hard, saucer) };
     if (tgt) { dx = tgt.x - s.x; dz = tgt.z - s.z; v = tgt.v * (this.cfg.easy ? 0.72 : 1); }
     const h = Math.hypot(dx, dz) || 1;
@@ -806,15 +806,14 @@ export class Match {
     this.emit("pass", { side: b.side, i: b.i, v, hard: hard > 0.3, saucer });
   }
   // The pass button: a tap passes when it's let go, holding it makes the pass harder, and canceling keeps the puck.
-  // A saucer pass goes right away. Returns true once the puck is gone.
+  // A saucer pass (flip) works the same way. Returns true once the puck is gone.
   passing(b, inp, dx, dz, dt) {
-    if (inp.pressed.has("saucer")) { this.pass(b, this.passTarget(b, dx, dz), dx, dz, { saucer: true }); return true; }
     if (b.passT >= 0 && (inp.pressed.has("cancel") || inp.pressed.has("check"))) { b.passT = -1; inp.pressed.delete("check"); return false; }
-    if (inp.pressed.has("pass")) { b.passT = 0; b.wind = -1; }
+    for (const k of ["pass", "saucer"]) if (inp.pressed.has(k)) { b.passT = 0; b.wind = -1; b.flip = k === "saucer"; }
     if (!(b.passT >= 0)) return false;
     if (inp.pressed.has("shoot")) { b.passT = -1; return false; }
-    if (inp.held.has("pass")) { b.passT = Math.min(PASS_MAX, b.passT + dt); return false; }
-    this.pass(b, this.passTarget(b, dx, dz), dx, dz, { hard: b.passT <= PASS_TAP ? 0 : clamp((b.passT - PASS_TAP) / (PASS_MAX - PASS_TAP), 0.3, 1) });
+    if (inp.held.has(b.flip ? "saucer" : "pass")) { b.passT = Math.min(PASS_MAX, b.passT + dt); return false; }
+    this.pass(b, this.passTarget(b, dx, dz), dx, dz, { hard: b.passT <= PASS_TAP ? 0 : clamp((b.passT - PASS_TAP) / (PASS_MAX - PASS_TAP), 0.3, 1), saucer: !!b.flip });
     return true;
   }
   // A hard clear or dump-in.

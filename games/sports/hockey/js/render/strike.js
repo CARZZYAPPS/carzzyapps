@@ -5,9 +5,9 @@ import { SWING, SNAP } from "../engine/match.js";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const RIDE = 0.24;         // how far the puck goes along with the blade in a slap shot before it leaves it (in a replay)
-const TOUCH = 0.66;        // how far into a slap shot's swing the blade meets the ice, behind the puck
+const TOUCH = 0.835;       // how far into a slap shot's swing the blade meets the ice, behind the puck
 const BEHIND = 0.6;        // how far behind the puck that is
-const BEND = { slap: 0.17, wrist: 0.1 };     // how far the middle of the shaft bows, in meters
+const BEND = { slap: 0.085, wrist: 0.05 };     // how far the middle of the shaft bows, in meters
 
 // The shot a body is taking, or null. k: slap or wrist, u: how far back he has drawn it, d: how far it has come forward
 // again (0 to 1), t: seconds since the puck left (-1 before that). b.sh is a replay's, which knows when it left.
@@ -27,22 +27,23 @@ const curve = (out, a, bx, by, bz, cx, cy, cz, e) => {
 };
 const from = { x: 0, y: 0, z: 0 };
 // Where the blade is, always about a stick's length from where he holds the butt (gripAt), or the butt would end up inside him. H: where it is when it hits the puck. hand: 1 if he shoots left, -1 right.
-// It speeds up all the way to the puck and stays fast after it, so the puck looks thrown, not like it left by itself.
-const slide = (d) => { const e = clamp((d - TOUCH) / (1 - TOUCH), 0, 1); return 1 - e * (0.5 + 0.5 * e); };      // 1: just touched the ice, 0: at the end
+// It speeds up all the way to the puck, which it hits about as fast as the puck then goes (about 30 meters a second), and slows
+// down only after it. If it were slower, the puck would look like it left by itself.
+const slide = (d) => { const e = clamp((d - TOUCH) / (1 - TOUCH), 0, 1); return 1 - e * (0.8 + 0.2 * e); };      // 1: just touched the ice, 0: at the end
 export const rideOf = (t) => Math.min(RIDE, BEHIND * slide(1 + t / SWING));       // how far back the puck of a slap shot still is
 // How square the blade is to the shot (0: it points wherever the shaft does).
 export const squareOf = ({ k, u, d, t }) => (t >= 0 ? 1 - smooth(t, 0.04, 0.16) : k === "slap" ? smooth(d, 0.35, TOUCH) : smooth(u, 0, 1));
 export function bladeAt(out, { k, u, d, t, hi }, hand, H) {
   if (t >= 0) {            // through the puck, low toward the net first, then up
-    const e = 1 - (1 - clamp(t / (k === "slap" ? 0.25 : 0.21), 0, 1)) ** 1.8;
+    const e = 1 - (1 - clamp(t / (k === "slap" ? 0.25 : 0.21), 0, 1)) ** 3.5;
     return k === "slap" ? curve(out, H, H.x - hand * 0.05, H.y, H.z + 1.15, -hand * 0.55, hi ? 1.6 : 1.05, 1.8, e) : curve(out, H, H.x, H.y, H.z + 0.85, hand * 0.1, hi ? 0.85 : 0.35, 1.85, e);
   }
-  if (k === "wrist") { const back = u * (1 - d ** 2.4); return out.set(H.x + hand * 0.04 * back, H.y, H.z - 0.68 * back); }      // along the ice, the puck on it all the way
+  if (k === "wrist") { const back = u * (1 - d ** 5.5); return out.set(H.x + hand * 0.04 * back, H.y, H.z - 0.68 * back); }      // along the ice, the puck on it all the way
   const x = H.x + hand * 0.05, z = H.z - BEHIND;
   if (d >= TOUCH) { const e = slide(d); return out.set(H.x + (x - H.x) * e, H.y, H.z - BEHIND * e); }
   curve(out, H, hand * 1.5, 0.3, 0, hand, 1.7, -0.72, u);      // up and around behind him
   from.x = out.x; from.y = out.y; from.z = out.z;
-  return curve(out, from, hand * (0.5 + 0.75 * u), 0.1 * u + H.y, z - 1.05 * u, x, H.y, z, (d / TOUCH) ** 1.15);
+  return curve(out, from, hand * (0.5 + 0.75 * u), 0.1 * u + H.y, z - 1.05 * u, x, H.y, z, (d / TOUCH) ** 1.3);
 }
 // Where the end of the stick in his top hand is: out in front of his chest, which turns with the swing.
 export function gripAt(out, { k, u, d, t }, hand) {

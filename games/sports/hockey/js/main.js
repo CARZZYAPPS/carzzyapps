@@ -394,7 +394,7 @@ class App {
     const shots = findShots(this.tape), scorer = goal ? this.tape[at - 1].puck.shot?.i ?? this.tape[at].puck.shot?.i : -1;
     const hit = shots.filter((s) => s.i <= (goal ? at : to) && (goal ? s.n === scorer && at - s.i < 60 : to - s.i < 4 * REPLAY_FPS)).pop();
     const clips = [{ f: Math.max(0, to - (goal ? 3.2 : 5) * REPLAY_FPS), to, speed: 1, from: "wide", end }];
-    if (hit) clips.push({ f: Math.max(0, hit.f - 0.44 * REPLAY_FPS), to: Math.min(to, hit.f + 0.22 * REPLAY_FPS), closeUp: hit.f, speed: 0.3, from: "stick", end, by: hit.n, cam: closeUpFrom(hit, this.tape), slow: true });
+    if (hit) clips.push({ f: Math.max(0, hit.f - 0.44 * REPLAY_FPS), to: Math.min(to, hit.f + 0.13 * REPLAY_FPS), closeUp: hit.f, speed: 0.3, from: "stick", end, by: hit.n, cam: closeUpFrom(hit, this.tape), slow: true });
     if (goal) {
       let shot = at - 1;
       while (shot > 0 && at - shot < 45 && this.tape[shot].puck.shot) shot--;
