@@ -41,7 +41,7 @@ export class Screens {
     A.view = p.car;
     this.show("home", h("div", { class: "home" }, this.top(),
       h("div", { class: "home-main" },
-        h("h1", { class: "logo" }, "Carzzy", h("span", null, "Racing")),
+        h("h1", { class: "logo" }, "Hyper", h("span", null, "Race")),
         h("div", { class: "curb", "aria-hidden": "true" }),
         h("p", { class: "lead" }, p.races ? "Race for coins, then spend them on faster cars, upgrades and new maps." : "Pick up coins as you race, then spend them on faster cars, upgrades and new maps."),
         h("div", { class: "home-btns" }, btn("hot huge", go(() => this.maps()), "Race"), btn("huge", go(() => this.garage()), icon("car"), "Garage"), h("div", { class: "pair" }, btn("", go(() => this.settings()), icon("gear"), "Settings"), btn("", go(() => this.howTo()), icon("help"), "How to play"))),
@@ -60,7 +60,7 @@ export class Screens {
     const card = (m) => {
       const has = hasMap(p, m.id), won = wonBefore(p, m.id);
       return h("button", { type: "button", class: `map ${m.id === pick ? "on" : ""} ${has ? "" : "locked"}`, "aria-pressed": String(m.id === pick), on: { click: () => { A.sound.click(); if (has) { p.map = m.id; A.save(); } this.maps(m.id); this.el.querySelector(".map.on")?.focus({ preventScroll: true }); } } },
-        h("img", { src: `/games/race/img/${m.id}.jpg?v=1`, alt: "", loading: "lazy" }), h("span", { class: "map-name" }, m.name),
+        h("img", { src: `/games/race/img/${m.id}.jpg?v=2`, alt: "", loading: "lazy" }), h("span", { class: "map-name" }, m.name),
         h("span", { class: "map-tag" }, has ? (won ? [icon("trophy"), "Won"] : `${m.pay}x coins`) : [icon("lock"), coins(m.price)]));
     };
     const advice = gap >= 7 ? "Your car is faster than theirs." : gap >= -4 ? "Your cars are about even." : "Their cars are faster. Upgrade yours, or pick an easier level.";

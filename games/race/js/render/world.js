@@ -284,7 +284,7 @@ export class World {
     frame.push(softBox(span * 2 + 1.6, 1.9, 0.9, 0.08, { p: [0, 7, 0] }));
     const f = new THREE.Mesh(tint(join(frame), night ? "#2a2c3a" : "#24272d"), this.shine);
     f.castShadow = this.high;
-    const banner = texture(1536, 128, (g, W, H) => { g.fillStyle = "#c81e1e"; g.fillRect(0, 0, W, H); P.checker(g, 0, 0, 260, H, 4); P.checker(g, W - 256, 0, 260, H, 4); P.words(g, "CARZZY RACING", W / 2, H / 2 + 2, W - 640, H * 0.72, "#ffffff"); });
+    const banner = texture(1536, 128, (g, W, H) => { g.fillStyle = "#c81e1e"; g.fillRect(0, 0, W, H); P.checker(g, 0, 0, 260, H, 4); P.checker(g, W - 256, 0, 260, H, 4); P.words(g, "HYPER RACE", W / 2, H / 2 + 2, W - 640, H * 0.72, "#ffffff"); });
     const bm = new THREE.MeshStandardMaterial({ map: banner, roughness: 0.6, ...(night ? { emissive: "#ffffff", emissiveMap: banner, emissiveIntensity: 0.8 } : {}) });
     for (const s of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(span * 2 + 1.2, 1.5), bm); m.position.set(0, 7, s * 0.47); if (s < 0) m.rotation.y = Math.PI; node.add(m); }
     // start lights, facing the grid

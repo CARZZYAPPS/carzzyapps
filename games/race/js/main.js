@@ -1,4 +1,4 @@
-// Carzzy Racing: puts everything together and runs it.
+// Hyper Race: puts everything together and runs it.
 import { stopZoom } from "../../sports/football/js/ui/no-zoom.js";
 import { setupFullscreen } from "../../sports/football/js/ui/fullscreen.js";
 import { toast } from "../../sports/football/js/ui/dom.js";
@@ -102,7 +102,7 @@ class App {
     const map = mapById(mapId), p = this.profile, load = $("load");
     this.bank();
     p.map = mapId; p.diff = diffId; this.save();
-    load.style.backgroundImage = `url(/games/race/img/${map.id}.jpg?v=1)`;
+    load.style.backgroundImage = `url(/games/race/img/${map.id}.jpg?v=2)`;
     $("load-name").textContent = map.name;
     load.hidden = false;
     this.screens.close();
@@ -216,8 +216,8 @@ try {
   window.raceGame = app;
   await app.boot();
 } catch (err) {
-  console.error("Carzzy Racing could not start.", err);
+  console.error("Hyper Race could not start.", err);
   const gl = /WebGL/i.test(String(err?.message));
-  $("boot-text").textContent = gl ? "Carzzy Racing needs WebGL, which this browser or device doesn't support." : "Carzzy Racing couldn't load. Check your connection and reload the page.";
+  $("boot-text").textContent = gl ? "Hyper Race needs WebGL, which this browser or device doesn't support." : "Hyper Race couldn't load. Check your connection and reload the page.";
   $("boot").classList.add("bad");
 }

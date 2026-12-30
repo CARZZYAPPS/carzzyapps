@@ -147,6 +147,6 @@ export function arrowTexture(back, ink) {
 }
 
 export const ADS = [
-  ["RHYTHM RUNNER", "#2b0f54", "#6bffe6"], ["CREMA RUSH", "#4a2413", "#ffd9a0"], ["MASTERMIND", "#0f3d5c", "#ffffff"], ["CARZZY APPS", "#04211d", "#00d1b2"], ["DECROSSYBUS", "#ffcf24", "#1a1a1a"], ["CARZZY RACING", "#c81e1e", "#ffffff"], ["CARZZY CHORDS", "#f4f4f0", "#1c2a5e"], ["RIGHT ON TIME", "#12331f", "#d8ff5e"],
+  ["RHYTHM RUNNER", "#2b0f54", "#6bffe6"], ["CREMA RUSH", "#4a2413", "#ffd9a0"], ["MASTERMIND", "#0f3d5c", "#ffffff"], ["CARZZY APPS", "#04211d", "#00d1b2"], ["DECROSSYBUS", "#ffcf24", "#1a1a1a"], ["HYPER RACE", "#c81e1e", "#ffffff"], ["CARZZY CHORDS", "#f4f4f0", "#1c2a5e"], ["RIGHT ON TIME", "#12331f", "#d8ff5e"],
 ];
 export function adTexture([text, back, ink], lit) { return texture(512, 192, (g, w, h) => { g.fillStyle = back; g.fillRect(0, 0, w, h); g.strokeStyle = ink; g.globalAlpha = 0.5; g.lineWidth = 5; g.strokeRect(10, 10, w - 20, h - 20); g.globalAlpha = 1; if (lit) { g.shadowColor = ink; g.shadowBlur = 22; } words(g, text, w / 2, h / 2, w - 70, h * 0.5, ink); }); }

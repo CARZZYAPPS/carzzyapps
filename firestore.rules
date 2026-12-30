@@ -212,7 +212,7 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
-    // Carzzy Racing (/games/race/): coins, cars, upgrades and maps, written by
+    // Hyper Race (/games/race/): coins, cars, upgrades and maps, written by
     // games/sports/football/js/cloud.js.
     match /raceSaves/{playerId} {
       allow read, delete: if request.auth != null && request.auth.uid == playerId;

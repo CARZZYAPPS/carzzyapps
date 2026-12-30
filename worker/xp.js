@@ -65,7 +65,7 @@ export const GAMES = {
   // 2,000 is a 45-10 win on Pro or a 30-20 win on Legend. A season game can be continued
   // near its end, so a round can be short.
   football: { par: 2000, max: MAX_POINTS, minSeconds: 30 },
-  // Score is the coins a Carzzy Racing race paid (payout in games/race/js/engine/data.js):
+  // Score is the coins a race in Hyper Race paid (payout in games/race/js/engine/data.js):
   // about 1,000 on the first map, 4,000 on the fifth, and never more than 25,000.
   race: { par: 4000, max: 30000, minSeconds: 45 },
 };
