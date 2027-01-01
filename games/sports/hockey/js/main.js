@@ -4,7 +4,7 @@ import { CelebrationPicker } from "../../football/js/ui/celebration-picker.js";
 import { RINK, TEAMS, CELLY, CELLIES, makeTeam, shortName, setPlayerSerial } from "./engine/data.js";
 import * as S from "./engine/season.js";
 import {
-  CLOUD, setStorage, loadProfile, saveProfile, loadSeason, saveSeason, deleteSeason, loadLiveGame, saveLiveGame, clearLiveGame, recordGame, recordSeasonEvent, isUnlocked, ICE_STYLES, PUCK_FX, HORNS,
+  CLOUD, setStorage, loadProfile, saveProfile, loadSeason, savedText, saveSeason, deleteSeason, loadLiveGame, saveLiveGame, clearLiveGame, recordGame, recordSeasonEvent, isUnlocked, ICE_STYLES, PUCK_FX, HORNS,
 } from "./engine/progress.js";
 import { Renderer, CAMERAS } from "./render/renderer.js";
 import { Input } from "./input.js";
@@ -14,6 +14,7 @@ import { Booth } from "./commentary.js";
 import { Hud } from "./ui/hud.js";
 import { Screens } from "./ui/screens.js";
 import "./ui/season-screens.js";
+import "./ui/league-screens.js";
 import { pointsGameFinished } from "./score.js";
 import { HockeyOpening } from "./opening.js";
 import { findShots, showShots, closeUpFrom, closeUpSpeed } from "./replay-shots.js";
@@ -207,7 +208,7 @@ class App {
   }
 
   rematch() {
-    const c = this.gameCfg, fresh = (t) => (TEAMS.some((d) => d.id === t.id) ? clubTeam(t.id, this.franchise()) : t);
+    const c = this.gameCfg, fresh = (t) => (!c.league && TEAMS.some((d) => d.id === t.id) ? clubTeam(t.id, this.franchise()) : t);
     this.startMatch({ ...c, seed: undefined, home: fresh(c.home), away: fresh(c.away) });
   }
 
@@ -227,10 +228,15 @@ class App {
     this.screens.show("hub");
   }
   deleteLeague(L) {
-    deleteLogos(uploadedLogoOf(S.teamById(L, L.userTeam)));
     deleteSeason(!!L.pro);
     if (this.league && !!this.league.pro === !!L.pro) this.league = null;
+    this.dropLogos(...L.teams);
   }
+  // Uploaded logos can be shared: a season started from a custom league has the league's. So they're only deleted once
+  // nothing saved has them. Call this after saving whatever no longer does, with the teams (or looks) that had them.
+  logoInUse = (url) => savedText().includes(url) || JSON.stringify([this.league, this.screens.seasonCfg]).includes(url);
+  dropLogos(...looks) { deleteLogos(...looks.map(uploadedLogoOf).filter((url) => url && !this.logoInUse(url))); }
+  signedIn() { return isSignedIn(); }
   saveLeague() { if (this.league && !saveSeason(this.league)) toast("Couldn't save your season.", "bad"); }
 
   // Which game of the season it is, so a saved one is only continued in its place.

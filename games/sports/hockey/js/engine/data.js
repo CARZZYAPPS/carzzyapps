@@ -77,6 +77,7 @@ export function refreshClubs(L) {
     const d = !T.custom && TEAMS.find((t) => t.id === T.id);
     if (d) Object.assign(T, { city: d.city, name: d.name, primary: d.primary, secondary: d.secondary, accent: d.accent, logo: { ...d.logo } });
   }
+  for (const T of L?.teams || []) T.letters ||= lettersOf(T);      // seasons from before there were captains
   return L;
 }
 
@@ -205,6 +206,28 @@ export function makeTeam(def, salt = 0) {
 
 export const fullName = (p) => `${p.first} ${p.last}`;
 export const shortName = (p) => `${p.first[0]}. ${p.last}`;
+
+// ---------------------------------------------------------------- captains
+// Every team has a captain (C) and two alternates (A), never a goalie. T.letters: { C: id, A: [id, id] }, if they were
+// picked. Whoever isn't there anymore is replaced by the best leader left: good, and experienced.
+const leads = (p) => overall(p) + Math.min(p.age, 34) * 0.7;
+export const LETTER_NAMES = { C: "Captain", A: "Alternate captain" };
+export function lettersOf(T) {
+  const can = (T.roster || []).filter((p) => p.pos !== "G").sort((a, b) => leads(b) - leads(a)), A = Array.isArray(T.letters?.A) ? T.letters.A : [], ids = [];
+  for (const want of [T.letters?.C, A[0], A[1]]) ids.push(can.find((p) => p.id === want && !ids.includes(p.id))?.id ?? null);
+  for (let i = 0; i < 3; i++) ids[i] ??= can.find((p) => !ids.includes(p.id))?.id ?? null;
+  return { C: ids[0], A: ids.slice(1) };
+}
+// "C", "A" or "".
+export function letterOf(T, p) { const l = lettersOf(T); return !p ? "" : l.C === p.id ? "C" : l.A.includes(p.id) ? "A" : ""; }
+// spot: 0 is the captain, 1 and 2 the alternates. Someone who had another letter trades it with whoever had this one.
+export function setLetter(T, spot, pid) {
+  const l = lettersOf(T), ids = [l.C, ...l.A], was = ids.indexOf(pid);
+  if (!T.roster.some((p) => p.id === pid && p.pos !== "G")) return;
+  if (was >= 0) ids[was] = ids[spot];
+  ids[spot] = pid;
+  T.letters = { C: ids[0], A: ids.slice(1) };
+}
 
 // ---------------------------------------------------------------- lines
 // T.lineup (if set by the coach) holds player ids: { LW: [4], C: [4], RW: [4], D: [6], G: [2] }.

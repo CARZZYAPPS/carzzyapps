@@ -1,7 +1,7 @@
 // Animated hockey players, goalies and the referee. The legs skate (the planted foot stays on the ice), and the
 // arms reach for wherever the stick is, so shots, passes and pokes only have to say where the stick goes.
 import * as THREE from "three";
-import { DEKE_REACH, dekeCut, carrySide } from "../engine/data.js";
+import { DEKE_REACH, dekeCut, carrySide, letterOf } from "../engine/data.js";
 import { SKIN_TONES, LOOK_CHOICES, lookOf, bodyScale } from "../../../football/js/engine/looks.js";
 import { joints } from "../../../football/js/render/body.js";
 import { buildFace } from "../../../football/js/render/face.js";
@@ -49,6 +49,7 @@ export class TeamLook {
     this.visor = visorGeometry();
     this.collar = collarGeometry(); this.mCollar = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
     this.paints = { White: WHITE, Black: BLACK, "Team color": main, "Second color": ref ? WHITE : team.secondary, Wood: WOOD };
+    this.letter = (p) => (!ref && team.roster ? letterOf(team, p) : "");      // the captain's C, the alternates' A
     this.shirts = new Map(); this.geos = new Map(); this.faces = new Map(); this.hats = new Map(); this.masks = new Map(); this.sticks = new Map();
   }
   // The color picked for a piece of equipment, or null for the team's own.
@@ -85,8 +86,8 @@ export class TeamLook {
     return i < 0 ? null : { geo: this.visor, mat: this.visorMats[i] };
   }
   shirt(p) {
-    const k = this.ref ? "ref" : `${p.num}|${p.last}`;
-    if (!this.shirts.has(k)) this.shirts.set(k, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, envMap: this.env, envMapIntensity: 0.3, normalMap: clothTexture(), normalScale: new THREE.Vector2(0.55, 0.55), map: jerseyTexture({ ...this.jersey, num: this.ref ? null : p.num, name: p.last, W: this.texW }) }));
+    const k = this.ref ? "ref" : `${p.num}|${p.last}|${this.letter(p)}`;
+    if (!this.shirts.has(k)) this.shirts.set(k, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, envMap: this.env, envMapIntensity: 0.3, normalMap: clothTexture(), normalScale: new THREE.Vector2(0.55, 0.55), map: jerseyTexture({ ...this.jersey, num: this.ref ? null : p.num, name: p.last, letter: this.letter(p), W: this.texW }) }));
     return this.shirts.get(k);
   }
   jerseyGeo(g) { const k = "j" + g; if (!this.geos.has(k)) this.geos.set(k, shape(k + this.detail, () => jerseyGeometry(g, this.detail)).clone()); return this.geos.get(k); }

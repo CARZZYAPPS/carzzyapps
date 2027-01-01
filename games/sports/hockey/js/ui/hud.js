@@ -5,7 +5,7 @@ import { icon } from "../../../football/js/ui/icons.js";
 import { fmtClock } from "../../../football/js/engine/util.js";
 import { contrastText } from "../../../football/js/render/textures.js";
 import { logo } from "../../../football/js/ui/team-editor.js";
-import { RINK, STARS, fullName, overall } from "../engine/data.js";
+import { RINK, STARS, LETTER_NAMES, fullName, overall, letterOf } from "../engine/data.js";
 import { FOULS } from "../engine/match.js";
 
 const put = (el, v) => { v = String(v); if (el.textContent !== v) el.textContent = v; };
@@ -110,7 +110,7 @@ export class Hud {
     show(E.card, p && M.phase !== "final" && !o.tag);
     if (p && this.cardFor !== p.id + c.k) {
       this.cardFor = p.id + c.k;
-      put(E.num, p.num); put(E.name, fullName(p));
+      put(E.num, p.num); const letter = letterOf(M.teams[side], p); mount(E.name, fullName(p), letter ? h("span", { class: "pc-letter", title: LETTER_NAMES[letter] }, letter) : "");
       mount(E.role, `${p.pos} · `, ovrBadge(overall(p)));
       const st = STARS[M.stars[p.id]];
       mount(E.star, st ? [icon(st.icon), ` ${st.name}`] : "");

@@ -1,6 +1,6 @@
 // The opening scene before a hockey game: the dark arena, both teams skating out under the spotlights
 // and each team's star. Only for show: it has its own bodies and never touches the match.
-import { RINK, POS_NAMES, STARS, overall, starOf, teamRatings } from "./engine/data.js";
+import { RINK, POS_NAMES, STARS, overall, starOf, teamRatings, letterOf, LETTER_NAMES } from "./engine/data.js";
 import { Opening, matchupCard, teamCard, playerCard, route, ease, mix, own, wander, handheld } from "../../football/js/ui/opening.js";
 
 const SPEED = 7.6, GAP = 2.2, { L, W, GOAL } = RINK;
@@ -19,7 +19,7 @@ export class HockeyOpening {
     const info = (s) => [o.records && `Record ${o.records[s]}`, `${teamRatings(T[s]).ovr} overall`].filter(Boolean).join(" · ");
     const who = (s) => {
       const p = this.stars[s], k = starOf(p);
-      return playerCard(T[s], p, p === o.pro ? "Your player" : "Player to watch", [POS_NAMES[p.pos], `${overall(p)} overall`, k && STARS[k].name].filter(Boolean).join(" · "));
+      return playerCard(T[s], p, p === o.pro ? "Your player" : "Player to watch", [POS_NAMES[p.pos], `${overall(p)} overall`, LETTER_NAMES[letterOf(T[s], p)], k && STARS[k].name].filter(Boolean).join(" · "));
     };
     this.show = new Opening([
       { id: "arena", len: 5.2, fade: true, card: matchupCard(T[0], T[1], o.title, o.sub), start: () => { A.playOrgan(); } },

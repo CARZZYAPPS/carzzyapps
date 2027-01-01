@@ -2,8 +2,8 @@
 // A league is plain data (saved as JSON). Everything random uses the league's own generator, kept in L.rs.
 import { mulberry32, gauss, clamp, shuffle, weightedPick, randInt } from "../../../football/js/engine/util.js";
 import { setLook } from "../../../football/js/engine/looks.js";
-import { tidyName, validatePlayerName } from "../../../football/js/engine/names.js";
-import { TEAMS, BASE, POSITIONS, ROSTER_COUNTS, KEY_ATTRS, ATTRS, makeTeam, makePlayer, assignNumbers, overall, lineupOf, teamRatings, setPlayerSerial, fullName, shortName } from "./data.js";
+import { leagueTeam, checkBasics } from "./leagues.js";
+import { TEAMS, BASE, POSITIONS, ROSTER_COUNTS, KEY_ATTRS, ATTRS, makeTeam, makePlayer, assignNumbers, overall, lineupOf, teamRatings, setPlayerSerial, fullName, shortName, lettersOf, setLetter } from "./data.js";
 
 export const SEASON_LENGTHS = [15, 30, 45];
 export const SERIES_LENGTHS = [1, 3, 5, 7];
@@ -34,16 +34,19 @@ const addLine = (to, s) => { for (const k in s) if (typeof s[k] === "number") to
 export const CUSTOM_TEAM_ID = "CUS";
 export const REPLACED_BY_CUSTOM = { East: "BUF", West: "VAN" };
 export const customTeamDef = (ident, div) => ({ ...ident, id: CUSTOM_TEAM_ID, div, custom: true, style: { shoot: 0.55, hit: 0.5, fore: 0.55 }, quality: -1 });
+// league: a custom league (leagues.js) to play in instead of the CHL.
 // custom: { identity, div } to play as one (userTeam is then ignored). identity: a new look for the club userTeam.
-export function createLeague({ userTeam, difficulty = 1, periodMin = 3, games = 30, series = 3, seed = (Math.random() * 2 ** 31) | 0, identity = null, custom = null, rules = null } = {}) {
+export function createLeague({ userTeam, difficulty = 1, periodMin = 3, games = 30, series = 3, seed = (Math.random() * 2 ** 31) | 0, identity = null, custom = null, rules = null, league = null } = {}) {
+  if (league) identity = custom = null;
   if (custom) userTeam = CUSTOM_TEAM_ID;
   const L = { v: 1, year: 1, userTeam, difficulty, periodMin, games, series, rs: seed, serial: 1, phase: "preseason", week: 0, training: "balanced", news: [], fa: [], playoffs: null, champions: [], awards: [], rules, champ: null };
+  if (league) L.league = { key: league.key, name: league.name };
   const defs = custom ? TEAMS.map((d) => (d.id === REPLACED_BY_CUSTOM[custom.div] ? customTeamDef(custom.identity, custom.div) : d)) : TEAMS;
-  L.teams = defs.map((d) => { const T = makeTeam(d, d.custom ? Math.abs(seed) % 9973 : 0); delete T.style; T.style = { ...d.style }; T.rec = blankRec(); return T; });
+  L.teams = defs.map((d) => { const T = league ? leagueTeam(league, d.id) : makeTeam(d, d.custom ? Math.abs(seed) % 9973 : 0); delete T.style; T.style = { ...d.style }; T.rec = blankRec(); return T; });
   if (identity) setTeamIdentity(L, userTeam, identity);
   for (const T of L.teams) fitCap(L, T);
   rand(L, (rng) => { for (let i = 0; i < 40; i++) L.fa.push(newFA(L, rng, POSITIONS[i % 5], -6 - rng() * 8)); });
-  for (const T of L.teams) for (const p of T.roster) p.s = blankLine();
+  for (const T of L.teams) { T.letters = lettersOf(T); for (const p of T.roster) p.s = blankLine(); }
   makeSchedule(L);
   addNews(L, `Season ${L.year} is here. ${teamName(L, userTeam)} open the preseason ${nextOpponentText(L)}.`);
   return L;
@@ -64,8 +67,8 @@ function fitCap(L, T) {
   });
 }
 
-export function createProLeague({ team, created, seed, difficulty = 1, periodMin = 3, games = 30, series = 3, rules = null }) {
-  const L = createLeague({ userTeam: team, difficulty, periodMin, games, series, seed, rules });
+export function createProLeague({ team, created, seed, difficulty = 1, periodMin = 3, games = 30, series = 3, rules = null, league = null }) {
+  const L = createLeague({ userTeam: team, difficulty, periodMin, games, series, seed, rules, league });
   const T = teamById(L, team);
   rand(L, (rng) => {
     const p = makePlayer(rng, created.pos, 0, { age: 19, id: "pro" });
@@ -79,6 +82,7 @@ export function createProLeague({ team, created, seed, difficulty = 1, periodMin
     T.roster[T.roster.indexOf(out)] = p;
     assignNumbers(T.roster, rng);
   });
+  T.letters = lettersOf(T);
   L.pro = { id: "pro", style: created.style, fame: 0, history: [], request: null, goals: null, streak: 0 };
   proLine(L);
   makeProGoals(L);
@@ -366,14 +370,9 @@ export const expiring = (L) => teamById(L, L.userTeam).roster.filter((p) => p.yr
 // Your club can sign players you make from scratch (how good they are is random), and you can change the name,
 // number, position, hand and look of anyone on it (he stays as good as he was).
 function checkPlayer(T, f, p = null) {
-  const first = tidyName(f.first), last = tidyName(f.last), num = f.num, error = (text) => ({ error: text }), bad = validatePlayerName(first, last);
-  if (bad) return error(bad);
-  if (!POSITIONS.includes(f.pos)) return error("Pick a position.");
-  if (!Number.isInteger(num) || num < 1 || num > 98) return error("Jersey numbers go from 1 to 98.");
-  const had = T.roster.find((q) => q !== p && q.num === num);
-  if (had) return error(`${fullName(had)} already wears number ${num}.`);
-  if (p && p.pos !== f.pos && countAt(T, p.pos) <= MIN_AT_POS[p.pos]) return error(`You need at least ${MIN_AT_POS[p.pos]} at ${p.pos}, so he has to stay there.`);
-  return { first, last, num, hand: f.hand === "R" ? "R" : "L" };
+  if (!POSITIONS.includes(f.pos)) return { error: "Pick a position." };
+  if (p && p.pos !== f.pos && countAt(T, p.pos) <= MIN_AT_POS[p.pos]) return { error: `You need at least ${MIN_AT_POS[p.pos]} at ${p.pos}, so he has to stay there.` };
+  return checkBasics(T, f, p);
 }
 export function createPlayer(L, f) {
   const T = teamById(L, L.userTeam), ok = checkPlayer(T, f), age = Math.round(Number(f.age));
@@ -388,9 +387,11 @@ export function createPlayer(L, f) {
   addNews(L, `You sign ${p.pos} ${fullName(p)} (${overall(p)} overall).`, "good");
   return { player: p };
 }
-export function editPlayer(L, pid, f) {
-  const T = teamById(L, L.userTeam), p = T.roster.find((x) => x.id === pid);
-  if (!p) return { error: "He isn't on your team anymore." };
+// teamId: another club's player. His club keeps him where he plays, so only his name, number, hand and look change.
+export function editPlayer(L, pid, f, teamId = L.userTeam) {
+  const T = teamById(L, teamId), p = T.roster.find((x) => x.id === pid);
+  if (!p) return { error: "He isn't on that team anymore." };
+  if (teamId !== L.userTeam) f = { ...f, pos: p.pos };
   const ok = checkPlayer(T, f, p);
   if (ok.error) return ok;
   if (f.pos !== p.pos) {
@@ -741,8 +742,16 @@ export function startNewSeason(L) {
   for (const p of L.fa) p.s = blankLine();
   L.year++; L.week = 0; L.phase = "preseason"; L.playoffs = null; L.draft = null; L.champ = null; L.awards = []; L.changes = null;
   makeSchedule(L);
-  if (L.pro) { proLine(L); makeProGoals(L); }
+  for (const T of L.teams) T.letters = lettersOf(T);
+  if (L.pro) { proLetter(L); proLine(L); makeProGoals(L); }
   addNews(L, `Season ${L.year} is here. ${teamName(L, L.userTeam)} open the preseason ${nextOpponentText(L)}.`);
+}
+// The coach gives a well-known pro a letter when a season starts: an A first, the C later.
+function proLetter(L) {
+  const T = teamById(L, L.userTeam), p = proPlayer(L), was = T.letters.C === p.id ? 2 : T.letters.A.includes(p.id) ? 1 : 0, now = L.pro.fame >= 70 ? 2 : L.pro.fame >= 45 ? 1 : 0;
+  if (now <= was) return;
+  setLetter(T, now === 2 ? 0 : 2, p.id);
+  addNews(L, `${fullName(p)} is named ${now === 2 ? "captain" : "an alternate captain"} of the ${teamName(L, T.id)}.`, "good");
 }
 // Why the next season can't start yet, or "".
 export function seasonProblem(L) {

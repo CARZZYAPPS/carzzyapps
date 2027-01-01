@@ -31,6 +31,11 @@
 .pcard2 { position: absolute; left: 18px; bottom: 16px; display: flex; align-items: center; gap: 10px; min-width: 220px; padding: 8px 14px 8px 8px; border-radius: 6px; background: rgba(8,12,18,.8); border-left: 5px solid var(--c); }
 .pcard2 .pc-num { min-width: 42px; text-align: center; font: 26px var(--head); }
 .pcard2 .pc-name { font-weight: 800; }
+.pcard2 .pc-letter { margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: .8em; color: #111; background: var(--goldfill); }
+.letter { display: inline-block; min-width: 1.5em; padding: 0 5px; border-radius: 4px; text-align: center; font-size: 12px; font-weight: 800; color: #111; background: var(--goldfill); }
+.lgrow { flex-wrap: wrap; }
+.lglogos { display: inline-flex; gap: 4px; }
+.lglogos img { width: 32px; height: 32px; }
 .pcard2 .pc-role, .pcard2 .pc-star { font-size: 12px; color: var(--dim); }
 .pcard2 .pc-star { color: var(--gold); }
 .pc-en { height: 6px; margin-top: 5px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
