@@ -3,9 +3,11 @@
 //
 // Players earn XP for:
 //   - each active minute on any game page ........... 50 XP
-//   - each finished round, by how well it went ...... 100 to 1,500 XP
-//     (Mastermind tops out at 1,000)
+//   - each finished round, by how well it went ...... 100 to 1,000 XP
+//     (Mastermind tops out at 700)
 //   - beating their personal best in a game ......... 500 XP
+// One round never pays more than 1,000 XP, personal best included, before the
+// streak multiplier.
 // Round and personal-best XP is multiplied by the daily streak: 1x on the
 // first day, rising evenly to 1.5x on the 7th day in a row and staying there.
 // Active minutes are always a flat 50 (they still count toward the streak).
@@ -38,7 +40,7 @@ const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databas
 
 export const XP_PER_MINUTE = 50;
 export const ROUND_MIN_XP = 100;
-export const ROUND_MAX_XP = 1500;
+export const ROUND_MAX_XP = 1000;
 export const BEST_BONUS_XP = 500;
 
 export const TIERS = [
@@ -51,16 +53,16 @@ export const TIERS = [
 ];
 
 // Games that report rounds (their pages earn active-minute XP too).
-// par: the score that earns the game's most XP per round (maxXp, 1,500 unless
+// par: the score that earns the game's most XP per round (maxXp, 1,000 unless
 // set; less scores earn less, never under 100). curve: 1 scales evenly up to
 // par; above 1 keeps middling rounds low so only strong ones pay well.
 // max: the highest score the game can really produce; anything above it is
 // refused. minSeconds: the shortest a real round can be.
 export const GAMES = {
   rhythmRunner: { par: 50000, max: 100000000, minSeconds: 10 },
-  // Score is 11 minus the guesses used (0 for a loss). Full 1,000 XP only
-  // for cracking it in 2 guesses or fewer; 3 guesses ~810, 5 ~500, 7 ~280.
-  mastermind: { par: 9, max: 10, minSeconds: 15, maxXp: 1000, curve: 2 },
+  // Score is 11 minus the guesses used (0 for a loss). Full 700 XP only
+  // for cracking it in 2 guesses or fewer; 3 guesses ~570, 5 ~370, 7 ~220.
+  mastermind: { par: 9, max: 10, minSeconds: 15, maxXp: 700, curve: 2 },
   // Score is the game's Football points (games/sports/football/js/engine/points.js):
   // 2,000 is a 45-10 win on Pro or a 30-20 win on Legend. A season game can be continued
   // near its end, so a round can be short.
@@ -254,7 +256,7 @@ export const xpRoutes = {
     const newBest = previous !== undefined && score > previous;
     if (previous === undefined || score > previous) state.bests[body.game] = score;
     const roundBase = roundXp(body.game, score);
-    const gained = award(state, roundBase + (newBest ? BEST_BONUS_XP : 0), now);
+    const gained = award(state, Math.min(ROUND_MAX_XP, roundBase + (newBest ? BEST_BONUS_XP : 0)), now);
     return { save: true, result: { counted: true, gained, round: roundBase, newBest } };
   }),
 };
