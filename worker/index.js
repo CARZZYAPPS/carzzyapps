@@ -13,6 +13,7 @@ import { cloudinaryRoutes } from "./cloudinary.js";
 import { xpRoutes } from "./xp.js";
 import { pictureCheckRoutes } from "./picture-check.js";
 import { footballRoutes } from "./football.js";
+import { raceRoutes } from "./race.js";
 import { contactRoutes } from "./contact.js";
 import { nameRoutes } from "./names.js";
 
@@ -25,6 +26,7 @@ const routes = {
   ...xpRoutes,
   ...pictureCheckRoutes,
   ...footballRoutes,
+  ...raceRoutes,
   ...contactRoutes,
   ...nameRoutes,
 };

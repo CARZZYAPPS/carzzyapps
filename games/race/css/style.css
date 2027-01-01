@@ -55,6 +55,7 @@ body:has(#uc-gate:not([hidden])) #race-app { visibility: hidden; }
 .facts { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 0; }
 .facts dt { color: var(--dim); font-size: 14px; }
 .facts dd { margin: 0; font-family: var(--head); font-weight: 700; font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.score { margin-top: 12px; } .score .line b { font-size: 30px; } .score .facts { gap: 4px 18px; margin: 4px 0 6px; } .score .facts dd { font-size: 19px; } .score em { margin-left: 10px; font-style: normal; font-size: 15px; color: var(--good); }
 .facts em { margin-left: 8px; font-style: normal; font-size: 15px; color: var(--good); }
 .seg { display: flex; border-radius: 4px; overflow: hidden; background: #1b2027; }
 .seg button { flex: 1; min-height: 44px; padding: 6px 12px; border: 0; background: none; font-family: var(--body); font-weight: 600 !important; color: var(--dim) !important; cursor: pointer; }
@@ -455,7 +456,7 @@ html[data-device="touch"] .h-dial { right: 50%; transform: translateX(50%) scale
 .card small { font-size: 16px; font-weight: 600; line-height: 1.25; color: #cfcbdc; } .c-race small { color: #fff; } .c-new small { color: var(--gold); }
 .c-race b { font-size: clamp(50px, 5vw, 74px); text-transform: uppercase; }
 .home-foot { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding-right: 50px; }
-.btn.plain { background: none; padding: 6px 12px; } .btn.plain:hover { background: rgba(255, 255, 255, 0.12); }
+.btn.plain { background: none; padding: 6px 12px; } #race-app a.btn.plain { text-decoration: none; color: inherit; } .btn.plain:hover { background: rgba(255, 255, 255, 0.12); }
 .home-notes { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 18px; } .home-notes p { color: #cfcbdc; }
 [data-screen="home"] #fs-btn { left: auto; right: clamp(16px, 3.4vw, 56px); bottom: 18px; background: none; }
 @media (max-width: 1080px) { .cards { grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 9px; } .card b { font-size: 25px; } .card small { font-size: 14px; } }
@@ -465,7 +466,7 @@ html[data-device="touch"] .h-dial { right: 50%; transform: translateX(50%) scale
   .me-box { width: 100%; grid-template-columns: 1fr auto; padding: 9px 14px; }
   .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 6px; } .card { height: 118px; } .c-race { grid-column: 1 / -1; height: 126px; }
   .card svg { width: 28px; height: 28px; right: 26px; top: 11px; } .card-words { left: 27px; right: 22px; bottom: 10px; } .card b { font-size: 22px; } .card small { font-size: 13px; }
-  .c-race b { font-size: 54px; } .home-foot { padding: 0; justify-content: center; } .home-notes { margin: 0; justify-content: center; text-align: center; }
+  .c-race b { font-size: 54px; } .home-foot { padding: 0; justify-content: center; } .home-foot .btn.plain { padding: 6px 7px; font-size: 15px; } .home-foot { column-gap: 2px; } .home-notes { margin: 0; justify-content: center; text-align: center; }
   html body:has(#race-app[data-screen="home"]) #feedback-launcher-wrap { display: none !important; }
 }
 @media (orientation: landscape) and (max-height: 500px) {

@@ -1,0 +1,63 @@
+---
+layout: null
+---
+<!DOCTYPE html>
+<html>
+<head>
+
+    <meta charset="utf-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hyper Race Leaderboard | Carzzy Apps</title>
+
+    <meta name="description" content="See the top 100 Hyper Race drivers by their best single race and compare yours with theirs.">
+    <meta name="keywords" content="Hyper Race leaderboard, global scores, racing game">
+    <meta name="author" content="Avis, DeBus">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="theme-color" content="#0a0a0a">
+    <meta name="color-scheme" content="dark">
+    <meta name="application-name" content="Carzzy Apps">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Carzzy Apps">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="Hyper Race Leaderboard | Carzzy Apps">
+    <meta property="og:description" content="See the top 100 Hyper Race drivers by their best single race and compare yours with theirs.">
+    <meta property="og:url" content="https://www.carzzyapps.com/games/Leaderboards/Race/">
+    <meta property="og:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta property="og:image:alt" content="Carzzy Apps logo">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Hyper Race Leaderboard | Carzzy Apps">
+    <meta name="twitter:description" content="See the top 100 Hyper Race drivers by their best single race and compare yours with theirs.">
+    <meta name="twitter:image" content="https://www.carzzyapps.com/Carzzy%20Apps%20Logo.png">
+    <meta name="twitter:image:alt" content="Carzzy Apps logo">
+    <link rel="canonical" href="https://www.carzzyapps.com/games/Leaderboards/Race/">
+
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+
+  <!-- Google tag (gtag.js) -->
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-VD38580YSL"></script>	
+	<script>
+  		window.dataLayer = window.dataLayer || [];
+  		function gtag(){dataLayer.push(arguments);}
+  		gtag('js', new Date());
+  		gtag('config', 'G-VD38580YSL');
+	</script>
+
+{% include leaderboard-style.html %}
+<script src="/shabbos-gate.js"></script>
+</head>
+<body>
+{% include navbar.html %}
+  
+  <script src="/nav-bar.js"></script>
+  <script src="/under-construction.js?v=2" data-feature="Hyper Race" data-roles="owner, tester, staff" data-countdown="https://www.carzzyapps.com/launch-countdowns/?id=aRvGhAYf1NdG9qITYWSw"></script>
+
+{% include leaderboard-board.html
+  game="Hyper Race"
+  lead="Your best single race counts. Your place, your time and the coins you pick up all score, and harder maps and rivals multiply it. Online races don't count."
+  play="/games/race/"
+  board="raceBest" scores="raceScores" field="best" label="Best" %}
+
+{% include site-footer.html %}
+</body>
+</html>

@@ -19,7 +19,7 @@
 //   POST /api/xp/status        -> the player's XP, tier and streak
 //   POST /api/xp/minute        { path, visibleMs, untrusted, events }
 //   POST /api/xp/round-start   { game }
-//   POST /api/xp/round-end     { game, score, untrusted, events }
+//   POST /api/xp/round-end     { game, score, untrusted, events, topWin?, noBest? }
 //
 // Autoclickers: the page (/carzzy-xp.js) sends a sample of the input it saw
 // (what kind, when, roughly where); judgeActivity() below decides here, on
@@ -69,9 +69,11 @@ export const GAMES = {
   // 2,000 is a 45-10 win on Pro or a 30-20 win on Legend. A season game can be continued
   // near its end, so a round can be short.
   football: { par: 2000, max: MAX_POINTS, minSeconds: 30 },
-  // Score is the coins a race in Hyper Race paid (payout in games/race/js/engine/data.js):
-  // about 1,000 on the first map, 4,000 on the fifth, and never more than 25,000.
-  race: { par: 4000, max: 30000, minSeconds: 45 },
+  // Score is a Hyper Race race's score (raceScore in games/race/js/engine/score.js): about 1,500 for a win
+  // on the first map and 12,000 for one on the last map on Hard. 21,000 is the most there can be.
+  // topWin: winning the hardest race the player has always earns the personal best bonus; it can't be
+  // worth less than this. bestKey: bests kept under "race" are coins, from before there were scores.
+  race: { par: 10000, max: 21000, minSeconds: 45, topWin: 1500, bestKey: "raceScore" },
 };
 
 // Pages where time counts as play (path prefixes, matched case-insensitively).
@@ -254,9 +256,11 @@ export const xpRoutes = {
 
     // A personal best only counts once there is one to beat (the first round sets it).
     state.bests = state.bests || {};
-    const previous = state.bests[body.game];
-    const newBest = previous !== undefined && score > previous;
-    if (previous === undefined || score > previous) state.bests[body.game] = score;
+    // noBest (online races): the round earns XP but is never a best.
+    const key = game.bestKey || body.game, previous = state.bests[key], counts = body.noBest !== true;
+    const topWin = body.topWin === true && game.topWin > 0 && score >= game.topWin;
+    const newBest = counts && (topWin || (previous !== undefined && score > previous));
+    if (counts && (previous === undefined || score > previous)) state.bests[key] = score;
     const roundBase = roundXp(body.game, score);
     const gained = award(state, roundBase + (newBest ? BEST_BONUS_XP : 0), now);
     return { save: true, result: { counted: true, gained, round: roundBase, newBest } };

@@ -505,6 +505,8 @@
         call('round-end', {
             game: d.game,
             score: Math.max(0, Math.floor(Number(d.score) || 0)),
+            topWin: d.topWin === true, // always a personal best (Hyper Race's hardest race won)
+            noBest: d.noBest === true, // never one (online races)
             untrusted: finished.untrusted,
             events: finished.events
         }).then(r => {

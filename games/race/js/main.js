@@ -7,6 +7,8 @@ import { countDay, diffFor, levelUp, newMedals, today } from "./engine/goals.js"
 import { DT } from "./engine/physics.js";
 import { earn, hasMap, lookOf, myStats, owns, recordRace, wonBefore } from "./engine/profile.js";
 import { Race, makeTracks } from "./engine/race.js";
+import { hardestRace, raceScore } from "./engine/score.js";
+import { sendGame } from "../../sports/football/js/score.js";
 import { Sound } from "./audio.js";
 import { Input } from "./input.js";
 import { Renderer, VIEWS } from "./render/renderer.js";
@@ -158,6 +160,11 @@ class App {
   finish() {
     const r = this.race, p = this.profile, place = r.place, map = r.map, net = !!r.wasOnline, firstWin = !net && place === 1 && !wonBefore(p, map.id), own = r.clock;
     const pay = payout(map, r.diff, { place, picked: r.picked, driftTime: r.driftTime, firstWin, racers: r.cars.length });
+    // What it scores: for the leaderboard, and Carzzy XP. Winning the hardest race he has is always a personal best there.
+    const run = { place, coins: r.coinShare, time: own }, top = hardestRace(p), score = raceScore({ mapId: map.id, diffId: r.diff.id, level: r.diff.level, racers: r.cars.length, ...run });
+    score.topWin = !net && place === 1 && map.id === top.mapId && r.diff.id === top.diffId;
+    score.best = !net && (score.topWin || (p.score > 0 && score.total > p.score));
+    if (!net) p.score = Math.max(p.score, score.total);
     let fresh = {}, medal = null, hyper = null;
     if (net) { p.races++; p.online.races++; if (place === 1) { p.wins++; if (r.cars.filter((c) => c.human || c.wasHuman).length > 1) p.online.wins++; } }
     else {
@@ -172,8 +179,9 @@ class App {
     this.save();
     this.sound.finish(place);
     this.hud.message(place === 1 ? "You won!" : `${nth(place)} place`, "end");
-    dispatchEvent(new CustomEvent("cz-xp-round-end", { detail: { game: "race", score: Math.min(30000, pay.total) } }));
-    this.result = { race: r, pay, place, fresh, medal, hyper, day, level, mapId: map.id, diffId: r.diff.id };
+    dispatchEvent(new CustomEvent("cz-xp-round-end", { detail: { game: "race", score: score.total, topWin: score.topWin, noBest: net } }));
+    if (!net) score.saved = sendGame("/api/race/score", { map: map.id, diff: r.diff.id, level: r.diff.level, ...run });
+    this.result = { race: r, pay, score, place, fresh, medal, hyper, day, level, mapId: map.id, diffId: r.diff.id };
     this.doneAt = this.renderer.time + 2.3;
   }
   myMaps() { return MAPS.filter((m) => hasMap(this.profile, m.id)).map((m) => m.id); }
