@@ -21,24 +21,24 @@ function corner(c, from, to) {
 // `did` it only tells something. say: the words for each kind of controls; nothing for one that doesn't need it. press: touch buttons to
 // light up. The first in the list that fits is shown.
 const TIPS = [
-  { id: "auto", when: (c, r) => r.phase === "countdown" || r.t < 3, say: { mouse: () => [k("Mouse"), "steers. The car speeds up by itself"], touch: (_, S) => S.autoGas && ["The car speeds up by itself. You steer"] } },
+  { id: "auto", when: (c, r) => r.phase === "countdown" || r.t < 3, say: { mouse: () => ["Steer with the", k("Mouse"), "or drive with", k("W"), k("A"), k("S"), k("D")], touch: (_, S) => S.autoGas && ["The car speeds up by itself. You steer"] } },
   { id: "gas", when: (c, r) => r.phase === "countdown" || c.speed < 14, did: (c, how) => how.gas > 0.2, hold: 0.5,
-    say: { keys: () => ["Hold", k("W"), "to drive"], pad: () => ["Hold", k("RT"), "to drive"], touch: (_, S) => !S.autoGas && ["Hold Gas to drive"] }, press: () => ["gas"] },
+    say: { keys: (_, S) => ["Hold", k("W"), "to drive", ...(S.mouse ? ["or move the", k("Mouse")] : [])], pad: () => ["Hold", k("RT"), "to drive"], touch: (_, S) => !S.autoGas && ["Hold Gas to drive"] }, press: () => ["gas"] },
   { id: "fall", when: (c) => c.fall && c.y - c.at.y > 8, did: (c, how) => Math.abs(how.steer) > 0.3, hold: 0.5,
-    say: { keys: () => [k("A"), k("D"), "Steer to land on the road"], mouse: () => ["Move the", k("Mouse"), "to land on the road"], pad: () => [k("Left stick"), "Steer to land on the road"], touch: () => ["Steer to land on the road"] } },
+    say: { keys: () => [k("A"), k("D"), "Steer to land on the road"], mouse: () => ["Move the", k("Mouse"), "or hold", k("A"), k("D"), "to land on the road"], pad: () => [k("Left stick"), "Steer to land on the road"], touch: () => ["Steer to land on the road"] } },
   { id: "ride", when: (c, r) => { const l = r.legs[c.leg], left = l.base + l.len - c.prog; return l.ride && left < 190 && left > 15 && CRAFT[l.kind]; }, say: { all: (what) => [`Drive up the ramp into the ${what}`] } },
   { id: "steer", when: (c) => c.ground && c.speed > 12 && corner(c, 0.1, 0.9), did: (c, how, dir) => how.steer * dir > 0.25, hold: 0.45,
     say: {
-      keys: (d) => ["Hold", k(d < 0 ? "A" : "D"), `to turn ${d < 0 ? "left" : "right"}`], mouse: (d) => ["Move the", k("Mouse"), `${d < 0 ? "left" : "right"} to turn ${d < 0 ? "left" : "right"}`],
+      keys: (d) => ["Hold", k(d < 0 ? "A" : "D"), `to turn ${d < 0 ? "left" : "right"}`], mouse: (d) => ["Move the", k("Mouse"), `${d < 0 ? "left" : "right"} or hold`, k(d < 0 ? "A" : "D"), `to turn ${d < 0 ? "left" : "right"}`],
       pad: (d) => ["Push the", k("Left stick"), d < 0 ? "left to turn left" : "right to turn right"],
       touch: (d, S) => { const w = d < 0 ? "left" : "right"; return S.touchSteer === "tilt" ? [`Tilt your phone ${w} to turn ${w}`] : S.touchSteer === "slide" ? [`Slide your left thumb to the ${w} to turn ${w}`] : ["Hold", k(icon(w)), `to turn ${w}`]; },
     }, press: (d) => [d < 0 ? "left" : "right"] },
   { id: "brake", when: (c, r, me) => me.hits > 1 && c.speed > 26 && corner(c, 0.3, 1.5), did: (c, how) => how.brake > 0.2, hold: 0.2,
     say: { keys: () => ["Too fast? Hold", k("S"), "to slow down"], mouse: () => ["Too fast? Hold", k("S"), "or the", k("Middle button"), "to slow down"], pad: () => ["Too fast? Hold", k("LT"), "to slow down"], touch: () => ["Too fast? Hold Brake to slow down"] }, press: () => ["brake"] },
   { id: "drift", after: "steer", when: (c) => c.ground && !c.off && c.speed > 20 && corner(c, 0, 0.7), did: (c) => !!c.drift, hold: 0.6,
-    say: { keys: (d) => ["Hold", k("Shift"), "and", k(d < 0 ? "A" : "D"), "to drift. It fills your nitro"], mouse: () => ["Hold the", k("Left button"), "in the corner to drift. It fills your nitro"], pad: () => ["Hold", k("RB"), "in the corner to drift. It fills your nitro"], touch: () => ["Hold Drift in the corner. It fills your nitro"] }, press: () => ["drift"] },
+    say: { keys: (d) => ["Hold", k("Shift"), "and", k(d < 0 ? "A" : "D"), "to drift. It fills your nitro"], mouse: () => ["Hold the", k("Left button"), "or", k("Shift"), "in the corner to drift. It fills your nitro"], pad: () => ["Hold", k("RB"), "in the corner to drift. It fills your nitro"], touch: () => ["Hold Drift in the corner. It fills your nitro"] }, press: () => ["drift"] },
   { id: "nitro", when: (c, r) => r.t > 4 && c.ground && !c.off && c.speed > 18 && c.nitro > 0.25 && !corner(c, 0, 1.4), did: (c) => c.burning, hold: 0.4,
-    say: { keys: () => ["Hold", k("Space"), "for nitro"], mouse: () => ["Hold the", k("Right button"), "for nitro"], pad: () => ["Hold", k("A"), "for nitro"], touch: () => ["Hold Nitro to go faster"] }, press: () => ["nitro"] },
+    say: { keys: () => ["Hold", k("Space"), "for nitro"], mouse: () => ["Hold the", k("Right button"), "or", k("Space"), "for nitro"], pad: () => ["Hold", k("A"), "for nitro"], touch: () => ["Hold Nitro to go faster"] }, press: () => ["nitro"] },
   { id: "pad", after: "steer", when: (c) => c.ground && c.track.pads.some((q) => { const far = mod(q.s - c.s, c.track.length); return far > 25 && far < 130; }), say: { all: () => ["Drive over the blue arrows for a boost"] } },
   { id: "coins", after: "steer", when: (c, r) => r.t > 8 && c.ground && !corner(c, 0, 1), say: { all: () => ["Pick up coins to buy cars and upgrades"] } },
   { id: "pause", after: "nitro", when: (c, r) => r.t > 14 && !corner(c, 0, 1.2), say: { mouse: () => [k("P"), "pauses. You can turn the mouse off there"], keys: () => [k("P"), "pauses, and", k("C"), "changes the camera"] } },
@@ -51,7 +51,8 @@ export class Coach {
   get on() { return this.app.settings.tips ?? this.app.profile.races < NEW; }
   // Turned on again, it starts over.
   turn(on) { const S = this.app.settings; S.tips = on; if (on) S.learned = {}; this.app.applySettings("tips"); if (!on) this.hide(); else this.tries = {}; }
-  key(t) { return `${this.app.input.device}.${t.id}`; }
+  // The mouse and the keys work together and their tips name both, so they count as one.
+  key(t) { const d = this.app.input.device; return `${d === "mouse" || d === "keys" ? "desk" : d}.${t.id}`; }
   knows(t) { return !!this.app.settings.learned?.[this.key(t)] || !this.words(t, 1); }
   learn(t) {
     const S = this.app.settings; (S.learned ||= {})[this.key(t)] = 1;
@@ -78,8 +79,9 @@ export class Coach {
       if (q.held > t.hold + 0.3) this.learn(t);
     }
     const T = this.tip;
-    if (T && this.device !== d) this.hide();
+    if (T && this.device !== d && (!this.words(T, this.what) || [this.device, d].some((x) => x !== "mouse" && x !== "keys"))) this.hide();
     else if (T) {
+      this.device = d;
       const now = T.when(c, r, this), q = this.tries[T.id];
       if (now) this.what = now;
       this.time += dt;
@@ -105,7 +107,7 @@ export class Coach {
     }
   }
   draw(t) {
-    const key = `${t.id} ${this.what} ${this.app.settings.touchSteer}`;
+    const key = `${t.id} ${this.what} ${this.app.settings.touchSteer} ${this.app.input.device}`;
     if (this.shown === key) return;
     this.shown = key;
     const words = this.words(t, this.what);

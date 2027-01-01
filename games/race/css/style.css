@@ -251,7 +251,7 @@ html body:has(#race-app[data-cz-busy]) #feedback-launcher-wrap { display: none !
 .h-warn { position: absolute; left: 50%; bottom: 25%; transform: translateX(-50%); max-width: 90%; padding: 8px 20px; border-radius: 4px; background: var(--hot); font-weight: 700; font-size: 21px; text-align: center; text-shadow: none;  border: 0; font-family: var(--body); line-height: 1.25; color: #fff; cursor: pointer; pointer-events: auto; }
 .h-warn:empty { display: none; }
 /* tips for someone new, while driving */
-.h-tip { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 14px); transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 9px; width: max-content; max-width: min(620px, 90%); padding: 13px 24px; border-radius: 6px; background: rgba(10, 12, 15, 0.88); font-weight: 600; font-size: 22px; line-height: 1.25; text-align: center; text-shadow: none; }
+.h-tip { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 14px); transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 9px; width: max-content; max-width: min(760px, 90%); padding: 13px 24px; border-radius: 6px; background: rgba(10, 12, 15, 0.88); font-weight: 600; font-size: 22px; line-height: 1.25; text-align: center; text-shadow: none; }
 .h-tip:empty { display: none; } .h-tip.in { animation: tip 0.25s ease-out; } .h-tip.ok { background: #14713f; } .h-tip > svg { font-size: 24px; }
 .h-tip kbd { padding: 3px 12px; font-size: 20px; }
 @keyframes tip { from { opacity: 0; transform: translate(-50%, 12px); } }
