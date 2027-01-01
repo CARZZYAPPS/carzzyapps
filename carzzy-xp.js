@@ -13,7 +13,7 @@
     if (window.czXpLoaded || window.self !== window.top) return;
     window.czXpLoaded = true;
 
-    const TIER_COLORS = ['#a6a6a6', '#fb7185', '#facc15', '#4ade80', '#38bdf8', '#a78bfa', '#f59e0b', '#00d1b2', '#ffd166'];
+    const TIER_COLORS = ['#a6a6a6', '#fb7185', '#facc15', '#4ade80', '#38bdf8', '#a78bfa', '#f59e0b', '#ffd166', '#00d1b2'];
     const MINUTE = 60000;
     const SLICE = 10000;
     const MAX_PER_SLICE = 60;

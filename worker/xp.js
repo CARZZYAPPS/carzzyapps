@@ -10,7 +10,7 @@
 // Round and personal-best XP is multiplied by the daily streak: 1x on the
 // first day, rising evenly to 1.5x on the 7th day in a row and staying there.
 // Active minutes are always a flat 50 (they still count toward the streak).
-// XP has no cap; the tiers (TIERS below) end at Champion, 5,000,000 XP.
+// XP has no cap; the tiers (TIERS below) end at Legend, 5,000,000 XP.
 //
 // One Firestore document per player, written only by this Worker:
 //   xpPlayers/{uid} { xp, tz, streak, lastDay, lastMinuteAt, round, bests, boardAt }
@@ -50,8 +50,8 @@ export const TIERS = [
   { name: "Pro", min: 100000 },
   { name: "Elite", min: 250000 },
   { name: "Master", min: 500000 },
-  { name: "Legend", min: 1000000 },
-  { name: "Champion", min: 5000000 },
+  { name: "Champion", min: 1000000 },
+  { name: "Legend", min: 5000000 },
 ];
 
 // Games that report rounds (their pages earn active-minute XP too).
