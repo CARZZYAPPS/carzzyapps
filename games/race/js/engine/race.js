@@ -2,7 +2,7 @@
 import { clamp, lerp, mod, rng, smooth, turn } from "./util.js";
 import { DT, bumpCars, makeCar, stepCar } from "./physics.js";
 import { Track } from "./track.js";
-import { BIG_COIN, CARS, COIN, RIDES, RIVALS, diffById, ratingOf } from "./data.js";
+import { BIG_COIN, CARS, COIN, RIDES, RIVALS, diffById, ratingOf, rivalsOn } from "./data.js";
 
 export const RACERS = 6;
 export const COUNTDOWN = 3.6;     // seconds before the lights go out
@@ -67,7 +67,7 @@ export class Race {
       for (let i = 0; i < RACERS; i++) {
         if (i === RACERS - 1) { this.me = makeCar(track, ...place(i), player.stats, { me: true, human: true, name: "You", carId: player.carId, paint: player.paint, look: player.look, id: i }); this.cars.push(this.me); continue; }
         const who = names.splice(this.r.int(0, names.length - 1), 1)[0];
-        const { car, stats } = rivalStats(this.map.rivals + this.diff.rivals + [6, 3, 0, -3, -6][i] + this.r.range(-1, 1), this.diff.most);
+        const { car, stats } = rivalStats(rivalsOn(this.map, this.diff) + [6, 3, 0, -3, -6][i] + this.r.range(-1, 1), this.diff.most);
         const c = makeCar(track, ...place(i), stats, { name: who.name, carId: car.id, paint: who.paint, id: i });
         this.think(c, this.diff.skill + this.r.range(-0.02, 0.015));
         this.cars.push(c);

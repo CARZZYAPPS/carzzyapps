@@ -179,7 +179,7 @@ export const MAPS = [
     }],
   },
   {
-    id: "star", name: "Starway", price: 52000, pay: 5, rivals: 82, laps: 3, seed: 99, width: 9, shoulder: 0.6, bank: 1.1, ramps: 3, grip: 1.05,
+    id: "star", name: "Starway", price: 52000, pay: 5, rivals: 82, hard: 84, laps: 3, seed: 99, width: 9, shoulder: 0.6, bank: 1.1, ramps: 3, grip: 1.05,
     blurb: "A road of light above the planets. It even crosses over itself.",
     path: [[-140, 0, 20], [80, 0, 20], [290, 0, 24], [450, 60, 36], [480, 215, 50], [370, 325, 56], [215, 290, 50], [90, 180, 40], [-10, 30, 47], [-110, -120, 50], [-250, -180, 44], [-390, -120, 32], [-440, 30, 24], [-520, 150, 28], [-480, 300, 40], [-340, 350, 46], [-215, 270, 36], [-250, 130, 22], [-300, 40, 18]],
   },
@@ -201,8 +201,10 @@ export const DIFFICULTIES = [
   { id: "easy", name: "Easy", rivals: -9, skill: 0.86, catchUp: 1.4, pay: 0.6 },
   { id: "normal", name: "Normal", rivals: 0, skill: 0.93, catchUp: 1, pay: 1 },
   { id: "hard", name: "Hard", rivals: 9, skill: 0.985, catchUp: 0.6, pay: 1.8 },
-  { id: "hyper", name: "Hyper", rivals: 12, skill: 0.984, catchUp: 0.5, pay: 2 },       // endless: see hyperDiff in goals.js
+  { id: "hyper", name: "Hyper", rivals: 12, skill: 0.984, catchUp: 0.5, pay: 2 },       // see hyperDiff in goals.js
 ];
+// The rivals' rating on a map. (`hard` on a map is its own for Hard, where the usual would be too fast for even the best car.)
+export const rivalsOn = (map, diff) => (diff.id === "hard" && map.hard) || map.rivals + diff.rivals;
 export const diffById = (id) => DIFFICULTIES.find((d) => d.id === id) || DIFFICULTIES[1];
 
 // ---------- Coins ----------
