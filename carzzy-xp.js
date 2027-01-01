@@ -13,7 +13,20 @@
     if (window.czXpLoaded || window.self !== window.top) return;
     window.czXpLoaded = true;
 
-    const TIER_COLORS = ['#a6a6a6', '#fb7185', '#facc15', '#4ade80', '#38bdf8', '#a78bfa', '#f59e0b', '#ffd166', '#00d1b2'];
+    const TIER_COLORS = ['#a3a3a3', '#e8a274', '#d4dde8', '#4ade80', '#38bdf8', '#b794ff', '#ff7a59', '#ffd166', '#6bffe6'];
+    const TIER_NAMES = ['Rookie', 'Amateur', 'Contender', 'Challenger', 'Pro', 'Elite', 'Master', 'Champion', 'Legend'];
+    // Badge icon for each rank (same order; keep in step with leaderboard-board.html).
+    const TIER_ICONS = [
+        ['M8 3.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9z', false],
+        ['M4 10.5l4-4 4 4', false],
+        ['M4 8l4-4 4 4M4 12.5l4-4 4 4', false],
+        ['M8 1.5l5 2v4c0 3.2-2.2 5.6-5 6.9-2.8-1.3-5-3.7-5-6.9v-4z', true],
+        ['M8 1.3l2 4.2 4.6.6-3.4 3.2.9 4.6L8 11.7l-4.1 2.2.9-4.6L1.4 6.1 6 5.5z', true],
+        ['M4.5 2h7L15 6l-7 8.5L1 6z', true],
+        ['M8 1c.6 2.8 4.5 4.6 4.5 8.5a4.5 4.5 0 0 1-9 0c0-2 1-3.4 1.8-4.5.7 1.3 1.5 1.8 2.2 1.6C8.3 5.3 8.4 3.3 8 1z', true],
+        ['M1.5 4.5L5 7.5l3-5 3 5 3.5-3-1 8h-11zM2.5 13.5h11', true],
+        ['M8 .8c.6 3.6 1.6 4.6 5.2 5.2-3.6.6-4.6 1.6-5.2 5.2-.6-3.6-1.6-4.6-5.2-5.2C6.4 5.4 7.4 4.4 8 .8zM13 10.3c.3 1.5.7 1.9 2.2 2.2-1.5.3-1.9.7-2.2 2.2-.3-1.5-.7-1.9-2.2-2.2 1.5-.3 1.9-.7 2.2-2.2z', true]
+    ];
     const MINUTE = 60000;
     const SLICE = 10000;
     const MAX_PER_SLICE = 60;
@@ -98,16 +111,25 @@
             cards.forEach(el => { el.hidden = true; });
             return;
         }
-        const color = TIER_COLORS[status.tier.index] || TIER_COLORS[0];
+        const color = TIER_COLORS[TIER_NAMES.indexOf(status.tier.name)] || TIER_COLORS[0];
         const full = status.xp.toLocaleString('en-US');
         pills.forEach(el => {
             el.hidden = false;
             el.style.setProperty('--cz-xp-color', color);
             const rank = el.querySelector('[data-cz-xp-rank]');
             if (rank) {
-                rank.textContent = status.tier.name;
-                rank.classList.toggle('cz-xp-rank-legend', status.tier.name === 'Legend');
-                rank.classList.toggle('cz-xp-rank-champion', status.tier.name === 'Champion');
+                const [path, filled] = TIER_ICONS[TIER_NAMES.indexOf(status.tier.name)] || TIER_ICONS[0];
+                const NS = 'http://www.w3.org/2000/svg';
+                const svg = document.createElementNS(NS, 'svg');
+                const attrs = { viewBox: '0 0 16 16', 'aria-hidden': 'true', focusable: 'false' };
+                if (filled) attrs.fill = 'currentColor';
+                else Object.assign(attrs, { fill: 'none', stroke: 'currentColor', 'stroke-width': '1.75', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+                for (const k in attrs) svg.setAttribute(k, attrs[k]);
+                const d = document.createElementNS(NS, 'path');
+                d.setAttribute('d', path);
+                svg.appendChild(d);
+                rank.replaceChildren(svg, document.createTextNode(status.tier.name));
+                rank.className = 'cz-xp-rank cz-xp-rank-' + status.tier.name.toLowerCase();
             }
             const text = el.querySelector('[data-cz-xp-text]');
             if (text) {
