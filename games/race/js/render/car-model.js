@@ -1,7 +1,7 @@
 // The cars, built in code. A body is a row of cross sections from tail to nose (`loft`), with the wheel arches cut out of its
 // lower edge; the cabin is a second one, whose faces are sorted into glass, roof and pillars. Cars face +z.
 import * as THREE from "three";
-import { clamp, lerp } from "../engine/util.js";
+import { clamp, lerp, rng } from "../engine/util.js";
 import { ball, box, cyl, join, keep, put, softBox, texture, tint } from "./build.js";
 
 // A smooth curve through [z, value] points.
@@ -308,6 +308,27 @@ function wheel(r, w, style) {
   return g;
 }
 
+// Snow packed onto a tire: a lumpy skin around it. At 0 it's sunk into the rubber, and at 1 (its morph target) all but a few gaps are
+// covered, so the biggest lumps come through first and it gets patchier or thicker from there.
+function snowSkin(r, w, seed) {
+  const R = rng(seed), N = 96, H = Math.SQRT1_2, line = [[0.72, -0.5, 0, -1], [0.84, -0.5, 0, -1], [0.93, -0.5, H, -H], [0.985, -0.41, H, -H], [1, -0.3, 1, 0], [1, -0.15, 1, 0], [1, 0, 1, 0], [1, 0.15, 1, 0], [1, 0.3, 1, 0], [0.985, 0.41, H, H], [0.93, 0.5, H, H], [0.84, 0.5, 0, 1], [0.72, 0.5, 0, 1]], M = line.length;
+  const waves = Array.from({ length: 9 }, (_, i) => [4 + i * 4 + Math.floor(R() * 2), R.range(-0.9, 0.9), R() * 6.28, 1 / (1 + i * 0.16)]), idx = [];
+  const make = (high) => {
+    const P = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
+      const a = (i / N) * Math.PI * 2, [q, x, out, side] = line[j], edge = j === 0 || j === M - 1;
+      const lump = waves.reduce((s, [n, k, p, h]) => s + Math.sin(a * n + j * k + p) * h, 0) / 3.2 + R.range(-0.65, 0.65);
+      const up = !high || edge ? -0.03 : clamp(0.013 + lump * 0.02, -0.02, 0.036), d = r * q + out * up;
+      P.push(x * w + side * up, Math.cos(a) * d, Math.sin(a) * d);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  };
+  for (let i = 0; i < N; i++) for (let j = 0; j < M - 1; j++) { const a = i * M + j, b = ((i + 1) % N) * M + j; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  const g = make(false), full = make(true);
+  g.morphAttributes.position = [full.attributes.position]; g.morphAttributes.normal = [full.attributes.normal];
+  return g;
+}
+
 // ---------- Materials ----------
 const shared = {};
 function materials() {
@@ -316,6 +337,7 @@ function materials() {
   shared.glass = keep(new THREE.MeshPhysicalMaterial({ color: "#0c1116", roughness: 0.04, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.02, side: THREE.DoubleSide }));
   shared.shield = keep(new THREE.MeshPhysicalMaterial({ color: "#8fb3c4", roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.32, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }));
   shared.front = keep(new THREE.MeshStandardMaterial({ color: "#dfe8f2", emissive: "#fff3d6", emissiveIntensity: 0.55, roughness: 0.15, metalness: 0.1 }));
+  shared.snow = keep(new THREE.MeshStandardMaterial({ color: "#f3f8ff", roughness: 0.95, metalness: 0 }));
   shared.shadow = keep(new THREE.MeshBasicMaterial({ map: keep(texture(64, 64, (g) => { const im = g.createImageData(64, 64); for (let i = 0; i < 4096; i++) { const x = Math.abs((i % 64) / 31.5 - 1), y = Math.abs(Math.floor(i / 64) / 31.5 - 1), e = clamp((1 - Math.max(x, y, (x ** 4 + y ** 4) ** 0.25)) / 0.42, 0, 1); im.data[i * 4 + 3] = 235 * e * e * (3 - 2 * e); } g.putImageData(im, 0, 0); })), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, opacity: 0.75 }));
   return shared;
 }
@@ -349,8 +371,9 @@ function shapes(id) {
   // where the hood camera sits: at the foot of the windshield, just over the hood ([z, y])
   set.eye = S?.cab ? [S.cab.z[0] + 0.05, curve(S.top)(S.cab.z[0]) + 0.3] : S ? [0.72, 1.16] : [0.5, 1.0];
   const w = S ? 0.27 + (id === "dusty" ? 0.06 : 0) + (id === "phantom" ? 0.05 : 0) : 0.42;
-  set.wheelF = keep(wheel(info.wheel, S ? w : 0.36, info.rim));
-  set.wheelR = keep(wheel(info.wheel, S ? w + 0.03 : 0.46, info.rim));
+  set.wide = S ? [w, w + 0.03] : [0.36, 0.46];       // front and rear tires
+  set.wheelF = keep(wheel(info.wheel, set.wide[0], info.rim));
+  set.wheelR = keep(wheel(info.wheel, set.wide[1], info.rim));
   return (cache[id] = set);
 }
 
@@ -389,10 +412,16 @@ export class CarModel {
     this.exhaust = { z: -(I.len || 4.8) / 2 - 0.1, y: id === "phantom" ? 0.5 : id === "dusty" ? 0.42 : 0.35 };
   }
   setPaint(color) { this.paint.map?.dispose(); this.paint.dispose(); const I = this.shapes.info; this.paint = paintMaterial(color, { stripe: I.stripe }); this.shift = !!color.shift; this.body.children[0].material = this.paint; }
+  // Gets its tires ready for snow. (`snow` is how much is on them, 0 to 1.)
+  addSnow() {
+    const S = this.shapes; S.snow ||= S.wide.map((w, i) => keep(snowSkin(S.info.wheel, w, 5 + i)));
+    this.snow = 0.2;
+    for (const [i, q] of this.wheels.entries()) { q.snow = new THREE.Mesh(S.snow[q.front ? 0 : 1], materials().snow); q.snow.rotation.x = i * 1.7; q.more = [0.04, -0.05, 0.02, -0.02][i]; q.w.add(q.snow); }
+  }
   // speed: m/s. steer: -1..1, right is +. lean: g to the right. push: g forward.
   update(dt, { speed = 0, steer = 0, lean = 0, push = 0, brake = 0 }) {
     this.spin += (speed / this.shapes.info.wheel) * dt;
-    for (const q of this.wheels) { q.w.rotation.x = this.spin; if (q.front) q.hub.rotation.y = -steer * 0.42 * 1; }
+    for (const q of this.wheels) { q.w.rotation.x = this.spin; if (q.front) q.hub.rotation.y = -steer * 0.42 * 1; if (q.snow) q.snow.morphTargetInfluences[0] = clamp(this.snow + q.more, 0, 1); }
     const k = Math.min(1, dt * 9);
     this.lean += (lean - this.lean) * k; this.dip += (push - this.dip) * k;
     this.body.rotation.z = -clamp(this.lean, -1.6, 1.6) * 0.045;

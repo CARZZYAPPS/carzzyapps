@@ -203,6 +203,7 @@ export class Renderer {
       m.car = c; m.flame = new Flame(m, flameById(c.look?.flame)); m.under = under.color ? new Under(m, under) : null; m.lastV = 0; m.leanTo = 0;
       m.root.rotation.order = "YXZ";
       if (this.rides) { m.falls = [makeFall(false, paintById(c.paint).color), makeFall(true)]; for (const f of m.falls) m.root.add(f.node); }
+      if (race.map.id === "frost") m.addSnow();
       this.stage.add(m.root);
       return m;
     });
@@ -264,6 +265,7 @@ export class Renderer {
         const lean = -clamp(turn(p.yaw, c.yaw) * 120 * c.speed / 26, -1.5, 1.5);
         m.update(dt, { speed: c.speed, steer: c.drift ? clamp(-c.slide * 1.6, -1, 1) : c.steer, lean, push, brake: c.brake > 0 || (R.phase === "countdown") });
         m.flame.update(dt, c.burning || c.pad > 0.4); m.under?.update(c.ground);
+        if (m.snow != null) this.packSnow(m, dt);
         this.trail(m, dt);
       }
     }
@@ -285,6 +287,18 @@ export class Renderer {
     this.world.update(this.time, dt, Object.assign(this.tmp.set(M.x, M.y, M.z), { s: me.s }), R.flown);
     this.world.sky.position.copy(this.cam.position);
     this.render();
+  }
+
+  // Snow builds up on the tires as they roll, most of all off the road. Sliding and nitro throw some of it off again, in clumps.
+  packSnow(m, dt) {
+    const c = m.car, v = Math.abs(c.speed), deep = c.off && c.ground, loose = c.ground && v > 9 && (Math.abs(c.slide) > 0.14 || c.burning), to = deep ? 1 : loose ? 0.45 : 0.68, was = m.snow;
+    if (c.ground) m.snow += (to - m.snow) * (1 - Math.exp(-dt * v * (to < m.snow ? 0.012 : deep ? 0.045 : 0.007)));
+    if (!c.ground || v < 9 || Math.hypot(m.x - this.cam.position.x, m.z - this.cam.position.z) > 50) return;
+    m.clump = (m.clump || 0) + dt * (m.snow < was ? 46 : deep ? 30 : 12) * m.snow;
+    for (; m.clump >= 1; m.clump--) {
+      const I = m.shapes.info, s = Math.random() < 0.5 ? 1 : -1, fx = Math.sin(m.yaw), fz = Math.cos(m.yaw), back = I.ax[1] - I.wheel, side = s * I.tr + (Math.random() - 0.5) * 0.25;
+      this.smoke.add({ x: m.x + fx * back - fz * side, y: m.y + 0.15 + Math.random() * 0.3, z: m.z + fz * back + fx * side, vx: c.vx * 0.6 + (Math.random() - 0.5) * 2, vy: 1.5 + Math.random() * 2.5, vz: c.vz * 0.6 + (Math.random() - 0.5) * 2, size: 0.09 + Math.random() * 0.13, grow: -0.05, life: 0.3 + Math.random() * 0.35, fall: 11, drag: 0.5, color: "#f4f9ff" });
+    }
   }
 
   // Smoke, dust and tire marks behind a car.
