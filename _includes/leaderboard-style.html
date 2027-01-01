@@ -283,6 +283,8 @@ Used by the pages in /games/Leaderboards/ (RR, Football, Hockey).
     .tag {
       --g1: #8a9399; --g2: #5d666c; --ink: #fff; --glow: rgba(160, 170, 180, .35);
       position: relative;
+      user-select: none;
+      -webkit-user-select: none;
       flex: none;
       display: inline-flex;
       align-items: center;
@@ -320,6 +322,8 @@ Used by the pages in /games/Leaderboards/ (RR, Football, Hockey).
     /* Carzzy XP rank tags (XP board only): outlined in the rank's color, so
        they don't look like the staff tags. */
     .rank-tag {
+      user-select: none;
+      -webkit-user-select: none;
       flex: none;
       display: inline-flex;
       align-items: center;
@@ -336,12 +340,18 @@ Used by the pages in /games/Leaderboards/ (RR, Football, Hockey).
       text-transform: uppercase;
     }
     .rank-tag svg { flex: none; font-size: 10px; }
-    .rank-legend {
-      border-color: transparent;
-      background: linear-gradient(#101010, #101010) padding-box, linear-gradient(90deg, #2ef0d1, #a78bfa, #f472b6) border-box;
-      color: #6bffe6;
-      box-shadow: 0 0 10px rgba(107, 255, 230, .35);
-    }
+    .rank-rookie { --c: #a3a3a3; }
+    .rank-amateur { --c: #e8a274; }
+    .rank-contender { --c: #f87171; }
+    .rank-challenger { --c: #4ade80; }
+    .rank-pro { --c: #38bdf8; }
+    .rank-elite { --c: #b794ff; background: color-mix(in srgb, #b794ff 24%, transparent); box-shadow: 0 0 8px rgba(183,148,255,.4); }
+    .rank-master { --c: #ff7a59; border-color: transparent; background: linear-gradient(90deg,#ffb347,#ff6a3d,#ff3d8b); background-size: 200% 100%; color: #1f0508; box-shadow: 0 0 10px rgba(255,106,61,.5); text-shadow: 0 1px 0 rgba(255,255,255,.3); }
+    .rank-champion { --c: #ffd166; border-color: transparent; background: linear-gradient(90deg,#fff6c2,#ffd166,#f5a524,#ffe08a); background-size: 200% 100%; color: #2a1a00; box-shadow: 0 0 10px rgba(255,209,102,.6); text-shadow: 0 1px 0 rgba(255,255,255,.3); }
+    .rank-legend { --c: #6bffe6; border-color: transparent; background: linear-gradient(90deg,#2ef0d1,#a78bfa,#f472b6,#2ef0d1); background-size: 200% 100%; color: #0b0716; box-shadow: 0 0 10px rgba(167,139,250,.6); text-shadow: 0 1px 0 rgba(255,255,255,.3); }
+    .rank-legend { animation: xr-shimmer 3s linear infinite; }
+@keyframes xr-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {     .rank-legend { animation: none; } }
     /* On the podium the tag goes under the name, so long names keep room. */
     /* Line 1: name and "(you)" (which wraps under a long name);
        line 2: the role tag. The ::before is the line break. */

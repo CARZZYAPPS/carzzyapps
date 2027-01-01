@@ -670,12 +670,14 @@
 /* The rank tag in the XP bubble: only on wide screens (see Breakpoints). */
 .cz-xp-rank {
     display: none;
+    user-select: none;
+    -webkit-user-select: none;
     margin-left: 2px;
     padding: 2px 7px;
-    border: 1px solid var(--cz-xp-color, var(--cz-accent));
+    border: 1px solid var(--c, var(--cz-accent));
     border-radius: 999px;
-    background: color-mix(in srgb, var(--cz-xp-color, var(--cz-accent)) 14%, transparent);
-    color: var(--cz-xp-color, var(--cz-accent));
+    background: color-mix(in srgb, var(--c, var(--cz-accent)) 14%, transparent);
+    color: var(--c, var(--cz-accent));
     font-size: 10.5px;
     font-weight: 800;
     letter-spacing: 0.6px;
@@ -687,15 +689,36 @@
     display: none !important;
 }
 
-.cz-xp-rank.cz-xp-rank-legend {
-    border-color: transparent;
-    background: linear-gradient(#1c1c1c, #1c1c1c) padding-box, linear-gradient(90deg, #2ef0d1, #a78bfa, #f472b6) border-box;
-    color: #6bffe6;
+.cz-xp-rank.cz-xp-rank-rookie { --c: #a3a3a3; }
+.cz-xp-rank.cz-xp-rank-amateur { --c: #e8a274; }
+.cz-xp-rank.cz-xp-rank-contender { --c: #f87171; }
+.cz-xp-rank.cz-xp-rank-challenger { --c: #4ade80; }
+.cz-xp-rank.cz-xp-rank-pro { --c: #38bdf8; }
+.cz-xp-rank.cz-xp-rank-elite { --c: #b794ff; background: color-mix(in srgb, #b794ff 24%, transparent); box-shadow: 0 0 8px rgba(183,148,255,.4); }
+.cz-xp-rank.cz-xp-rank-master { --c: #ff7a59; border-color: transparent; background: linear-gradient(90deg,#ffb347,#ff6a3d,#ff3d8b); background-size: 200% 100%; color: #1f0508; box-shadow: 0 0 10px rgba(255,106,61,.5); text-shadow: 0 1px 0 rgba(255,255,255,.3); }
+.cz-xp-rank.cz-xp-rank-champion { --c: #ffd166; border-color: transparent; background: linear-gradient(90deg,#fff6c2,#ffd166,#f5a524,#ffe08a); background-size: 200% 100%; color: #2a1a00; box-shadow: 0 0 10px rgba(255,209,102,.6); text-shadow: 0 1px 0 rgba(255,255,255,.3); }
+.cz-xp-rank.cz-xp-rank-legend { --c: #6bffe6; border-color: transparent; background: linear-gradient(90deg,#2ef0d1,#a78bfa,#f472b6,#2ef0d1); background-size: 200% 100%; color: #0b0716; box-shadow: 0 0 10px rgba(167,139,250,.6); text-shadow: 0 1px 0 rgba(255,255,255,.3); }
+.cz-xp-rank.cz-xp-rank-legend { animation: xr-shimmer 3s linear infinite; }
+@keyframes xr-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .cz-xp-rank.cz-xp-rank-legend { animation: none; } }
+
+/* The navbar's own svg rule would hide filled badge icons. */
+.cz-nav .cz-xp-rank svg {
+    width: 10px;
+    height: 10px;
+    flex: none;
+    display: block;
+    margin-right: 4px;
+}
+
+.cz-nav .cz-xp-rank svg[fill="currentColor"] {
+    fill: currentColor;
 }
 
 @media (min-width: 1240px) {
     .cz-xp-rank {
-        display: inline-block;
+        display: inline-flex;
+        align-items: center;
     }
 }
 
