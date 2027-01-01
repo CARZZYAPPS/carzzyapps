@@ -51,7 +51,7 @@ export class Race {
     this.wait = COUNTDOWN;
     this.phase = "countdown";    // countdown, racing, done (you've finished)
     this.events = [];
-    this.picked = 0; this.pickedCount = 0; this.driftTime = 0; this.streak = 0; this.streakT = 0;
+    this.picked = 0; this.pickedCount = 0; this.pickedWorth = 0; this.driftTime = 0; this.streak = 0; this.streakT = 0;
     this.lapStart = 0; this.lapTimes = []; this.finishers = [];
     this.coinSets = tracks.map((t) => t.coins.map((c) => ({ ...c, taken: false })));
     this.cars = [];
@@ -122,6 +122,13 @@ export class Race {
   get track() { return this.me ? this.me.track : this.tracks[0]; }
   get leg() { return this.legs[this.me.leg]; }
   get coins() { return this.coinSets[this.legs[this.me.leg].at]; }
+
+  // How much of everything there was to pick up you got, 0 to 1 (a big coin counts as BIG_COIN).
+  get coinShare() {
+    let all = 0;
+    for (const l of this.legs) for (const c of l.track.coins) all += (c.big ? BIG_COIN : 1) * Math.max(0, Math.floor((l.to - c.s) / l.track.length) - Math.ceil((l.from - c.s) / l.track.length) + 1);
+    return all ? Math.min(1, this.pickedWorth / all) : 0;
+  }
 
   // Your own time.
   get clock() { return this.t; }
@@ -249,7 +256,7 @@ export class Race {
       if (gap > 2.6 || Math.abs(q.d - m.d) > (q.big ? 2.3 : 1.9) || m.y - q.y > 2.4 || q.y - m.y > 2.3) continue;
       q.taken = true;
       const worth = Math.round(COIN * this.map.pay * (q.big ? BIG_COIN : 1));
-      this.picked += worth; this.pickedCount++;
+      this.picked += worth; this.pickedCount++; this.pickedWorth += q.big ? BIG_COIN : 1;
       m.nitro = Math.min(1, m.nitro + (q.big ? 0.05 : 0.01));
       this.streak = this.streakT > 0 ? this.streak + 1 : 0;
       this.streakT = 1.1;

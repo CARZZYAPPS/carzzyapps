@@ -131,6 +131,9 @@ leaderboard ranks players by `best`, the most points earned in one game
 Hockey works the same way: `POST /api/hockey/score`, `hockeyScores/{UID}`,
 `leaderboards/hockeyBest`, `POST /api/admin/hockey` and `/games/Leaderboards/Hockey/`.
 
+So does Hyper Race: `POST /api/race/score` (`worker/race.js`), `raceScores/{UID}`,
+`leaderboards/raceBest`, `POST /api/admin/race` and `/games/Leaderboards/Race/`.
+
 ## Verify
 
 After publishing the files to GitHub Pages and deploying the rules, submit the

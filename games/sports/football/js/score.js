@@ -28,7 +28,7 @@ export function pointsGameFinished(cfg, match) {
   return { ...points, difficulty: match.diff.name, saved: sendGame("/api/football/score", { mode, difficulty, us, them }) };
 }
 
-// Sends a finished game to the server (hockey uses this too). Resolves to { status: "saved", best }
+// Sends a finished game to the server (hockey and Hyper Race use this too). Resolves to { status: "saved", best }
 // (best: the most points the player has earned in one game), { status: "signed-out" } or { status: "failed" }.
 export async function sendGame(url, game) {
   const user = signedInUser();

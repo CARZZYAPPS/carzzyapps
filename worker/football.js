@@ -20,25 +20,28 @@ import { commit, fromFields } from "./xp.js";
 import { gamePoints, POINTS_MODES, POINTS_MULT, MAX_TEAM_SCORE } from "../games/sports/football/js/engine/points.js";
 import { gamePoints as hockeyPoints, POINTS_MULT as HOCKEY_MULT, MAX_GOALS } from "../games/sports/hockey/js/engine/points.js";
 
+// read: checks a game sent by the page. add: puts it in the player's record. (Hyper Race has its own, in race.js.)
 const FOOTBALL = {
+  read: readGame, add: addGame,
   scores: "footballScores", board: "leaderboards/footballBest", points: gamePoints, mults: POINTS_MULT,
   isScore: (n) => n >= 0 && n <= MAX_TEAM_SCORE && n !== 1,
 };
 const HOCKEY = {
+  read: readGame, add: addGame,
   scores: "hockeyScores", board: "leaderboards/hockeyBest", points: hockeyPoints, mults: HOCKEY_MULT,
   isScore: (n) => n >= 0 && n <= MAX_GOALS,
 };
 
 // The least time between two games. (A season game continued near its end can finish soon
 // after another; the page tries again once this has passed.)
-const MIN_GAP = 30000;
+export const MIN_GAP = 30000;
 
 export const footballRoutes = {
   "POST /api/football/score": (request, env) => saveGame(request, env, FOOTBALL),
   "POST /api/hockey/score": (request, env) => saveGame(request, env, HOCKEY),
 };
 
-async function saveGame(request, env, sport) {
+export async function saveGame(request, env, sport) {
   const body = (await request.json().catch(() => null)) || {};
   if (typeof body.idToken !== "string") return reply({ error: "Missing idToken" }, 400);
   let claims;
@@ -51,7 +54,7 @@ async function saveGame(request, env, sport) {
     return reply({ error: "Guests aren't on leaderboards" }, 403);
   }
   if (isUnverified(claims)) return reply({ error: "Verify your email first" }, 403);
-  const game = readGame(body, sport);
+  const game = sport.read(body, sport);
   if (!game) return reply({ error: "Bad game" }, 400);
 
   const token = await accessToken(env);
@@ -59,7 +62,7 @@ async function saveGame(request, env, sport) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const doc = await getDoc(token, path);
     const state = doc ? fromFields(doc.fields || {}) : {};
-    const added = addGame(state, game, Date.now(), sport);
+    const added = sport.add(state, game, Date.now(), sport);
     if (added.error) return reply({ error: added.error }, 429);
     if (!added.repeat && !(await commit(token, path, state, doc ? { updateTime: doc.updateTime } : { exists: false }))) continue;
     // The points are saved by now; the board catches up on the next game if this fails.

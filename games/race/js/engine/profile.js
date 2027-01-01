@@ -4,7 +4,7 @@ import { TASKS, levelOf } from "./goals.js";
 
 const freshCar = (id) => ({ up: Object.fromEntries(UPGRADES.map((u) => [u.id, 0])), paint: carById(id).paint });
 export function newProfile() {
-  return lend({ v: 2, coins: 0, earned: 0, races: 0, wins: 0, car: CARS[0].id, map: MAPS[0].id, diff: "easy", cars: { [CARS[0].id]: freshCar(CARS[0].id) }, maps: [MAPS[0].id], bests: {},
+  return lend({ v: 2, coins: 0, earned: 0, races: 0, wins: 0, score: 0, car: CARS[0].id, map: MAPS[0].id, diff: "easy", cars: { [CARS[0].id]: freshCar(CARS[0].id) }, maps: [MAPS[0].id], bests: {},
     level: 1, medals: {}, hyper: {}, owned: [], flame: "blue", glow: "none", online: { races: 0, wins: 0 }, daily: { day: "", tasks: [], streak: 0, last: "", best: 0 } });
 }
 
@@ -15,7 +15,7 @@ const time = (v) => (Number.isFinite(v) && v > 0 && v < 36000 ? v : null);
 export function readProfile(raw) {
   const p = newProfile();
   if (!raw || typeof raw !== "object") return p;
-  for (const k of ["coins", "earned", "races", "wins"]) p[k] = whole(raw[k]);
+  for (const k of ["coins", "earned", "races", "wins", "score"]) p[k] = whole(raw[k]);       // score: the best of any race (score.js)
   for (const c of CARS) {
     const q = raw.cars?.[c.id];
     if (!q) continue;
@@ -60,7 +60,7 @@ export function joinProfiles(a, b) {
   for (const [id, c] of Object.entries(b.cars)) { if (!p.cars[id]) p.cars[id] = c; else { if (!c.lent) delete p.cars[id].lent; for (const u of UPGRADES) p.cars[id].up[u.id] = Math.max(p.cars[id].up[u.id], c.up[u.id]); } }
   p.maps = MAPS.filter((m) => p.maps.includes(m.id) || b.maps.includes(m.id)).map((m) => m.id);
   for (const [id, r] of Object.entries(b.bests)) p.bests[id] = p.bests[id] ? best(p.bests[id], r) : r;
-  p.level = Math.max(p.level, b.level);
+  p.level = Math.max(p.level, b.level); p.score = Math.max(p.score, b.score);
   for (const k of ["medals", "hyper"]) for (const [id, n] of Object.entries(b[k])) p[k][id] = Math.max(p[k][id] || 0, n);
   p.owned = [...new Set([...p.owned, ...b.owned])];
   for (const k of ["races", "wins"]) p.online[k] += b.online[k];

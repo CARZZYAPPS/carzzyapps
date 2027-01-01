@@ -59,7 +59,7 @@ export class Screens {
           card("", "Race friends", "Online, up to 6", icon("people"), () => this.online()),
           card(up ? "c-new" : "", "Garage", up ? "Upgrade ready" : `${car.name}, rating ${ratingOf(myStats(p))}`, icon("car"), () => this.garage()),
           card("", "Goals", left ? `${taskText(hot)}` : "Today's are all done", icon("medal"), () => this.goals())),
-        h("footer", { class: "home-foot" }, btn("plain", go(() => this.settings()), icon("gear"), "Settings"), btn("plain", go(() => this.howTo()), icon("help"), "How to play"),
+        h("footer", { class: "home-foot" }, btn("plain", go(() => this.settings()), icon("gear"), "Settings"), btn("plain", go(() => this.howTo()), icon("help"), "How to play"), h("a", { class: "btn plain", href: "/games/Leaderboards/Race/" }, icon("trophy"), "Leaderboard"),
           h("div", { class: "home-notes" }, ALL_FREE ? h("p", { class: "match" }, "All cars and maps are free to use while the game is being tested.") : null, this.saveNote())))));
   }
   // Whether the next upgrade for the car can be bought.
@@ -225,7 +225,7 @@ export class Screens {
   roomChanged() { if (this.name === "lobby") this.lobby(); else if (this.name === "results") this.netList?.(); }
 
   // ---------- After a race ----------
-  results({ race, pay, place, fresh, medal, hyper, day, level, mapId, diffId }) {
+  results({ race, pay, score, place, fresh, medal, hyper, day, level, mapId, diffId }) {
     const A = this.app, p = this.p, P = A.party, net = !!race.wasOnline, map = mapById(mapId), lap = Math.min(...race.lapTimes, race.clock);
     const lines = [["Coins on the road", pay.picked], [`${nth(place)} place`, pay.prize], ["Drifting", pay.drift], ["First win on this map", pay.first], [medal ? `${medal.medal.name} medal` : "", medal?.prize], ...day.done.map((d) => [d.text, d.prize]), [day.streak ? (day.streak.days > 1 ? `All three, ${day.streak.days} days in a row` : "All three challenges") : "", day.streak?.prize], [level ? `Level ${level.to}` : "", level?.prize]].filter((l) => l[1]), sum = lines.reduce((a, l) => a + l[1], 0);
     const total = h("b", { class: "total-n" }, "0"), rows = lines.map(([k, v], i) => h("div", { class: "line" + (i > 0 && medal && k.endsWith("medal") ? " gold" : "") }, h("span", null, k), h("b", null, "+" + num(v))));
@@ -245,7 +245,7 @@ export class Screens {
       h("header", { class: "res-head" }, h("h1", null, place === 1 ? "You won!" : `${nth(place)} place`), h("p", null, net ? `${map.name}, online` : `${map.name}, ${race.diff.id === "hyper" ? race.diff.name : race.diff.name.toLowerCase()}`)),
       h("section", { class: "panel res-coins", "aria-label": "Coins earned" }, ...news, ...rows, h("div", { class: "line total" }, h("span", null, "Earned"), h("span", { class: "money big" }, icon("coin"), total)), h("p", { class: "match" }, `You now have ${num(p.coins)} coins.`), this.levelBar(), next),
       h("section", { class: "panel res-list", "aria-label": "Results" }, list,
-        h("dl", { class: "facts" }, h("div", null, h("dt", null, map.trip ? "Your time" : "Best lap"), h("dd", null, clock(lap), fresh.lap && race.lapTimes.length ? h("em", null, "Record") : null)), h("div", null, h("dt", null, "Coins picked up"), h("dd", null, race.pickedCount))), wait),
+        h("dl", { class: "facts" }, h("div", null, h("dt", null, map.trip ? "Your time" : "Best lap"), h("dd", null, clock(lap), fresh.lap && race.lapTimes.length ? h("em", null, "Record") : null)), h("div", null, h("dt", null, "Coins picked up"), h("dd", null, race.pickedCount))), this.scoreBox(score, map, race.diff, net), wait),
       h("div", { class: "res-btns" + (net ? " net" : "") }, again, net ? null : btn("huge", () => { A.sound.click(); A.leaveRace(); this.garage(); }, icon("car"), "Garage"), btn("huge", () => { A.sound.click(); A.leaveRace(); if (P.room) P.leave(); if (net) this.home(); else this.maps(mapId); }, net ? "Leave" : "Maps")))));
     again.focus({ preventScroll: true });
     if (level) setTimeout(() => { if (total.isConnected) A.sound.level(); }, 950);
@@ -253,6 +253,14 @@ export class Screens {
     const t0 = performance.now(), len = 900; let was = -1;
     const tick = (t) => { if (!total.isConnected) return; const k = Math.min(1, (t - t0) / len), v = Math.round(sum * (1 - (1 - k) ** 3)); total.textContent = num(v); if (Math.floor(k * 14) !== was) { was = Math.floor(k * 14); A.sound.tally(); } if (k < 1) requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
+  }
+  // What the race scored (engine/score.js), and how that came about.
+  scoreBox(s, map, diff, net) {
+    const part = (k, v) => h("div", null, h("dt", null, k), h("dd", null, v)), x = (v) => "x" + v, note = h("p", { class: "match", role: "status" }, net ? "Online races earn XP but don't count for the leaderboard." : "");
+    s.saved?.then((r) => { note.textContent = r.status === "saved" ? `Your best on the leaderboard: ${num(r.best)}` : r.status === "signed-out" ? "Sign in to get on the leaderboard." : "This score couldn't be sent to the leaderboard."; });
+    return h("section", { class: "score", "aria-label": "Score" }, h("div", { class: "line total" }, h("span", null, "Score", s.best ? h("em", null, "Personal best") : null), h("b", null, num(s.total))),
+      h("dl", { class: "facts" }, part("Place", num(s.place)), part("Coins", num(s.coins)), part("Time", num(s.time)), part(map.name, x(s.mapX)), part(diff.name, x(s.diffX))),
+      s.topWin ? h("p", { class: "match" }, "You won the hardest race you have, so it counts as a personal best.") : null, note);
   }
   // The best thing the player can afford and doesn't have, or how far off the next one is.
   suggest(mapId) {
@@ -312,6 +320,6 @@ export class Screens {
     this.open(h("div", { class: "panel sheet wide", role: "dialog", "aria-modal": "true", "aria-label": "How to play" }, h("h2", null, "How to play"),
       touch ? h("div", { class: "keys" }, row("Steer", "The car speeds up by itself. In the settings you can switch to sliding your thumb or tilting your phone."), row("Drift", "Hold it in a corner"), row("Nitro", "Hold for a burst of speed"), row("Brake", "Slow down, or back up"))
         : h("div", { class: "keys" }, row(k("W", "A", "S", "D"), "Drive (the arrow keys work too)"), row(k("Shift"), "Drift: hold it in a corner"), row(k("Space"), "Nitro (E works too)"), row(k("C"), "Change the camera"), row(k("Q"), "Look back"), row(k("R"), "Back on the road"), row(k("P"), "Pause"), row(k("M"), "Mute"), row(k("U"), "Full screen"), ...(this.app.settings.mouse ? [row(k("Mouse"), "Steers when you move it. You can turn this off in the settings."), row(k("Left button"), "Drift"), row(k("Right button"), "Nitro"), row(k("Middle button"), "Brake")] : [])),
-      h("ul", null, h("li", null, h("b", null, "Coins"), " are on the road. The big ones are worth five. You also get coins for finishing and for drifting."), h("li", null, h("b", null, "Drifting"), " takes corners tighter and fills your nitro."), h("li", null, h("b", null, "Blue arrows"), " on the road give you a boost. Driving close behind someone helps too."), h("li", null, h("b", null, "Ramps"), " send you flying, and there are coins in the air behind them."), h("li", null, h("b", null, "Rating"), " says how fast a car is. Compare yours with your rivals' before a race."), h("li", null, h("b", null, "New maps"), " pay more, and their rivals are faster."), h("li", null, h("b", null, "Flights"), " keep the gaps: get in two seconds ahead and you're let out two seconds ahead. The first one in gets a full tank of nitro."), h("li", null, h("b", null, "Friends"), " can race you online: make a room and send them the link.")), btn("", () => { this.app.sound.click(); this.app.hud.coach.turn(true); this.close(); toast("Tips will show while you drive", "info", 2200); }, "Show me while I drive instead"), done), "tall");
+      h("ul", null, h("li", null, h("b", null, "Coins"), " are on the road. The big ones are worth five. You also get coins for finishing and for drifting."), h("li", null, h("b", null, "Drifting"), " takes corners tighter and fills your nitro."), h("li", null, h("b", null, "Blue arrows"), " on the road give you a boost. Driving close behind someone helps too."), h("li", null, h("b", null, "Ramps"), " send you flying, and there are coins in the air behind them."), h("li", null, h("b", null, "Rating"), " says how fast a car is. Compare yours with your rivals' before a race."), h("li", null, h("b", null, "New maps"), " pay more, and their rivals are faster."), h("li", null, h("b", null, "Score"), " comes from your place, time and share of the coins, times the map and difficulty. Beat your best for bonus XP. Winning your last map on its hardest difficulty always counts."), h("li", null, h("b", null, "Flights"), " keep the gaps: get in two seconds ahead and you're let out two seconds ahead. The first one in gets a full tank of nitro."), h("li", null, h("b", null, "Friends"), " can race you online: make a room and send them the link.")), btn("", () => { this.app.sound.click(); this.app.hud.coach.turn(true); this.close(); toast("Tips will show while you drive", "info", 2200); }, "Show me while I drive instead"), done), "tall");
   }
 }
