@@ -141,11 +141,14 @@ score column's heading, default SCORE; also the word under each score), tiers="y
     // Carzzy XP ranks (keep in step with TIERS in worker/xp.js).
     const TIERS = {% if include.tiers == "yes" %}[
       { name: "Rookie", min: 0, color: "#a6a6a6" },
+      { name: "Amateur", min: 10000, color: "#fb7185" },
+      { name: "Contender", min: 25000, color: "#facc15" },
       { name: "Challenger", min: 50000, color: "#4ade80" },
       { name: "Pro", min: 100000, color: "#38bdf8" },
       { name: "Elite", min: 250000, color: "#a78bfa" },
       { name: "Master", min: 500000, color: "#f59e0b" },
       { name: "Legend", min: 1000000, color: "#00d1b2" },
+      { name: "Champion", min: 5000000, color: "#ffd166" },
     ]{% else %}null{% endif %};
 
     function rankTag(score) {

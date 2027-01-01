@@ -693,6 +693,13 @@
     color: #6bffe6;
 }
 
+.cz-xp-rank.cz-xp-rank-champion {
+    border-color: transparent;
+    background: linear-gradient(#1c1c1c, #1c1c1c) padding-box, linear-gradient(90deg, #fff3b0, #ffd166, #f59e0b) border-box;
+    color: #ffe08a;
+    box-shadow: 0 0 8px rgba(255, 209, 102, 0.45);
+}
+
 @media (min-width: 1240px) {
     .cz-xp-rank {
         display: inline-block;
