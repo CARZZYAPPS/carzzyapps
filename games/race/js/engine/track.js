@@ -70,6 +70,8 @@ export class Track {
       for (let i = 0; i < n; i++) this.slope[i] = (this.y[(i + 1) % n] - this.y[mod(i - 1, n)]) / (2 * this.step);
     }
     for (const g of map.gates || []) this.addGate(g);
+    // on top of a plane or rocket: where there is a road at all, as sample numbers, and its ramps
+    if (map.craft && map.used) { const [a, b] = map.used[0]; this.span = [Math.floor(a / this.step) - 12, Math.floor(this.locate(0, map.lip).s / this.step)]; this.start = a; this.end = b; this.addLip(); }
     this.line = this.racingLine();
     const lk = new Float64Array(n);
     for (let i = 0; i < n; i++) lk[i] = this.lineBend(i);
@@ -146,6 +148,15 @@ export class Track {
     add(-18, 12, deck, { kind: "door" });
     add(-6, 26, deck, { flat: true, kind: "deck" });
   }
+  addLip() {
+    const s = this.locate(0, this.map.lip).s;
+    this.bumps.push({ s: s - 26, len: 26, h: 3.4, d: 0, half: this.wall + 0.3, curve: 1.5, kind: "ramp" });
+    for (const z of this.map.jumps || []) for (const x of this.map.craft === "ship" ? [-76] : [0]) this.bumps.push({ s: this.locate(x, z).s, len: 12, h: 1.7, d: 0, half: 4.2, curve: 1.25, kind: "jump" });
+  }
+  // How fast everything slides to the right at s, because the plane leans.
+  swayAt(s) { let v = 0; for (const [a, b, q] of this.map.sway || []) { const u = (s - this.start - a) / (b - a); if (u > 0 && u < 1) v += q * Math.sin(u * Math.PI) ** 2; } return v; }
+  // Is there a road at s? (Everywhere but on top of a plane or rocket.)
+  here(s, room = 0) { return !this.span || (s > this.start + room && s < this.span[1] * this.step - room); }
   // Jumps, where the road is straight for long enough to land on.
   addRamps(r) {
     const L = this.length, spots = [], near = (a, b) => Math.abs(mod(a - b + L / 2, L) - L / 2), legs = this.map.used || [[0, L + 130]];
@@ -178,15 +189,15 @@ export class Track {
     this.coins = [];
     // boost pads go where the road is straightest
     const spots = [];
-    for (let s = 90; s < L - 60; s += 10) { let bend = 0; for (let q = -10; q < 60; q += 10) bend = Math.max(bend, Math.abs(this.at(s + q).k)); spots.push([bend, s]); }
+    for (let s = 90; s < L - 60; s += 10) { if (!this.here(s, 70)) continue; let bend = 0; for (let q = -10; q < 60; q += 10) bend = Math.max(bend, Math.abs(this.at(s + q).k)); spots.push([bend, s]); }
     spots.sort((a, b) => a[0] - b[0]);
     for (const [, s] of spots) {
-      if (this.pads.length >= Math.round(L / 480)) break;
+      if (this.pads.length >= Math.round((this.span ? this.end - this.start : L) / 480)) break;
       if (this.bumps.some((b) => { const u = mod(s - b.s + L / 2, L) - L / 2; return u > -30 && u < b.len + 95; })) continue;
       if (this.pads.every((p) => Math.abs(p.s - s) > 220 && L - Math.abs(p.s - s) > 220)) this.pads.push({ s, d: r.pick([-1, 0, 1]) * edge * 0.55 });
     }
     const add = (s, d, big, up = 0) => {
-      if (Math.abs(d) > this.wallAt(s) - 1.4) return;
+      if (Math.abs(d) > this.wallAt(s) - 1.4 || !this.here(s, 20)) return;
       const p = this.point(s, clamp(d, -edge, edge));
       if (this.pads.some((q) => Math.abs(q.s - mod(s, L)) < 6 && Math.abs(q.d - d) < 3)) return;
       this.coins.push({ s: mod(s, L), d: clamp(d, -edge, edge), x: p.x, y: p.y + this.lift(s, clamp(d, -edge, edge)) + up, z: p.z, big: !!big });

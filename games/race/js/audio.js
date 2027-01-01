@@ -1,6 +1,6 @@
 // All the sounds, made in the browser: engines, tires, wind, nitro, coins and crashes.
 import { clamp, lerp } from "./engine/util.js";
-import { thrust } from "./render/rides.js";
+import { thrust } from "./render/decks.js";
 
 // How each engine sounds: pitch, how rough, how bright.
 const VOICES = {
@@ -65,19 +65,13 @@ export class Sound {
     m.rev = race.phase === "countdown" && race.revving;
     this.runEngine(this.mine, m, 0.17 * k * (race.phase === "done" ? 0.45 : 1));
     let near = null, nd = 60;
-    for (const c of race.cars) { if (c === m || c.track !== m.track || c.ride || m.ride) continue; const d = Math.hypot(c.x - m.x, c.z - m.z); if (d < nd) { nd = d; near = c; } }
+    for (const c of race.cars) { if (c === m || c.track !== m.track) continue; const d = Math.hypot(c.x - m.x, c.z - m.z); if (d < nd) { nd = d; near = c; } }
     if (near) this.runEngine(this.other, near, 0.1 * k * (1 - nd / 60) ** 1.6, ((near.x - m.x) * -Math.cos(m.yaw) + (near.z - m.z) * Math.sin(m.yaw)) / 9); else this.other.g.gain.setTargetAtTime(0, t, 0.1);
     const v = Math.abs(m.speed), slip = m.ground ? clamp((Math.abs(m.slide) - 0.1) * 3.4, 0, 1) * clamp(v / 18, 0, 1) : 0, soft = race.track.map.id === "frost";
-    if (m.ride) {       // jet or rocket engines
-      const F = m.ride.flight, leg = F.leg, on = clamp(m.ride.in / 1.2, 0, 1), T = thrust(F) * on, rocket = leg.kind === "rocket" && F.off < leg.ride.cut ? 1 : 0, open = F.off > F.aboard[0].out - 2.2 ? 1 : 0;
-      this.runEngine(this.mine, m, m.ride.in < 3 ? 0.05 : 0);
-      set("wind", 0.05 * T + 0.34 * open, open ? 850 : 600); set("tires", 0);
-      set("dirt", (0.3 + 0.7 * rocket) * T, 170 + 150 * T); set("rumble", (0.7 + 1.5 * rocket) * T * T, 70 + 60 * T);
-      set("nitro", leg.kind === "plane" ? 0.16 * T : 0.14 * T, leg.kind === "plane" ? 900 + 1700 * T : 620); set("crackle", rocket * T * T * (0.35 + 0.5 * Math.random()), 380);
-      return;
-    }
-    set("rumble", 0); set("crackle", 0);
-    set("wind", clamp((v - 14) / 70, 0, 1) ** 1.6 * 0.2, 380 + v * 11);
+    // the engines of the plane or rocket you're on
+    const on = race.leg.craft, T = on ? thrust(on, race.flown) : 0, big = on === "rocket" ? 1 : 0;
+    set("rumble", (0.3 + 0.9 * big) * T * T, 70 + 60 * T); set("crackle", big * T * T * (0.2 + 0.3 * Math.random()), 380);
+    set("wind", clamp((v - 14) / 70, 0, 1) ** 1.6 * 0.2 + (on ? 0.12 * T : 0), 380 + v * 11);
     set("tires", m.off ? 0 : slip * (soft ? 0.12 : 0.3), soft ? 620 : 930 + v * 4 + slip * 160);
     set("dirt", m.off && m.ground ? clamp(v / 26, 0, 1) * 0.6 : 0, 260);
     set("nitro", m.burning ? 0.3 : m.pad > 0.2 ? 0.2 : 0, 1100 + v * 16);
@@ -109,12 +103,10 @@ export class Sound {
   land(hard) { this.burst(260, { len: 0.16, vol: 0.2 + hard * 0.4 }); }
   boost() { this.burst(500, { type: "bandpass", to: 3600, len: 0.5, vol: 0.4 }); this.tone(170, { to: 620, len: 0.4, vol: 0.12, type: "sawtooth" }); }
   // Rides.
-  alarm() { for (let i = 0; i < 3; i++) { this.tone(620, { at: i * 0.52, len: 0.24, vol: 0.1, type: "square" }); this.tone(466, { at: i * 0.52 + 0.26, len: 0.24, vol: 0.1, type: "square" }); } this.burst(240, { type: "bandpass", q: 4, len: 1.4, vol: 0.4, to: 330 }); }
   clunk() { this.burst(170, { len: 0.4, vol: 0.9 }); this.tone(74, { to: 38, len: 0.42, vol: 0.5, type: "sine" }); this.burst(1900, { type: "bandpass", q: 5, len: 0.08, vol: 0.3 }); }
   spool() { this.tone(110, { to: 520, len: 2.6, vol: 0.09, type: "sawtooth" }); this.burst(300, { type: "bandpass", q: 2, to: 2400, len: 2.8, vol: 0.25 }); }
   ignite() { this.burst(120, { len: 2.2, vol: 1, to: 60 }); this.burst(900, { len: 1.1, vol: 0.7, to: 140 }); this.tone(58, { to: 26, len: 1.6, vol: 0.6, type: "sine" }); }
   opened() { this.burst(300, { type: "bandpass", to: 1500, q: 1, len: 1, vol: 0.6 }); this.clunk(); }
-  gone() { this.burst(1300, { type: "bandpass", to: 260, len: 0.38, vol: 0.4 }); }
   level() { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => { this.tone(f, { at: i * 0.075, len: 0.45, vol: 0.15, type: "square" }); this.tone(f * 1.5, { at: i * 0.075, len: 0.45, vol: 0.07 }); }); }
   click() { this.tone(660, { len: 0.05, vol: 0.1 }); }
   buy() { [659, 880, 1109, 1319].forEach((f, i) => this.tone(f, { at: i * 0.07, len: 0.34, vol: 0.16, type: "square" })); this.burst(5200, { type: "highpass", len: 0.22, vol: 0.1, at: 0.02 }); }

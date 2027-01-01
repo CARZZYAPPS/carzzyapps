@@ -9,7 +9,7 @@ import { rng } from "./engine/util.js";
 import { toast } from "../../sports/football/js/ui/dom.js";
 
 const LOADING = 25, LAST_ONES = 60;       // seconds: for everyone to have loaded, and for the others once somebody's home
-const EASED = ["x", "y", "z", "yaw", "vx", "vy", "vz", "w", "prog", "speed", "steer", "slide"], FLAGS = ["ride", "ground", "fall", "burning", "pad", "gas", "brake"];
+const EASED = ["x", "y", "z", "yaw", "vx", "vy", "vz", "w", "prog", "speed", "steer", "slide"], FLAGS = ["ground", "fall", "burning", "pad", "gas", "brake"];
 // A car's news as a short list of numbers, and back. `at` is its owner's race clock. Anything odd is thrown away whole.
 const pack = (id, at, m) => [id, Math.round(at * 1000) / 1000, m.leg, Math.sign(m.drift), FLAGS.reduce((a, k, i) => a | (m[k] ? 1 << i : 0), 0), ...EASED.map((k) => Math.round(m[k] * 1000) / 1000)];
 function unpack(a) {

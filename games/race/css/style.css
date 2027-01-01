@@ -349,16 +349,8 @@ html[data-device="touch"] .h-dial { right: 50%; transform: translateX(50%) scale
 }
 @media (prefers-reduced-motion: reduce) { .h-big.in, .h-note.in, .h-tip.in, .t-btn.want, .p-num.up, .p-num.dn, #boot .curb { animation: none; } .map img, .btn { transition: none; } }
 
-/* Trips: the picture fades between places, and only it matters during a ride. */
+/* Trips: the picture fades between places. */
 .h-fade { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
-.hud.riding .h-map, .hud.riding .h-dial, .hud.riding .touch, .hud.riding .h-wheel, .hud.riding .h-tip { visibility: hidden; }
-/* who's aboard while it waits, and skipping the flight */
-.h-aboard { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 58px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 9px; font-family: var(--head); font-weight: 700; font-size: 26px; white-space: nowrap; }
-.h-aboard:empty { display: none; }
-.a-dots { display: flex; gap: 9px; } .a-dots i { width: 22px; height: 12px; border-radius: 2px; transform: skewX(-18deg); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55); } .a-dots .in { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
-.h-skip { position: absolute; right: var(--safe-r); bottom: var(--safe-b); min-height: 44px; padding: 8px 18px; border: 0; border-radius: 4px; background: rgba(12, 14, 18, 0.72); font-family: var(--body); font-weight: 600 !important; cursor: pointer; pointer-events: auto; }
-.h-skip:hover { background: var(--raise); }
-.h-skip[hidden] { display: none; }
 
 /* ---------- Goals, looks and racing together ---------- */
 .home { position: relative; }

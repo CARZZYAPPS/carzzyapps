@@ -5,6 +5,7 @@ import { Ground, strip, stretches } from "./ground.js";
 import { makeSky, skyLight } from "./sky.js";
 import * as P from "./props.js";
 import { DRESS_PLACES, PLACES, islandTheme } from "./places.js";
+import { DECKS, Deck } from "./decks.js";
 import { rampPaint } from "./craft.js";
 import { ball, box, cyl, dispose, glow, join, put, softBox, texture, tint } from "./build.js";
 
@@ -82,7 +83,7 @@ const THEMES = {
   },
 };
 
-Object.assign(THEMES, PLACES, { island: islandTheme(THEMES.palm) });
+Object.assign(THEMES, PLACES, DECKS, { island: islandTheme(THEMES.palm) });
 
 export class World {
   constructor(track, renderer, { high = true } = {}) {
@@ -114,13 +115,13 @@ export class World {
     this.lamps = [];
     if (T.start !== false) this.buildStart();
     this.buildArrows();
-    this.dress();
+    if (T.craft) this.deck = new Deck(this); else this.dress();
   }
 
   apply(scene, renderer) {
     const T = this.theme;
     scene.environment = this.light.texture; scene.environmentIntensity = T.env;
-    scene.fog = new THREE.Fog(...T.fog);
+    scene.fog = this.fog = new THREE.Fog(...T.fog);
     scene.background = null;
     renderer.toneMappingExposure = T.exposure;
   }
@@ -160,7 +161,7 @@ export class World {
   beside(gap, fn, { start = 0, sides = [1, -1] } = {}) {
     const T = this.track, out = [];
     for (let s = start; s < T.length - gap * 0.5; s += gap) for (const side of sides) {
-      const d = fn(s, side);
+      const d = T.here(s) ? fn(s, side) : null;
       if (d == null) continue;
       const p = T.point(s, d * side), y = this.ground ? Math.abs(d) > T.wall + 1.5 ? this.ground.height(p.x, p.z) : p.y : p.y;
       out.push({ x: p.x, y, z: p.z, a: p.yaw, side, s_: s });
@@ -346,7 +347,7 @@ export class World {
     const T = this.track, th = this.theme, right = [], left = [];
     for (let s = 0; s < T.length; s += 9) {
       const a = T.at(s + 6);
-      if (Math.abs(a.k) < 0.0125) continue;
+      if (Math.abs(a.k) < 0.0125 || !T.here(s)) continue;
       const side = a.k > 0 ? -1 : 1, p = T.point(s, side * (T.wall + (th.wall === "snow" ? 2.3 : 0.9)));
       if (this.map.id === "star" && s < 60) continue;
       (a.k > 0 ? right : left).push({ x: p.x, y: p.y, z: p.z, a: p.yaw + Math.PI + side * 0.42 });
@@ -424,15 +425,17 @@ export class World {
   // red: how many start lamps are on. go: they've turned green.
   setLamps(red, go) { this.lamps.forEach((m, i) => m.color.set(go ? "#2bff6a" : i < red ? "#ff2020" : "#2a0a0a")); }
 
-  update(t, dt, focus) {
+  // along: how far along you are on top of a plane or rocket (0 to 1)
+  update(t, dt, focus, along = 0) {
     this.sky.position.copy(focus);
     this.sky.material.uniforms.time.value = t;
     this.sun.position.copy(focus).addScaledVector(this.sunDir, 150);
     this.sun.target.position.copy(focus);
     for (const f of this.moving) f(t, dt, focus);
+    this.deck?.update(t, dt, focus, along);
   }
 
-  dispose() { this.waterTex?.dispose(); this.light.dispose(); dispose(this.root); this.sun.dispose(); }
+  dispose() { this.waterTex?.dispose(); this.deck?.dispose(); this.light.dispose(); dispose(this.root); this.sun.dispose(); }
 }
 
 const some = (list, n) => { const out = Array.from({ length: n }, () => []); list.forEach((p, i) => out[i % n].push(p)); return out; };

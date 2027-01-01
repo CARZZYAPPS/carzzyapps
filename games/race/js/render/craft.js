@@ -17,8 +17,8 @@ export function loft(sections, { n = 28, caps = [true, true] } = {}) {
 }
 // A flat wing or fin from its corners [x, z] (or [z, y] standing up), t thick.
 function blade(pts, t, turn) { const s = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))), g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false }); return turn(g); }
-const wing = (pts, t, y) => blade(pts, t, (g) => g.rotateX(Math.PI / 2).translate(0, y + t, 0));
-const fin = (pts, t, x) => blade(pts, t, (g) => g.rotateY(-Math.PI / 2).translate(x + t / 2, 0, 0));
+export const wing = (pts, t, y) => blade(pts, t, (g) => g.rotateX(Math.PI / 2).translate(0, y + t, 0));
+export const fin = (pts, t, x) => blade(pts, t, (g) => g.rotateY(-Math.PI / 2).translate(x + t / 2, 0, 0));
 
 export function airliner(body = "#f4f6f8", tail = "#1d6fd1") {
   const list = [tint(loft([[-19, 5.2, 0.4, 0.5], [-14, 4.6, 1.3, 1.4], [-7, 4.1, 2, 2.1], [14, 4, 2, 2.1], [18, 3.8, 1.5, 1.6], [20.5, 3.5, 0.3, 0.4]], { n: 18 }), (x, y, z) => (y < 3 ? "#aeb7c1" : Math.abs(y - 4.7) < 0.35 && z < 15 && z > -13 && Math.abs(x) > 1 ? "#2a3442" : z > 17.5 && y > 4.2 ? "#2a3442" : body))];
@@ -35,7 +35,6 @@ const paint = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughne
 export function makeCraft(kind) {
   const node = new THREE.Group(), deck = RIDES[kind].deck, list = [], solid = (g, c) => list.push(tint(g, c)), flames = [];
   const wheels = [], fans = [], blinks = [];
-  const boosts = [];       // the rocket's boosters, which come off on the way up
   const flame = (x, y, z, r, len, back, on = node) => {
     const f = new THREE.Group();
     for (const [color, k] of [["#ff7a1c", 1], ["#ffe9a8", 0.55]]) { const g = new THREE.ConeGeometry(r * k, len * k, 18, 1, true).rotateX(Math.PI).translate(0, (-len * k) / 2, 0); f.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: kind === "ship" ? (k === 1 ? "#3d7bff" : "#cfe9ff") : color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))); }
@@ -74,7 +73,7 @@ export function makeCraft(kind) {
     for (const s of [1, -1]) {
       const b = new THREE.Group(), parts = [];
       for (const [y0, y1, r0, r1, c] of [[3, 56, 4.4, 4.4, "#f5f6f7"], [56, 64, 4.4, 0.4, "#f5f6f7"], [2, 3, 4.8, 4.8, "#1b1f26"], [30, 31.4, 4.45, 4.45, "#1b1f26"], [0.4, 3, 3.8, 2.4, "#4b535e"]]) parts.push(tint(new THREE.CylinderGeometry(r1, r0, y1 - y0, 26).translate(0, (y0 + y1) / 2, 0), c));
-      b.position.set(s * 17.7, 0, C); b.add(new THREE.Mesh(join(parts), paint())); b.children[0].castShadow = true; node.add(b); boosts.push({ b, s });
+      b.position.set(s * 17.7, 0, C); b.add(new THREE.Mesh(join(parts), paint())); b.children[0].castShadow = true; node.add(b);
       flame(0, 0.5, 0, 3.6, 30, false, b);
       const curve = new THREE.CylinderGeometry(R + 0.06, R + 0.06, 9, 24, 1, true, -0.62, 1.24);
       sign("HYPER SPACE", 16, 9, "#e07a2b", "#ffffff", (m) => { m.position.set(0, 34, C); m.rotation.y = s > 0 ? Math.PI : (3 * Math.PI) / 2; }, curve);
@@ -96,26 +95,23 @@ export function makeCraft(kind) {
   node.add(hull, new THREE.Mesh(join(lamps), new THREE.MeshBasicMaterial({ vertexColors: true })));
   const gear = wheels.length ? new THREE.Mesh(join(wheels), paint()) : null;
   if (gear) { gear.castShadow = true; node.add(gear); }
-  // the ramp cars drive in on, which folds up
+  // the ramp cars drive in on
   const door = new THREE.Group(), len = Math.hypot(12, deck), slope = Math.atan2(deck, 12), plate = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.24, len).translate(0, -0.12, -len / 2), new THREE.MeshStandardMaterial({ map: turned(rampPaint("#4c5560", "#ffd02e")), roughness: 0.7 }));
   door.position.set(0, deck + 0.02, -6); door.add(plate); door.rotation.x = -slope; plate.castShadow = plate.receiveShadow = true;
   node.add(door);
   return {
     node, kind, deck,
-    // wheels: 0 down, 1 folded away
-    gear: (k) => { if (gear) { gear.position.y = 2.6 * k; gear.scale.y = 1 - 0.6 * k; gear.visible = k < 0.99; } },
+    // wheels up, for flying off
+    fold: () => { if (gear) gear.visible = false; },
     // engines turning at `v` (0 to 1), and the lights at the wingtips
     run: (v, time, dt) => { for (const f of fans) f.rotation.z -= v * dt * 34; for (const b of blinks) b.visible = time % 1.1 < 0.07 || (time % 1.1 > 0.16 && time % 1.1 < 0.22); },
-    // seconds since the boosters let go (below 0: still on)
-    split: (t) => { for (const { b, s } of boosts) { const k = Math.max(0, t); b.position.set(s * (17.7 + 11 * k), -14 * k * k, 7); b.rotation.z = -s * 0.42 * k * k; b.children[1].visible &&= t < 0; } },
-    door: (k) => { door.rotation.x = -slope + k * (Math.PI / 2 + slope - 0.02); },      // 0: down, 1: shut
     fire: (k) => { for (const f of flames) { f.visible = k > 0.02; f.scale.set(1, k * (0.85 + Math.random() * 0.3), 1); } },
   };
 }
 
 let fan = null;
 // The front of a jet engine: blades around a spinner with its swirl.
-function fanFace() {
+export function fanFace() {
   return (fan ||= texture(256, 256, (g, W) => {
     const c = W / 2; g.fillStyle = "#0c0f13"; g.fillRect(0, 0, W, W); g.translate(c, c);
     for (let i = 0; i < 22; i++) { g.rotate((Math.PI * 2) / 22); g.fillStyle = i % 2 ? "#59636e" : "#47505a"; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(c * 0.5, -c * 0.06, c * 0.97, -c * 0.2); g.lineTo(c * 0.97, c * 0.02); g.quadraticCurveTo(c * 0.5, c * 0.07, 0, 0); g.fill(); }

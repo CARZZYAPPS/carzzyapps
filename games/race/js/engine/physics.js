@@ -88,6 +88,7 @@ export function stepCar(c, input, track, dt, events) {
   }
   c.vx = nfx * vf - nfz * vr; c.vz = nfz * vf + nfx * vr;
   c.x += c.vx * dt; c.z += c.vz * dt;
+  if (map.sway && c.ground) { const q = track.swayAt(c.s) * dt; c.x -= c.at.tz * q; c.z += c.at.tx * q; }      // the plane leans
 
   // where that is on the track
   const was = c.s, p = track.locate(c.x, c.z, c.s);
@@ -136,9 +137,8 @@ export function stepCar(c, input, track, dt, events) {
 
 // Cars pushing each other: each is two circles, front and back.
 const R = 1.05, HALF = 1.2;
-// (only those in the same place, and not being carried)
-export function bumpCars(all, events) {
-  const cars = all.filter((c) => !c.ride);
+// (only those in the same place)
+export function bumpCars(cars, events) {
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
       const a = cars[i], b = cars[j];

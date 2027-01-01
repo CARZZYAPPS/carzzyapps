@@ -10,7 +10,7 @@ import { Race, makeTracks } from "./engine/race.js";
 import { Sound } from "./audio.js";
 import { Input } from "./input.js";
 import { Renderer, VIEWS } from "./render/renderer.js";
-import { MOMENTS } from "./render/rides.js";
+import { CUES } from "./render/decks.js";
 import { Party } from "./party.js";
 import { canSave, isSignedIn, loadProfile, loadSettings, saveProfile, saveSettings, setBeforeHide } from "./save.js";
 import { Hud, nth } from "./ui/hud.js";
@@ -123,7 +123,7 @@ class App {
       const race = make((this.tracks[mapId] ||= makeTracks(map)), map);
       race.banked = 0; race.air = 0;
       this.renderer.startRace(race);
-      this.race = race; this.racing = true; this.paused = false; this.acc = 0; this.doneAt = null; this.lamps = -1; this.rideAt = null;
+      this.race = race; this.racing = true; this.paused = false; this.acc = 0; this.doneAt = null; this.lamps = -1; this.flownAt = 0;
       this.input.release();
       this.screens.hide();
       this.hud.start(race);
@@ -146,7 +146,6 @@ class App {
   // Coins picked up are yours even if you quit.
   bank() { const r = this.race; if (!r || r.paid || r.picked <= r.banked) return false; earn(this.profile, r.picked - r.banked); r.banked = r.picked; return true; }
 
-  skip() { if (this.race?.skip()) { this.sound.click(); this.hud.message(""); } }
   // Online the race goes on behind the menu.
   pause() { if (!this.racing || this.paused || this.menuUp || this.race.phase === "done") return; if (this.race.online) { this.menuUp = true; this.input.release(); this.screens.pause(); return; } this.paused = true; this.input.release(); this.sound.quiet(); this.screens.pause(); }
   resume() { this.stayAwake(true); this.checkTilt(); this.screens.close(); if (this.menuUp) { this.menuUp = false; this.input.release(); return; } this.paused = false; this.last = performance.now(); this.acc = 0; this.input.release(); }
@@ -180,16 +179,15 @@ class App {
   get day() { return today(this.profile, this.myMaps()); }
 
   react(e) {
-    const r = this.race, me = r.me, R = this.renderer, S = this.sound, H = this.hud, near = (c) => (c.track !== me.track || c.ride || me.ride ? Infinity : Math.hypot(c.x - me.x, c.z - me.z));
+    const r = this.race, me = r.me, R = this.renderer, S = this.sound, H = this.hud, near = (c) => (c.track !== me.track ? Infinity : Math.hypot(c.x - me.x, c.z - me.z));
     switch (e.type) {
       case "count": S.count(); H.message(String(e.n), "count"); break;
       case "go": S.go(); H.message("Go!", "count go", 900); dispatchEvent(new CustomEvent("cz-xp-round-start", { detail: { game: "race" } })); break;
       case "coin": S.coin(e.streak, e.big); R.sparkle(e.coin); if (e.big) H.note(`+${e.worth} coins`, 1100); break;
       case "lap": S.lap(); H.message(e.last ? "Final lap" : `Lap ${e.lap}`, "", 1500); break;
       case "place": break;
-      case "ride": if (e.car === me) { S.land(0.6); S.boost(); H.note(""); H.place(true); H.message(e.place > 1 ? `${nth(e.place)} aboard` : "First aboard!", "", 1500); } else if (me.ride && me.ride.flight === e.car.ride?.flight) S.land(0.35); break;
-      case "leave": if (me.ride?.flight === e.flight) H.aboard(null); break;
-      case "drop": if (e.car === me) { S.boost(); H.place(false); H.message(r.leg.name || "", "", 2200); } else if (me.ride && me.ride.flight === e.flight) S.gone(); break;
+      case "aboard": if (e.car === me) { S.boost(); H.note(""); H.place(); this.flownAt = 0; } break;
+      case "drop": if (e.car === me) { S.boost(); H.place(); H.message(r.leg.name || "", "", 2200); } break;
       case "pad": if (e.car === me) S.boost(); break;
       case "nitro": if (e.car === me) S.boost(); break;
       case "wall": { const d = near(e.car); if (d < 60) R.sparks(e.car, e.hard, e.side * 1); if (e.car === me) { H.coach.hit(e.hard); S.scrape(e.hard); R.bump(0.15 + e.hard * 0.7); } break; }
@@ -199,18 +197,10 @@ class App {
     }
   }
 
-  // The sounds and words of a ride, each as its moment comes. Skipping jumps over them.
-  rideCues(R) {
-    const F = R.flight, S = this.sound, H = this.hud, M = MOMENTS[F.leg.kind], was = this.rideAt ?? F.off - 0.01, t = F.off;
-    this.rideAt = t;
-    if (t - was > 0.3) return;
-    const at = (x, fn) => { if (was < x && t >= x) fn(); }, big = F.leg.kind === "rocket";
-    at(M.shut - 1.3, () => S.alarm()); at(M.shut, () => S.clunk());
-    at(M.light, () => (big ? S.ignite() : S.spool()));
-    if (big) { for (const n of [5, 4, 3, 2, 1]) at(M.up - n, () => { S.count(); H.message(String(n), "count"); }); at(M.split, () => { S.ignite(); S.clunk(); H.message("Boosters away", "", 1300); }); }
-    at(M.up, () => { if (big) S.go(); S.boost(); H.message(big ? "Liftoff!" : "Takeoff!", "", 1500); });
-    if (F.leg.kind === "plane") at(M.up + 2.6, () => S.clunk());       // the wheels folding up
-    at(F.aboard[0].out - 2.3, () => { S.opened(); H.message("Get ready", "", 1500); });
+  // The sounds and words of a flight, each as you get that far along.
+  flightCues(r) {
+    const was = this.flownAt, k = (this.flownAt = r.flown);
+    for (const [at, text, sound] of CUES[r.leg.craft]) if (was < at && k >= at) { if (sound) this.sound[sound](); this.hud.message(text, /^\d$/.test(text) ? "count" : text.length > 10 ? "small" : "", 1400); }
   }
 
   // ---------- Every frame ----------
@@ -226,15 +216,12 @@ class App {
   play(dt) {
     const r = this.race, how = this.menuUp ? { steer: 0, gas: 0, brake: 0 } : this.input.read(this.settings.autoGas, this.settings.touchSteer);
     r.revving = how.gas > 0;
-    // skipping a flight: nitro, pressed anew
-    if (how.nitro && !this.nitroWas && r.me.ride && r.me.ride.in > 1) this.skip();
-    this.nitroWas = how.nitro;
     // online everyone's race runs by the host's clock
     if (r.online) this.acc = this.party.behind(r); else this.acc = Math.min(0.1, this.acc + dt);
     this.steps(r, how);
     for (const e of r.events.splice(0)) this.react(e);
-    if (r.me.ride) this.rideCues(r.me.ride); else this.rideAt = null;
     if (r !== this.race) return;
+    if (r.leg.craft && r.phase === "racing") this.flightCues(r);
     const lit = r.phase === "countdown" ? Math.min(4, Math.max(0, Math.floor((3.75 - r.wait) / 0.9))) : r.t < 4 ? 9 : 0;
     if (lit !== this.lamps) { this.lamps = lit; this.renderer.world.setLamps(lit, lit === 9); }
     this.sound.drive(r, false);

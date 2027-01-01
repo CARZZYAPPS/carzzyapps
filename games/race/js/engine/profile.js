@@ -4,7 +4,7 @@ import { TASKS, levelOf } from "./goals.js";
 
 const freshCar = (id) => ({ up: Object.fromEntries(UPGRADES.map((u) => [u.id, 0])), paint: carById(id).paint });
 export function newProfile() {
-  return lend({ v: 1, coins: 0, earned: 0, races: 0, wins: 0, car: CARS[0].id, map: MAPS[0].id, diff: "easy", cars: { [CARS[0].id]: freshCar(CARS[0].id) }, maps: [MAPS[0].id], bests: {},
+  return lend({ v: 2, coins: 0, earned: 0, races: 0, wins: 0, car: CARS[0].id, map: MAPS[0].id, diff: "easy", cars: { [CARS[0].id]: freshCar(CARS[0].id) }, maps: [MAPS[0].id], bests: {},
     level: 1, medals: {}, hyper: {}, owned: [], flame: "blue", glow: "none", online: { races: 0, wins: 0 }, daily: { day: "", tasks: [], streak: 0, last: "", best: 0 } });
 }
 
@@ -30,7 +30,8 @@ export function readProfile(raw) {
     if (!b) continue;
     const place = {};
     for (const d of DIFFICULTIES) { const v = whole(b.place?.[d.id], 6); if (v) place[d.id] = v; }
-    p.bests[m.id] = { lap: time(b.lap), race: time(b.race), place };
+    const old = m.legs && !(raw.v >= 2);       // times from before the plane and rocket were part of the race
+    p.bests[m.id] = { lap: old ? null : time(b.lap), race: old ? null : time(b.race), place };
   }
   p.level = Math.min(whole(raw.level, 1e4) || levelOf(p.earned), levelOf(p.earned));        // (saved before levels: no prizes for the past)
   for (const m of MAPS) { const a = whole(raw.medals?.[m.id], 4), b = whole(raw.hyper?.[m.id], 999); if (a) p.medals[m.id] = a; if (b) p.hyper[m.id] = b; }

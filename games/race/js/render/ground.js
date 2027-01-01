@@ -72,7 +72,7 @@ export class Ground {
 
 // A strip that follows the road. profile: [d, h] points from left to right (h: above the road at that d). hug: keep to the barriers where they come closer. Each stretch between two
 // points is its own surface, so edges stay crisp. from/to: samples to cover (all around without them). v: meters per texture repeat.
-export function strip(track, profile, { from = 0, to = track.n, v = 8, color, lift, hug } = {}) {
+export function strip(track, profile, { from = track.span?.[0] ?? 0, to = track.span?.[1] ?? track.n, v = 8, color, lift, hug } = {}) {
   const n = track.n, rows = to - from + 1, segs = profile.length - 1, pos = [], uv = [], col = [], idx = [], c = new THREE.Color();
   const lengths = profile.slice(1).map((p, i) => Math.hypot(p[0] - profile[i][0], p[1] - profile[i][1])), whole = lengths.reduce((a, b) => a + b, 0);
   const all = rows > n, scale = all ? Math.max(1, Math.round(track.length / v)) / track.length : 1 / v;

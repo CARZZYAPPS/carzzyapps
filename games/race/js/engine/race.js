@@ -16,15 +16,12 @@ export function rivalStats(rating, most = 104) {
   return { car, stats };
 }
 
-const RIDE_FAR = 260;             // what a ride counts for in who's ahead: about as far as they'd drive meanwhile
-const ABOARD = [1, 0.8, 0.65, 0.5, 0.4, 0.3];   // nitro for getting there first, second and so on
-
 // The roads of a map: one, or several for a trip.
 export function makeTracks(map) {
   if (!map.legs) return [new Track(map)];
   return [map, ...map.more].map((place, i) => {
     const mine = map.legs.filter((l) => l.at === i), plain = { ...place, rivals: map.rivals, gates: mine.filter((l) => l.ride) };
-    const t = new Track({ ...plain, ramps: 0 }), s = (p, or) => (p ? t.locate(...p).s : or);
+    const t = new Track({ ...plain, ramps: 0, craft: null }), s = (p, or) => (p ? t.locate(...p).s : or);
     return new Track({ ...plain, used: mine.map((l) => [s(l.from, 0), s(l.to, t.length)]) });     // no ramps where nobody drives
   });
 }
@@ -41,8 +38,8 @@ export class Race {
     // what's driven, in order: on which road, from where to where, and what it all adds up to (base: before it)
     let base = 0;
     this.legs = (map.legs || [{ at: 0 }]).map((l, i) => {
-      const T = tracks[l.at], from = l.from ? T.locate(...l.from).s : 0, to = l.to ? T.locate(...l.to).s : map.legs ? T.length : T.length * map.laps, leg = { i, track: T, at: l.at, from, to, len: to - from, base, ride: l.ride && RIDES[l.ride], kind: l.ride, name: l.name, flights: [], in: 0 };
-      base += leg.len + (l.ride ? RIDE_FAR : 0);
+      const T = tracks[l.at], from = l.from ? T.locate(...l.from).s : 0, to = l.to ? T.locate(...l.to).s : map.legs ? T.length : T.length * map.laps, leg = { i, track: T, at: l.at, from, to, len: to - from, base, ride: l.ride && RIDES[l.ride], craft: l.craft, kind: l.ride || l.craft, name: l.name };
+      base += leg.len;
       return leg;
     });
     this.total = base;
@@ -51,7 +48,6 @@ export class Race {
     this.laps = this.map.laps;
     this.r = rng(seed);
     this.t = 0;                  // race clock
-    this.held = 0;               // how much of it you spent in a plane or rocket
     this.wait = COUNTDOWN;
     this.phase = "countdown";    // countdown, racing, done (you've finished)
     this.events = [];
@@ -77,7 +73,7 @@ export class Race {
         this.cars.push(c);
       }
     }
-    for (const c of this.cars) { c.track = track; c.leg = 0; c.ride = null; }
+    for (const c of this.cars) { c.track = track; c.leg = 0; }
     this.place = this.cars.length;
     this.rank();
   }
@@ -100,7 +96,7 @@ export class Race {
     // go around whoever's in the way
     let shift = 0;
     for (const o of this.cars) {
-      if (o === c || o.track !== T || o.ride) continue;
+      if (o === c || o.track !== T) continue;
       let gap = o.s - c.s;
       gap = mod(gap + T.length / 2, T.length) - T.length / 2;
       if (gap < -4 || gap > 16 || o.speed > c.speed + 3) continue;
@@ -127,43 +123,21 @@ export class Race {
   get leg() { return this.legs[this.me.leg]; }
   get coins() { return this.coinSets[this.legs[this.me.leg].at]; }
 
-  // Your own time: what you spend flying doesn't count.
-  get clock() { return this.t - this.held; }
+  // Your own time.
+  get clock() { return this.t; }
 
-  // ---------- Rides ----------
-  // A flight takes whoever gets in while its door is open (`hold` seconds from the first one); after that the next one's ready. Nobody
-  // waits for it in the race: every car is let out exactly as long after it got in, so a lead on the way in is the same lead on the way
-  // out. flight: { leg, from (race clock), off (seconds since), aboard }.
-  board(c, at = this.t) {
-    const leg = this.legs[c.leg], Q = leg.ride;
-    let F = leg.flights.at(-1);
-    if (!F || at - F.from > Q.hold) { F = { leg, from: at, off: 0, aboard: [], left: false }; leg.flights.push(F); }
-    const slot = F.aboard.length, lane = F.aboard[slot - 2];       // slot: where he stands inside, in the order they came
-    c.ride = { flight: F, in: 0, at, d: c.d, slot, out: Math.max(at - F.from + Q.time, lane ? lane.out + 0.3 : 0) };     // not onto the one before him in his lane
-    F.aboard.push({ c, out: c.ride.out });
-    Object.assign(c, { burning: false, drift: 0, slide: 0, speed: 0, vx: 0, vz: 0, gas: 0, brake: 0, nitro: Math.max(c.nitro, ABOARD[leg.in++] ?? 0.3) });
-    this.events.push({ type: "ride", car: c, kind: leg.kind, place: leg.in });
-  }
-  // To the moment the door opens over the next place: the others drive on meanwhile (never online, where others are watching).
-  skip() {
-    const R = this.me.ride;
-    if (!R || this.online || R.in < 0.6 || R.flight.off >= R.out - 2.6) return false;
-    while (this.me.ride && R.flight.off < R.out - 2.4) { this.step({}); this.events = this.events.filter((e) => e.type === "over"); }
-    return true;
-  }
-  carry(c, dt) {
-    const R = c.ride, leg = this.legs[c.leg], Q = leg.ride;
-    R.in += dt;
-    if (c.me) this.held += dt;
-    c.prog = leg.base + leg.len + (RIDE_FAR - 1) * Math.min(1, R.in / Q.time);
-    if (R.flight.off < R.out) return;
-    c.leg++;
-    const next = this.legs[c.leg], T = next.track, s = next.from, d = (R.slot % 2 ? 1 : -1) * 2.5, p = T.point(s, d), v = Q.speed, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
-    Object.assign(c, { ride: null, rode: R, track: T, s, d, prog: next.base, at: p.at, x: p.x, y: T.point(s, 0).y + Q.drop, z: p.z, yaw: p.yaw, vx: fx * v, vz: fz * v, vy: -2, speed: v, ground: false, off: false, air: 0, fall: Q.fall, drift: 0, slide: 0, tilt: 0, burning: false, pad: 0 });
+  // ---------- From place to place ----------
+  // At the end of a stretch: into a plane or rocket (you come out on top of it, going as fast as you went in), or off its nose and down
+  // to the next place. Nobody ever waits, so a lead stays a lead.
+  onward(c) {
+    const leg = this.legs[c.leg], next = this.legs[++c.leg], T = next.track, s = next.from, d = clamp(c.d, -5, 5), p = T.point(s, d), Q = leg.craft && RIDES[leg.craft], fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), v = Q ? Q.speed : Math.max(18, c.speed);
+    Object.assign(c, { track: T, s, d, prog: next.base, at: p.at, x: p.x, y: p.y + (Q ? Q.drop : 0), z: p.z, yaw: p.yaw, vx: fx * v, vz: fz * v, vy: Q ? -2 : 0, speed: v, ground: !Q, off: false, air: 0, fall: Q ? Q.fall : 0, drift: 0, slide: 0, tilt: 0, pad: 0 });
+    if (Q) c.burning = false; else c.nitro = Math.min(1, c.nitro + 0.4);
     c.prev = { x: c.x, y: c.y, z: c.z, yaw: c.yaw };
-    if (c.net) this.aim(c);
-    this.events.push({ type: "drop", car: c, kind: leg.kind, flight: R.flight });
+    this.events.push({ type: Q ? "drop" : "aboard", car: c, kind: leg.kind });
   }
+  // How far you are along the plane or rocket you're on, 0 to 1.
+  get flown() { const l = this.leg; return l.craft ? clamp((this.me.prog - l.base) / l.len, 0, 1) : 0; }
 
   // ---------- Cars driven somewhere else ----------
   aim(c) { c.net = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, vx: c.vx, vy: c.vy, vz: c.vz, w: 0, prog: c.prog, age: 0, steer: 0 }; }
@@ -174,10 +148,8 @@ export class Race {
     if (at < (c.heardAt ?? -1)) return;       // overtaken by a newer one
     c.heardAt = at;
     if (m.leg < c.leg) return;
-    if (m.ride) { if (!c.ride && m.leg === c.leg && this.legs[c.leg].ride) this.board(c, Math.min(at, this.t)); return; }
-    if (c.ride && m.leg === c.leg) return;
     const late = m.leg > c.leg;
-    if (late) { c.ride = null; c.leg = Math.min(m.leg, this.legs.length - 1); c.track = this.legs[c.leg].track; c.s = c.track.locate(m.x, m.z).s; }
+    if (late) { c.leg = Math.min(m.leg, this.legs.length - 1); c.track = this.legs[c.leg].track; c.s = c.track.locate(m.x, m.z).s; }
     const age = clamp(this.t - at, 0, 0.4), first = !Number.isFinite(c.net.x) || late;
     c.net = { ...m, x: m.x + m.vx * age, y: m.y + (m.ground ? 0 : m.vy * age), z: m.z + m.vz * age, yaw: m.yaw + m.w * age, prog: m.prog + m.speed * age, age: 0 };
     if (first || Math.hypot(c.net.x - c.x, c.net.z - c.z) > 30) Object.assign(c, { x: c.net.x, y: c.net.y, z: c.net.z, yaw: c.net.yaw, prog: c.net.prog });
@@ -195,7 +167,7 @@ export class Race {
     c.s = p.s; c.d = p.d; c.at = p.at;
     if (Math.abs(c.d) > room) { const o = c.d - Math.sign(c.d) * room; c.x += p.at.tz * o; c.z -= p.at.tx * o; c.d -= o; }
     const floor = T.height(p.at, c.d) + T.lift(c.s, c.d);
-    c.air = N.ground ? 0 : c.air + dt; c.fall = N.fall ? this.legs[Math.max(0, c.leg - 1)].ride?.fall || 0 : 0;
+    c.air = N.ground ? 0 : c.air + dt; c.fall = N.fall ? RIDES[this.legs[Math.max(0, c.leg - 1)].craft]?.fall || 0 : 0;
     N.y += N.ground ? 0 : N.vy * dt;
     c.ground = !!N.ground; c.y = c.ground ? lerp(c.y, floor, Math.min(1, dt * 25)) : Math.max(floor, lerp(c.y + N.vy * dt, N.y, k));
     Object.assign(c, { vx, vz, vy: N.vy, speed: N.speed < 0 ? -v : v, steer: lerp(c.steer, N.steer, k), slide: N.slide || 0, drift: N.drift || 0, burning: !!N.burning, pad: N.pad ? 1 : 0, gas: N.gas ? 1 : 0, brake: N.brake ? 1 : 0, tilt: 0, off: Math.abs(c.d) > T.hw + 0.4 && c.ground });
@@ -203,14 +175,14 @@ export class Race {
   // What others need to know about a car driven here.
   news(c) {
     const p = c.prev || c, w = turn(p.yaw, c.yaw) / DT;
-    return { x: c.x, y: c.y, z: c.z, yaw: c.yaw, vx: c.vx, vy: c.vy, vz: c.vz, w: clamp(w, -3, 3), prog: c.prog, speed: c.speed, steer: c.steer, slide: c.slide, drift: c.drift, leg: c.leg, ride: !!c.ride, ground: c.ground, fall: !!c.fall, burning: c.burning, pad: c.pad > 0.4, gas: c.gas > 0, brake: c.brake > 0.3 };
+    return { x: c.x, y: c.y, z: c.z, yaw: c.yaw, vx: c.vx, vy: c.vy, vz: c.vz, w: clamp(w, -3, 3), prog: c.prog, speed: c.speed, steer: c.steer, slide: c.slide, drift: c.drift, leg: c.leg, ground: c.ground, fall: !!c.fall, burning: c.burning, pad: c.pad > 0.4, gas: c.gas > 0, brake: c.brake > 0.3 };
   }
   // Somebody left: the computer takes over his car (if it's this game's job), or nobody's there to say where the others are any more.
   takeOver(id) { const c = this.cars[id]; if (!c?.net) return; c.net = null; c.wasHuman ||= c.human; c.human = false; if (!c.finished) this.think(c, this.diff.skill); else this.think(c, 0.8); }
   alone() { this.cars.forEach((c, i) => this.takeOver(i)); this.online = null; }
   finished(id, time) { const c = this.cars[id]; if (!c || c.finished) return; c.finished = true; c.time = time; this.finishers.push(c); }
   // Time's up online: you're placed by how far you got.
-  stop() { if (this.phase !== "racing") return; const m = this.me; if (m.ride) { m.leg = this.legs.length - 1; m.track = this.legs[m.leg].track; } this.end(m, this.t + Math.max(0, this.total - m.prog) / 25); }
+  stop() { if (this.phase !== "racing") return; const m = this.me; this.end(m, this.t + Math.max(0, this.total - m.prog) / 25); }
   end(c, time) {
     c.finished = true; c.time = time;
     this.finishers.push(c);
@@ -232,9 +204,7 @@ export class Race {
     }
     this.t += dt;
     const lead = this.online ? Math.max(...this.cars.filter((c) => c.human).map((c) => c.prog)) : this.me.prog;
-    for (const leg of this.legs) for (const F of leg.flights) { F.off = this.t - F.from; if (!F.left && F.off > leg.ride.hold) { F.left = true; this.events.push({ type: "leave", flight: F }); } }
     for (const c of this.cars) {
-      if (c.ride) { this.carry(c, dt); continue; }
       if (c.net) { this.follow(c, dt); continue; }
       const T = c.track;
       let how = c.ai ? this.drive(c, dt) : input;
@@ -246,12 +216,12 @@ export class Race {
       }
       // slipstream
       let draft = 0;
-      if (c.speed > 25) for (const o of this.cars) { if (o === c || o.ride || o.leg !== c.leg) continue; const gap = o.prog - c.prog; if (gap > 4 && gap < 20 && Math.abs(o.d - c.d) < 1.9 && o.speed > 20) draft = Math.max(draft, 1 - (gap - 4) / 16); }
+      if (c.speed > 25) for (const o of this.cars) { if (o === c || o.leg !== c.leg) continue; const gap = o.prog - c.prog; if (gap > 4 && gap < 20 && Math.abs(o.d - c.d) < 1.9 && o.speed > 20) draft = Math.max(draft, 1 - (gap - 4) / 16); }
       c.draft = lerp(c.draft, draft, Math.min(1, dt * 3));
       const trip = this.legs.length > 1, laps = () => (trip ? (c.prog >= this.total ? 1 : 0) : Math.floor(c.prog / T.length)), lapWas = laps();
       stepCar(c, how, T, dt, this.events);
       const lap = laps(), leg = this.legs[c.leg];
-      if (leg.ride && c.prog >= leg.base + leg.len) { this.board(c); continue; }
+      if (c.leg < this.legs.length - 1 && c.prog >= leg.base + leg.len) { this.onward(c); continue; }
       if (!c.finished && lap > lapWas && lap > (c.lapsDone ?? 0)) {
         c.lapsDone = lap;
         if (c === this.me) {
@@ -266,7 +236,7 @@ export class Race {
     }
     bumpCars(this.cars, this.events);
     this.rank();
-    if (this.phase === "racing" && !this.me.ride) this.collect(dt);
+    if (this.phase === "racing") this.collect(dt);
   }
 
   collect(dt) {
@@ -303,7 +273,7 @@ export class Race {
 
   // Puts you back in the middle of the road, facing the right way.
   reset() {
-    if (this.me.ride || this.me.fall) return;
+    if (this.me.fall) return;
     const m = this.me, p = this.track.point(m.s, clamp(m.d, -this.track.hw * 0.5, this.track.hw * 0.5));
     Object.assign(m, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, vx: Math.sin(p.yaw) * 8, vz: Math.cos(p.yaw) * 8, vy: 0, drift: 0, ground: true, burning: false });
     this.stuck = 0; this.wrong = 0;

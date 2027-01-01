@@ -12,6 +12,7 @@ import { Coins, Flame, Marks, Pads, Particles, Under } from "./effects.js";
 import { dispose, glow, softBox, texture, tint } from "./build.js";
 import { makeSky, skyLight } from "./sky.js";
 import { Rides } from "./rides.js";
+import { thrust } from "./decks.js";
 import { makeFall } from "./craft.js";
 import { MenuRoad } from "./menu-road.js";
 
@@ -195,9 +196,8 @@ export class Renderer {
     this.marks = new Marks(this.high ? 1200 : 500, race.map.id === "frost" ? "#4f6d8f" : race.map.id === "star" ? "#6bffe6" : "#0e0f12");
     this.items = race.tracks.map((t, i) => ({ coins: new Coins(race.coinSets[i]), pads: new Pads(t) }));
     for (const o of this.items) this.stage.add(o.coins.node, o.pads.node);
-    this.rides = race.legs.length > 1 ? new Rides(this, race) : null;
+    this.rides = race.legs.length > 1 ? new Rides(race) : null;
     this.stage.add(this.smoke.node, this.marks.node);
-    if (this.rides) this.stage.add(this.rides.lamp, this.rides.deck);
     this.models = race.cars.map((c, i) => {
       const m = new CarModel(c.carId, paintById(c.paint), { number: c.human ? null : [7, 12, 23, 44, 58, 81][i] }), under = glowById(c.look?.glow);
       m.car = c; m.flame = new Flame(m, flameById(c.look?.flame)); m.under = under.color ? new Under(m, under) : null; m.lastV = 0; m.leanTo = 0;
@@ -212,17 +212,18 @@ export class Renderer {
       this.fill = new THREE.PointLight("#cfd6ff", 26, 16, 1.6); this.stage.add(this.fill);
     }
     this.scene.add(this.stage);
-    this.started = false; this.at = null; this.fade = 0;
+    this.started = false; this.at = null;
     this.camYaw = race.me.yaw; this.shake = 0; this.zoom = 0;
     // draw everything once now, so nothing is slow the first time it's seen
     this.worlds.forEach((w, i) => this.rides?.fill(w, i));
     for (let i = this.worlds.length - 1; i >= 0; i--) { this.enter(i); if (this.rides) for (const n of this.rides.nodes) n.userData.was = n.visible, (n.visible = true); this.gl.compile(this.scene, this.cam); if (this.rides) for (const n of this.rides.nodes) n.visible = n.userData.was; }
+    this.fade = 0;
   }
   // Shows one of a trip's places.
   enter(at) {
     if (this.at === at) return;
     for (const w of this.worlds) this.scene.remove(w.root);
-    this.at = at; this.world = this.worlds[at];
+    this.at = at; this.world = this.worlds[at]; this.world.deck?.begin(); this.started = false; this.fade = 1;
     this.scene.add(this.world.root); this.world.apply(this.scene, this.gl);
     if (this.bloom) Object.assign(this.bloom, this.world.theme.night ? { strength: 0.42, threshold: 0.9, radius: 0.6 } : { strength: 0.14, threshold: 1, radius: 0.4 });
     this.items.forEach((o, i) => { o.coins.node.visible = o.pads.node.visible = i === at; });
@@ -242,24 +243,22 @@ export class Renderer {
     const R = this.race;
     if (!R) return;
     this.time += dt;
-    const me = R.me, stop = dt === 0, riding = me.ride;
-    if (this.rides) { this.enter(this.rides.place()); this.rides.move(dt); }
+    const me = R.me, stop = dt === 0;
+    if (this.rides) { this.enter(R.leg.at); this.rides.move(this.time, dt); }
     const here = R.tracks[this.at];
     for (const m of this.models) {
       const c = m.car, p = c.prev || c, x = lerp(p.x, c.x, a), y = lerp(p.y, c.y, a), z = lerp(p.z, c.z, a), yaw = p.yaw + turn(p.yaw, c.yaw) * a;
       const along = Math.sin(yaw) * c.at.tx + Math.cos(yaw) * c.at.tz, across = -Math.sin(yaw) * -c.at.tz + -Math.cos(yaw) * c.at.tx;
       // out of sight: in another place
-      const aboard = c.ride && this.rides?.seat(m, c, this.at);
-      m.hide = c.ride ? !aboard : c.track !== here;
+      m.hide = c.track !== here;
       if (m.hide) { m.root.visible = false; m.root.position.set(0, -999, 0); m.x = m.z = 1e5; m.lastV = 0; continue; }
-      if (aboard) { m.root.visible = true; if (m.falls) for (const f of m.falls) f.set(0); if (!stop) { m.update(dt, { speed: c.ride.in < 1 ? 20 * (1 - c.ride.in) : 0, steer: 0, brake: true }); m.flame.update(dt, false); } m.lastV = 0; continue; }
       m.root.visible = true;
       const pitch = c.ground ? -Math.atan((c.at.slope + c.tilt) * along) : clamp(-c.vy * 0.022, -0.22, 0.2), roll = c.ground ? c.at.bank * along : 0;
       m.pitch = lerp(m.pitch ?? pitch, pitch, Math.min(1, dt * 14)); m.roll = lerp(m.roll ?? roll, roll, Math.min(1, dt * 14));
       m.root.position.set(x, y, z);
       m.root.rotation.set(m.pitch, yaw, m.roll);
       m.x = x; m.y = y; m.z = z; m.yaw = yaw;
-      if (m.falls) { const space = R.legs[c.leg - 1]?.kind === "rocket", k = c.fall ? smooth(0, 0.9, c.air) : 0; m.falls[0].set(space ? 0 : k); m.falls[1].set(space ? k : 0); if (k && c !== me && Math.hypot(x - this.cam.position.x, y + 4.8 - this.cam.position.y, z - this.cam.position.z) < 8) m.falls[0].node.visible = false; }     // (a parachute right in front of you would hide the road)
+      if (m.falls) { const space = R.legs[c.leg - 1]?.craft === "rocket", k = c.fall ? smooth(0, 0.9, c.air) : 0; m.falls[0].set(space ? 0 : k); m.falls[1].set(space ? k : 0); if (k && c !== me && Math.hypot(x - this.cam.position.x, y + 4.8 - this.cam.position.y, z - this.cam.position.z) < 8) m.falls[0].node.visible = false; }     // (a parachute right in front of you would hide the road)
       if (!stop) {
         const push = clamp((c.speed - m.lastV) / Math.max(dt, 1 / 240) / 22, -1.6, 1.4); m.lastV = c.speed;
         const lean = -clamp(turn(p.yaw, c.yaw) * 120 * c.speed / 26, -1.5, 1.5);
@@ -270,8 +269,8 @@ export class Renderer {
     }
     if (!stop) this.smoke.update(dt);
     const M = this.models.find((m) => m.car === me);
-    if (riding) { this.rides.draw(M, dt, this.cam); this.started = false; } else this.rides?.rest();
-    this.fade = riding ? this.rides.fade : Math.max(0, this.fade - dt * 2.5);
+    this.fade = Math.max(0, this.fade - dt * 2.5);
+    this.fadeTo = me.fall ? "#eef6fb" : "#05060a";
     this.smoke.node.material.uniforms.scale.value = (this.h * this.ratio) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     this.coins.update(this.time, dt, M);
     this.pads.update(this.time);
@@ -280,8 +279,10 @@ export class Renderer {
       this.beam.position.set(M.x + fx * 1.6, M.y + 1.1, M.z + fz * 1.6); this.beam.target.position.set(M.x + fx * 24, M.y - 1 + 24 * me.at.slope, M.z + fz * 24);
       this.fill.position.set(M.x - fx * 3.4, M.y + 3.2, M.z - fz * 3.4);
     }
-    if (!riding) this.placeCamera(dt, M, viewId, ahead);
-    this.world.update(this.time, dt, this.tmp.set(M.x, M.y, M.z));
+    const fly = this.world.deck;
+    if (fly) this.shake = Math.max(this.shake, thrust(fly.kind, R.flown) * (fly.kind === "plane" ? 0.16 : 0.3));
+    this.placeCamera(dt, M, viewId, ahead);
+    this.world.update(this.time, dt, Object.assign(this.tmp.set(M.x, M.y, M.z), { s: me.s }), R.flown);
     this.world.sky.position.copy(this.cam.position);
     this.render();
   }
@@ -320,6 +321,7 @@ export class Renderer {
     const fast = smooth(18, 78, c.speed), boost = c.burning || c.pad > 0.3 ? 1 : 0;
     this.zoom = lerp(this.zoom, boost, Math.min(1, dt * 4));
     let yaw = this.camYaw + (back ? Math.PI : 0), dist = (hood ? -M.shapes.eye[0] : V.back) + (hood ? 0 : fast * 0.7 + this.zoom * 0.9), up = hood ? M.shapes.eye[1] : V.up, look = V.look, fov = V.fov + fast * 13 + this.zoom * 8;
+    if (this.world.deck && !hood) { dist += 1.7; up += 1.25; }        // a better look at what he's driving on
     // before the start the camera swings around from the front of the car
     if (R.phase === "countdown" && !hood) { const k = 1 - smooth(1.1, 3.6, R.wait); yaw += (1 - k) * 2.5; dist = lerp(5.6, dist, k); up = lerp(1.5, up, k); look = lerp(0, look, k); }
     if (R.phase === "done") { this.after = (this.after || 0) + dt; const k = smooth(0, 1.6, this.after); yaw += this.after * 0.32 * k; dist = lerp(dist, 7.4, k); up = lerp(up, 2.1, k); look = lerp(look, 0, k); fov = lerp(fov, 55, k); } else this.after = 0;

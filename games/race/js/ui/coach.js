@@ -69,7 +69,7 @@ export class Coach {
   // how: the controls being held. busy: something more important is on the screen.
   update(r, how, dt, busy) {
     const c = r.me, d = this.app.input.device;
-    if (!this.on || busy || c.ride || r.phase === "done") { if (this.tip || this.shown) this.hide(); return; }
+    if (!this.on || busy || r.phase === "done") { if (this.tip || this.shown) this.hide(); return; }
     this.rest = Math.max(0, this.rest - dt);
     for (const q of Object.values(this.tries)) q.wait -= dt;
     // what he does by himself doesn't have to be taught

@@ -232,7 +232,7 @@ export class Screens {
     // the best news of the race, then what those coins can buy now
     const news = [medal ? h("p", { class: "news" }, h("i", { class: "m-dot", style: { background: medal.medal.color } }), `${medal.medal.name} medal on ${map.name}`) : null, hyper ? h("p", { class: "news" }, icon("bolt"), `Hyper ${hyper} is open`) : null, level?.title ? h("p", { class: "news" }, icon("star"), `You're ${/^[aeiou]/i.test(level.title) ? "an" : "a"} ${level.title.toLowerCase().replace("hyper", "Hyper")} now`) : null, day.streak?.paint ? h("p", { class: "news" }, icon("star"), "Sunrise paint is yours") : null].filter(Boolean), next = net ? null : this.suggest(mapId);
     const list = h("ol"), wait = h("p", { class: "match", role: "status" }), fill = () => {
-      const rs = race.results(), first = rs[0].time - race.held;
+      const rs = race.results(), first = rs[0].time;
       mount(list, ...rs.map((r, i) => h("li", { class: r.me ? "me" : "" }, h("b", null, i + 1), h("span", null, r.me ? "You" : r.name, h("small", null, carById(r.carId).name)), h("span", { class: "t" }, net && !r.c.finished ? (r.c.human ? "Racing" : "") : i ? "+" + (r.time - rs[0].time).toFixed(2) : clock(first)))));
     };
     fill();

@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { clamp, lerp, rng, smooth } from "../engine/util.js";
 import { airliner } from "./craft.js";
+import { earthMap } from "./decks.js";
 import * as P from "./props.js";
 import { ball, box, cyl, glow, join, put, texture, tint } from "./build.js";
 
@@ -145,12 +146,7 @@ export const DRESS_PLACES = {
   moon(W) {
     const r = W.r, G = W.ground, put3 = (x, z, more) => ({ x, y: G.height(x, z), z, ...more });
     // the Earth, up in the sky
-    const map = texture(1024, 512, (g, w, h) => {
-      g.fillStyle = "#1b4f9c"; g.fillRect(0, 0, w, h); const q = rng(8);
-      for (const [cx, cy, n, s] of [[210, 170, 26, 46], [290, 330, 20, 34], [560, 260, 26, 44], [560, 150, 18, 34], [730, 150, 34, 56], [860, 350, 14, 30]]) for (let i = 0; i < n; i++) { g.fillStyle = q.pick(["#3f7d3c", "#5b8a43", "#a08a56", "#6f8f4c"]); g.beginPath(); g.ellipse(cx + (q() - 0.5) * s * 2.6, cy + (q() - 0.5) * s * 2.2, 8 + q() * s * 0.6, 6 + q() * s * 0.5, q() * 3, 0, 7); g.fill(); }
-      g.fillStyle = "#eef4f8"; g.fillRect(0, 0, w, 26); g.fillRect(0, h - 34, w, 34);
-      for (let i = 0; i < 190; i++) { g.fillStyle = `rgba(255,255,255,${0.12 + q() * 0.35})`; g.beginPath(); g.ellipse(q() * w, 30 + q() * (h - 60), 20 + q() * 70, 3 + q() * 11, (q() - 0.5) * 0.6, 0, 7); g.fill(); }
-    });
+    const map = earthMap();
     const earth = new THREE.Mesh(new THREE.SphereGeometry(150, 48, 32), new THREE.MeshStandardMaterial({ map, roughness: 0.8, fog: false, emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 0.12 })); earth.position.set(1350, 560, 260); earth.rotation.set(0.3, 2.4, 0.3);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: "#5fa8ff", transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.4, fog: false })); halo.scale.setScalar(480); halo.position.copy(earth.position); W.root.add(halo, earth);
     W.moving.push((t) => { earth.rotation.y = 2.4 + t * 0.01; });
