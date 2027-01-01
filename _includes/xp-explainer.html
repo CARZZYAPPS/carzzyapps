@@ -25,11 +25,11 @@
     .hxp-ranks { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
     .hxp-ranks li { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); text-align: center; }
     .hxp-ranks small { color: #aaa; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-    .hxp-tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 8px 2px 6px; border: 1px solid var(--c); border-radius: 999px; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-size: 10.5px; font-weight: 800; letter-spacing: .5px; line-height: 1.4; text-transform: uppercase; white-space: nowrap; }
+    .hxp-tag { user-select: none; -webkit-user-select: none; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 8px 2px 6px; border: 1px solid var(--c); border-radius: 999px; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-size: 10.5px; font-weight: 800; letter-spacing: .5px; line-height: 1.4; text-transform: uppercase; white-space: nowrap; }
     .hxp-tag svg { flex: none; width: 10px; height: 10px; }
     .hxp-r-rookie .hxp-tag { --c: #a3a3a3; }
     .hxp-r-amateur .hxp-tag { --c: #e8a274; }
-    .hxp-r-contender .hxp-tag { --c: #d4dde8; }
+    .hxp-r-contender .hxp-tag { --c: #f87171; }
     .hxp-r-challenger .hxp-tag { --c: #4ade80; }
     .hxp-r-pro .hxp-tag { --c: #38bdf8; }
     .hxp-r-elite .hxp-tag { --c: #b794ff; background: color-mix(in srgb, #b794ff 24%, transparent); box-shadow: 0 0 8px rgba(183,148,255,.4); }
@@ -70,8 +70,8 @@
     </ul>
     <ul class="hxp-ranks" aria-label="Ranks">
         <li class="hxp-r-rookie"><span class="hxp-tag"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9z"/></svg>Rookie</span><small>0</small></li>
-        <li class="hxp-r-amateur"><span class="hxp-tag"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4-4 4 4"/></svg>Amateur</span><small>10,000</small></li>
-        <li class="hxp-r-contender"><span class="hxp-tag"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8l4-4 4 4M4 12.5l4-4 4 4"/></svg>Contender</span><small>25,000</small></li>
+        <li class="hxp-r-amateur"><span class="hxp-tag"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14.5V8M8 8C8 5 6.2 3 3 3c0 3.2 1.8 5 5 5zM8 10c0-2.6 1.7-4.3 5-4.3 0 2.6-1.7 4.3-5 4.3z"/></svg>Amateur</span><small>10,000</small></li>
+        <li class="hxp-r-contender"><span class="hxp-tag"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 1.5L8 6.2l2.8-4.7M8 6.6a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0-7.8z"/></svg>Contender</span><small>25,000</small></li>
         <li class="hxp-r-challenger"><span class="hxp-tag"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="currentColor"><path d="M8 1.5l5 2v4c0 3.2-2.2 5.6-5 6.9-2.8-1.3-5-3.7-5-6.9v-4z"/></svg>Challenger</span><small>50,000</small></li>
         <li class="hxp-r-pro"><span class="hxp-tag"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="currentColor"><path d="M8 1.3l2 4.2 4.6.6-3.4 3.2.9 4.6L8 11.7l-4.1 2.2.9-4.6L1.4 6.1 6 5.5z"/></svg>Pro</span><small>100,000</small></li>
         <li class="hxp-r-elite"><span class="hxp-tag"><svg width="1em" height="1em" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="currentColor"><path d="M4.5 2h7L15 6l-7 8.5L1 6z"/></svg>Elite</span><small>250,000</small></li>

@@ -13,13 +13,13 @@
     if (window.czXpLoaded || window.self !== window.top) return;
     window.czXpLoaded = true;
 
-    const TIER_COLORS = ['#a3a3a3', '#e8a274', '#d4dde8', '#4ade80', '#38bdf8', '#b794ff', '#ff7a59', '#ffd166', '#6bffe6'];
+    const TIER_COLORS = ['#a3a3a3', '#e8a274', '#f87171', '#4ade80', '#38bdf8', '#b794ff', '#ff7a59', '#ffd166', '#6bffe6'];
     const TIER_NAMES = ['Rookie', 'Amateur', 'Contender', 'Challenger', 'Pro', 'Elite', 'Master', 'Champion', 'Legend'];
     // Badge icon for each rank (same order; keep in step with leaderboard-board.html).
     const TIER_ICONS = [
         ['M8 3.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9z', false],
-        ['M4 10.5l4-4 4 4', false],
-        ['M4 8l4-4 4 4M4 12.5l4-4 4 4', false],
+        ['M8 14.5V8M8 8C8 5 6.2 3 3 3c0 3.2 1.8 5 5 5zM8 10c0-2.6 1.7-4.3 5-4.3 0 2.6-1.7 4.3-5 4.3z', false],
+        ['M5.2 1.5L8 6.2l2.8-4.7M8 6.6a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0-7.8z', false],
         ['M8 1.5l5 2v4c0 3.2-2.2 5.6-5 6.9-2.8-1.3-5-3.7-5-6.9v-4z', true],
         ['M8 1.3l2 4.2 4.6.6-3.4 3.2.9 4.6L8 11.7l-4.1 2.2.9-4.6L1.4 6.1 6 5.5z', true],
         ['M4.5 2h7L15 6l-7 8.5L1 6z', true],

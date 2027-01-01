@@ -670,6 +670,8 @@
 /* The rank tag in the XP bubble: only on wide screens (see Breakpoints). */
 .cz-xp-rank {
     display: none;
+    user-select: none;
+    -webkit-user-select: none;
     margin-left: 2px;
     padding: 2px 7px;
     border: 1px solid var(--c, var(--cz-accent));
@@ -689,7 +691,7 @@
 
 .cz-xp-rank.cz-xp-rank-rookie { --c: #a3a3a3; }
 .cz-xp-rank.cz-xp-rank-amateur { --c: #e8a274; }
-.cz-xp-rank.cz-xp-rank-contender { --c: #d4dde8; }
+.cz-xp-rank.cz-xp-rank-contender { --c: #f87171; }
 .cz-xp-rank.cz-xp-rank-challenger { --c: #4ade80; }
 .cz-xp-rank.cz-xp-rank-pro { --c: #38bdf8; }
 .cz-xp-rank.cz-xp-rank-elite { --c: #b794ff; background: color-mix(in srgb, #b794ff 24%, transparent); box-shadow: 0 0 8px rgba(183,148,255,.4); }

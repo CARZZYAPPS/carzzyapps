@@ -283,6 +283,8 @@ Used by the pages in /games/Leaderboards/ (RR, Football, Hockey).
     .tag {
       --g1: #8a9399; --g2: #5d666c; --ink: #fff; --glow: rgba(160, 170, 180, .35);
       position: relative;
+      user-select: none;
+      -webkit-user-select: none;
       flex: none;
       display: inline-flex;
       align-items: center;
@@ -320,6 +322,8 @@ Used by the pages in /games/Leaderboards/ (RR, Football, Hockey).
     /* Carzzy XP rank tags (XP board only): outlined in the rank's color, so
        they don't look like the staff tags. */
     .rank-tag {
+      user-select: none;
+      -webkit-user-select: none;
       flex: none;
       display: inline-flex;
       align-items: center;
@@ -338,7 +342,7 @@ Used by the pages in /games/Leaderboards/ (RR, Football, Hockey).
     .rank-tag svg { flex: none; font-size: 10px; }
     .rank-rookie { --c: #a3a3a3; }
     .rank-amateur { --c: #e8a274; }
-    .rank-contender { --c: #d4dde8; }
+    .rank-contender { --c: #f87171; }
     .rank-challenger { --c: #4ade80; }
     .rank-pro { --c: #38bdf8; }
     .rank-elite { --c: #b794ff; background: color-mix(in srgb, #b794ff 24%, transparent); box-shadow: 0 0 8px rgba(183,148,255,.4); }
