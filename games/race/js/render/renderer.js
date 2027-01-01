@@ -75,11 +75,27 @@ export class Renderer {
     else if (this.avg < 0.0172 && this.ease < 1 && !this.settled) { this.ease = Math.min(1, this.ease + 0.1); this.wait = 6; this.settled = (this.ups = (this.ups || 0) + 1) > 4; this.resize(); }
   }
 
-  render() { if (this.composer) this.composer.render(); else this.gl.render(this.scene, this.cam); }
+  render() {
+    if (this.composer) this.composer.render(); else this.gl.render(this.scene, this.cam);
+    this.letGo();
+  }
+  letGo() { const go = this.melt; this.melt = null; go?.(); }
+  // Keeps the picture as it is now on top, and lets it melt away once the next scene has been drawn.
+  // rush: it also comes closer as it goes, for when you're driving on through.
+  hold(ms, rush = false) {
+    this.melt = null; this.render();
+    const el = (this.was ||= document.getElementById("was")), from = this.gl.domElement, k = Math.min(1, 1280 / from.width);
+    el.width = from.width * k; el.height = from.height * k;
+    el.getContext("2d").drawImage(from, 0, 0, el.width, el.height);
+    this.melting?.cancel(); el.hidden = false;
+    const grow = rush && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "scale(1.22)" : "none";
+    this.melt = () => { const a = (this.melting = el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: grow }], { duration: ms, easing: "ease-in-out", fill: "forwards" })); a.onfinish = () => { el.hidden = true; }; };
+  }
 
   // ---------- Garage ----------
   // look: { flame, glow }. burn: seconds to show the nitro for. road: out on the coast road (the main menu), not in the garage.
   showGarage(carId, paintId, look = {}, burn = 0, road = false) {
+    if (this.garage && this.shown && !!this.outside !== road) this.hold(550);
     if (!this.garage) {
       this.clearRace();
       const g = (this.garage = new THREE.Group());
@@ -218,13 +234,12 @@ export class Renderer {
     // draw everything once now, so nothing is slow the first time it's seen
     this.worlds.forEach((w, i) => this.rides?.fill(w, i));
     for (let i = this.worlds.length - 1; i >= 0; i--) { this.enter(i); if (this.rides) for (const n of this.rides.nodes) n.userData.was = n.visible, (n.visible = true); this.gl.compile(this.scene, this.cam); if (this.rides) for (const n of this.rides.nodes) n.visible = n.userData.was; }
-    this.fade = 0;
   }
   // Shows one of a trip's places.
   enter(at) {
     if (this.at === at) return;
     for (const w of this.worlds) this.scene.remove(w.root);
-    this.at = at; this.world = this.worlds[at]; this.world.deck?.begin(); this.started = false; this.fade = 1;
+    this.at = at; this.world = this.worlds[at]; this.world.deck?.begin(); this.started = false; this.settle = 1;
     this.scene.add(this.world.root); this.world.apply(this.scene, this.gl);
     if (this.bloom) Object.assign(this.bloom, this.world.theme.night ? { strength: 0.42, threshold: 0.9, radius: 0.6 } : { strength: 0.14, threshold: 1, radius: 0.4 });
     this.items.forEach((o, i) => { o.coins.node.visible = o.pads.node.visible = i === at; });
@@ -245,7 +260,7 @@ export class Renderer {
     if (!R) return;
     this.time += dt;
     const me = R.me, stop = dt === 0;
-    if (this.rides) { this.enter(R.leg.at); this.rides.move(this.time, dt); }
+    if (this.rides) { if (this.at !== R.leg.at) { if (this.started) this.hold(900, true); this.enter(R.leg.at); } this.rides.move(this.time, dt); }
     const here = R.tracks[this.at];
     for (const m of this.models) {
       const c = m.car, p = c.prev || c, x = lerp(p.x, c.x, a), y = lerp(p.y, c.y, a), z = lerp(p.z, c.z, a), yaw = p.yaw + turn(p.yaw, c.yaw) * a;
@@ -271,8 +286,6 @@ export class Renderer {
     }
     if (!stop) this.smoke.update(dt);
     const M = this.models.find((m) => m.car === me);
-    this.fade = Math.max(0, this.fade - dt * 2.5);
-    this.fadeTo = me.fall ? "#eef6fb" : "#05060a";
     this.smoke.node.material.uniforms.scale.value = (this.h * this.ratio) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     this.coins.update(this.time, dt, M);
     this.pads.update(this.time);
@@ -336,6 +349,9 @@ export class Renderer {
     this.zoom = lerp(this.zoom, boost, Math.min(1, dt * 4));
     let yaw = this.camYaw + (back ? Math.PI : 0), dist = (hood ? -M.shapes.eye[0] : V.back) + (hood ? 0 : fast * 0.7 + this.zoom * 0.9), up = hood ? M.shapes.eye[1] : V.up, look = V.look, fov = V.fov + fast * 13 + this.zoom * 8;
     if (this.world.deck && !hood) { dist += 1.7; up += 1.25; }        // a better look at what he's driving on
+    // in a new place the camera starts further back and catches up
+    this.settle = Math.max(0, (this.settle || 0) - dt / 1.6);
+    if (!hood && R.phase === "racing") { const k = smooth(0, 1, this.settle); dist += k * 3.6; up += k * 1.3; fov += k * 7; }
     // before the start the camera swings around from the front of the car
     if (R.phase === "countdown" && !hood) { const k = 1 - smooth(1.1, 3.6, R.wait); yaw += (1 - k) * 2.5; dist = lerp(5.6, dist, k); up = lerp(1.5, up, k); look = lerp(0, look, k); }
     if (R.phase === "done") { this.after = (this.after || 0) + dt; const k = smooth(0, 1.6, this.after); yaw += this.after * 0.32 * k; dist = lerp(dist, 7.4, k); up = lerp(up, 2.1, k); look = lerp(look, 0, k); fov = lerp(fov, 55, k); } else this.after = 0;

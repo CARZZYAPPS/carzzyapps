@@ -118,6 +118,7 @@ class App {
     load.hidden = false;
     this.screens.close(); this.menuUp = false;
     await nextFrame(); await nextFrame();
+    await new Promise((r) => setTimeout(r, 260));      // (the picture fades in, see #load in the stylesheet)
     let ok = true;
     try {
       const race = make((this.tracks[mapId] ||= makeTracks(map)), map);
@@ -151,7 +152,7 @@ class App {
   resume() { this.stayAwake(true); this.checkTilt(); this.screens.close(); if (this.menuUp) { this.menuUp = false; this.input.release(); return; } this.paused = false; this.last = performance.now(); this.acc = 0; this.input.release(); }
   restart() { const r = this.race; this.startRace(r.map.id, r.diff.id); }
   quit() { const id = this.race.map.id; if (this.bank()) this.save(); this.screens.close(); this.menuUp = false; this.leaveRace(); if (this.party.room) { this.party.leave(); this.screens.online(); } else this.screens.maps(id); }
-  leaveRace() { this.stayAwake(false); this.racing = false; this.paused = false; this.menuUp = false; this.race = null; this.sound.quiet(); this.hud.message(""); $("hud").hidden = true; delete $("race-app").dataset.czBusy; this.renderer.clearRace(); }
+  leaveRace() { if (this.race && !this.busy) this.renderer.hold(700); this.stayAwake(false); this.racing = false; this.paused = false; this.menuUp = false; this.race = null; this.sound.quiet(); this.hud.message(""); $("hud").hidden = true; delete $("race-app").dataset.czBusy; this.renderer.clearRace(); }
 
   // Everything a finished race brings. Online you race for coins, challenges and wins, but not for records: the cars may be lent.
   finish() {
@@ -244,7 +245,7 @@ class App {
   draw(dt) {
     if (this.race) { this.renderer.drawRace(0, 1, this.settings.view, false); return; }
     const s = this.screens.name;
-    if (s !== "home" && s !== "garage" && s !== "online" && s !== "lobby") return;
+    if (s !== "home" && s !== "garage" && s !== "online" && s !== "lobby") { this.renderer.letGo(); return; }
     const p = this.profile, id = this.view;
     this.renderer.showGarage(id, this.trying?.paint || (owns(p, id) ? p.cars[id].paint : carById(id).paint), { ...lookOf(p), ...this.trying }, 0, s === "home" || s === "online");
     this.renderer.drawGarage(dt, s === "garage" ? -0.165 : 0.19);

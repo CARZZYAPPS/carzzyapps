@@ -26,9 +26,16 @@ export class Screens {
   }
   get p() { return this.app.profile; }
 
-  show(name, node) { this.name = name; this.el.className = "screen s-" + name; mount(this.el, node); this.el.hidden = !node; if (node) this.el.scrollTop = 0; this.app.onScreen(name); }
+  // What was on the screen fades away while the next thing fades in.
+  leave(el) {
+    if (el.hidden || !el.firstChild) return;
+    const old = el.cloneNode(false), top = el.scrollTop; old.removeAttribute("id"); old.inert = true; old.classList.add("leaving"); if (el === this.over) old.classList.add("over");
+    old.append(...el.childNodes); el.before(old); old.scrollTop = top;
+    setTimeout(() => old.remove(), 300);
+  }
+  show(name, node) { const fresh = name !== this.name; if (fresh) this.leave(this.el); this.name = name; this.el.className = "screen s-" + name; mount(this.el, node); this.el.hidden = !node; if (node && fresh) this.el.classList.add("coming"); if (node) this.el.scrollTop = 0; this.app.onScreen(name); }
   hide() { this.show("", null); }
-  open(node, cls = "") { this.closing?.(); const prev = document.activeElement; mount(this.over, h("div", { class: "sheet-bg " + cls }, node)); this.over.hidden = false; this.closing = () => { this.closing = null; this.over.hidden = true; mount(this.over); prev?.focus?.({ preventScroll: true }); }; this.over.querySelector("[data-first]")?.focus({ preventScroll: true }); }
+  open(node, cls = "") { const again = !!this.closing; this.closing?.(true); const prev = document.activeElement; mount(this.over, h("div", { class: "sheet-bg " + (again ? "again " : "") + cls }, node)); this.over.hidden = false; this.closing = (swap) => { this.closing = null; if (swap !== true) this.leave(this.over); this.over.hidden = true; mount(this.over); prev?.focus?.({ preventScroll: true }); }; this.over.querySelector("[data-first]")?.focus({ preventScroll: true }); }
   close() { this.closing?.(); }
 
   key(e) {

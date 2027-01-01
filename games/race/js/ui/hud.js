@@ -28,7 +28,7 @@ export class Hud {
     this.el = h("div", { class: "hud" },
       h("div", { class: "h-left" }, h("div", { class: "h-place" }, bit("place", "p-num"), (S.of = h("small", null, "of 6"))), h("div", { class: "h-lap" }, (S.lapWord = h("span", null, "Lap")), " ", (S.lap = h("b"))), (S.time = h("div", { class: "h-time" }))),
       h("div", { class: "h-right" }, h("div", { class: "h-row" }, h("div", { class: "h-coins" }, icon("coin"), (S.coins = h("b", null, "0"))), h("button", { type: "button", class: "h-pause", "aria-label": "Pause", on: { click: (e) => { e.currentTarget.blur(); app.pause(); } } }, icon("pause"))), S.map),
-      (S.tags = h("div", { class: "h-tags", "aria-hidden": "true" })), dial, (S.fade = h("div", { class: "h-fade" })), bit("big", "h-big"), bit("note", "h-note"), (S.warn = h("button", { type: "button", class: "h-warn", on: { click: (e) => { e.currentTarget.blur(); app.race?.reset(); } } })), (S.wheel = h("div", { class: "h-wheel", "aria-hidden": "true" }, (S.knob = h("i")))), this.buildTouch());
+      (S.tags = h("div", { class: "h-tags", "aria-hidden": "true" })), dial, bit("big", "h-big"), bit("note", "h-note"), (S.warn = h("button", { type: "button", class: "h-warn", on: { click: (e) => { e.currentTarget.blur(); app.race?.reset(); } } })), (S.wheel = h("div", { class: "h-wheel", "aria-hidden": "true" }, (S.knob = h("i")))), this.buildTouch());
     this.coach = new Coach(app, this.buttons);
     this.el.append(this.coach.el);
     S.big.setAttribute("aria-live", "polite");
@@ -111,7 +111,6 @@ export class Hud {
     const f = clamp(Math.abs(m.speed) / (m.phys.top * 1.25), 0, 1); S.arc.setAttribute("stroke-dasharray", `${(ARC * f).toFixed(1)} 999`);
     S.arc.classList.toggle("hot", m.burning || m.pad > 0.2);
     S.tankFill.style.transform = `scaleX(${m.nitro.toFixed(3)})`; S.tank.classList.toggle("full", m.nitro > 0.98); S.tank.classList.toggle("burn", m.burning);
-    const fade = this.app.renderer.fade || 0; if (L.fade !== fade) { L.fade = fade; S.fade.style.opacity = fade.toFixed(2); S.fade.style.background = this.app.renderer.fadeTo; }
     for (const [c, el] of this.tags) {
       const q = this.app.renderer.spot(c), show = q ? `translate(${q[0].toFixed(0)}px, ${q[1].toFixed(0)}px) translate(-50%, -100%)` : "";
       el.hidden = !show; if (show) { el.style.transform = show; el.style.opacity = q[2]; }
