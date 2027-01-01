@@ -8,6 +8,8 @@ import { clock, nth, num } from "./hud.js";
 import { icon } from "./icons.js";
 
 const btn = (cls, onclick, ...kids) => h("button", { type: "button", class: "btn " + cls, on: { click: onclick } }, ...kids);
+// A button that can't be used right now. why: what's missing, if the page doesn't say so already.
+const off = (b, no, why = "") => { b.disabled = !!no; b.title = no ? why : ""; return b; };
 const PARTY = 6;
 const coins = (n, cls = "") => h("span", { class: "money " + cls }, icon("coin"), num(n));
 
@@ -108,8 +110,8 @@ export class Screens {
           h("dl", { class: "facts" }, ...[["Coins", `${map.pay}x`], map.trip ? ["Trip", map.trip] : ["Laps", map.laps], [map.trip ? "Best time" : "Best lap", clock(b?.lap)], ["Medal", p.medals[map.id] ? MEDALS[p.medals[map.id] - 1].name : "None yet"], ...(medalTimes(map.id)[p.medals[map.id] || 0] ? [[`For ${MEDALS[p.medals[map.id] || 0].name.toLowerCase().replace("hyper", "Hyper")}`, clock(medalTimes(map.id)[p.medals[map.id] || 0])]] : [])].map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v)))),
           mine ? h("div", { class: "level" },
             h("div", { class: "lab" }, "Rivals"),
-            seg(DIFFICULTIES.map((q) => ({ id: q.id, name: q.id !== "hyper" ? q.name : hyper ? `Hyper ${hyperLevel(p, pick)}` : "Hyper" })), d.id, (v) => { if (v === "hyper" && !hyper) { A.sound.no(); toast(`Win on Hard here to open Hyper.`, "info", 2600); this.maps(pick); return; } p.diff = v; A.save(); this.maps(pick); }, { audio: { ui: () => A.sound.click() } }),
-            h("p", { class: "match" }, h("b", null, `Their rating ${theirs}, yours ${rating}. `), advice, d.id === "normal" ? "" : ` Winning pays ${+d.pay.toFixed(1)}x.`, d.id !== "hyper" ? "" : d.full ? " This is as fast as they get. The best car with every upgrade can beat them." : " Beat them and the next ones are faster. A big win skips levels."),
+            seg(DIFFICULTIES.map((q) => ({ id: q.id, name: q.id !== "hyper" ? q.name : hyper ? `Hyper ${hyperLevel(p, pick)}` : "Hyper", disabled: q.id === "hyper" && !hyper, title: q.id === "hyper" && !hyper ? "Win on Hard here to open Hyper" : "" })), d.id, (v) => { p.diff = v; A.save(); this.maps(pick); }, { audio: { ui: () => A.sound.click() } }),
+            h("p", { class: "match" }, h("b", null, `Their rating ${theirs}, yours ${rating}. `), advice, d.id === "normal" ? "" : ` Winning pays ${+d.pay.toFixed(1)}x.`, d.id !== "hyper" ? "" : d.full ? " This is as fast as they get. The best car with every upgrade can beat them." : " Beat them and the next ones are faster. A big win skips levels.", hyper ? "" : " Win on Hard to open Hyper."),
             btn("hot huge", () => A.startRace(map.id, d.id), "Start race")) : this.buyBox(map.price, `Buy ${map.name}`, async () => {
             if (!(await confirmModal(`Buy ${map.name}?`, `It costs ${num(map.price)} coins. You have ${num(p.coins)}.`, { ok: "Buy map" }))) return;
             if (buyMap(p, map.id)) { A.save(); A.sound.buy(); toast(`${map.name} is yours.`, "good"); this.maps(map.id); }
@@ -117,7 +119,7 @@ export class Screens {
   }
   buyBox(price, label, buy) {
     const short = price - this.p.coins, ok = short <= 0;
-    return h("div", { class: "buy" }, btn("hot huge", ok ? buy : () => { this.app.sound.no(); }, label, coins(price)), h("p", { class: "match" }, ok ? `You'll have ${num(-short)} coins left.` : `You need ${num(short)} more coins. Race to earn them.`), ok ? null : h("div", { class: "goal", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": price, "aria-valuenow": this.p.coins, "aria-label": "Coins saved up" }, h("i", { style: { width: `${(this.p.coins / price) * 100}%` } })));
+    return h("div", { class: "buy" }, off(btn("hot huge", buy, label, coins(price)), !ok), h("p", { class: "match" }, ok ? `You'll have ${num(-short)} coins left.` : `You need ${num(short)} more coins. Race to earn them.`), ok ? null : h("div", { class: "goal", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": price, "aria-valuenow": this.p.coins, "aria-label": "Coins saved up" }, h("i", { style: { width: `${(this.p.coins / price) * 100}%` } })));
   }
 
   // ---------- Garage ----------
@@ -130,7 +132,7 @@ export class Screens {
     const upgrade = (u) => {
       const lv = up[u.id], cost = upgradeCost(car, lv), can = cost != null && p.coins >= cost;
       return h("div", { class: "up" }, h("span", { class: "up-ic" }, icon(u.id)), h("div", { class: "up-text" }, h("b", null, u.name), h("small", null, u.desc), h("div", { class: "pips", role: "img", "aria-label": `Level ${lv} of ${MAX_LEVEL}` }, Array.from({ length: MAX_LEVEL }, (_, i) => h("i", { class: i < lv ? "on" : "" })))),
-        cost == null ? h("span", { class: "maxed" }, "Maxed out") : h("button", { type: "button", class: "btn small" + (can ? " hot" : " cant"), "data-keep": u.id, "aria-label": `Upgrade ${u.name} for ${num(cost)} coins`, on: { click: () => { if (!buyUpgrade(p, view, u.id)) { A.sound.no(); toast(`You need ${num(cost - p.coins)} more coins.`, "bad", 1800); return; } A.save(); A.sound.wrench(); this.garage(view); } } }, coins(cost)));
+        cost == null ? h("span", { class: "maxed" }, "Maxed out") : h("button", { type: "button", class: "btn small" + (can ? " hot" : ""), disabled: !can, title: can ? "" : `You need ${num(cost - p.coins)} more coins`, "data-keep": u.id, "aria-label": `Upgrade ${u.name} for ${num(cost)} coins`, on: { click: () => { if (!buyUpgrade(p, view, u.id)) return; A.save(); A.sound.wrench(); this.garage(view); } } }, coins(cost)));
     };
     this.show("garage", h("div", { class: "page" }, this.top("Garage"),
       h("div", { class: "g-stage", "aria-hidden": "true" }),
@@ -165,7 +167,7 @@ export class Screens {
     if (T) {
       const low = p.level < (T.level || 0), short = T.price - p.coins;
       buy = h("div", { class: "try" }, h("b", null, T.name), T.gift ? h("p", { class: "match" }, `${T.gift}.`) : low ? h("p", { class: "match" }, icon("lock"), ` Opens at level ${T.level}. You're at level ${p.level}.`)
-        : btn(short > 0 ? "cant" : "hot", () => { if (!buyStyle(p, kind, T.id)) { A.sound.no(); toast(`You need ${num(short)} more coins.`, "bad", 1800); return; } wear(T.id); A.sound.buy(); toast(`${T.name} is yours, for every car.`, "good"); if (kind === "flame") A.renderer.burn = 2.6; this.garage(view); }, "Buy", coins(T.price)));
+        : off(btn("hot", () => { if (!buyStyle(p, kind, T.id)) return; wear(T.id); A.sound.buy(); toast(`${T.name} is yours, for every car.`, "good"); if (kind === "flame") A.renderer.burn = 2.6; this.garage(view); }, "Buy", coins(T.price)), short > 0, `You need ${num(short)} more coins`));
     }
     return [h("h3", null, title), h("div", { class: "paints" }, list.map((x) => { const has = hasStyle(p, kind, x.id); return h("button", { type: "button", class: `${T ? (T === x ? "on" : "") : on === x.id ? "on" : ""} ${has ? "" : "not"}`, style: { background: look(x) }, "aria-label": x.name + (has ? "" : ", not bought yet"), "aria-pressed": String(on === x.id), title: x.name, "data-keep": kind + x.id, on: { click: () => pick(x) } }, has ? null : icon("lock")); })), buy];
   }
@@ -182,15 +184,18 @@ export class Screens {
       if (got === true) { A.sound.lap(); if (this.name === "online") this.lobby(); else P.leave(); return; }
       if (this.name !== "online") return;
       for (const b of this.el.querySelectorAll(".on-box .btn")) b.disabled = false;
+      check();
       A.sound.no();
       say.textContent = { none: "No room has that code. Check it with the host.", full: `That room is full. ${PARTY} can race at once.`, removed: "The host took you out of that room." }[got] || "Couldn't connect. Check your internet and try again.";
     };
     const enter = () => { const v = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (v.length !== 5) { say.textContent = "A code has 5 letters and numbers."; code.focus(); return; } go(v, "Looking for that room"); };
+    const join = btn("huge", enter, "Join"), check = () => off(join, code.value.replace(/[^a-z0-9]/gi, "").length !== 5, "A code has 5 letters and numbers"); check();
+    code.addEventListener("input", check);
     code.addEventListener("keydown", (e) => { if (e.key === "Enter") enter(); });
     this.show("online", h("div", { class: "page" }, this.top("Race friends"), h("section", { class: "panel on-box", "aria-label": "Race friends" },
       h("p", null, `Up to ${PARTY} people on one track. The host picks the map, and computer drivers can fill the empty places.`),
       btn("hot huge", () => go("create", "Making a room"), "Make a room"),
-      h("div", { class: "code-row" }, code, btn("huge", enter, "Join")),
+      h("div", { class: "code-row" }, code, join),
       btn("huge", () => go("quick", "Looking for a race"), "Find anyone to race"), say, this.app.signedIn ? null : h("p", { class: "match" }, "You'll be called Guest and a number. Sign in to race under your username."))));
     return { join: (v) => { code.value = v; go(v, "Looking for that room"); } };
   }
@@ -215,9 +220,9 @@ export class Screens {
             row("Computer", [{ id: "off", name: "Off" }, ...DIFFICULTIES.slice(0, 3).map((q) => ({ id: q.id, name: q.name }))], S.bots ? S.diff : "off", (v) => P.set(v === "off" ? { bots: false } : { bots: true, diff: v }), S.bots ? `${diffById(S.diff).name} drivers` : "No computer drivers"),
             host ? row("Who can join", [{ id: false, name: "With code" }, { id: true, name: "Anyone" }], R.open, (v) => R.setOpen(v)) : null),
           racing ? h("p", { class: "match", role: "status" }, "A race is on. You're in the next one.") : host ? h("p", { class: "match", role: "status" }, others.length ? `${ready} of ${others.length} ready` : "Share the code, or start against the computer.") : h("p", { class: "match", role: "status" }, me?.ready ? "Waiting for the host to start." : "Tell the host when you're ready."),
-          h("div", { class: "pair l-go" }, host ? btn("hot huge", () => { A.sound.click(); if (R.racing) { A.sound.no(); toast("The last race isn't over yet.", "info", 1800); return; } P.begin(); }, "Start race") : btn(me?.ready ? "huge" : "hot huge", () => { A.sound.click(); A.sound.wake(); R.setReady(!me?.ready); }, me?.ready ? "Not ready" : "I'm ready"), btn("huge", () => { A.sound.click(); this.garage(); }, icon("car"), "Garage"))),
+          h("div", { class: "pair l-go" }, host ? off(btn("hot huge", () => { A.sound.click(); P.begin(); }, "Start race"), R.racing, "The last race isn't over yet") : btn(me?.ready ? "huge" : "hot huge", () => { A.sound.click(); A.sound.wake(); R.setReady(!me?.ready); }, me?.ready ? "Not ready" : "I'm ready"), btn("huge", () => { A.sound.click(); this.garage(); }, icon("car"), "Garage"))),
         h("section", { class: "l-maps", "aria-label": "Map" }, h("div", { class: "day-top" }, h("h2", null, map.name), h("span", null, host ? "Pick a map for everyone" : "The host picks the map")),
-          h("div", { class: "maps" }, MAPS.map((m) => { const has = hasMap(this.p, m.id); return h("button", { type: "button", class: `map ${m.id === S.map ? "on" : ""} ${host && !has ? "locked" : ""}`, disabled: !host, "aria-pressed": String(m.id === S.map), "data-keep": "map" + m.id, on: { click: () => { if (!has) { A.sound.no(); toast(`You don't have ${m.name} yet.`, "bad", 1800); return; } A.sound.click(); pick("map", m.id); } } }, h("img", { src: `/games/race/img/${m.id}.jpg?v=3`, alt: "" }), h("span", { class: "map-name" }, m.name), m.id === S.map ? h("span", { class: "map-tag" }, icon("check"), "Picked") : host && !has ? h("span", { class: "map-tag" }, icon("lock")) : null); }))))));
+          h("div", { class: "maps" }, MAPS.map((m) => { const has = hasMap(this.p, m.id); return h("button", { type: "button", class: `map ${m.id === S.map ? "on" : ""} ${host && !has ? "locked" : ""}`, disabled: !host || !has, "aria-pressed": String(m.id === S.map), "data-keep": "map" + m.id, on: { click: () => { A.sound.click(); pick("map", m.id); } } }, h("img", { src: `/games/race/img/${m.id}.jpg?v=3`, alt: "" }), h("span", { class: "map-name" }, m.name), m.id === S.map ? h("span", { class: "map-tag" }, icon("check"), "Picked") : host && !has ? h("span", { class: "map-tag" }, icon("lock")) : null); }))))));
     this.el.scrollTop = scroll;
     if (focus) this.el.querySelector(`[data-keep="${focus}"]`)?.focus({ preventScroll: true });
   }
@@ -236,17 +241,18 @@ export class Screens {
       mount(list, ...rs.map((r, i) => h("li", { class: r.me ? "me" : "" }, h("b", null, i + 1), h("span", null, r.me ? "You" : r.name, h("small", null, carById(r.carId).name)), h("span", { class: "t" }, net && !r.c.finished ? (r.c.human ? "Racing" : "") : i ? "+" + (r.time - rs[0].time).toFixed(2) : clock(first)))));
     };
     fill();
-    const again = net ? btn("hot huge", () => { if (P.room?.isHost && !P.allHome) { A.sound.no(); return; } A.sound.click(); P.back(); }, P.room ? "Back to the room" : "Race friends") : btn("hot huge", () => A.startRace(mapId, hyper ? "hyper" : diffId), hyper ? `Race Hyper ${hyper}` : "Race again");
+    const again = net ? btn("hot huge", () => { A.sound.click(); P.back(); }, P.room ? "Back to the room" : "Race friends") : btn("hot huge", () => A.startRace(mapId, hyper ? "hyper" : diffId), hyper ? `Race Hyper ${hyper}` : "Race again");
     again.dataset.first = "";
     // online the list goes on changing until everybody's home; the host stays, because his game drives the computer's cars
-    this.netList = net ? () => { if (!list.isConnected) return; fill(); const s = P.left, stay = P.room?.isHost && s != null; again.classList.toggle("cant", !!stay); again.classList.toggle("hot", !stay); again.textContent = P.room ? "Back to the room" : "Race friends"; wait.textContent = s == null ? "" : stay ? `The others have ${s} seconds left` : `Others are still racing`; } : null;
-    if (net) { this.netList(); const tick = setInterval(() => { if (!list.isConnected) clearInterval(tick); else this.netList?.(); }, 500); }
+    this.netList = net ? () => { if (!list.isConnected) return; fill(); const s = P.left, stay = P.room?.isHost && s != null; if (again.disabled && !stay && (!document.activeElement || document.activeElement === document.body)) setTimeout(() => again.focus({ preventScroll: true })); off(again, stay); again.textContent = P.room ? "Back to the room" : "Race friends"; wait.textContent = s == null ? "" : stay ? `The others have ${s} seconds left` : `Others are still racing`; } : null;
+    if (net) { const tick = setInterval(() => { if (!list.isConnected) clearInterval(tick); else this.netList?.(); }, 500); }
     this.show("results", h("div", { class: "page" }, h("div", { class: "res" },
       h("header", { class: "res-head" }, h("h1", null, place === 1 ? "You won!" : `${nth(place)} place`), h("p", null, net ? `${map.name}, online` : `${map.name}, ${race.diff.id === "hyper" ? race.diff.name : race.diff.name.toLowerCase()}`)),
       h("section", { class: "panel res-coins", "aria-label": "Coins earned" }, ...news, ...rows, h("div", { class: "line total" }, h("span", null, "Earned"), h("span", { class: "money big" }, icon("coin"), total)), h("p", { class: "match" }, `You now have ${num(p.coins)} coins.`), this.levelBar(), next),
       h("section", { class: "panel res-list", "aria-label": "Results" }, list,
         h("dl", { class: "facts" }, h("div", null, h("dt", null, map.trip ? "Your time" : "Best lap"), h("dd", null, clock(lap), fresh.lap && race.lapTimes.length ? h("em", null, "Record") : null)), h("div", null, h("dt", null, "Coins picked up"), h("dd", null, race.pickedCount))), wait),
       h("div", { class: "res-btns" + (net ? " net" : "") }, again, net ? null : btn("huge", () => { A.sound.click(); A.leaveRace(); this.garage(); }, icon("car"), "Garage"), btn("huge", () => { A.sound.click(); A.leaveRace(); if (P.room) P.leave(); if (net) this.home(); else this.maps(mapId); }, net ? "Leave" : "Maps")))));
+    this.netList?.();
     again.focus({ preventScroll: true });
     if (level) setTimeout(() => { if (total.isConnected) A.sound.level(); }, 950);
     // count up

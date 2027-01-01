@@ -52,7 +52,6 @@ body:has(#uc-gate:not([hidden])) #race-app { visibility: hidden; }
 #race-app .btn.huge { min-height: 56px; font-family: var(--head); font-style: italic; font-weight: 700 !important; font-size: 25px; line-height: 1; }
 .btn.wide { width: 100%; }
 .btn.small { min-height: 40px; padding: 6px 12px; min-width: 92px; }
-.btn.cant { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--dim); }
 .facts { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 0; }
 .facts dt { color: var(--dim); font-size: 14px; }
 .facts dd { margin: 0; font-family: var(--head); font-weight: 700; font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -384,7 +383,7 @@ html[data-device="touch"] .h-dial { right: 50%; transform: translateX(50%) scale
 .code-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .code-in { width: 100%; min-height: 56px; border: 2px solid #414a57; border-radius: 4px; background: #0d1014; color: var(--ink); font-family: var(--head); font-weight: 800; font-size: 28px; letter-spacing: 0.16em; text-align: center; text-transform: uppercase; }
 .code-in:focus { border-color: var(--hot2); outline: none; } .code-in::placeholder { color: #57616e; }
-.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:disabled { opacity: 0.45; filter: saturate(0.35); cursor: not-allowed; } .seg button:disabled { opacity: 0.4; cursor: not-allowed; }
 .s-lobby { background: var(--bg); }
 .lobby { width: 100%; max-width: 1500px; margin: 0 auto; display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 18px; align-items: start; }
 .l-side { display: grid; gap: 14px; }
