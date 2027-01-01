@@ -1,6 +1,6 @@
 // A race with other people: who's in it, starting together, and telling each other what happens on the road.
-// Everybody drives their own car and the host's game drives the computer's. The host picks the map and says when it starts, when a
-// plane leaves and when it's over. All races run by the host's clock.
+// Everybody drives their own car and the host's game drives the computer's. The host picks the map and says when it starts and
+// when it's over. All races run by the host's clock.
 import { MAPS, MAX_LEVEL, CARS, RIVALS, carById, diffById, mapById, paintById, statsOf } from "./engine/data.js";
 import { DT } from "./engine/physics.js";
 import { lookOf, myStats } from "./engine/profile.js";
@@ -136,7 +136,6 @@ export class Party {
   tell(r) {
     const R = this.room;
     if (!r.online || !R || r.phase === "countdown") return;
-    for (const e of r.events) if (e.type === "leave" && R.isHost && !e.sent) { e.sent = true; R.send({ t: "leave", n: r.online.n, leg: e.leg.i, plan: e.plan }); }
     for (const c of r.cars) if (c.finished && !c.net && !this.told.has(c.id)) { this.told.add(c.id); R.send({ t: "fin", n: r.online.n, id: c.id, time: c.time }); this.home(); }
     this.watch(r);
     const now = performance.now(), gap = R.slow ? 160 : 45;
@@ -161,9 +160,6 @@ export class Party {
     const owner = (id) => (host ? r.online.seats[id]?.uid === from : id !== r.online.mine);
     if (m.t === "s" && Array.isArray(m.c)) {
       for (const a of m.c.slice(0, RACERS)) { const q = unpack(a), c = q && r.cars[a[0]]; if (!c?.net || !owner(a[0])) continue; r.heard(a[0], q, q.at); c.raw = a; }
-    } else if (m.t === "leave" && !host && r.legs[m.leg]?.ride && Array.isArray(m.plan)) {
-      const plan = m.plan.filter((q) => Array.isArray(q) && r.cars[q[0]] && Number.isFinite(q[1]));
-      if (plan.length) r.leave(r.legs[m.leg], plan);
     } else if (m.t === "fin" && owner(m.id) && Number.isFinite(m.time) && r.cars[m.id]?.net) {
       r.finished(m.id, Math.max(20, m.time));
       if (host) R.send(m, from);

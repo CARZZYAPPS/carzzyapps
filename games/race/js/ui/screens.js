@@ -43,17 +43,24 @@ export class Screens {
   home() {
     const p = this.p, car = carById(p.car), A = this.app, go = (fn) => () => { A.sound.click(); fn(); };
     A.view = p.car;
-    this.show("home", h("div", { class: "home" }, this.top(),
-      h("div", { class: "home-main" },
-        h("h1", { class: "logo" }, "Hyper", h("span", null, "Race")),
-        h("div", { class: "curb", "aria-hidden": "true" }),
-        p.races ? this.levelBar() : h("p", { class: "lead" }, "Pick up coins as you race, then spend them on faster cars, upgrades and new maps."),
-        h("div", { class: "home-btns" }, h("div", { class: "firsts" }, btn("hot huge", go(() => this.maps()), "Race"), btn("huge", go(() => this.online()), icon("people"), "Race friends")), h("div", { class: "pair" }, btn("", go(() => this.garage()), icon("car"), "Garage"), btn("", go(() => this.goals()), icon("medal"), "Goals")), h("div", { class: "pair" }, btn("", go(() => this.settings()), icon("gear"), "Settings"), btn("", go(() => this.howTo()), icon("help"), "How to play"))),
-        h("dl", { class: "facts" }, ...[["Car", car.name], ["Rating", ratingOf(myStats(p))], ["Races", num(p.races)], ["Wins", num(p.wins)]].map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v)))),
-        ALL_FREE ? h("p", { class: "match" }, "All cars and maps are free to use while the game is being tested.") : null,
-        this.saveNote()),
-      h("section", { class: "panel day-box", "aria-label": "Today's challenges" }, this.dayList())));
+    const map = mapById(p.map), D = this.app.day, left = D.tasks.filter((t) => !t.done).length, hot = D.tasks.find((t) => !t.done), up = this.suggestUp();
+    const card = (cls, name, note, pic, fn) => h("button", { type: "button", class: `card ${cls}`, on: { click: go(fn) } }, h("span", { class: "card-in" }, pic, h("span", { class: "card-words" }, h("b", null, name), h("small", null, note))));
+    this.show("home", h("div", { class: "home" },
+      h("header", { class: "home-top" },
+        h("div", { class: "brand" }, h("h1", { class: "logo" }, "Hyper", h("span", null, "Race")), h("div", { class: "curb", "aria-hidden": "true" })),
+        h("div", { class: "me-box" }, this.levelBar(), h("div", { class: "wallet", "aria-label": `${num(p.coins)} coins` }, coins(p.coins)))),
+      h("div", { class: "home-low" },
+        p.races ? null : h("p", { class: "lead" }, "Pick up coins as you race, then spend them on faster cars, upgrades and new maps."),
+        h("nav", { class: "cards", "aria-label": "Main menu" },
+          card("c-race", "Race", `${map.name}, ${diffFor(p, map.id).name}`, h("img", { src: `/games/race/img/${map.id}.jpg?v=2`, alt: "" }), () => this.maps()),
+          card("", "Race friends", "Online, up to 6", icon("people"), () => this.online()),
+          card(up ? "c-new" : "", "Garage", up ? "Upgrade ready" : `${car.name}, rating ${ratingOf(myStats(p))}`, icon("car"), () => this.garage()),
+          card("", "Goals", left ? `${taskText(hot)}` : "Today's are all done", icon("medal"), () => this.goals())),
+        h("footer", { class: "home-foot" }, btn("plain", go(() => this.settings()), icon("gear"), "Settings"), btn("plain", go(() => this.howTo()), icon("help"), "How to play"),
+          h("div", { class: "home-notes" }, ALL_FREE ? h("p", { class: "match" }, "All cars and maps are free to use while the game is being tested.") : null, this.saveNote())))));
   }
+  // Whether the next upgrade for the car can be bought.
+  suggestUp() { const p = this.p, c = p.cars[p.car]; return !!c && UPGRADES.some((u) => (c.up[u.id] || 0) < MAX_LEVEL && upgradeCost(carById(p.car), c.up[u.id] || 0) <= p.coins); }
   // ---------- Things to go for ----------
   levelBar() {
     const p = this.p, a = coinsFor(p.level), b = coinsFor(p.level + 1), k = Math.max(0, Math.min(1, (p.earned - a) / (b - a)));
@@ -295,6 +302,6 @@ export class Screens {
     this.open(h("div", { class: "panel sheet wide", role: "dialog", "aria-modal": "true", "aria-label": "How to play" }, h("h2", null, "How to play"),
       touch ? h("div", { class: "keys" }, row("Steer", "The car speeds up by itself. In the settings you can switch to sliding your thumb or tilting your phone."), row("Drift", "Hold it in a corner"), row("Nitro", "Hold for a burst of speed"), row("Brake", "Slow down, or back up"))
         : h("div", { class: "keys" }, row(k("W", "A", "S", "D"), "Drive (the arrow keys work too)"), row(k("Shift"), "Drift: hold it in a corner"), row(k("Space"), "Nitro (E works too)"), row(k("C"), "Change the camera"), row(k("Q"), "Look back"), row(k("R"), "Back on the road"), row(k("P"), "Pause"), row(k("M"), "Mute"), row(k("U"), "Full screen"), row(k("Mouse"), "Steers when you move it"), row(k("Left button"), "Drift"), row(k("Right button"), "Nitro"), row(k("Middle button"), "Brake")),
-      h("ul", null, h("li", null, h("b", null, "Coins"), " are on the road. The big ones are worth five. You also get coins for finishing and for drifting."), h("li", null, h("b", null, "Drifting"), " takes corners tighter and fills your nitro."), h("li", null, h("b", null, "Blue arrows"), " on the road give you a boost. Driving close behind someone helps too."), h("li", null, h("b", null, "Ramps"), " send you flying, and there are coins in the air behind them."), h("li", null, h("b", null, "Rating"), " says how fast a car is. Compare yours with your rivals' before a race."), h("li", null, h("b", null, "New maps"), " pay more, and their rivals are faster."), h("li", null, h("b", null, "Flights"), " take everyone along. Get there first for a full tank of nitro."), h("li", null, h("b", null, "Friends"), " can race you online: make a room and send them the link.")), done), "tall");
+      h("ul", null, h("li", null, h("b", null, "Coins"), " are on the road. The big ones are worth five. You also get coins for finishing and for drifting."), h("li", null, h("b", null, "Drifting"), " takes corners tighter and fills your nitro."), h("li", null, h("b", null, "Blue arrows"), " on the road give you a boost. Driving close behind someone helps too."), h("li", null, h("b", null, "Ramps"), " send you flying, and there are coins in the air behind them."), h("li", null, h("b", null, "Rating"), " says how fast a car is. Compare yours with your rivals' before a race."), h("li", null, h("b", null, "New maps"), " pay more, and their rivals are faster."), h("li", null, h("b", null, "Flights"), " keep the gaps: get in two seconds ahead and you're let out two seconds ahead. The first one in gets a full tank of nitro."), h("li", null, h("b", null, "Friends"), " can race you online: make a room and send them the link.")), done), "tall");
   }
 }

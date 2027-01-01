@@ -109,14 +109,13 @@ export class Hud {
   message(text, cls = "", ms = 0) { const b = this.$.big; b.textContent = text; b.className = "h-big " + cls; clearTimeout(this.bigT); if (text) { void b.offsetWidth; b.classList.add("in"); } if (ms) this.bigT = setTimeout(() => { b.textContent = ""; b.className = "h-big"; }, ms); }
   note(text, ms = 1500) { const n = this.$.note; n.textContent = text; n.classList.remove("in"); clearTimeout(this.noteT); if (!text) return; void n.offsetWidth; n.classList.add("in"); this.noteT = setTimeout(() => { n.textContent = ""; n.classList.remove("in"); }, ms); }
 
-  // Who's aboard while a ride waits: a dot for everyone, in their color once they're in.
-  aboard(leg) {
-    const el = this.$.aboard, R = this.race, key = leg ? leg.aboard.map((c) => c.id).join() : "";
+  // While a ride's door is open: a dot in his color for everyone who made it, and how long it stays open.
+  aboard(F) {
+    const el = this.$.aboard, left = F ? Math.max(1, Math.ceil(F.leg.ride.hold - F.off)) : 0, n = F?.aboard.length, key = F ? `${n} ${left}` : "";
     if (this.last.aboard === key) return;
     this.last.aboard = key;
-    if (!leg) { mount(el); return; }
-    const out = R.missing(leg), n = out.length;
-    mount(el, h("div", { class: "a-dots", "aria-hidden": "true" }, [...leg.aboard, ...out].map((c, i) => h("i", i < leg.aboard.length ? { style: { background: paintById(c.paint).color }, class: "in" } : null))), h("span", null, n === 0 ? "Everyone's aboard" : n === 1 ? `Waiting for ${out[0].name}` : `Waiting for ${n} more`));
+    if (!F) { mount(el); return; }
+    mount(el, h("div", { class: "a-dots", "aria-hidden": "true" }, this.race.cars.map((_, i) => h("i", F.aboard[i] ? { style: { background: paintById(F.aboard[i].c.paint).color }, class: "in" } : null))), h("span", null, n === this.race.cars.length ? "Everyone made it" : `Door closes in ${left}`));
   }
 
   // how: the controls being held
@@ -134,9 +133,9 @@ export class Hud {
       const q = m.ride || c.ride ? null : this.app.renderer.spot(c), show = q ? `translate(${q[0].toFixed(0)}px, ${q[1].toFixed(0)}px) translate(-50%, -100%)` : "";
       el.hidden = !show; if (show) { el.style.transform = show; el.style.opacity = q[2]; }
     }
-    const touch = this.app.input.device === "touch", leg = m.ride && R.legs[m.leg];
-    if (leg && leg.off == null && m.ride.in > 0.9) this.aboard(leg);
-    const skip = leg && !R.online && m.ride.in > 1 && (leg.off ?? 0) < leg.ride.time - 2.6 ? { touch: "Skip", mouse: "Skip (right click)", pad: "Skip (A)", keys: "Skip (Space)" }[this.app.input.device] : "";
+    const touch = this.app.input.device === "touch", F = m.ride?.flight;
+    if (F && !F.left && m.ride.in > 0.9) this.aboard(F);
+    const skip = F && !R.online && m.ride.in > 1 && F.off < m.ride.out - 2.6 ? { touch: "Skip", mouse: "Skip (right click)", pad: "Skip (A)", keys: "Skip (Space)" }[this.app.input.device] : "";
     if (L.skip !== skip) { L.skip = skip; S.skip.hidden = !skip; S.skip.textContent = skip; }
     S.knob.style.transform = `translateX(${(how.steer * 50).toFixed(1)}px)`;
     set("warn", R.phase !== "racing" || m.ride || m.fall ? "" : R.wrong > 0.8 ? "Wrong way" : R.stuck > 2.5 && R.t > 4 ? (touch ? "Stuck? Tap here to get back on the road" : "Stuck? Press R or click here") : "");

@@ -69,8 +69,8 @@ export class Sound {
     if (near) this.runEngine(this.other, near, 0.1 * k * (1 - nd / 60) ** 1.6, ((near.x - m.x) * -Math.cos(m.yaw) + (near.z - m.z) * Math.sin(m.yaw)) / 9); else this.other.g.gain.setTargetAtTime(0, t, 0.1);
     const v = Math.abs(m.speed), slip = m.ground ? clamp((Math.abs(m.slide) - 0.1) * 3.4, 0, 1) * clamp(v / 18, 0, 1) : 0, soft = race.track.map.id === "frost";
     if (m.ride) {       // jet or rocket engines
-      const leg = race.legs[m.leg], on = clamp(m.ride.in / 1.2, 0, 1), T = thrust(leg) * on, rocket = leg.kind === "rocket" && leg.off < leg.ride.cut ? 1 : 0, open = leg.off > leg.ride.time - 2.2 ? 1 : 0;
-      this.runEngine(this.mine, m, leg.off == null ? 0.05 : 0);
+      const F = m.ride.flight, leg = F.leg, on = clamp(m.ride.in / 1.2, 0, 1), T = thrust(F) * on, rocket = leg.kind === "rocket" && F.off < leg.ride.cut ? 1 : 0, open = F.off > F.aboard[0].out - 2.2 ? 1 : 0;
+      this.runEngine(this.mine, m, m.ride.in < 3 ? 0.05 : 0);
       set("wind", 0.05 * T + 0.34 * open, open ? 850 : 600); set("tires", 0);
       set("dirt", (0.3 + 0.7 * rocket) * T, 170 + 150 * T); set("rumble", (0.7 + 1.5 * rocket) * T * T, 70 + 60 * T);
       set("nitro", leg.kind === "plane" ? 0.16 * T : 0.14 * T, leg.kind === "plane" ? 900 + 1700 * T : 620); set("crackle", rocket * T * T * (0.35 + 0.5 * Math.random()), 380);

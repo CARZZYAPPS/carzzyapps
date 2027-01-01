@@ -34,6 +34,7 @@ const paint = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughne
 
 export function makeCraft(kind) {
   const node = new THREE.Group(), deck = RIDES[kind].deck, list = [], solid = (g, c) => list.push(tint(g, c)), flames = [];
+  const wheels = [], fans = [], blinks = [];
   const boosts = [];       // the rocket's boosters, which come off on the way up
   const flame = (x, y, z, r, len, back, on = node) => {
     const f = new THREE.Group();
@@ -53,12 +54,13 @@ export function makeCraft(kind) {
     solid(loft([[-5.8, 9.4, 5.5, 2.3, 2.8], [-18, 10.1, 3.9, 1.8], [-34, 11, 0.9, 0.7]], { n: 24 }), (x, y) => (y < 8.6 ? "#8e9aa6" : "#f1f4f6"));
     for (const s of [1, -1]) {
       solid(wing([[s * 2, 17], [s * 33, 5], [s * 33, 1.5], [s * 2, 6]], 0.8, 11), "#dfe4e8"); solid(wing([[s * 0.4, -25], [s * 11, -31], [s * 11, -34], [s * 0.4, -32]], 0.4, 21.4), "#dfe4e8");
-      for (const x of [12, 22]) { solid(cyl(1.75, 1.4, 6.5, 20, { p: [s * x, 9.4, 13.5 - x * 0.35], r: [Math.PI / 2, 0, 0] }), "#12a7a0"); solid(cyl(1.4, 1.4, 0.1, 20, { p: [s * x, 9.4, 16.8 - x * 0.35], r: [Math.PI / 2, 0, 0] }), "#14181d"); solid(box(0.5, 1.6, 3, { p: [s * x, 10.8, 12 - x * 0.35] }), "#dfe4e8"); }
+      for (const x of [12, 22]) { solid(cyl(1.75, 1.4, 6.5, 20, { p: [s * x, 9.4, 13.5 - x * 0.35], r: [Math.PI / 2, 0, 0] }), "#12a7a0"); { const f = new THREE.Mesh(new THREE.CircleGeometry(1.45, 28), new THREE.MeshStandardMaterial({ map: fanFace(), roughness: 0.6 })); f.position.set(s * x, 9.4, 16.86 - x * 0.35); node.add(f); fans.push(f); } solid(box(0.5, 1.6, 3, { p: [s * x, 10.8, 12 - x * 0.35] }), "#dfe4e8"); }
       solid(softBox(1.8, 2.2, 13, 0.5, { p: [s * 6.1, 2.1, 8] }), "#8e9aa6");
-      for (const z of [3, 6, 10, 13]) solid(cyl(0.75, 0.75, 0.7, 14, { p: [s * 6.2, 0.75, z], r: [0, 0, Math.PI / 2] }), "#17191d");
+      for (const z of [3, 6, 10, 13]) wheels.push(tint(cyl(0.75, 0.75, 0.7, 14, { p: [s * 6.2, 0.75, z], r: [0, 0, Math.PI / 2] }), "#17191d"), tint(box(0.3, 1.1, 0.3, { p: [s * 6.2, 1.5, z] }), "#aeb7c1"));
+      for (const [x, y, z, color, at] of [[s * 32.6, 11.6, 3.2, s > 0 ? "#ff2a2a" : "#2aff6a", -1], [s * 32.6, 11.6, 1.2, "#ffffff", 0]]) { const b = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); b.position.set(x, y, z); b.scale.setScalar(at < 0 ? 2 : 5); node.add(b); if (at >= 0) blinks.push(b); }
       sign("HYPER CARGO", 20, 2.6, "#f1f4f6", "#1d2733", (m) => { m.position.set(s * 5.96, 7.6, 10); m.rotation.y = (s * Math.PI) / 2; });
     }
-    solid(cyl(0.6, 0.6, 0.6, 12, { p: [0, 0.6, 31], r: [0, 0, Math.PI / 2] }), "#17191d");
+    wheels.push(tint(cyl(0.6, 0.6, 0.6, 12, { p: [0, 0.6, 31], r: [0, 0, Math.PI / 2] }), "#17191d"), tint(box(0.25, 1.8, 0.25, { p: [0, 1.5, 31] }), "#aeb7c1"));
     solid(fin([[-17, 11], [-27, 21.8], [-33.5, 21.8], [-31.5, 11]], 0.7, 0), "#12a7a0");
     inside(34, 10.6);
   } else if (kind === "rocket") {
@@ -92,17 +94,33 @@ export function makeCraft(kind) {
   }
   const hull = new THREE.Mesh(join(list), paint()); hull.castShadow = hull.receiveShadow = true;
   node.add(hull, new THREE.Mesh(join(lamps), new THREE.MeshBasicMaterial({ vertexColors: true })));
+  const gear = wheels.length ? new THREE.Mesh(join(wheels), paint()) : null;
+  if (gear) { gear.castShadow = true; node.add(gear); }
   // the ramp cars drive in on, which folds up
   const door = new THREE.Group(), len = Math.hypot(12, deck), slope = Math.atan2(deck, 12), plate = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.24, len).translate(0, -0.12, -len / 2), new THREE.MeshStandardMaterial({ map: turned(rampPaint("#4c5560", "#ffd02e")), roughness: 0.7 }));
   door.position.set(0, deck + 0.02, -6); door.add(plate); door.rotation.x = -slope; plate.castShadow = plate.receiveShadow = true;
   node.add(door);
   return {
     node, kind, deck,
+    // wheels: 0 down, 1 folded away
+    gear: (k) => { if (gear) { gear.position.y = 2.6 * k; gear.scale.y = 1 - 0.6 * k; gear.visible = k < 0.99; } },
+    // engines turning at `v` (0 to 1), and the lights at the wingtips
+    run: (v, time, dt) => { for (const f of fans) f.rotation.z -= v * dt * 34; for (const b of blinks) b.visible = time % 1.1 < 0.07 || (time % 1.1 > 0.16 && time % 1.1 < 0.22); },
     // seconds since the boosters let go (below 0: still on)
     split: (t) => { for (const { b, s } of boosts) { const k = Math.max(0, t); b.position.set(s * (17.7 + 11 * k), -14 * k * k, 7); b.rotation.z = -s * 0.42 * k * k; b.children[1].visible &&= t < 0; } },
     door: (k) => { door.rotation.x = -slope + k * (Math.PI / 2 + slope - 0.02); },      // 0: down, 1: shut
     fire: (k) => { for (const f of flames) { f.visible = k > 0.02; f.scale.set(1, k * (0.85 + Math.random() * 0.3), 1); } },
   };
+}
+
+let fan = null;
+// The front of a jet engine: blades around a spinner with its swirl.
+function fanFace() {
+  return (fan ||= texture(256, 256, (g, W) => {
+    const c = W / 2; g.fillStyle = "#0c0f13"; g.fillRect(0, 0, W, W); g.translate(c, c);
+    for (let i = 0; i < 22; i++) { g.rotate((Math.PI * 2) / 22); g.fillStyle = i % 2 ? "#59636e" : "#47505a"; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(c * 0.5, -c * 0.06, c * 0.97, -c * 0.2); g.lineTo(c * 0.97, c * 0.02); g.quadraticCurveTo(c * 0.5, c * 0.07, 0, 0); g.fill(); }
+    g.fillStyle = "#20262d"; g.beginPath(); g.arc(0, 0, c * 0.3, 0, 7); g.fill(); g.strokeStyle = "#f4f6f8"; g.lineWidth = 9; g.beginPath(); for (let i = 0; i < 40; i++) { const a = i * 0.16, q = i * 0.9; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.stroke();
+  }));
 }
 
 // The other way up, for the top of a box.

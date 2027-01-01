@@ -28,8 +28,8 @@ export const MEDALS = [
   { name: "Bronze", color: "#c98a4b", prize: 250 }, { name: "Silver", color: "#c3ccd6", prize: 500 }, { name: "Gold", color: "#ffc72e", prize: 1000 }, { name: "Hyper", color: "#59c8ff", prize: 2500 },
 ];
 const TIMES = {
-  speedway: [19.6, 18, 16.6, 15.9], palm: [32, 29.5, 27.4, 25.9], pine: [37.5, 35, 32.5, 30.7], canyon: [40, 37, 33.9, 32], airport: [73, 67.5, 62.5, 59.2],
-  neon: [39.5, 36.5, 33.4, 31.7], frost: [43.7, 40.5, 37.2, 36], cape: [101, 95, 88, 82.8], star: [59, 53, 48.3, 45.9],
+  speedway: [19.6, 18, 16.6, 15.9], palm: [32, 29.5, 27.4, 25.9], pine: [37.5, 35, 32.5, 30.7], canyon: [40, 37, 33.9, 32], airport: [73, 68, 63.3, 60.7],
+  neon: [39.5, 36.5, 33.4, 31.7], frost: [43.7, 40.5, 37.2, 36], cape: [101, 95.5, 89, 86], star: [59, 53, 48.3, 45.9],
 };
 export const medalTimes = (mapId) => TIMES[mapId];
 export const medalOf = (mapId, time) => (time == null ? 0 : TIMES[mapId].filter((t) => time <= t).length);      // how many of the four

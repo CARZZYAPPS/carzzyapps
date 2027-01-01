@@ -172,13 +172,14 @@ export const MAPS = [
 ];
 export const mapById = (id) => MAPS.find((m) => m.id === id) || MAPS[0];
 
-// What carries everyone from one place to the next. time: seconds. cut: when the picture goes over to the next place.
+// What carries everyone from one place to the next. hold: how long the door stays open once the first one's in. time: seconds from
+// getting in to being let out, the same for everyone. cut: when the picture goes over to the next place.
 // drop: how high above the road you're let out, speed: going how fast, fall: the fastest you come down until you land.
 // deck: how high the floor is that you jump onto.
 export const RIDES = {
-  plane: { time: 12, cut: 8, drop: 46, speed: 36, fall: 12, deck: 2.2, rows: [17, 10.8, 4.6] },
-  rocket: { time: 15.4, cut: 11.4, drop: 34, speed: 38, fall: 9, deck: 3, rows: [12.6, 6.8, 1] },
-  ship: { time: 11.5, cut: 7.5, drop: 58, speed: 44, fall: 14, deck: 2.2, rows: [15.6, 9.5, 3.4] },
+  plane: { hold: 3.6, time: 27, cut: 20.6, drop: 46, speed: 36, fall: 12, deck: 2.2, rows: [17, 10.8, 4.6] },
+  rocket: { hold: 3.6, time: 27, cut: 21, drop: 34, speed: 38, fall: 9, deck: 3, rows: [12.6, 6.8, 1] },
+  ship: { hold: 3.6, time: 19, cut: 13, drop: 58, speed: 44, fall: 14, deck: 2.2, rows: [15.6, 9.5, 3.4] },
 };
 
 // ---------- Difficulty ----------

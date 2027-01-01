@@ -13,6 +13,7 @@ import { dispose, glow, softBox, texture, tint } from "./build.js";
 import { makeSky, skyLight } from "./sky.js";
 import { Rides } from "./rides.js";
 import { makeFall } from "./craft.js";
+import { MenuRoad } from "./menu-road.js";
 
 // Camera places: distance behind, height, how far ahead it looks, field of view.
 export const VIEWS = [
@@ -76,8 +77,8 @@ export class Renderer {
   render() { if (this.composer) this.composer.render(); else this.gl.render(this.scene, this.cam); }
 
   // ---------- Garage ----------
-  // look: { flame, glow }. burn: seconds to show the nitro for.
-  showGarage(carId, paintId, look = {}, burn = 0) {
+  // look: { flame, glow }. burn: seconds to show the nitro for. road: out on the coast road (the main menu), not in the garage.
+  showGarage(carId, paintId, look = {}, burn = 0, road = false) {
     if (!this.garage) {
       this.clearRace();
       const g = (this.garage = new THREE.Group());
@@ -102,12 +103,20 @@ export class Renderer {
       // strip lamps overhead, seen in the paint
       for (const x of [-2.4, 2.4]) { const m = new THREE.Mesh(softBox(0.4, 0.12, 8, 0.04), new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false })); m.position.set(x, 8.6, 0); g.add(m); }
       this.table = new THREE.Group(); this.table.position.y = 0.16; this.table.rotation.y = 0.75;
-      g.add(room, floor, rim, plate, key, key.target, back, back.target, this.table);
+      const studio = (this.studio = new THREE.Group()); studio.add(...g.children, room, floor, rim, plate, key, key.target, back, back.target);
+      g.add(studio, this.table);
       this.garageParts = { rim, plate };
       this.scene.add(g);
-      this.scene.environment = this.garageLight.texture; this.scene.environmentIntensity = 0.75; this.scene.fog = null; this.gl.toneMappingExposure = 1.05;
-      if (this.bloom) Object.assign(this.bloom, { strength: 0.12, threshold: 1 });
-      this.spin = 0.35;
+      this.spin = 0.35; this.outside = null;
+    }
+    if (this.outside !== road) {
+      this.outside = road; this.studio.visible = !road;
+      if (road && !this.menuRoad) { this.menuRoad = new MenuRoad(this.gl, this.high); this.garage.add(this.menuRoad.node); }
+      if (this.menuRoad) this.menuRoad.node.visible = road;
+      const S = this.scene, M = this.menuRoad;
+      if (road) { this.garage.add(M.sky); S.environment = M.light.texture; S.environmentIntensity = 0.8; S.fog = M.fog; this.gl.toneMappingExposure = 1.08; } else { M?.sky.removeFromParent(); S.environment = this.garageLight.texture; S.environmentIntensity = 0.75; S.fog = null; this.gl.toneMappingExposure = 1.05; }
+      if (this.bloom) Object.assign(this.bloom, road ? { strength: 0.2, threshold: 1 } : { strength: 0.12, threshold: 1 });
+      this.table.position.y = road ? 0 : 0.16; this.table.rotation.y = road ? 0 : 0.75; this.look3 = 0;
     }
     if (burn) this.burn = burn;
     const key = [carId, paintId, look.flame, look.glow].join();
@@ -126,12 +135,13 @@ export class Renderer {
     if (S.glowId !== look.glow) { S.under?.dispose(); S.glowId = look.glow; const g = glowById(look.glow); S.under = g.color ? new Under(S.model, g) : null; }
     this.shown = key;
   }
-  dragGarage(dx) { if (this.table) { this.table.rotation.y += dx * 0.009; this.spin = dx * 0.25; this.held = 1.4; } }
+  dragGarage(dx) { if (this.outside) { this.look3 = clamp((this.look3 || 0) - dx * 0.004, -0.75, 0.75); this.held = 1.4; return; } if (this.table) { this.table.rotation.y += dx * 0.009; this.spin = dx * 0.25; this.held = 1.4; } }
 
   drawGarage(dt, side) {
     this.time += dt;
     if (!this.garage) return;
     this.held = Math.max(0, (this.held || 0) - dt);
+    if (this.outside) { this.drawRoad(dt); return; }
     if (!this.held) this.spin = lerp(this.spin, 0.32, Math.min(1, dt));
     this.table.rotation.y += this.held ? 0 : this.spin * dt;
     this.garageParts.rim.rotation.y = this.table.rotation.y;
@@ -146,8 +156,27 @@ export class Renderer {
     this.render();
   }
 
+  // The main menu: driving along, seen from ahead.
+  drawRoad(dt) {
+    const m = this.shownCar?.model, t = this.time, wide = this.w > this.h * 1.05;
+    if (!this.held) this.look3 = lerp(this.look3 || 0, 0, Math.min(1, dt * 1.5));
+    this.menuRoad.update(Math.min(dt, 0.1)); this.menuRoad.sky.position.set(0, 0, 0);
+    this.drop = 0;
+    if (m) {
+      m.root.position.set(Math.sin(t * 0.35) * 0.25, 0, Math.sin(t * 0.5) * 0.3); m.root.rotation.y = Math.cos(t * 0.35) * 0.012;
+      m.update(dt, { speed: this.menuRoad.speed * 0.6, steer: Math.sin(t * 0.35) * 0.08, lean: Math.sin(t * 1.3) * 0.15, push: 0.25 + Math.sin(t * 2.1) * 0.1 });
+      this.burn = Math.max(0, (this.burn || 0) - dt); this.shownCar.flame?.update(dt, t % 9 > 7.4); this.shownCar.under?.update(true);
+    }
+    const a = -0.56 + this.look3 + Math.sin(t * 0.21) * 0.05, far = wide ? clamp(15.4 / Math.min(2, this.w / this.h), 7.6, 10.5) : clamp(6.6 / (this.w / this.h), 7, 17), shake = 0.006;
+    this.cam.fov = 36; this.cam.position.set(Math.sin(a) * far + Math.sin(t * 31) * shake, 1.15 + Math.sin(t * 0.3) * 0.08 + Math.sin(t * 43) * shake, Math.cos(a) * far); this.cam.lookAt(0, 0.95, 0);
+    this.cam.setViewOffset(this.w, this.h, wide ? -this.w * 0.1 : 0, this.h * (wide ? (this.h < 480 ? 0.17 : this.h < 720 ? 0.13 : 0.06) : 0.175), this.w, this.h);
+    this.cam.updateProjectionMatrix();
+    this.render();
+  }
+
   clearGarage() {
     if (!this.garage) return;
+    if (this.menuRoad) { this.menuRoad.node.removeFromParent(); dispose(this.menuRoad.node); dispose(this.menuRoad.sky); this.menuRoad.light.dispose(); this.menuRoad = null; }
     if (this.shownCar) { this.table.remove(this.shownCar.model.root); this.shownCar.model.dispose(); }
     this.scene.remove(this.garage); dispose(this.garage); this.garageLight.dispose();
     this.garage = this.shownCar = this.shown = null;
@@ -168,7 +197,7 @@ export class Renderer {
     for (const o of this.items) this.stage.add(o.coins.node, o.pads.node);
     this.rides = race.legs.length > 1 ? new Rides(this, race) : null;
     this.stage.add(this.smoke.node, this.marks.node);
-    if (this.rides) this.stage.add(this.rides.lamp);
+    if (this.rides) this.stage.add(this.rides.lamp, this.rides.deck);
     this.models = race.cars.map((c, i) => {
       const m = new CarModel(c.carId, paintById(c.paint), { number: c.human ? null : [7, 12, 23, 44, 58, 81][i] }), under = glowById(c.look?.glow);
       m.car = c; m.flame = new Flame(m, flameById(c.look?.flame)); m.under = under.color ? new Under(m, under) : null; m.lastV = 0; m.leanTo = 0;
@@ -214,7 +243,7 @@ export class Renderer {
     if (!R) return;
     this.time += dt;
     const me = R.me, stop = dt === 0, riding = me.ride;
-    if (this.rides) { this.enter(this.rides.place()); this.rides.move(); }
+    if (this.rides) { this.enter(this.rides.place()); this.rides.move(dt); }
     const here = R.tracks[this.at];
     for (const m of this.models) {
       const c = m.car, p = c.prev || c, x = lerp(p.x, c.x, a), y = lerp(p.y, c.y, a), z = lerp(p.z, c.z, a), yaw = p.yaw + turn(p.yaw, c.yaw) * a;

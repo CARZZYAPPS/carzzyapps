@@ -187,9 +187,9 @@ class App {
       case "coin": S.coin(e.streak, e.big); R.sparkle(e.coin); if (e.big) H.note(`+${e.worth} coins`, 1100); break;
       case "lap": S.lap(); H.message(e.last ? "Final lap" : `Lap ${e.lap}`, "", 1500); break;
       case "place": break;
-      case "ride": if (e.car === me) { S.land(0.6); S.boost(); H.note(""); H.place(true); H.message(e.slot ? `${nth(e.slot + 1)} aboard` : "First aboard!", "", 1500); } else if (me.ride && me.leg === e.car.leg) S.land(0.35); break;
-      case "leave": if (me.ride) H.aboard(null); break;
-      case "drop": if (e.car === me) { S.boost(); H.place(false); H.message(r.leg.name || "", "", 2200); } else if (me.ride && r.legs[me.leg].i === e.car.leg - 1) S.gone(); break;
+      case "ride": if (e.car === me) { S.land(0.6); S.boost(); H.note(""); H.place(true); H.message(e.place > 1 ? `${nth(e.place)} aboard` : "First aboard!", "", 1500); } else if (me.ride && me.ride.flight === e.car.ride?.flight) S.land(0.35); break;
+      case "leave": if (me.ride?.flight === e.flight) H.aboard(null); break;
+      case "drop": if (e.car === me) { S.boost(); H.place(false); H.message(r.leg.name || "", "", 2200); } else if (me.ride && me.ride.flight === e.flight) S.gone(); break;
       case "pad": if (e.car === me) S.boost(); break;
       case "nitro": if (e.car === me) S.boost(); break;
       case "wall": { const d = near(e.car); if (d < 60) R.sparks(e.car, e.hard, e.side * 1); if (e.car === me) { S.scrape(e.hard); R.bump(0.15 + e.hard * 0.7); } break; }
@@ -200,16 +200,17 @@ class App {
   }
 
   // The sounds and words of a ride, each as its moment comes. Skipping jumps over them.
-  rideCues(leg) {
-    const S = this.sound, H = this.hud, M = MOMENTS[leg.kind], Q = leg.ride, was = this.rideAt, t = leg.off;
+  rideCues(R) {
+    const F = R.flight, S = this.sound, H = this.hud, M = MOMENTS[F.leg.kind], was = this.rideAt ?? F.off - 0.01, t = F.off;
     this.rideAt = t;
-    if (was == null || t - was > 0.3) { if (t < 0.3) S.alarm(); return; }
-    const at = (x, fn) => { if (was < x && t >= x) fn(); }, big = leg.kind === "rocket";
-    at(M.shut, () => S.clunk());
+    if (t - was > 0.3) return;
+    const at = (x, fn) => { if (was < x && t >= x) fn(); }, big = F.leg.kind === "rocket";
+    at(M.shut - 1.3, () => S.alarm()); at(M.shut, () => S.clunk());
     at(M.light, () => (big ? S.ignite() : S.spool()));
-    if (big) { for (const n of [3, 2, 1]) at(M.up - n, () => { S.count(); H.message(String(n), "count"); }); at(M.split, () => { S.ignite(); S.clunk(); H.message("Boosters away", "", 1300); }); }
+    if (big) { for (const n of [5, 4, 3, 2, 1]) at(M.up - n, () => { S.count(); H.message(String(n), "count"); }); at(M.split, () => { S.ignite(); S.clunk(); H.message("Boosters away", "", 1300); }); }
     at(M.up, () => { if (big) S.go(); S.boost(); H.message(big ? "Liftoff!" : "Takeoff!", "", 1500); });
-    at(Q.time - 2.3, () => { S.opened(); H.message("Get ready", "", 1500); });
+    if (F.leg.kind === "plane") at(M.up + 2.6, () => S.clunk());       // the wheels folding up
+    at(F.aboard[0].out - 2.3, () => { S.opened(); H.message("Get ready", "", 1500); });
   }
 
   // ---------- Every frame ----------
@@ -232,7 +233,7 @@ class App {
     if (r.online) this.acc = this.party.behind(r); else this.acc = Math.min(0.1, this.acc + dt);
     this.steps(r, how);
     for (const e of r.events.splice(0)) this.react(e);
-    if (r.me.ride) { const leg = r.legs[r.me.leg]; if (leg.off != null) this.rideCues(leg); } else this.rideAt = null;
+    if (r.me.ride) this.rideCues(r.me.ride); else this.rideAt = null;
     if (r !== this.race) return;
     const lit = r.phase === "countdown" ? Math.min(4, Math.max(0, Math.floor((3.75 - r.wait) / 0.9))) : r.t < 4 ? 9 : 0;
     if (lit !== this.lamps) { this.lamps = lit; this.renderer.world.setLamps(lit, lit === 9); }
@@ -258,7 +259,7 @@ class App {
     const s = this.screens.name;
     if (s !== "home" && s !== "garage" && s !== "online" && s !== "lobby") return;
     const p = this.profile, id = this.view;
-    this.renderer.showGarage(id, this.trying?.paint || (owns(p, id) ? p.cars[id].paint : carById(id).paint), { ...lookOf(p), ...this.trying });
+    this.renderer.showGarage(id, this.trying?.paint || (owns(p, id) ? p.cars[id].paint : carById(id).paint), { ...lookOf(p), ...this.trying }, 0, s === "home" || s === "online");
     this.renderer.drawGarage(dt, s === "garage" ? -0.165 : 0.19);
   }
 }
