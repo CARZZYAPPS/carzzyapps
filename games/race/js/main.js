@@ -37,7 +37,7 @@ class App {
     $("hud").append(this.hud.el);
     this.screens = new Screens(this);
     this.party = new Party(this);
-    this.input.onDevice = (d) => { document.documentElement.dataset.device = d; if (this.racing && this.race) this.hud.showKeys(this.profile.races < 2 && this.race.t < 8); };
+    this.input.onDevice = (d) => { document.documentElement.dataset.device = d; };
     document.documentElement.dataset.device = this.input.device;
     addEventListener("resize", () => { this.renderer.resize(); if (this.paused) this.draw(0); });
     new ResizeObserver(() => this.renderer.resize()).observe($("race-app"));
@@ -192,7 +192,7 @@ class App {
       case "drop": if (e.car === me) { S.boost(); H.place(false); H.message(r.leg.name || "", "", 2200); } else if (me.ride && me.ride.flight === e.flight) S.gone(); break;
       case "pad": if (e.car === me) S.boost(); break;
       case "nitro": if (e.car === me) S.boost(); break;
-      case "wall": { const d = near(e.car); if (d < 60) R.sparks(e.car, e.hard, e.side * 1); if (e.car === me) { S.scrape(e.hard); R.bump(0.15 + e.hard * 0.7); } break; }
+      case "wall": { const d = near(e.car); if (d < 60) R.sparks(e.car, e.hard, e.side * 1); if (e.car === me) { H.coach.hit(e.hard); S.scrape(e.hard); R.bump(0.15 + e.hard * 0.7); } break; }
       case "bump": { const mine = e.a === me || e.b === me; if (near(e.a) < 60) R.sparks({ ...e.a, x: (e.a.x + e.b.x) / 2, z: (e.a.z + e.b.z) / 2 }, e.hard * 0.5); if (mine) { S.hit(e.hard); R.bump(0.1 + e.hard * 0.5); } break; }
       case "land": if (e.car === me && e.air > 0.55) { r.air += e.air; H.note(`${e.air.toFixed(1)}-second jump`, 1300); } if (e.car === me && e.hard > 0.25) { S.land(e.hard); R.bump(e.hard * 0.5); } break;
       case "finish": if (r.online) this.party.finishing(); else this.finish(); break;
@@ -237,10 +237,10 @@ class App {
     if (r !== this.race) return;
     const lit = r.phase === "countdown" ? Math.min(4, Math.max(0, Math.floor((3.75 - r.wait) / 0.9))) : r.t < 4 ? 9 : 0;
     if (lit !== this.lamps) { this.lamps = lit; this.renderer.world.setLamps(lit, lit === 9); }
-    if (this.profile.races < 2 && r.t > 8 && !this.hud.$.keys.hidden) this.hud.showKeys(false);
     this.sound.drive(r, false);
     this.renderer.drawRace(dt, this.acc / DT, this.settings.view, how.back);
     this.hud.update(how);
+    this.hud.coach.update(r, how, dt, this.menuUp || !!this.hud.$.warn.textContent);
     if (this.doneAt && this.renderer.time > this.doneAt && this.result) { this.doneAt = null; $("hud").hidden = true; this.hud.message(""); this.screens.results(this.result); if (!r.wasOnline) delete $("race-app").dataset.czBusy; }
   }
 

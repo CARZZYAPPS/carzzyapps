@@ -4,6 +4,7 @@ import { MPH } from "../engine/physics.js";
 import { clamp } from "../engine/util.js";
 import { paintById } from "../engine/data.js";
 import { bend } from "../input.js";
+import { Coach } from "./coach.js";
 import { icon } from "./icons.js";
 
 export const nth = (n) => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th");
@@ -27,14 +28,18 @@ export class Hud {
     this.el = h("div", { class: "hud" },
       h("div", { class: "h-left" }, h("div", { class: "h-place" }, bit("place", "p-num"), (S.of = h("small", null, "of 6"))), h("div", { class: "h-lap" }, (S.lapWord = h("span", null, "Lap")), " ", (S.lap = h("b"))), (S.time = h("div", { class: "h-time" }))),
       h("div", { class: "h-right" }, h("div", { class: "h-row" }, h("div", { class: "h-coins" }, icon("coin"), (S.coins = h("b", null, "0"))), h("button", { type: "button", class: "h-pause", "aria-label": "Pause", on: { click: (e) => { e.currentTarget.blur(); app.pause(); } } }, icon("pause"))), S.map),
-      (S.tags = h("div", { class: "h-tags", "aria-hidden": "true" })), dial, (S.fade = h("div", { class: "h-fade" })), bit("big", "h-big"), bit("note", "h-note"), (S.warn = h("button", { type: "button", class: "h-warn", on: { click: (e) => { e.currentTarget.blur(); app.race?.reset(); } } })), (S.wheel = h("div", { class: "h-wheel", "aria-hidden": "true" }, (S.knob = h("i")))), bit("keys", "h-keys"), bit("aboard", "h-aboard"), (S.skip = h("button", { type: "button", class: "h-skip", hidden: true, on: { click: (e) => { e.currentTarget.blur(); app.skip(); } } })), this.buildTouch());
+      (S.tags = h("div", { class: "h-tags", "aria-hidden": "true" })), dial, (S.fade = h("div", { class: "h-fade" })), bit("big", "h-big"), bit("note", "h-note"), (S.warn = h("button", { type: "button", class: "h-warn", on: { click: (e) => { e.currentTarget.blur(); app.race?.reset(); } } })), (S.wheel = h("div", { class: "h-wheel", "aria-hidden": "true" }, (S.knob = h("i")))), bit("aboard", "h-aboard"), (S.skip = h("button", { type: "button", class: "h-skip", hidden: true, on: { click: (e) => { e.currentTarget.blur(); app.skip(); } } })), this.buildTouch());
+    this.coach = new Coach(app, this.buttons);
+    this.el.append(this.coach.el);
     S.big.setAttribute("aria-live", "polite");
   }
 
   // ---------- Touch ----------
   buildTouch() {
+    const all = (this.buttons = {});
     const I = this.app.input, b = (name, label, cls, ...kids) => {
       const el = h("button", { type: "button", class: "t-btn " + cls, "aria-label": label }, ...kids), off = (e) => { I.touch.delete(name); el.classList.remove("on"); e.preventDefault(); };
+      all[name] = el;
       el.addEventListener("pointerdown", (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); I.touch.add(name); el.classList.add("on"); });
       for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(t, off);
       el.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -74,7 +79,7 @@ export class Hud {
     this.$.of.textContent = `of ${race.cars.length}`; this.$.skip.hidden = true;
     this.message(""); this.note(""); this.$.warn.textContent = ""; this.$.coins.textContent = "0";
     this.setTouch();
-    this.showKeys(this.app.profile.races < 2);
+    this.coach.start();
     // names of the people you race with, over their cars
     this.tags = new Map(race.online ? race.cars.filter((c) => c.human && !c.me).map((c) => [c, h("div", { class: "h-tag" }, c.name)]) : []);
     mount(this.$.tags, ...this.tags.values());
@@ -96,16 +101,6 @@ export class Hud {
     g.strokeStyle = "rgba(0,0,0,.55)"; g.lineWidth = 17; g.stroke(); g.strokeStyle = "#e9edf2"; g.lineWidth = 9; g.stroke();
     const L = this.race.legs, end = L.length > 1 && this.race.leg.ride ? this.race.leg.to : 0, p = T.point(end, 0), [sx, sz] = this.at(p.x, p.z); g.save(); g.translate(sx, sz); g.rotate(-p.yaw); g.fillStyle = "#d8321f"; g.fillRect(-12, -3, 24, 6); g.restore();
   }
-  showKeys(on) {
-    const k = (t) => h("kbd", null, t), d = this.app.input.device, row = (keys, what) => h("div", null, h("span", null, keys), what);
-    this.$.keys.hidden = !on || d === "touch";
-    if (this.$.keys.hidden) return;
-    mount(this.$.keys, ...(d === "pad"
-      ? [row(k("RT"), "Gas"), row(k("LT"), "Brake"), row(k("RB"), "Drift in corners"), row(k("A"), "Nitro")]
-      : d === "mouse" ? [row(k("Mouse"), "steers, and the gas is automatic"), row(k("Left button"), "drift"), row(k("Right button"), "nitro"), row(k("S"), "brake"), row(k("P"), "turn mouse off")]
-      : [row([k("W"), k("A"), k("S"), k("D")], "or arrow keys to drive"), row(k("Shift"), "hold in corners to drift"), row(k("Space"), "nitro"), ...(this.app.settings.mouse ? [h("div", null, "Or move the mouse to steer with it")] : [])]));
-  }
-
   message(text, cls = "", ms = 0) { const b = this.$.big; b.textContent = text; b.className = "h-big " + cls; clearTimeout(this.bigT); if (text) { void b.offsetWidth; b.classList.add("in"); } if (ms) this.bigT = setTimeout(() => { b.textContent = ""; b.className = "h-big"; }, ms); }
   note(text, ms = 1500) { const n = this.$.note; n.textContent = text; n.classList.remove("in"); clearTimeout(this.noteT); if (!text) return; void n.offsetWidth; n.classList.add("in"); this.noteT = setTimeout(() => { n.textContent = ""; n.classList.remove("in"); }, ms); }
 

@@ -250,15 +250,20 @@ html body:has(#race-app[data-cz-busy]) #feedback-launcher-wrap { display: none !
 @keyframes rise { 0% { transform: translateY(16px); opacity: 0; } }
 .h-warn { position: absolute; left: 50%; bottom: 25%; transform: translateX(-50%); max-width: 90%; padding: 8px 20px; border-radius: 4px; background: var(--hot); font-weight: 700; font-size: 21px; text-align: center; text-shadow: none;  border: 0; font-family: var(--body); line-height: 1.25; color: #fff; cursor: pointer; pointer-events: auto; }
 .h-warn:empty { display: none; }
-.h-keys { position: absolute; left: 50%; bottom: var(--safe-b); transform: translateX(-50%); display: flex; gap: 8px 26px; padding: 11px 20px; border-radius: 4px; background: rgba(10, 12, 15, 0.82); font-weight: 600; font-size: 15px; white-space: nowrap; text-shadow: none; }
-.h-keys > div { display: flex; align-items: center; gap: 8px; } .h-keys span { display: inline-flex; gap: 3px; }
+/* tips for someone new, while driving */
+.h-tip { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 14px); transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 9px; width: max-content; max-width: min(620px, 90%); padding: 13px 24px; border-radius: 6px; background: rgba(10, 12, 15, 0.88); font-weight: 600; font-size: 22px; line-height: 1.25; text-align: center; text-shadow: none; }
+.h-tip:empty { display: none; } .h-tip.in { animation: tip 0.25s ease-out; } .h-tip.ok { background: #14713f; } .h-tip > svg { font-size: 24px; }
+.h-tip kbd { padding: 3px 12px; font-size: 20px; }
+@keyframes tip { from { opacity: 0; transform: translate(-50%, 12px); } }
+.t-btn.want { border-color: #ffd75e; background: rgba(255, 196, 46, 0.5); animation: want 0.8s ease-in-out infinite alternate; }
+@keyframes want { to { box-shadow: 0 0 0 9px rgba(255, 205, 70, 0.4); } }
 .touch { display: none; }
 /* how far the mouse or a tilted phone is steering */
 .h-wheel { display: none; position: absolute; left: 50%; bottom: calc(var(--safe-b) + 6px); width: 124px; height: 10px; margin-left: -62px; border-radius: 5px; background: rgba(10, 12, 15, 0.62); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
 .h-wheel::before { content: ""; position: absolute; left: 61px; top: -4px; width: 2px; height: 18px; background: rgba(255, 255, 255, 0.55); }
 .h-wheel i { position: absolute; left: 50%; top: -4px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: #fff; }
 html[data-device="mouse"] .h-wheel { display: block; }
-html[data-device="mouse"] .h-keys { bottom: calc(var(--safe-b) + 40px); }
+html[data-device="mouse"] .h-tip { bottom: calc(var(--safe-b) + 40px); }
 html[data-device="touch"] .hud[data-steer="tilt"] .h-wheel { display: block; left: var(--safe-l); margin-left: 8px; bottom: calc(var(--safe-b) + 22px); }
 /* sliding a thumb: anywhere low on the left */
 .t-slide { position: absolute; left: 0; bottom: 0; width: 46%; height: 58%; pointer-events: auto; touch-action: none; }
@@ -304,7 +309,6 @@ html[data-device="touch"] .h-dial { right: 50%; transform: translateX(50%) scale
   .g-nav { grid-row: 3; } .g-panel { grid-column: 1; grid-row: 4; }
   .res { grid-template-columns: minmax(0, 1fr); } .res-btns { grid-template-columns: 1fr 1fr; } .res-btns .btn:first-child { grid-column: 1 / -1; }
   .keys { grid-template-columns: 1fr; }
-  .h-keys { flex-direction: column; bottom: 200px; }
   .p-num { font-size: 66px; } .h-lap { font-size: 22px; } .h-time { font-size: 19px; }
   [data-screen="home"] #fs-btn, [data-screen="garage"] #fs-btn, [data-screen="maps"] #fs-btn, [data-screen="results"] #fs-btn { display: none; }
 }
@@ -343,11 +347,11 @@ html[data-device="touch"] .h-dial { right: 50%; transform: translateX(50%) scale
   [data-screen="home"] #fs-btn { left: auto; right: 170px; }
   [data-screen="garage"] #fs-btn, [data-screen="maps"] #fs-btn, [data-screen="results"] #fs-btn { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .h-big.in, .h-note.in, .p-num.up, .p-num.dn, #boot .curb { animation: none; } .map img, .btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .h-big.in, .h-note.in, .h-tip.in, .t-btn.want, .p-num.up, .p-num.dn, #boot .curb { animation: none; } .map img, .btn { transition: none; } }
 
 /* Trips: the picture fades between places, and only it matters during a ride. */
 .h-fade { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
-.hud.riding .h-map, .hud.riding .h-dial, .hud.riding .touch, .hud.riding .h-wheel, .hud.riding .h-keys { visibility: hidden; }
+.hud.riding .h-map, .hud.riding .h-dial, .hud.riding .touch, .hud.riding .h-wheel, .hud.riding .h-tip { visibility: hidden; }
 /* who's aboard while it waits, and skipping the flight */
 .h-aboard { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 58px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 9px; font-family: var(--head); font-weight: 700; font-size: 26px; white-space: nowrap; }
 .h-aboard:empty { display: none; }
@@ -468,4 +472,11 @@ html[data-device="touch"] .h-dial { right: 50%; transform: translateX(50%) scale
   .me-box { grid-template-columns: 170px auto; padding: 7px 12px; gap: 14px; } .me-box .lvl-n b { font-size: 21px; }
   .home-low { gap: 4px; } .home .lead { display: none; } .card { height: 96px; } .card svg { width: 24px; height: 24px; right: 27px; top: 9px; } .card-words { left: 28px; right: 22px; bottom: 9px; gap: 2px; } .card b { font-size: 21px; } .card small { font-size: 13px; } .c-race b { font-size: 42px; }
   .home-notes { display: none; } [data-screen="home"] #fs-btn { right: 16px; bottom: 8px; }
+}
+
+/* on a phone the tips go at the top, clear of the car and the buttons */
+html[data-device="touch"] .h-tip { bottom: auto; top: 14px; left: 46%; max-width: min(430px, calc(100% - 400px)); padding: 9px 18px; font-size: 19px; }
+@media (orientation: portrait) {
+  html[data-device="touch"] .h-tip { top: 160px; left: 50%; max-width: 92%; }
+  html[data-device="touch"] .hud:has(.h-tip:not(:empty)) .h-big { top: 30%; }
 }
