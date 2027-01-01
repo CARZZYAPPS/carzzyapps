@@ -44,10 +44,10 @@ export const BEST_BONUS_XP = 500;
 
 export const TIERS = [
   { name: "Rookie", min: 0 },
-  { name: "Challenger", min: 10000 },
-  { name: "Pro", min: 50000 },
-  { name: "Elite", min: 150000 },
-  { name: "Master", min: 400000 },
+  { name: "Challenger", min: 50000 },
+  { name: "Pro", min: 100000 },
+  { name: "Elite", min: 250000 },
+  { name: "Master", min: 500000 },
   { name: "Legend", min: 1000000 },
 ];
 
