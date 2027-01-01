@@ -6,8 +6,7 @@
 //   - each finished round, by how well it went ...... 100 to 1,000 XP
 //     (Mastermind tops out at 700)
 //   - beating their personal best in a game ......... 500 XP
-// One round never pays more than 1,000 XP, personal best included, before the
-// streak multiplier.
+//     (on top of the round's own XP)
 // Round and personal-best XP is multiplied by the daily streak: 1x on the
 // first day, rising evenly to 1.5x on the 7th day in a row and staying there.
 // Active minutes are always a flat 50 (they still count toward the streak).
@@ -256,7 +255,7 @@ export const xpRoutes = {
     const newBest = previous !== undefined && score > previous;
     if (previous === undefined || score > previous) state.bests[body.game] = score;
     const roundBase = roundXp(body.game, score);
-    const gained = award(state, Math.min(ROUND_MAX_XP, roundBase + (newBest ? BEST_BONUS_XP : 0)), now);
+    const gained = award(state, roundBase + (newBest ? BEST_BONUS_XP : 0), now);
     return { save: true, result: { counted: true, gained, round: roundBase, newBest } };
   }),
 };
