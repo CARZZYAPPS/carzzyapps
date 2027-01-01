@@ -88,9 +88,12 @@
         }).catch(() => {});
     }
 
-    function update(status, gained, note) {
+    // after: what earned it, 'round' or 'minute'. A round's XP is celebrated;
+    // minutes come in during play, so they only get a small note.
+    function update(status, gained, note, after) {
         if (!user) return;
         remember(user.uid, status);
+        if (gained > 0 && after === 'round') { celebrate(status, gained, note); return; }
         show(status, gained > 0);
         if (gained > 0) toast('+' + gained.toLocaleString('en-US') + ' XP' + (note ? ' \u00b7 ' + note : ''));
     }
@@ -194,6 +197,128 @@
         el.textContent = text;
         document.body.appendChild(el);
         setTimeout(() => el.remove(), 2700);
+    }
+
+    // ---------- After a round ----------
+    // The XP pops up big, then its symbols rush to the navbar, where the
+    // total counts up as they land. Nothing here can be clicked, so it's
+    // never in the way of the game's own buttons.
+
+    const TOKEN = '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 1l7.8 4.5v9L10 19l-7.8-4.5v-9z" fill="#b76cff"/><path d="M10 3.2l5.9 3.4v6.8L10 16.8l-5.9-3.4V6.6z" fill="#4ff5dc"/><path d="M10 3.2l5.9 3.4L10 10 4.1 6.6z" fill="#fff" opacity=".45"/></svg>';
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+
+    // The XP bubble, if it can be seen (games hide the navbar during play
+    // and in full screen).
+    function pillInView() {
+        return [...document.querySelectorAll('[data-cz-xp]')].find(el => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility !== 'hidden';
+        });
+    }
+
+    // Is a dialog's backdrop over it?
+    function covered(el) {
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!top && !el.contains(top);
+    }
+
+    async function celebrate(status, gained, note) {
+        // Many games show the navbar again a moment after the last play.
+        for (let i = 0; i < 20 && !pillInView() && !document.fullscreenElement; i++) await wait(150);
+        const who = user;
+        const layer = document.createElement('div');
+        layer.className = 'cz-xp-win';
+        const card = document.createElement('div');
+        card.className = 'cz-xp-win-card';
+        card.setAttribute('role', 'status');
+        card.setAttribute('aria-label', '+' + gained.toLocaleString('en-US') + ' XP' + (note ? ', ' + note : ''));
+        card.innerHTML = TOKEN;
+        const amount = document.createElement('b');
+        card.appendChild(amount);
+        if (note) {
+            const line = document.createElement('small');
+            line.textContent = note;
+            card.appendChild(line);
+        }
+        layer.appendChild(card);
+
+        // With no navbar to fly to, or one behind a dialog, a bubble of its
+        // own shows the total.
+        let goal = pillInView();
+        const spot = goal && covered(goal) ? goal.getBoundingClientRect() : null;
+        if (spot) goal = null;
+        let goalText = goal && goal.querySelector('[data-cz-xp-text]');
+        if (!goal) {
+            goal = document.createElement('div');
+            goal.className = 'cz-xp cz-xp-win-pill';
+            goal.style.setProperty('--cz-xp-color', TIER_COLORS[TIER_NAMES.indexOf(status.tier.name)] || TIER_COLORS[0]);
+            goal.innerHTML = TOKEN;
+            goalText = document.createElement('span');
+            goal.appendChild(goalText);
+            if (spot) Object.assign(goal.style, { left: spot.left + 'px', top: spot.top + 'px', translate: 'none' });
+            layer.appendChild(goal);
+        }
+        const before = status.xp - gained;
+        const total = xp => {
+            if (!goalText) return;
+            goalText.textContent = compact(Math.round(xp));
+            const unit = document.createElement('span');
+            unit.className = 'cz-xp-unit';
+            unit.textContent = ' XP';
+            goalText.appendChild(unit);
+        };
+        total(before);
+        (document.fullscreenElement || document.body).appendChild(layer);
+
+        // Count up.
+        const began = performance.now();
+        (function count() {
+            const k = Math.min(1, (performance.now() - began) / 650);
+            amount.textContent = '+' + Math.round(gained * (1 - (1 - k) ** 3)).toLocaleString('en-US') + ' XP';
+            if (k < 1) requestAnimationFrame(count);
+        })();
+        await wait(900);
+
+        // Burst out of the card, then rush to the bubble.
+        const from = card.getBoundingClientRect();
+        const to = goal.getBoundingClientRect();
+        const n = Math.max(12, Math.min(28, Math.round(10 + gained / 45)));
+        const x1 = to.width ? to.left + Math.min(22, to.width / 2) : innerWidth - 60;
+        const y1 = to.width ? to.top + to.height / 2 : -20;
+        const flights = [];
+        let landed = 0;
+        for (let i = 0; i < n; i++) {
+            const token = document.createElement('div');
+            token.className = 'cz-xp-win-token';
+            token.innerHTML = TOKEN;
+            layer.appendChild(token);
+            const x0 = from.left + from.width * (0.2 + Math.random() * 0.6);
+            const y0 = from.top + from.height / 2;
+            const angle = Math.random() * Math.PI * 2;
+            const out = 50 + Math.random() * 80;
+            const bx = Math.max(16, Math.min(innerWidth - 16, x0 + Math.cos(angle) * out * 1.4));
+            const by = y0 + Math.sin(angle) * out;
+            const at = (x, y, size, turn) => 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%) rotate(' + turn + 'deg) scale(' + size + ')';
+            const turn = (Math.random() - 0.5) * 240;
+            const flight = token.animate([
+                { transform: at(x0, y0, 0.3, 0), opacity: 0, easing: 'cubic-bezier(.1,.8,.3,1)' },
+                { transform: at(bx, by, 1.15, turn * 0.5), opacity: 1, offset: 0.38, easing: 'cubic-bezier(.6,0,.85,.5)' },
+                { transform: at(x1, y1, 0.55, turn), opacity: 1 }
+            ], { duration: 950 + Math.random() * 150, delay: i * 38, fill: 'both' });
+            flights.push(flight.finished.then(() => {
+                token.remove();
+                landed++;
+                total(before + gained * landed / n);
+                goal.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)', boxShadow: '0 0 20px #6bffe6' }, { transform: 'scale(1)' }], 170);
+            }).catch(() => {}));
+        }
+        await Promise.all(flights);
+        if (user === who) show(status, true);
+        await wait(650);
+        layer.classList.add('cz-xp-win-out');
+        await wait(350);
+        layer.remove();
     }
 
     // ---------- Input sampling ----------
@@ -385,7 +510,7 @@
             untrusted: finished.untrusted,
             events: finished.events
         }).then(r => {
-            update(r, r.counted ? r.gained : 0, r.counted && r.newBest ? 'New personal best' : '');
+            update(r, r.counted ? r.gained : 0, r.counted && r.newBest ? 'New personal best' : '', 'round');
         }).catch(() => {});
     });
 
