@@ -8,7 +8,7 @@ import { validatePlayerName } from "../../football/js/engine/names.js";
 import { loadLogoImage } from "../../football/js/render/logos.js";
 import { uploadedLogoOf } from "../../football/js/logo-upload.js";
 import { CUSTOM_PREFIX, identityOf, checkIdentity } from "../../football/js/team-identity.js";
-import { TEAMS, POSITIONS, makeTeam, overall } from "./engine/data.js";
+import { TEAMS, POSITIONS, makeTeam, overall, lettersOf, letterOf } from "./engine/data.js";
 export { MAX_SAVED_TEAMS, CUSTOM_PREFIX, newSavedKey, onlineIdentity, checkIdentity, teamsClash } from "../../football/js/team-identity.js";
 
 const copy = (v) => JSON.parse(JSON.stringify(v));
@@ -26,7 +26,8 @@ export function customChoices(profile, league) {
 function seasonRoster(S, tag) {
   const roster = copy(S.roster).map((p) => ({ ...p, id: tag + p.id, inj: 0 }));
   const lineup = S.lineup && Object.fromEntries(Object.entries(S.lineup).map(([k, ids]) => [k, ids.map((x) => tag + x)]));
-  return { roster, lineup };
+  const l = lettersOf(S), letters = { C: tag + l.C, A: l.A.map((x) => tag + x) };
+  return { roster, lineup, letters };
 }
 export function buildCustomTeam(choice, id = "CUS") {
   const { city, name, abbr, primary, secondary, accent, logo } = choice.identity, look = { id, city, name, abbr, primary, secondary, accent, logo: { ...logo }, custom: true };
@@ -35,10 +36,10 @@ export function buildCustomTeam(choice, id = "CUS") {
   if (uploadedLogoOf(T)) loadLogoImage(uploadedLogoOf(T));
   return T;
 }
-// A club for a quick game. With a season saved, it plays with the players it has there.
+// A club for a quick game. With a season saved, it plays with the players it has there (not if a custom league has another team in its place).
 export function clubTeam(id, league) {
   const T = makeTeam(clubDef(id)), S = league?.teams.find((t) => t.id === id);
-  return S ? Object.assign(T, seasonRoster(S, "q")) : T;
+  return S && !(league.league && S.custom) ? Object.assign(T, seasonRoster(S, "q")) : T;
 }
 
 // What a pick is called, to tell two apart: { abbr, name }.
@@ -61,14 +62,14 @@ const packPlayer = (p, more) => ({ pos: p.pos, first: p.first, last: p.last, num
 // What to send with a pick: [{ pos, rank (at his position), first, last, num, hand, look }], or null. pro: he goes to whichever team you pick.
 export function onlineLooks(key, league, pro = null) {
   const T = league?.teams.find((t) => t.id === (key === CUSTOM_PREFIX + "season" ? league.userTeam : key)), list = pro ? [packPlayer(pro, { pro: true })] : [];
-  for (const p of T?.roster || []) if ((p.look || p.custom) && list.length < MAX_LOOKS) list.push(packPlayer(p, { rank: T.roster.filter((x) => x.pos === p.pos && x !== p && overall(x) > overall(p)).length }));
+  for (const p of T?.roster || []) if ((p.look || p.custom) && list.length < MAX_LOOKS) list.push(packPlayer(p, { rank: T.roster.filter((x) => x.pos === p.pos && x !== p && overall(x) > overall(p)).length, letter: letterOf(T, p) }));
   return list.length ? list : null;
 }
 // Puts them on a standard roster. The list can come from the other player, so everything in it is checked.
 function wearLooks(T, looks) {
   if (!Array.isArray(looks)) return T;
   const list = looks.slice(0, MAX_LOOKS).filter((e) => e && typeof e === "object" && POSITIONS.includes(e.pos) && typeof e.first === "string" && typeof e.last === "string" && !validatePlayerName(e.first, e.last));
-  const used = new Set(), open = {};
+  const used = new Set(), open = {}, letters = { C: null, A: [] };
   for (const pos of POSITIONS) open[pos] = T.roster.filter((p) => p.pos === pos).sort((a, b) => overall(b) - overall(a));
   // your pro gets the best spot; everyone else about where he is on his own team
   const star = list.findIndex((e) => e.pro === true);
@@ -84,7 +85,9 @@ function wearLooks(T, looks) {
       if (!had || !used.has(had)) { if (had) had.num = p.num; p.num = e.num; }
     }
     if (e.look && typeof e.look === "object") setLook(p, e.look);
+    if (e.letter === "C") letters.C = p.id; else if (e.letter === "A") letters.A.push(p.id);
   });
+  T.letters = letters;
   return T;
 }
 

@@ -147,7 +147,7 @@ export function maskTexture(team, base, one, two, W = 1024) {
   g.fillStyle = a; g.fillRect(-W / 2, -W / 2, W, W);
   return texture(c, 4);
 }
-export function jerseyTexture({ team, num, name, bg, fg, outline, trim, W = 512, pattern }) {
+export function jerseyTexture({ team, num, name, letter, bg, fg, outline, trim, W = 512, pattern }) {
   const H = W / 2, c = canvas(W, H), g = c.getContext("2d");
   const span = JERSEY.y1 - JERSEY.y0, px = H / span, Y = (y) => H * (1 - (y - JERSEY.y0) / span), sx = (W * 0.42 / (JERSEY.half * 2)) / px;
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
@@ -171,6 +171,7 @@ export function jerseyTexture({ team, num, name, bg, fg, outline, trim, W = 512,
       g.lineWidth = size * wt; g.strokeStyle = outline; g.strokeText(s, 0, 0); g.fillStyle = fg; g.fillText(s, 0, 0);
       g.restore();
     };
+    if (letter) text(letter, W * (0.21 + 0.075), Y(1.57), 0.1 * px, 0.12 * px, 0.12);      // over his heart
     text(String(num), W * 0.63, Y(1.33), 0.36 * px, 0.4 * px, 0.1);
     text(String(name || "").toUpperCase(), W * 0.63, Y(1.585), 0.092 * px, 0.42 * px, 0.12);
     text(String(num), W * 0.92, Y(1.45), 0.13 * px, 0.16 * px, 0.14, sx * 0.65);      // the sleeve's picture is stretched around his arm

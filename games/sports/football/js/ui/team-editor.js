@@ -30,7 +30,8 @@ const PALETTE = [
 ];
 
 // scr: the menu screens object it's shown on (root, audio, keyHandler).
-// opts: { title, team, others (teams it can't share a name with), original, save(identity), reset(), back(), shownOn }
+// opts: { title, team, others (teams it can't share a name with), original, save(identity), reset(), back(), shownOn, inUse(url) }
+// inUse: says if an uploaded logo this team no longer has is still used somewhere else, so it isn't deleted.
 export function teamEditScreen(scr, opts) {
   const t = opts.team;
   const cur = { city: t.city, name: t.name, abbr: t.abbr || t.id, primary: t.primary, secondary: t.secondary, accent: t.accent, logo: { ...logoOf(t) } };
@@ -138,7 +139,7 @@ export function teamEditScreen(scr, opts) {
     if (busy) { err.textContent = "Wait for the upload to finish."; return; }
     opts.save(ident);
     const kept = uploadedLogoOf(ident);
-    if (oldUpload && oldUpload !== kept) deleteLogos(oldUpload);
+    if (oldUpload && oldUpload !== kept && !opts.inUse?.(oldUpload)) deleteLogos(oldUpload);
     scr.audio.ui("confirm");
     toast(`Say hello to the ${ident.city} ${ident.name}!`, "good");
     close(kept);
@@ -170,7 +171,7 @@ export function teamEditScreen(scr, opts) {
           err,
           h("div", { class: "row", style: { justifyContent: "center", marginTop: "10px", flexWrap: "wrap" } },
             h("button", { class: "btn primary", on: { click: save } }, icon("check"), " Save"),
-            opts.original ? h("button", { class: "btn", on: { click: () => { if (busy) return; opts.reset(); deleteLogos(oldUpload); scr.audio.ui("click"); toast(`Back to the ${opts.original.city} ${opts.original.name}.`); close(null); } } }, `Use the ${opts.original.name}`) : null)))));
+            opts.original ? h("button", { class: "btn", on: { click: () => { if (busy) return; opts.reset(); if (!opts.inUse?.(oldUpload)) deleteLogos(oldUpload); scr.audio.ui("click"); toast(`Back to the ${opts.original.city} ${opts.original.name}.`); close(null); } } }, `Use the ${opts.original.name}`) : null)))));
   scr.root.appendChild(el);
   scr.keyHandler = (code) => { if (code === "Escape" && !busy) { close(oldUpload); return true; } return false; };
 }

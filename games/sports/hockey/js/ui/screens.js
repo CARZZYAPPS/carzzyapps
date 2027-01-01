@@ -6,11 +6,12 @@ import { fmtClock } from "../../../football/js/engine/util.js";
 import { logo, teamEditScreen } from "../../../football/js/ui/team-editor.js";
 import { teamPicker, duelColors } from "../../../football/js/ui/team-picker.js";
 import { loadLogoImage } from "../../../football/js/render/logos.js";
-import { deleteLogos, uploadedLogoOf } from "../../../football/js/logo-upload.js";
+import { uploadedLogoOf } from "../../../football/js/logo-upload.js";
 import { cleanCode } from "../../../football/js/online.js";
+import { leagueTeam } from "../engine/leagues.js";
 import { TEAMS, DIFFICULTIES, STARS, CELLIES, makeTeam, teamRatings, fullName, shortName } from "../engine/data.js";
 import {
-  ACHIEVEMENTS, UNLOCKS, ICE_STYLES, PUCK_FX, HORNS, isUnlocked, levelProgress, resetProfile, saveProfile, loadSeason,
+  ACHIEVEMENTS, UNLOCKS, ICE_STYLES, PUCK_FX, HORNS, isUnlocked, levelProgress, resetProfile, saveProfile, loadSeason, loadLeagues,
 } from "../engine/progress.js";
 import * as S from "../engine/season.js";
 import { CAMERAS } from "../render/renderer.js";
@@ -84,6 +85,7 @@ export class Screens {
       this.item(L ? crest(L) : "trophy", L ? "Continue Season" : "Season", L ? line(L) : "Run a club: playoffs, trades, the draft and the Carzzy Cup", () => (L ? this.app.openSeason(L) : this.show("seasonNew"))),
       L ? this.item("plus", "New Season", "Start again with a new club (replaces your save)", () => this.show("seasonNew")) : null,
       L ? this.item("trash", "Delete Season", "Erase your saved season for good", () => this.confirmDelete(L)) : null,
+      this.item("shield", "Custom Leagues", "Make your own teams, players and captains", () => this.show("leagues")),
       this.item("user", "Coach Profile", "Level, achievements, records and unlocks", () => this.show("profile")),
       this.item("medal", "Leaderboard", "The top 100 single-game scores", () => { location.href = LEADERBOARD_URL; }),
       this.item("gear", "Settings", "Camera, rules, sound and graphics", () => this.show("settings")),
@@ -111,7 +113,7 @@ export class Screens {
     const st = this.profile.settings, P = this.profile, league = this.app.franchise(), choices = customChoices(P, league);
     const q = this.quick ||= { user: "BOS", opp: "CHI", home: true, difficulty: st.difficulty, min: st.periodMin };
     const ids = [...TEAMS.map((t) => t.id), ...choices.map((c) => c.key)], choice = (k) => choices.find((c) => c.key === k), made = new Map();
-    const make = (k, id) => { const c = choice(k); return c ? buildCustomTeam(c, id) : clubTeam(k, league); };
+    const lg = loadLeagues().find((l) => l.key === q.league), make = (k, id) => { const c = choice(k); return c ? buildCustomTeam(c, id) : lg ? leagueTeam(lg, k) : clubTeam(k, league); };
     const team = (k) => { if (!made.has(k)) made.set(k, make(k)); return made.get(k); };
     const clash = (a, b) => a === b || teamsClash(team(a), team(b));
     if (!ids.includes(q.user)) q.user = "BOS";
@@ -135,7 +137,7 @@ export class Screens {
     const edit = (entry) => this.show("teamEdit", {
       title: entry ? "Edit your custom team" : "Create a custom team", team: entry ? { ...NEW_LOOK, ...entry.identity } : NEW_LOOK, shownOn: SHOWN_ON, original: null,
       others: [...leagueLooks(), ...saved().filter((c) => c !== entry).map((c) => c.identity)],
-      save: (v) => { if (entry) entry.identity = v; else { const k = newSavedKey(); saved().push({ key: k, identity: v }); q.user = CUSTOM_PREFIX + k; } saveProfile(P); },
+      inUse: this.app.logoInUse, save: (v) => { if (entry) entry.identity = v; else { const k = newSavedKey(); saved().push({ key: k, identity: v }); q.user = CUSTOM_PREFIX + k; } saveProfile(P); },
       reset: () => {}, back: () => this.show("quick"),
     });
     const drawCustom = () => {
@@ -145,7 +147,7 @@ export class Screens {
         e ? this.btn([icon("gear"), ` Edit ${e.identity.name}`], () => edit(e)) : null,
         e ? this.btn([icon("trash"), " Delete"], async () => {
           if (!(await confirmModal(`Delete the ${e.identity.city} ${e.identity.name}?`, "This custom team will be gone for good.", { ok: "Delete team", danger: true }))) return;
-          deleteLogos(uploadedLogoOf(e.identity)); P.customTeams = saved().filter((x) => x !== e); saveProfile(P);
+          P.customTeams = saved().filter((x) => x !== e); saveProfile(P); this.app.dropLogos(e.identity);
           q.user = "BOS"; this.show("quick");
         }, "btn danger") : null,
         h("span", { class: "small muted" }, c?.season ? "Your season team plays with its season roster. Edit it from your season." : choices.length ? "Custom teams come after the league's clubs above. You can use them online too." : "Make your own team with its own name, colors and logo."));
@@ -155,10 +157,11 @@ export class Screens {
     const desc = h("div", { class: "small muted" }, DIFFICULTIES[q.difficulty].desc);
     const go = () => {
       const a = make(q.user, "CUS"), b = make(q.opp, "CU2");
-      this.app.startMatch({ mode: "quick", home: q.home ? a : b, away: q.home ? b : a, side: q.home ? 0 : 1, difficulty: q.difficulty, periodMin: q.min });
+      this.app.startMatch({ mode: "quick", home: q.home ? a : b, away: q.home ? b : a, side: q.home ? 0 : 1, difficulty: q.difficulty, periodMin: q.min, league: lg?.key, text: lg?.name });
     };
     this.root.appendChild(h("div", { class: "screen full" },
       h("div", { class: "topbar" }, this.back(), h("h1", null, "Quick Game")),
+      this.leaguePick(lg?.key || "", (k) => { q.league = k; this.show("quick"); }),
       h("div", { class: "tp-duel" }, me, h("div", { class: "tp-vs" }, "VS"), them),
       custom,
       h("div", { class: "panel", style: { marginTop: "18px" } },
@@ -371,11 +374,11 @@ export class Screens {
   scr_settings() {
     this.root.appendChild(h("div", { class: "screen full" }, h("div", { class: "topbar" }, this.back(), h("h1", null, "Settings")), this.settingsPanel(),
       h("div", { class: "row", style: { marginTop: "16px" } }, this.btn("Reset profile and saves", async () => {
-        if (!(await confirmModal("Reset everything?", "This erases your coach profile, season and Be a Pro career. It can't be undone.", { ok: "Reset", danger: true }))) return;
-        for (const L of [loadSeason(), loadSeason(true)]) if (L) deleteLogos(uploadedLogoOf(S.teamById(L, L.userTeam)));
-        deleteLogos(...(this.profile.customTeams || []).map((c) => uploadedLogoOf(c.identity)));
+        if (!(await confirmModal("Reset everything?", "This erases your coach profile, season, Be a Pro career, and custom teams and leagues. It can't be undone.", { ok: "Reset", danger: true }))) return;
+        const had = [loadSeason(), loadSeason(true)].flatMap((L) => L?.teams || []).concat((this.profile.customTeams || []).map((c) => c.identity), loadLeagues().flatMap((l) => Object.values(l.teams).map((e) => e.identity)));
         this.app.profile = resetProfile(); saveProfile(this.app.profile);
-        this.app.league = null; this.quick = null; this.app.applySettings();
+        this.app.league = null; this.quick = null; this.seasonCfg = null; this.app.applySettings();
+        this.app.dropLogos(...had);
         toast("Profile reset.", "bad"); this.show("main");
       }, "btn danger"))));
     this.escTo("main");

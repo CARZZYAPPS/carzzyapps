@@ -7,12 +7,13 @@ const SEASON_KEY = "carzzyHockey.season.v1";
 const LIVE_KEY = "carzzyHockey.live.v1"; // a season game in progress (see main.js)
 const PRO_SEASON_KEY = "carzzyHockey.proSeason.v1";
 const PRO_LIVE_KEY = "carzzyHockey.proLive.v1";
+const LEAGUES_KEY = "carzzyHockey.leagues.v1"; // custom leagues (leagues.js)
 const seasonKey = (pro) => (pro ? PRO_SEASON_KEY : SEASON_KEY);
 const liveKey = (pro) => (pro ? PRO_LIVE_KEY : LIVE_KEY);
 
 export const CLOUD = {
   collection: "hockeySaves", game: "Hockey", liveKeys: [LIVE_KEY, PRO_LIVE_KEY],
-  fields: { [PROFILE_KEY]: "profile", [SEASON_KEY]: "season", [LIVE_KEY]: "live", [PRO_SEASON_KEY]: "proSeason", [PRO_LIVE_KEY]: "proLive" },
+  fields: { [PROFILE_KEY]: "profile", [SEASON_KEY]: "season", [LIVE_KEY]: "live", [PRO_SEASON_KEY]: "proSeason", [PRO_LIVE_KEY]: "proLive", [LEAGUES_KEY]: "leagues" },
 };
 
 const mem = new Map();
@@ -103,6 +104,10 @@ export function resetProfile() { for (const k of Object.keys(CLOUD.fields)) stor
 const read = (k) => { try { const raw = store.getItem(k); return raw ? JSON.parse(raw) : null; } catch { return null; } };
 export const loadSeason = (pro = false) => refreshClubs(read(seasonKey(pro)));
 export function saveSeason(L) { try { store.setItem(seasonKey(!!L.pro), JSON.stringify(L)); return true; } catch { return false; } }
+export const loadLeagues = () => read(LEAGUES_KEY) || [];
+export function saveLeagues(list) { try { store.setItem(LEAGUES_KEY, JSON.stringify(list)); return true; } catch { return false; } }
+// Everything saved, as text, to look for a logo in (see dropLogos in main.js).
+export const savedText = () => [PROFILE_KEY, SEASON_KEY, PRO_SEASON_KEY, LEAGUES_KEY].map((k) => store.getItem(k) || "").join("\n");
 // The season game being played right now, so leaving the page mid-game can't undo it.
 export const loadLiveGame = (pro = false) => read(liveKey(pro));
 export function saveLiveGame(v, pro = false) { try { store.setItem(liveKey(pro), JSON.stringify(v)); } catch { /* */ } }
