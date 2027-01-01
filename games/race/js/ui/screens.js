@@ -55,7 +55,7 @@ export class Screens {
       h("div", { class: "home-low" },
         p.races ? null : h("p", { class: "lead" }, "Pick up coins as you race, then spend them on faster cars, upgrades and new maps."),
         h("nav", { class: "cards", "aria-label": "Main menu" },
-          card("c-race", "Race", `${map.name}, ${diffFor(p, map.id).name}`, h("img", { src: `/games/race/img/${map.id}.jpg?v=2`, alt: "" }), () => this.maps()),
+          card("c-race", "Race", `${map.name}, ${diffFor(p, map.id).name}`, h("img", { src: `/games/race/img/${map.id}.jpg?v=3`, alt: "" }), () => this.maps()),
           card("", "Race friends", "Online, up to 6", icon("people"), () => this.online()),
           card(up ? "c-new" : "", "Garage", up ? "Upgrade ready" : `${car.name}, rating ${ratingOf(myStats(p))}`, icon("car"), () => this.garage()),
           card("", "Goals", left ? `${taskText(hot)}` : "Today's are all done", icon("medal"), () => this.goals())),
@@ -96,7 +96,7 @@ export class Screens {
     const card = (m) => {
       const has = hasMap(p, m.id), won = wonBefore(p, m.id);
       return h("button", { type: "button", class: `map ${m.id === pick ? "on" : ""} ${has ? "" : "locked"}`, "aria-pressed": String(m.id === pick), on: { click: () => { A.sound.click(); if (has) { p.map = m.id; A.save(); } this.maps(m.id); this.el.querySelector(".map.on")?.focus({ preventScroll: true }); } } },
-        h("img", { src: `/games/race/img/${m.id}.jpg?v=2`, alt: "", loading: "lazy" }), h("span", { class: "map-name" }, m.name),
+        h("img", { src: `/games/race/img/${m.id}.jpg?v=3`, alt: "", loading: "lazy" }), h("span", { class: "map-name" }, m.name),
         h("span", { class: "map-tag" }, has ? [p.medals[m.id] ? h("i", { class: "m-dot", style: { background: MEDALS[p.medals[m.id] - 1].color }, title: MEDALS[p.medals[m.id] - 1].name }) : null, p.hyper[m.id] ? `Hyper ${p.hyper[m.id]}` : won ? [icon("trophy"), "Won"] : `${m.pay}x coins`] : [icon("lock"), coins(m.price)]));
     };
     const advice = gap >= 7 ? "Your car is faster than theirs." : gap >= -4 ? "Your cars are about even." : "Their cars are faster. Upgrade yours, or pick an easier level.";
@@ -217,7 +217,7 @@ export class Screens {
           racing ? h("p", { class: "match", role: "status" }, "A race is on. You're in the next one.") : host ? h("p", { class: "match", role: "status" }, others.length ? `${ready} of ${others.length} ready` : "Share the code, or start against the computer.") : h("p", { class: "match", role: "status" }, me?.ready ? "Waiting for the host to start." : "Tell the host when you're ready."),
           h("div", { class: "pair l-go" }, host ? btn("hot huge", () => { A.sound.click(); if (R.racing) { A.sound.no(); toast("The last race isn't over yet.", "info", 1800); return; } P.begin(); }, "Start race") : btn(me?.ready ? "huge" : "hot huge", () => { A.sound.click(); A.sound.wake(); R.setReady(!me?.ready); }, me?.ready ? "Not ready" : "I'm ready"), btn("huge", () => { A.sound.click(); this.garage(); }, icon("car"), "Garage"))),
         h("section", { class: "l-maps", "aria-label": "Map" }, h("div", { class: "day-top" }, h("h2", null, map.name), h("span", null, host ? "Pick a map for everyone" : "The host picks the map")),
-          h("div", { class: "maps" }, MAPS.map((m) => { const has = hasMap(this.p, m.id); return h("button", { type: "button", class: `map ${m.id === S.map ? "on" : ""} ${host && !has ? "locked" : ""}`, disabled: !host, "aria-pressed": String(m.id === S.map), "data-keep": "map" + m.id, on: { click: () => { if (!has) { A.sound.no(); toast(`You don't have ${m.name} yet.`, "bad", 1800); return; } A.sound.click(); pick("map", m.id); } } }, h("img", { src: `/games/race/img/${m.id}.jpg?v=2`, alt: "" }), h("span", { class: "map-name" }, m.name), m.id === S.map ? h("span", { class: "map-tag" }, icon("check"), "Picked") : host && !has ? h("span", { class: "map-tag" }, icon("lock")) : null); }))))));
+          h("div", { class: "maps" }, MAPS.map((m) => { const has = hasMap(this.p, m.id); return h("button", { type: "button", class: `map ${m.id === S.map ? "on" : ""} ${host && !has ? "locked" : ""}`, disabled: !host, "aria-pressed": String(m.id === S.map), "data-keep": "map" + m.id, on: { click: () => { if (!has) { A.sound.no(); toast(`You don't have ${m.name} yet.`, "bad", 1800); return; } A.sound.click(); pick("map", m.id); } } }, h("img", { src: `/games/race/img/${m.id}.jpg?v=3`, alt: "" }), h("span", { class: "map-name" }, m.name), m.id === S.map ? h("span", { class: "map-tag" }, icon("check"), "Picked") : host && !has ? h("span", { class: "map-tag" }, icon("lock")) : null); }))))));
     this.el.scrollTop = scroll;
     if (focus) this.el.querySelector(`[data-keep="${focus}"]`)?.focus({ preventScroll: true });
   }

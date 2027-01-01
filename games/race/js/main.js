@@ -113,7 +113,7 @@ class App {
   async load(mapId, make) {
     this.busy = true;
     const map = mapById(mapId), load = $("load");
-    load.style.backgroundImage = `url(/games/race/img/${map.id}.jpg?v=2)`;
+    load.style.backgroundImage = `url(/games/race/img/${map.id}.jpg?v=3)`;
     $("load-name").textContent = map.name;
     load.hidden = false;
     this.screens.close(); this.menuUp = false;
