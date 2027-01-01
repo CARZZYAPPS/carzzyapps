@@ -11,6 +11,9 @@ const btn = (cls, onclick, ...kids) => h("button", { type: "button", class: "btn
 const PARTY = 6;
 const coins = (n, cls = "") => h("span", { class: "money " + cls }, icon("coin"), num(n));
 
+// Whether there is a mouse (or a trackpad) to steer with.
+const hasMouse = () => matchMedia("(any-pointer: fine)").matches;
+
 export class Screens {
   constructor(app) {
     this.app = app;
@@ -272,12 +275,18 @@ export class Screens {
     if (this.app.race?.online) { this.netMenu(); return; }
     const A = this.app, first = btn("hot huge", () => A.resume(), "Resume");
     first.dataset.first = "";
-    this.open(h("div", { class: "panel sheet", role: "dialog", "aria-modal": "true", "aria-label": "Paused" }, h("h2", null, "Paused"), first, btn("", () => { A.race.reset(); A.resume(); }, icon("reset"), "Put the car back on the road"), btn("", () => A.restart(), "Restart race"), btn("", () => this.settings(() => this.pause()), icon("gear"), "Settings"), btn("", () => A.quit(), "Quit race"), h("p", { class: "match" }, "Restarting or quitting keeps the coins you've picked up.")));
+    this.open(h("div", { class: "panel sheet", role: "dialog", "aria-modal": "true", "aria-label": "Paused" }, h("h2", null, "Paused"), first, btn("", () => { A.race.reset(); A.resume(); }, icon("reset"), "Put the car back on the road"), btn("", () => A.restart(), "Restart race"), btn("", () => this.settings(() => this.pause()), icon("gear"), "Settings"), this.mouseSwitch(), btn("", () => A.quit(), "Quit race"), h("p", { class: "match" }, "Restarting or quitting keeps the coins you've picked up.")));
+  }
+  // Turns mouse control on and off without going through the settings.
+  mouseSwitch() {
+    if (!hasMouse()) return null;
+    const A = this.app, name = () => `Mouse control: ${A.settings.mouse ? "on" : "off"}`, b = btn("", () => { A.settings.mouse = !A.settings.mouse; A.applySettings("mouse"); A.sound.click(); b.textContent = name(); }, name());
+    return b;
   }
   netMenu() {
     const A = this.app, first = btn("hot huge", () => A.resume(), "Back to the race");
     first.dataset.first = "";
-    this.open(h("div", { class: "panel sheet", role: "dialog", "aria-modal": "true", "aria-label": "Menu" }, h("h2", null, "Still racing"), first, btn("", () => { A.race?.reset(); A.resume(); }, icon("reset"), "Put the car back on the road"), btn("", () => this.settings(() => this.netMenu()), icon("gear"), "Settings"), btn("", () => A.quit(), "Leave the race and the room"), h("p", { class: "match" }, A.party.room?.isHost ? "The race doesn't stop for you. If you leave, the room closes." : "The race doesn't stop for you.")));
+    this.open(h("div", { class: "panel sheet", role: "dialog", "aria-modal": "true", "aria-label": "Menu" }, h("h2", null, "Still racing"), first, btn("", () => { A.race?.reset(); A.resume(); }, icon("reset"), "Put the car back on the road"), btn("", () => this.settings(() => this.netMenu()), icon("gear"), "Settings"), this.mouseSwitch(), btn("", () => A.quit(), "Leave the race and the room"), h("p", { class: "match" }, A.party.room?.isHost ? "The race doesn't stop for you. If you leave, the room closes." : "The race doesn't stop for you.")));
   }
   settings(back = () => this.close()) {
     const A = this.app, S = A.settings, set = (k, v) => { S[k] = v; A.applySettings(k); }, row = (label, ...kids) => h("div", { class: "row" }, h("span", null, label), ...kids), click = { audio: { ui: () => A.sound.click() } };
@@ -291,7 +300,7 @@ export class Screens {
       ...(A.input.device === "touch" || matchMedia("(any-pointer: coarse)").matches ? [
         row("Steering", seg([{ id: "buttons", name: "Buttons" }, { id: "slide", name: "Slide" }, { id: "tilt", name: "Tilt" }], S.touchSteer, (v) => set("touchSteer", v), click)),
         row("Gas", seg([{ id: true, name: "Automatic" }, { id: false, name: "Button" }], S.autoGas, (v) => set("autoGas", v), click))] : []),
-      ...(A.input.device !== "touch" ? [row("Mouse", seg([{ id: true, name: "Steers" }, { id: false, name: "Off" }], S.mouse, (v) => set("mouse", v), click))] : []), done));
+      ...(hasMouse() ? [row("Mouse control", seg([{ id: true, name: "On" }, { id: false, name: "Off" }], S.mouse, (v) => set("mouse", v), click))] : []), done));
     const was = this.closing;       // tilt couldn't be had: show what it is now
     this.steerChanged = () => { if (this.closing === was) this.settings(back); };
   }
@@ -301,7 +310,7 @@ export class Screens {
     const touch = this.app.input.device === "touch";
     this.open(h("div", { class: "panel sheet wide", role: "dialog", "aria-modal": "true", "aria-label": "How to play" }, h("h2", null, "How to play"),
       touch ? h("div", { class: "keys" }, row("Steer", "The car speeds up by itself. In the settings you can switch to sliding your thumb or tilting your phone."), row("Drift", "Hold it in a corner"), row("Nitro", "Hold for a burst of speed"), row("Brake", "Slow down, or back up"))
-        : h("div", { class: "keys" }, row(k("W", "A", "S", "D"), "Drive (the arrow keys work too)"), row(k("Shift"), "Drift: hold it in a corner"), row(k("Space"), "Nitro (E works too)"), row(k("C"), "Change the camera"), row(k("Q"), "Look back"), row(k("R"), "Back on the road"), row(k("P"), "Pause"), row(k("M"), "Mute"), row(k("U"), "Full screen"), row(k("Mouse"), "Steers when you move it"), row(k("Left button"), "Drift"), row(k("Right button"), "Nitro"), row(k("Middle button"), "Brake")),
+        : h("div", { class: "keys" }, row(k("W", "A", "S", "D"), "Drive (the arrow keys work too)"), row(k("Shift"), "Drift: hold it in a corner"), row(k("Space"), "Nitro (E works too)"), row(k("C"), "Change the camera"), row(k("Q"), "Look back"), row(k("R"), "Back on the road"), row(k("P"), "Pause"), row(k("M"), "Mute"), row(k("U"), "Full screen"), ...(this.app.settings.mouse ? [row(k("Mouse"), "Steers when you move it. You can turn this off in the settings."), row(k("Left button"), "Drift"), row(k("Right button"), "Nitro"), row(k("Middle button"), "Brake")] : [])),
       h("ul", null, h("li", null, h("b", null, "Coins"), " are on the road. The big ones are worth five. You also get coins for finishing and for drifting."), h("li", null, h("b", null, "Drifting"), " takes corners tighter and fills your nitro."), h("li", null, h("b", null, "Blue arrows"), " on the road give you a boost. Driving close behind someone helps too."), h("li", null, h("b", null, "Ramps"), " send you flying, and there are coins in the air behind them."), h("li", null, h("b", null, "Rating"), " says how fast a car is. Compare yours with your rivals' before a race."), h("li", null, h("b", null, "New maps"), " pay more, and their rivals are faster."), h("li", null, h("b", null, "Flights"), " keep the gaps: get in two seconds ahead and you're let out two seconds ahead. The first one in gets a full tank of nitro."), h("li", null, h("b", null, "Friends"), " can race you online: make a room and send them the link.")), done), "tall");
   }
 }

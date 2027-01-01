@@ -74,7 +74,7 @@ class App {
     if (k === "volume") this.sound.setVolume(this.settings.volume);
     if (k === "autoGas" || k === "touchSteer") this.hud.setTouch();
     if (k === "touchSteer") this.checkTilt();
-    if (k === "mouse" && !this.settings.mouse && this.input.device === "mouse") this.input.setDevice("keys");
+    if (k === "mouse" && !this.settings.mouse) { this.input.buttons.clear(); if (this.input.device === "mouse") this.input.setDevice("keys"); }
     if (k === "view" && this.paused) this.draw(0);
     if (k === "quality") {
       this.renderer.setQuality();

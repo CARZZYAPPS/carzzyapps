@@ -102,7 +102,7 @@ export class Hud {
     if (this.$.keys.hidden) return;
     mount(this.$.keys, ...(d === "pad"
       ? [row(k("RT"), "Gas"), row(k("LT"), "Brake"), row(k("RB"), "Drift in corners"), row(k("A"), "Nitro")]
-      : d === "mouse" ? [row(k("Mouse"), "steers, and the gas is automatic"), row(k("Left button"), "drift"), row(k("Right button"), "nitro"), row(k("S"), "brake")]
+      : d === "mouse" ? [row(k("Mouse"), "steers, and the gas is automatic"), row(k("Left button"), "drift"), row(k("Right button"), "nitro"), row(k("S"), "brake"), row(k("P"), "turn mouse off")]
       : [row([k("W"), k("A"), k("S"), k("D")], "or arrow keys to drive"), row(k("Shift"), "hold in corners to drift"), row(k("Space"), "nitro"), ...(this.app.settings.mouse ? [h("div", null, "Or move the mouse to steer with it")] : [])]));
   }
 
