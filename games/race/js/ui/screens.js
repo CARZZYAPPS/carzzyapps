@@ -1,6 +1,6 @@
 // The menus: home, maps, garage, results, pause, settings and how to play.
 import { confirmModal, h, mount, seg, toast } from "../../../sports/football/js/ui/dom.js";
-import { ALL_FREE, CARS, DIFFICULTIES, FINISHES, FLAMES, GLOWS, MAPS, MAX_LEVEL, PAINTS, STATS, UPGRADES, carById, diffById, mapById, paintById, ratingOf, statsOf, upgradeCost } from "../engine/data.js";
+import { ALL_FREE, CARS, DIFFICULTIES, FINISHES, FLAMES, GLOWS, MAPS, MAX_LEVEL, PAINTS, STATS, UPGRADES, carById, diffById, mapById, paintById, ratingOf, rivalsOn, statsOf, upgradeCost } from "../engine/data.js";
 import { ALL_MEDALS, MEDALS, STREAK_PAINT, coinsFor, dayPrize, diffFor, hyperLevel, hyperOpen, levelPrize, medalCount, medalTimes, nextTitle, streakNow, streakPrize, taskText, titleOf } from "../engine/goals.js";
 import { buyCar, buyMap, buyStyle, buyUpgrade, hasMap, hasStyle, myStats, owns, wonBefore } from "../engine/profile.js";
 import { VIEWS } from "../render/renderer.js";
@@ -81,7 +81,7 @@ export class Screens {
       h("section", { class: "panel", "aria-label": "Driver level" }, this.levelBar(), h("p", { class: "match" }, `${num(coinsFor(p.level + 1) - p.earned)} more coins earned for level ${p.level + 1}, which pays ${num(levelPrize(p.level + 1))}. Spending never sets you back.`), next ? h("p", { class: "match" }, `At level ${next[0]} you're ${/^[aeiou]/i.test(next[1]) ? "an" : "a"} ${next[1].toLowerCase().replace("hyper", "Hyper")}.`) : null),
       h("section", { class: "panel", "aria-label": "Today's challenges" }, this.dayList()),
       h("section", { class: "panel wide", "aria-label": "Medals" }, h("div", { class: "day-top" }, h("h2", null, "Medals"), h("span", null, `${medalCount(p)} of ${ALL_MEDALS}`)),
-        h("p", { class: "match" }, "For your best lap on each map, or your whole time on a trip. Win a map on Hard to open its Hyper rivals: every win makes them faster, and there's no last level."),
+        h("p", { class: "match" }, "For your best lap on each map, or your whole time on a trip. Win a map on Hard to open its Hyper rivals: every win makes them faster, until at Hyper 10 it takes the best car with every upgrade to beat them. Levels go on after that, without getting faster."),
         h("div", { class: "medals" }, MAPS.map((m) => { const n = p.medals[m.id] || 0, b = p.bests[m.id]?.lap, want = medalTimes(m.id)[n]; return h("button", { type: "button", class: "m-row", on: { click: () => { A.sound.click(); this.maps(m.id); } } }, h("b", null, m.name), h("span", { class: "m-dots", role: "img", "aria-label": n ? `${MEDALS[n - 1].name} medal` : "No medal yet" }, MEDALS.map((q, i) => h("i", { style: i < n ? { background: q.color } : {}, class: i < n ? "on" : "" }))), h("span", { class: "match" }, b ? `Best ${clock(b)}` : "No time yet"), h("span", { class: "match" }, want ? `${MEDALS[n].name}: ${clock(want)}` : "All four"), h("span", { class: "match" }, p.hyper[m.id] ? `Hyper ${p.hyper[m.id]} beaten` : hyperOpen(p, m.id) ? "Hyper is open" : "")); }))))));
   }
   saveNote() {
@@ -92,7 +92,7 @@ export class Screens {
 
   // ---------- Maps ----------
   maps(pick = this.p.map) {
-    const p = this.p, A = this.app, map = mapById(pick), mine = hasMap(p, pick), d = diffFor(p, pick), hyper = hyperOpen(p, pick), rating = ratingOf(myStats(p)), theirs = map.rivals + d.rivals, gap = rating - theirs, b = p.bests[map.id];
+    const p = this.p, A = this.app, map = mapById(pick), mine = hasMap(p, pick), d = diffFor(p, pick), hyper = hyperOpen(p, pick), rating = ratingOf(myStats(p)), theirs = rivalsOn(map, d), gap = rating - theirs, b = p.bests[map.id];
     const card = (m) => {
       const has = hasMap(p, m.id), won = wonBefore(p, m.id);
       return h("button", { type: "button", class: `map ${m.id === pick ? "on" : ""} ${has ? "" : "locked"}`, "aria-pressed": String(m.id === pick), on: { click: () => { A.sound.click(); if (has) { p.map = m.id; A.save(); } this.maps(m.id); this.el.querySelector(".map.on")?.focus({ preventScroll: true }); } } },
@@ -109,7 +109,7 @@ export class Screens {
           mine ? h("div", { class: "level" },
             h("div", { class: "lab" }, "Rivals"),
             seg(DIFFICULTIES.map((q) => ({ id: q.id, name: q.id !== "hyper" ? q.name : hyper ? `Hyper ${hyperLevel(p, pick)}` : "Hyper" })), d.id, (v) => { if (v === "hyper" && !hyper) { A.sound.no(); toast(`Win on Hard here to open Hyper.`, "info", 2600); this.maps(pick); return; } p.diff = v; A.save(); this.maps(pick); }, { audio: { ui: () => A.sound.click() } }),
-            h("p", { class: "match" }, h("b", null, `Their rating ${theirs}, yours ${rating}. `), advice, d.id === "normal" ? "" : ` Winning pays ${+d.pay.toFixed(1)}x.`, d.id === "hyper" ? " Beat them and the next ones are faster. A big win skips levels." : ""),
+            h("p", { class: "match" }, h("b", null, `Their rating ${theirs}, yours ${rating}. `), advice, d.id === "normal" ? "" : ` Winning pays ${+d.pay.toFixed(1)}x.`, d.id !== "hyper" ? "" : d.full ? " This is as fast as they get. The best car with every upgrade can beat them." : " Beat them and the next ones are faster. A big win skips levels."),
             btn("hot huge", () => A.startRace(map.id, d.id), "Start race")) : this.buyBox(map.price, `Buy ${map.name}`, async () => {
             if (!(await confirmModal(`Buy ${map.name}?`, `It costs ${num(map.price)} coins. You have ${num(p.coins)}.`, { ok: "Buy map" }))) return;
             if (buyMap(p, map.id)) { A.save(); A.sound.buy(); toast(`${map.name} is yours.`, "good"); this.maps(map.id); }

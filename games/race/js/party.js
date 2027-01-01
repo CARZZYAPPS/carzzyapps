@@ -1,7 +1,7 @@
 // A race with other people: who's in it, starting together, and telling each other what happens on the road.
 // Everybody drives their own car and the host's game drives the computer's. The host picks the map and says when it starts and
 // when it's over. All races run by the host's clock.
-import { MAPS, MAX_LEVEL, CARS, RIVALS, carById, diffById, mapById, paintById, statsOf } from "./engine/data.js";
+import { MAPS, MAX_LEVEL, CARS, RIVALS, carById, diffById, mapById, paintById, rivalsOn, statsOf } from "./engine/data.js";
 import { DT } from "./engine/physics.js";
 import { lookOf, myStats } from "./engine/profile.js";
 import { COUNTDOWN, RACERS, Race, rivalStats } from "./engine/race.js";
@@ -78,7 +78,7 @@ export class Party {
     });
     if (S.bots || seats.length < 2) {
       const names = RIVALS.filter((v) => !seats.some((q) => q.paint === v.paint)), off = [5, 2, -1, -3, -5];
-      for (let i = 0; seats.length < RACERS; i++) { const who = names.splice(r.int(0, names.length - 1), 1)[0], { car, stats } = rivalStats(map.rivals + diff.rivals + off[i] + (S.equal ? 4 : 0)); seats.push({ name: who.name, carId: car.id, paint: who.paint, stats, human: false }); }
+      for (let i = 0; seats.length < RACERS; i++) { const who = names.splice(r.int(0, names.length - 1), 1)[0], { car, stats } = rivalStats(rivalsOn(map, diff) + off[i] + (S.equal ? 4 : 0)); seats.push({ name: who.name, carId: car.id, paint: who.paint, stats, human: false }); }
     }
     // the grid is drawn by lot
     for (let i = seats.length - 1; i > 0; i--) { const j = r.int(0, i); [seats[i], seats[j]] = [seats[j], seats[i]]; }

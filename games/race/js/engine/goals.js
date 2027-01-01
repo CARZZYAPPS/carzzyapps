@@ -1,4 +1,4 @@
-// What there is to go for once every car and map is yours: driver levels, medals, the endless Hyper rivals and three new challenges
+// What there is to go for once every car and map is yours: driver levels, medals, the Hyper rivals and three new challenges
 // every day. All of it is in the profile (engine/profile.js) and none of it makes a car faster.
 import { MAPS, diffById, mapById } from "./data.js";
 import { rng } from "./util.js";
@@ -45,13 +45,20 @@ export const medalCount = (p) => Object.values(p.medals).reduce((a, n) => a + n,
 export const ALL_MEDALS = MAPS.length * MEDALS.length;
 
 // ---------- Hyper ----------
-// Opens on a map once you've won there on Hard. Every win makes its rivals faster, for good.
+// Opens on a map once you've won there on Hard. Every win makes its rivals faster, for good, up to level HYPER_FULL. From then on they're
+// as fast as the best car with every upgrade can still beat (HYPER_TOP, their rating there), because nobody can upgrade past that:
+// the level goes on counting wins, and winning pays more.
+export const HYPER_FULL = 10;
+const HYPER_TOP = { speedway: [36, 75], palm: [40, 79], pine: [46, 83], canyon: [58, 82], airport: [61, 79], neon: [70, 83], frost: [79, 84], cape: [81, 86], star: [85, 88] };
 export const hyperOpen = (p, mapId) => p.bests[mapId]?.place?.hard === 1 || (p.hyper[mapId] || 0) > 0;
 export const hyperLevel = (p, mapId) => (p.hyper[mapId] || 0) + 1;       // the one to beat next
-export function hyperDiff(n) { return { ...diffById("hyper"), name: `Hyper ${n}`, level: n, rivals: 9 + n * 3, skill: Math.min(1.03, 0.98 + n * 0.004), pay: Math.min(4, 1.9 + n * 0.1), most: 106 + n * 3 }; }
+export function hyperDiff(n, mapId) {
+  const k = Math.min(1, (n - 1) / (HYPER_FULL - 1)), [from, top] = HYPER_TOP[mapId];
+  return { ...diffById("hyper"), name: `Hyper ${n}`, level: n, full: n >= HYPER_FULL, rivals: Math.round(from + (top - from) * k) - mapById(mapId).rivals, skill: 0.98 + 0.02 * k, pay: Math.min(4, 1.9 + n * 0.1), most: 112 };
+}
 export const hyperBest = (p) => Math.max(0, ...Object.values(p.hyper));
 // The difficulty to race at, for a map.
-export const diffFor = (p, mapId, id = p.diff) => (id === "hyper" ? (hyperOpen(p, mapId) ? hyperDiff(hyperLevel(p, mapId)) : diffById("hard")) : diffById(id));
+export const diffFor = (p, mapId, id = p.diff) => (id === "hyper" ? (hyperOpen(p, mapId) ? hyperDiff(hyperLevel(p, mapId), mapId) : diffById("hard")) : diffById(id));
 
 // ---------- Every day ----------
 const pad = (n) => String(n).padStart(2, "0");
